@@ -1,6 +1,7 @@
-import type { Vec3 } from "@/world/engine/types";
+import type { Vec2, Vec3 } from "@/world/engine/types";
+import { under } from "@/world/market/blocks";
 import { chance } from "@/world/market/kit";
-import type { Kit } from "@/world/market/kit";
+import type { Kit, Piece } from "@/world/market/kit";
 import { MARKET, mix, shade, TARPS } from "@/world/market/palette";
 import { DEEP, gateOf, ROAD, TIERS } from "@/world/market/plan";
 import type { Market, Patch, Rack } from "@/world/market/plan";
@@ -254,8 +255,7 @@ const insulator = ({ m }: Kit, at: Vec3) => {
   );
 };
 
-/** A pole of the power company, square and full of holes, with the wires nobody dares to touch. */
-export const buildPole = (kit: Kit, w: number) => {
+const buildPole = (kit: Kit, w: number) => {
   const { m } = kit;
   const x = w - 0.55;
   const z = 0.34;
@@ -312,24 +312,10 @@ export const buildPole = (kit: Kit, w: number) => {
   }
 
   m.box([0.3, 0.36, 0.14], 0xd3_d0_c6, { at: [x, 2.05, z + 0.2], bevel: 0.02 });
-
-  for (let index = 0; index < 9; index += 1) {
-    m.hang(
-      [x, 3 + index * 0.06, z - 0.2],
-      [-0.1, 3.3 + chance(index) * 0.5, 0.04 + (index % 3) * 0.04],
-      {
-        ink: MARKET.black,
-        radius: 0.014,
-        sag: 0.42 + chance(index + 4) * 0.38,
-        steps: 9,
-      }
-    );
-  }
 };
 
-/** The name of the market, high over the back. A `sign` that a person chose stands in its place. */
-export const buildGate = (kit: Kit, w: number, sign: string | null) => {
-  const { atlas, halo, m, strung } = kit;
+const buildGate = (kit: Kit, w: number, sign: string | null) => {
+  const { atlas, halo, m } = kit;
   const { high, wide, x, y, z } = gateOf(w);
   const print = atlas.gate(sign ?? WORDS.market, sign === null);
 
@@ -382,17 +368,83 @@ export const buildGate = (kit: Kit, w: number, sign: string | null) => {
     }
   });
   halo([x, y, z + 0.2], wide * 1.35, 0xff_c0_70, 0.2);
-  strung([x + wide / 2, y + 0.3, z], [w - 0.55, 4.9, 0.34], {
-    every: 0.8,
-    pool: 0,
-    sag: 0.35,
-  });
-  strung([x - wide / 2, y + 0.3, z], [0.1, 3.1, 0.4], {
-    every: 0.8,
-    pool: 0,
-    sag: 0.2,
-  });
-  m.bar([0.1, 0, 0.4], [0.1, 3.15, 0.4], 0.045, 0xb9_a4_5a, { sides: 6 });
+};
+
+const LOOSE = { every: 0.8, pool: 0 };
+
+const buildCables = ({ m }: Kit, w: number) => {
+  for (let index = 0; index < 9; index += 1) {
+    m.hang(
+      [w - 0.55, 3 + index * 0.06, 0.14],
+      [-0.1, 3.3 + chance(index) * 0.5, 0.04 + (index % 3) * 0.04],
+      {
+        ink: MARKET.black,
+        radius: 0.014,
+        sag: 0.42 + chance(index + 4) * 0.38,
+        steps: 9,
+      }
+    );
+  }
+};
+
+/** What hangs over the back of a market that is `w` wide. A `sign` that a person chose stands for its name. */
+export const overhead = (w: number, sign: string | null) => {
+  const { wide, x, y, z } = gateOf(w);
+  const from = x - wide / 2;
+  const to = x + wide / 2;
+
+  return [
+    {
+      build: (kit) => {
+        buildPole(kit, w);
+      },
+      d: 1,
+      key: "pole",
+      w: 1,
+      x: w - 1,
+      z: 0,
+    },
+    {
+      w,
+      build: (kit) => {
+        buildCables(kit, w);
+      },
+      d: 1,
+      key: "cables",
+      x: 0,
+      z: 0,
+    },
+    {
+      build: ({ m, strung }) => {
+        strung([from, y + 0.3, z], [0.1, 3.1, 0.4], { ...LOOSE, sag: 0.2 });
+        m.bar([0.1, 0, 0.4], [0.1, 3.15, 0.4], 0.045, 0xb9_a4_5a, { sides: 6 });
+      },
+      d: 1,
+      key: "wire:in",
+      w: from,
+      x: 0,
+      z: 0,
+    },
+    {
+      build: ({ strung }) => {
+        strung([to, y + 0.3, z], [w - 0.55, 4.9, 0.34], {
+          ...LOOSE,
+          sag: 0.35,
+        });
+      },
+      d: 1,
+      key: "wire:out",
+      w: w - 0.55 - to,
+      x: to,
+      z: 0,
+    },
+    {
+      ...under("gate", { d: 1, w: wide, x, z }),
+      build: (kit) => {
+        buildGate(kit, w, sign);
+      },
+    },
+  ] satisfies readonly Piece[];
 };
 
 const layer = (
@@ -415,23 +467,15 @@ const PUDDLE = 2.4;
 
 const sentFrom = ({ bay }: Market) => bay.x - bay.w / 2 - 0.25 - SENT;
 
-/** What the market stands on: paving on concrete on earth, with bricks on the two sides a person sees. */
-export const buildGround = (kit: Kit, market: Market) => {
-  const { letters, m, plant } = kit;
-  const { d, road, w } = market;
+const buildPaving = (kit: Kit, { d, w }: Market) => {
+  const { m, plant } = kit;
   const { bed, earth, lip, masonry } = MARKET;
   const kerbs = Math.round(w / 0.7);
-  const deep = road.z + road.d / 2;
   const paved = { d, w, x: w / 2, z: d / 2 } satisfies Patch;
 
-  for (const [patch, top] of [
-    [paved, 0],
-    [road, ROAD],
-  ] as const) {
-    layer(kit, patch, [top - 0.002, top - 0.2], lip, 0.05);
-    layer(kit, patch, [top - 0.2, DEEP + 0.16], bed, 0);
-    layer(kit, patch, [DEEP + 0.16, DEEP], earth, 0.07);
-  }
+  layer(kit, paved, [-0.002, -0.2], lip, 0.05);
+  layer(kit, paved, [-0.2, DEEP + 0.16], bed, 0);
+  layer(kit, paved, [DEEP + 0.16, DEEP], earth, 0.07);
 
   for (let row = 0; row < 3; row += 1) {
     for (let index = 0; index < Math.ceil((d - 0.3) / 0.52); index += 1) {
@@ -448,16 +492,6 @@ export const buildGround = (kit: Kit, market: Market) => {
     }
   }
 
-  for (let index = 0; index < Math.ceil((w - 0.7) / 0.52); index += 1) {
-    if (chance(index * 3) > 0.1) {
-      m.box(
-        [0.48, 0.15, 0.03],
-        mix(bed, masonry, 0.4 + chance(index * 5) * 0.4),
-        { at: [0.36 + index * 0.52, -0.66, deep + 0.012] }
-      );
-    }
-  }
-
   for (let index = 0; index < kerbs; index += 1) {
     m.box(
       [w / kerbs - 0.03, 0.44, 0.24],
@@ -470,112 +504,226 @@ export const buildGround = (kit: Kit, market: Market) => {
     );
   }
 
-  for (const [from, way] of [
-    [w, 1],
-    [0, -1],
-  ] as const) {
-    for (const off of [-0.42, 0.42]) {
-      m.group(
-        {
-          at: [from + way * 0.85, (ROAD + DEEP) / 2 + 0.02, road.z + off],
-          turn: [0, 0, -way * Math.atan2(ROAD - DEEP, 1.7)],
-        },
-        () => {
-          m.box([1.95, 0.07, 0.5], MARKET.woodPale, { bevel: 0.02 });
-        }
-      );
-    }
-  }
-
   plant([0.5, d - 0.42], 1.05);
-
-  const left = sentFrom(market);
-
-  if (left > CROSSED) {
-    letters(
-      WORDS.sent,
-      [left + SENT / 2, ROAD + 0.014, road.z + 0.12],
-      0.92,
-      MARKET.line
-    );
-  }
 };
 
 const LINE = 0.09;
 
-/** What is painted on the road and lies on it. */
-export const buildRoad = (kit: Kit, market: Market) => {
-  const { m } = kit;
-  const { bay, d, road, w } = market;
+const stripe = (
+  { m }: Kit,
+  [x, z]: Vec2,
+  [wide, deep]: Vec2,
+  ink: number = MARKET.line
+) => {
   const y = ROAD + 0.012;
 
-  const stripe = (
-    x: number,
-    z: number,
-    wide: number,
-    deep: number,
-    ink: number
-  ) => {
-    m.face(
-      [
-        [x, y, z + deep],
-        [x + wide, y, z + deep],
-        [x + wide, y, z],
-        [x, y, z],
-      ],
-      ink
-    );
-  };
+  m.face(
+    [
+      [x, y, z + deep],
+      [x + wide, y, z + deep],
+      [x + wide, y, z],
+      [x, y, z],
+    ],
+    ink
+  );
+};
 
-  const disc = (
-    [x, z]: readonly [number, number],
-    radius: number,
-    ink: number,
-    up: number
-  ) => {
-    m.cyl(radius, 0.004, ink, {
-      at: [x, y + up, z],
-      scale: [1, 1, 0.62],
-      sides: 18,
-      top: ink,
-    });
-  };
+const disc = (
+  { m }: Kit,
+  [x, z]: Vec2,
+  { ink, radius, up }: { ink: number; radius: number; up: number }
+) => {
+  m.cyl(radius, 0.004, ink, {
+    at: [x, ROAD + 0.012 + up, z],
+    scale: [1, 1, 0.62],
+    sides: 18,
+    top: ink,
+  });
+};
+
+const buildRoad = (kit: Kit, { d, road, w }: Market) => {
+  const { m } = kit;
+  const { bed, earth, lip, masonry } = MARKET;
+  const deep = road.z + road.d / 2;
+
+  layer(kit, road, [ROAD - 0.002, ROAD - 0.2], lip, 0.05);
+  layer(kit, road, [ROAD - 0.2, DEEP + 0.16], bed, 0);
+  layer(kit, road, [DEEP + 0.16, DEEP], earth, 0.07);
+
+  for (let index = 0; index < Math.ceil((w - 0.7) / 0.52); index += 1) {
+    if (chance(index * 3) > 0.1) {
+      m.box(
+        [0.48, 0.15, 0.03],
+        mix(bed, masonry, 0.4 + chance(index * 5) * 0.4),
+        { at: [0.36 + index * 0.52, -0.66, deep + 0.012] }
+      );
+    }
+  }
 
   for (let x = 0.4; x < w - 0.9; x += 1.5) {
-    stripe(x, d + road.d - 0.3, 0.85, LINE, MARKET.crossing);
+    stripe(kit, [x, d + road.d - 0.3], [0.85, LINE], MARKET.crossing);
   }
+};
+
+const buildRamp = ({ m }: Kit, from: number, way: -1 | 1, z: number) => {
+  for (const off of [-0.42, 0.42]) {
+    m.group(
+      {
+        at: [from + way * 0.85, (ROAD + DEEP) / 2 + 0.02, z + off],
+        turn: [0, 0, -way * Math.atan2(ROAD - DEEP, 1.7)],
+      },
+      () => {
+        m.box([1.95, 0.07, 0.5], MARKET.woodPale, { bevel: 0.02 });
+      }
+    );
+  }
+};
+
+const buildCrossing = (kit: Kit, { d, road }: Market) => {
+  const drain = [1.35, d + 1.2] as const;
 
   for (let index = 0; index < 5; index += 1) {
-    stripe(2.6 + index * 0.46, d + 0.34, 0.26, road.d - 0.95, MARKET.crossing);
+    stripe(
+      kit,
+      [2.6 + index * 0.46, d + 0.34],
+      [0.26, road.d - 0.95],
+      MARKET.crossing
+    );
   }
+
+  for (const [radius, part, up] of [
+    [0.36, 0.35, 0],
+    [0.29, 0.12, 0.003],
+    [0.22, 0.35, 0.006],
+  ] as const) {
+    disc(kit, drain, { radius, up, ink: mix(MARKET.road, MARKET.ink, part) });
+  }
+};
+
+const buildPuddle = (kit: Kit, x: number, d: number) => {
+  disc(kit, [x, d + 1.5], { ink: MARKET.puddle, radius: 0.72, up: 0 });
+  disc(kit, [x + 0.55, d + 1.62], {
+    ink: MARKET.puddle,
+    radius: 0.42,
+    up: 0.001,
+  });
+  disc(kit, [x - 0.12, d + 1.42], {
+    ink: MARKET.puddleLight,
+    radius: 0.34,
+    up: 0.004,
+  });
+};
+
+const buildBay = (kit: Kit, { bay }: Market) => {
+  const from = bay.x - bay.w / 2;
+  const to = bay.x + bay.w / 2;
 
   for (let index = 0; index * 0.46 < bay.w - 0.2; index += 1) {
     for (const z of [bay.z - 0.86, bay.z + 0.78]) {
-      stripe(bay.x - bay.w / 2 + index * 0.46, z, 0.3, LINE, MARKET.line);
+      stripe(kit, [from + index * 0.46, z], [0.3, LINE]);
     }
   }
 
   for (let index = 0; index < 4; index += 1) {
-    for (const x of [bay.x - bay.w / 2 - 0.09, bay.x + bay.w / 2 - 0.1]) {
-      stripe(x, bay.z - 0.82 + index * 0.44, LINE, 0.28, MARKET.line);
+    for (const x of [from - 0.09, to - 0.1]) {
+      stripe(kit, [x, bay.z - 0.82 + index * 0.44], [LINE, 0.28]);
     }
   }
+};
 
-  const drain = [1.35, d + 1.2] as const;
+/** What the market stands on, and the road with all that is painted on it. */
+export const street = (market: Market) => {
+  const { bay, d, road, w } = market;
+  const left = sentFrom(market);
+  const free = left - CROSSED;
+  const puddle = CROSSED + free * 0.45;
+  const along = { d: road.d, z: d };
 
-  disc(drain, 0.36, mix(MARKET.road, MARKET.ink, 0.35), 0);
-  disc(drain, 0.29, mix(MARKET.road, MARKET.ink, 0.12), 0.003);
-  disc(drain, 0.22, mix(MARKET.road, MARKET.ink, 0.35), 0.006);
-
-  const free = sentFrom(market) - CROSSED;
-
-  if (free > PUDDLE) {
-    const x = CROSSED + free * 0.45;
-
-    disc([x, d + 1.5], 0.72, MARKET.puddle, 0);
-    disc([x + 0.55, d + 1.62], 0.42, MARKET.puddle, 0.001);
-    disc([x - 0.12, d + 1.42], 0.34, MARKET.puddleLight, 0.004);
-  }
+  return [
+    {
+      d,
+      w,
+      build: (kit) => {
+        buildPaving(kit, market);
+      },
+      key: "paving",
+      x: 0,
+      z: 0,
+    },
+    {
+      ...along,
+      build: (kit) => {
+        buildRoad(kit, market);
+      },
+      key: "road",
+      w,
+      x: 0,
+    },
+    {
+      ...along,
+      build: (kit) => {
+        buildRamp(kit, 0, -1, road.z);
+      },
+      key: "ramp:in",
+      w: 1,
+      x: -1,
+    },
+    {
+      ...along,
+      build: (kit) => {
+        buildRamp(kit, w, 1, road.z);
+      },
+      key: "ramp:out",
+      w: 1,
+      x: w,
+    },
+    {
+      ...along,
+      build: (kit) => {
+        buildCrossing(kit, market);
+      },
+      key: "crossing",
+      w: CROSSED,
+      x: 0,
+    },
+    {
+      ...under("bay", bay),
+      build: (kit) => {
+        buildBay(kit, market);
+      },
+    },
+    ...(free > 0
+      ? [
+          {
+            ...along,
+            build: (kit) => {
+              kit.letters(
+                WORDS.sent,
+                [left + SENT / 2, ROAD + 0.014, road.z + 0.12],
+                0.92,
+                MARKET.line
+              );
+            },
+            key: "sent",
+            w: SENT,
+            x: left,
+          } satisfies Piece,
+        ]
+      : []),
+    ...(free > PUDDLE
+      ? [
+          {
+            ...along,
+            build: (kit) => {
+              buildPuddle(kit, puddle, d);
+            },
+            key: "puddle",
+            w: 1,
+            x: puddle,
+          } satisfies Piece,
+        ]
+      : []),
+  ] satisfies readonly Piece[];
 };
 
 /** Someone always sleeps in the way. */

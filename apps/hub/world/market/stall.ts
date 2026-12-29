@@ -1,7 +1,9 @@
-import type { Account, Vec3 } from "@/world/engine/types";
+import { seedOf } from "@/world/engine/motion";
+import type { Account, Vec2, Vec3 } from "@/world/engine/types";
+import { under } from "@/world/market/blocks";
 import { FONTS } from "@/world/market/fonts";
 import { chance } from "@/world/market/kit";
-import type { Kit } from "@/world/market/kit";
+import type { Kit, Piece } from "@/world/market/kit";
 import { SEAT } from "@/world/market/lots";
 import {
   appInk,
@@ -266,7 +268,7 @@ const chaser = ({ m, mover }: Kit, at: Vec3) => {
 };
 
 const counterOf = (kit: Kit, lot: Lot, tarp: Tarp, front: number) => {
-  const { atlas, lamp, m } = kit;
+  const { lamp, m } = kit;
   const { room, w, x, z } = lot;
   const middle = x + w / 2;
   const at = z + lot.counter - 0.77;
@@ -301,20 +303,20 @@ const counterOf = (kit: Kit, lot: Lot, tarp: Tarp, front: number) => {
   }
 
   jarsOn(kit, room.accounts, [middle, top + 0.035, at + 0.04], wide);
-  chaser(kit, [middle + wide / 2 - 0.3, top + 0.04, at + 0.02]);
-  m.group(
-    {
-      at: [middle + wide / 2 - 0.62, top + 0.04, at + 0.2],
-      turn: [-0.15, 0, 0],
-    },
-    () => {
-      m.sign(0.3, 0.39, atlas.scan(), { at: [0, 0.2, 0.012], glow: 0.35 });
-      m.box([0.33, 0.42, 0.02], MARKET.white, { at: [0, 0.2, 0] });
-    }
-  );
 };
 
-const wallOf = ({ atlas, basket, m }: Kit, { at, w, x }: Lot, back: number) => {
+const tillOf = (kit: Kit, [x, z]: Vec2) => {
+  const { atlas, m } = kit;
+  const top = FLOOR + 0.78;
+
+  chaser(kit, [x, top, z + 0.02]);
+  m.group({ at: [x - 0.32, top, z + 0.2], turn: [-0.15, 0, 0] }, () => {
+    m.sign(0.3, 0.39, atlas.scan(), { at: [0, 0.2, 0.012], glow: 0.35 });
+    m.box([0.33, 0.42, 0.02], MARKET.white, { at: [0, 0.2, 0] });
+  });
+};
+
+const wallOf = ({ atlas, m }: Kit, { x }: Lot, back: number) => {
   const card = atlas.card("credit", WORDS.noCredit, {
     back: "#ffe34d",
     font: FONTS.hand,
@@ -330,33 +332,40 @@ const wallOf = ({ atlas, basket, m }: Kit, { at, w, x }: Lot, back: number) => {
     glow: 0.35,
     turn: [0, 0, 0.05],
   });
+};
 
-  for (let index = 0; index * 0.75 + 1.5 < w - 0.5; index += 1) {
-    const from = x + 1.5 + index * 0.75;
-    const kind = chance(index * 9 + at * 5);
-
-    if (kind < 0.4) {
-      basket([from, 1.45, back + 0.24], kind < 0.2 ? 0x35_a0_6b : 0x3d_7f_d6);
-    } else if (kind < 0.75) {
-      m.bar(
-        [from, 1.95, back + 0.2],
-        [from, 1.6, back + 0.2],
-        0.01,
-        MARKET.ink,
-        {
-          sides: 3,
-        }
-      );
-      m.ball(0.15, kind < 0.6 ? 0xff_b5_3f : 0x67_c1_b0, {
-        at: [from, 1.48, back + 0.2],
-        glow: 0.12,
-        rings: 5,
-        scale: [1, 1.2, 1],
-        sides: 7,
-      });
-    }
+const goodOf = ({ basket, m }: Kit, [from, back]: Vec2, kind: number) => {
+  if (kind < 0.4) {
+    basket([from, 1.45, back + 0.24], kind < 0.2 ? 0x35_a0_6b : 0x3d_7f_d6);
+  } else if (kind < 0.75) {
+    m.bar([from, 1.95, back + 0.2], [from, 1.6, back + 0.2], 0.01, MARKET.ink, {
+      sides: 3,
+    });
+    m.ball(0.15, kind < 0.6 ? 0xff_b5_3f : 0x67_c1_b0, {
+      at: [from, 1.48, back + 0.2],
+      glow: 0.12,
+      rings: 5,
+      scale: [1, 1.2, 1],
+      sides: 7,
+    });
   }
 };
+
+const goodPieces = ({ room, w, x, z }: Lot, keyOf: (part: string) => string) =>
+  Array.from({ length: Math.ceil((w - 2) / 0.75) }, (_, index) => {
+    const from = x + 1.5 + index * 0.75;
+
+    return {
+      z,
+      build: (kit) => {
+        goodOf(kit, [from, z + 0.12], chance(index * 9 + seedOf(room.name)));
+      },
+      d: 1,
+      key: keyOf(`good:${index}`),
+      w: 1,
+      x: from,
+    } satisfies Piece;
+  });
 
 const lunchOn = ({ m }: Kit, [x, y, z]: Vec3, kind: number) => {
   if (kind === 0) {
@@ -576,17 +585,16 @@ const morningOf = ({ blot, m, mover }: Kit, { d, w, x, z }: Lot) => {
   });
 };
 
-const lightsOf = (kit: Kit, { d, w, x, z }: Lot, front: number) => {
-  const { m, strung } = kit;
+const HIGH = 2.35;
+
+const postsOf = ({ m, strung }: Kit, { d, w, x, z }: Lot, front: number) => {
   const end = z + d - 0.16;
-  const high = 2.35;
-  const rows = Math.max(1, Math.round((end - front) / 2.6));
 
   for (const [side, inner] of [
     [x + 0.1, x + 0.08],
     [x + w - 0.1, x + w - 0.08],
   ] as const) {
-    m.bar([side, 0, end], [side, high, end], 0.045, 0xb9_a4_5a, { sides: 6 });
+    m.bar([side, 0, end], [side, HIGH, end], 0.045, 0xb9_a4_5a, { sides: 6 });
 
     for (let index = 1; index < 5; index += 1) {
       m.cyl(0.055, 0.03, 0x93_80_3f, {
@@ -595,36 +603,55 @@ const lightsOf = (kit: Kit, { d, w, x, z }: Lot, front: number) => {
       });
     }
 
-    strung([inner, FRONT, front], [side, high, end], { sag: 0.16 });
-  }
-
-  for (let row = 1; row <= rows; row += 1) {
-    const part = row / (rows + 0.35);
-    const y = FRONT + (high - FRONT) * part;
-    const at = front + (end - front) * part;
-
-    strung([x + 0.09, y, at], [x + w - 0.09, y, at], {
-      every: 0.95,
-      sag: 0.24,
-    });
+    strung([inner, FRONT, front], [side, HIGH, end], { sag: 0.16 });
   }
 };
 
-/** The stall of a machine that is open, but for its people. */
-export const buildStall = (kit: Kit, lot: Lot) => {
-  const { cooler, letters, m, machineSign, stools } = kit;
-  const { at, benches, counter, d, mat, room, w, x, z } = lot;
+const lightPieces = (
+  { d, w, x, z }: Lot,
+  front: number,
+  keyOf: (part: string) => string
+) => {
+  const deep = z + d - 0.16 - front;
+  const rows = Math.max(1, Math.round(deep / 2.6));
+
+  return Array.from({ length: rows }, (_, row) => {
+    const part = (row + 1) / (rows + 0.35);
+    const at = front + deep * part;
+    const y = FRONT + (HIGH - FRONT) * part;
+
+    return {
+      w,
+      x,
+      build: ({ strung }) => {
+        strung([x + 0.09, y, at], [x + w - 0.09, y, at], {
+          every: 0.95,
+          sag: 0.24,
+        });
+      },
+      d: 1,
+      key: keyOf(`lights:${row}`),
+      z: at,
+    } satisfies Piece;
+  });
+};
+
+const buildRoof = (kit: Kit, lot: Lot) => {
+  const { at, counter, w, x, z } = lot;
   const tarp = tarpOf(at);
-  const middle = x + w / 2;
   const front = z + counter + 0.1;
   const back = z + 0.12;
-  const isEven = at % 2 === 0;
 
-  floorOf(kit, lot, tarp);
   roofOf(kit, lot, tarp, { back, front });
   counterOf(kit, lot, tarp, front);
   wallOf(kit, lot, back);
-  machineSign(room.name, tarp, {
+  fanOf(kit, [x + w - 0.32, FLOOR, front + 0.45], -0.6);
+};
+
+const buildSign = (kit: Kit, { at, room, w }: Lot, [middle, front]: Vec2) => {
+  const { m, machineSign } = kit;
+
+  machineSign(room.name, tarpOf(at), {
     at: [middle, FRONT + SIGN.lift, front + 0.1],
     high: SIGN.high,
     isLit: true,
@@ -640,17 +667,13 @@ export const buildStall = (kit: Kit, lot: Lot) => {
       { sides: 4 }
     );
   }
+};
 
-  for (const [index, bench] of benches.entries()) {
-    benchOf(kit, bench, index * 11 + at * 7);
-  }
+const buildFront = (kit: Kit, lot: Lot) => {
+  const { cooler, letters, stools } = kit;
+  const { at, d, w, x, z } = lot;
+  const isEven = at % 2 === 0;
 
-  if (mat !== null) {
-    matOf(kit, mat);
-  }
-
-  lightsOf(kit, lot, front);
-  fanOf(kit, [x + w - 0.32, FLOOR, front + 0.45], -0.6);
   cooler([x + 0.62, z + d + 0.36], isEven ? 0x25_99_7a : 0x2a_6f_cb, 0.12);
   stools(
     [x + w - 0.5, z + d + 0.34],
@@ -726,8 +749,7 @@ export const buildCat = ({ m, mover }: Kit, at: Vec3, turn: number) => {
   );
 };
 
-/** The lot of a machine that is off: its goods under a cloth, with the stools on top. */
-export const buildShut = (kit: Kit, lot: Lot) => {
+const buildShut = (kit: Kit, lot: Lot) => {
   const { atlas, blot, m, machineSign, stoolUpsideDown } = kit;
   const x = lot.x + lot.w / 2;
   const z = lot.z + lot.d / 2 + 0.1;
@@ -789,8 +811,7 @@ export const buildShut = (kit: Kit, lot: Lot) => {
   buildCat(kit, [x + 0.62, 1.12, z + 0.1], -0.5);
 };
 
-/** The lot of a machine that says nothing of its agents: marked, and with nothing on it. */
-export const buildBare = ({ atlas, blot, m, machineSign }: Kit, lot: Lot) => {
+const buildBare = ({ atlas, blot, m, machineSign }: Kit, lot: Lot) => {
   const x = lot.x + lot.w / 2;
   const z = lot.z + lot.d / 2;
 
@@ -834,4 +855,127 @@ export const buildBare = ({ atlas, blot, m, machineSign }: Kit, lot: Lot) => {
     m.sign(0.74, 0.31, print, { at: [0, 0, 0.018] });
     m.box([0.05, 0.36, 0.3], MARKET.woodDark, { at: [0, -0.06, -0.14] });
   });
+};
+
+const benchPieces = (
+  { benches, room }: Lot,
+  keyOf: (part: string) => string
+) => {
+  const had = new Map<string | null, number>();
+
+  return benches.map((bench) => {
+    const { host, w, x, z } = bench;
+    const own = had.get(host) ?? 0;
+
+    had.set(host, own + 1);
+
+    return {
+      ...under(keyOf(`bench:${host ?? ""}:${own}`), { d: 1, w, x, z }),
+      build: (kit) => {
+        benchOf(kit, bench, own * 11 + seedOf(room.name));
+      },
+    } satisfies Piece;
+  });
+};
+
+/** The lot of one machine, in the pieces that keep their shape while the lot gets larger or smaller. */
+export const lotPieces = (lot: Lot) => {
+  const { at, counter, d, mat, room, standing, w, x, z } = lot;
+  const front = z + counter + 0.1;
+  const keyOf = (part: string) => `lot:${room.name}/${part}`;
+
+  if (standing !== "open") {
+    return [
+      {
+        d,
+        w,
+        x,
+        z,
+        build: (kit) => {
+          if (standing === "off") {
+            buildShut(kit, lot);
+          } else {
+            buildBare(kit, lot);
+          }
+        },
+        key: keyOf(standing),
+      },
+    ] satisfies readonly Piece[];
+  }
+
+  return [
+    {
+      d,
+      w,
+      x,
+      z,
+      build: (kit) => {
+        floorOf(kit, lot, tarpOf(at));
+      },
+      key: keyOf("floor"),
+    },
+    {
+      w,
+      x,
+      z,
+      build: (kit) => {
+        buildRoof(kit, lot);
+      },
+      d: counter,
+      key: keyOf("roof"),
+    },
+    {
+      w,
+      x,
+      build: (kit) => {
+        postsOf(kit, lot, front);
+      },
+      d: d - counter,
+      key: keyOf("posts"),
+      z: z + counter,
+    },
+    {
+      build: (kit) => {
+        buildSign(kit, lot, [x + w / 2, front]);
+      },
+      d: 1,
+      key: keyOf("sign"),
+      w: 1,
+      x: x + w / 2,
+      z: front,
+    },
+    {
+      build: (kit) => {
+        tillOf(kit, [x + w - 0.675, z + counter - 0.77]);
+      },
+      d: 1,
+      key: keyOf("till"),
+      w: 1,
+      x: x + w - 1,
+      z: z + counter - 1,
+    },
+    ...goodPieces(lot, keyOf),
+    ...lightPieces(lot, front, keyOf),
+    ...benchPieces(lot, keyOf),
+    ...(mat === null
+      ? []
+      : [
+          {
+            ...under(keyOf("mat"), mat),
+            build: (kit) => {
+              matOf(kit, mat);
+            },
+          } satisfies Piece,
+        ]),
+    {
+      w,
+      x,
+      build: (kit) => {
+        buildFront(kit, lot);
+      },
+      d: 1,
+      key: keyOf("front"),
+      z: z + d,
+    },
+  ] satisfies readonly Piece[];
 };

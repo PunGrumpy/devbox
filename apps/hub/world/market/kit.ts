@@ -61,13 +61,27 @@ export interface Mover {
   readonly turn: number;
 }
 
-/** A piece of the market that goes to its new place as one, where the market is laid out again. */
+/** A piece of the ground, by its back left corner, and what stands on it. */
 export interface Block {
   readonly d: number;
   readonly key: string;
   readonly w: number;
   readonly x: number;
   readonly z: number;
+}
+
+/**
+ * A piece of the market that goes to its new place as one, where the market is laid out again. It has to
+ * build the same thing wherever it stands, since a thing that keeps to another piece would jump.
+ */
+export interface Piece extends Block {
+  readonly build: (kit: Kit) => void;
+}
+
+/** A piece as it was built, with the number of its bone. */
+export interface Built {
+  readonly block: Block;
+  readonly part: number;
 }
 
 /** All that belongs to the market beside its one solid. */
@@ -94,9 +108,6 @@ const LEAF = [
   [-0.075, 0.3, 0.02],
 ] satisfies readonly Vec3[];
 
-/** How many bones are for the blocks. Those after them are for what moves by itself. */
-export const FIRST_MOVER = 64;
-
 /** How a string of bulbs hangs. `pool` is how much light it throws on the ground. */
 export interface Strung {
   readonly every?: number;
@@ -113,10 +124,10 @@ export const chance = (index: number) => {
 
 /**
  * What the market is built with: the solids of a mesher, the lights and the dark that go with them, and
- * the small things a market is full of. All that is made within `block` goes to its new place as one.
+ * the small things a market is full of. All of one `piece` goes to its new place as one.
  */
 export const createKit = (m: Mesher, atlas: Atlas) => {
-  const blocks: Block[] = [];
+  const built: Built[] = [];
 
   const fittings: Fittings = {
     blots: [],
@@ -127,6 +138,13 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
   };
 
   let part = 0;
+  let parts = 0;
+
+  const newPart = () => {
+    parts += 1;
+
+    return parts;
+  };
 
   const halo = (at: Vec3, size: number, ink: number, power: number) => {
     fittings.halos.push({ at, ink, part, power, size });
@@ -185,8 +203,8 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
 
   return {
     atlas,
-    blocks,
     blot,
+    built,
     bulb,
     crate,
     fittings,
@@ -208,12 +226,6 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
       m.cyl(0.19, 0.02, shade(ink, 0.45), {
         at: [at[0], at[1] + 0.16, at[2]],
       });
-    },
-    block: (block: Block, make: () => void) => {
-      part = blocks.length + 1;
-      blocks.push(block);
-      m.part(part, make);
-      part = 0;
     },
     cooler: ([x, z]: Vec2, ink: number, turn: number) => {
       blot([x, z], [0.95, 0.65], 0.55);
@@ -293,10 +305,17 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
       }
     },
     mover: (motion: Motion, at: Vec3, turn: number, make: () => void) => {
-      const own = FIRST_MOVER + fittings.movers.length;
+      const own = newPart();
 
       fittings.movers.push({ at, motion, own, turn, on: part });
       m.part(own, make);
+    },
+    parts: () => parts,
+    piece: (block: Block, make: () => void) => {
+      part = newPart();
+      built.push({ block, part });
+      m.part(part, make);
+      part = 0;
     },
     plant: ([x, z]: Vec2, size: number) => {
       blot([x, z], [0.6 * size, 0.6 * size], 0.5);

@@ -22,8 +22,8 @@ import type { Now, Scene, Stage, Vec2, Vec3 } from "@/world/engine/types";
 import { createAtlas } from "@/world/market/atlas";
 import { goingFrom, placedAt, pointIn } from "@/world/market/blocks";
 import type { Going, Placed } from "@/world/market/blocks";
-import { buildMarket, lotKey } from "@/world/market/build";
-import type { Built } from "@/world/market/build";
+import { buildPieces, piecesOf } from "@/world/market/build";
+import type { Solid } from "@/world/market/build";
 import { createCrowd, placed } from "@/world/market/crowd";
 import {
   createLampMap,
@@ -31,12 +31,11 @@ import {
   paintRoad,
   TILES,
 } from "@/world/market/ground";
-import { FIRST_MOVER } from "@/world/market/kit";
-import type { Mover } from "@/world/market/kit";
+import type { Mover, Piece } from "@/world/market/kit";
 import { createMaterials } from "@/world/market/material";
 import { LIGHT, SUN } from "@/world/market/palette";
 import { DEEP, ROAD } from "@/world/market/plan";
-import type { Lot, Market } from "@/world/market/plan";
+import type { Market, Patch } from "@/world/market/plan";
 import { pose } from "@/world/market/poses";
 import { tukTukOf, WHEEL, WHEELS } from "@/world/market/tuktuk";
 import {
@@ -141,9 +140,9 @@ const roomsAsBuilt = ({ rooms }: Scene) =>
   );
 
 /**
- * The market as it stands on a page. All that stands still is one solid with a bone for each block of
- * it, so that stalls go to their new places together, and the geometry is built again only where a stall
- * is another one. The tuk-tuk is one more, and the crowd is drawn in batches.
+ * The market as it stands on a page. All that stands still is one solid with a bone for each piece of
+ * it, so that the pieces go to their new places from where they stood, and the geometry is built again
+ * only where a stall is another one. The tuk-tuk is one more, and the crowd is drawn in batches.
  */
 export const openMarket = (first: Choices, crowded: number) => {
   const root = new Group();
@@ -177,14 +176,15 @@ export const openMarket = (first: Choices, crowded: number) => {
   const other = new Matrix4();
   const spot = new Vector3();
 
-  let built: Built | null = null;
+  let solidNow: Solid | null = null;
   let choices = first;
-  let goings: readonly Going[] = [];
+  let goings: ReadonlyMap<number, Going> = new Map();
   let isPlaced = false;
   let laid: { market: Market; rooms: string; scene: Scene } | null = null;
-  let leaving: readonly Lot[] = [];
+  let leaving: readonly Piece[] = [];
   let night = -1;
   let people = crowded;
+  let pieces: readonly Piece[] = [];
   let settled = 1;
   let sizeBefore: Vec2 = [1, 1];
   let sizeNow: Vec2 = [1, 1];
@@ -198,6 +198,7 @@ export const openMarket = (first: Choices, crowded: number) => {
   }
 
   solid.bind(skeletonOf(1), new Matrix4());
+  tukTuk.name = "tuk-tuk";
   tukTuk.bind(skeletonOf(WHEELS.length + 1), new Matrix4());
   sun.castShadow = true;
   sun.shadow.mapSize.set(MAP, MAP);
@@ -221,26 +222,51 @@ export const openMarket = (first: Choices, crowded: number) => {
   };
 
   const pointAt = (part: number, x: number, z: number) => {
-    const going = goings[part - 1];
+    const going = goings.get(part);
 
     return going === undefined
       ? ([x, z] satisfies Vec2)
       : pointIn(going, now(going), [x, z]);
   };
 
+  const patchNow = (key: string, patch: Patch) => {
+    const going = goings.values().find(({ block }) => block.key === key);
+
+    if (going === undefined) {
+      return patch;
+    }
+
+    const { d, w, x, z } = now(going);
+
+    return { ...patch, x: x + w / 2, z: z + d / 2 } satisfies Patch;
+  };
+
+  const marketNow = (market: Market) =>
+    settled === 1
+      ? market
+      : ({
+          ...market,
+          bay: patchNow("bay", market.bay),
+          scale: patchNow("scale", market.scale),
+          slips: patchNow("slips", market.slips),
+        } satisfies Market);
+
   const place = () => {
-    if (built === null) {
+    if (solidNow === null) {
       return;
     }
 
-    const { blots, halos, lamps, letters } = built.fittings;
-    const all = goings.map((going) => ({ at: now(going), going }));
+    const { blots, halos, lamps, letters } = solidNow.fittings;
+    const highs = new Map<number, number>();
 
-    const up = (part: number) => all[part - 1]?.at.high ?? 1;
+    for (const [part, going] of goings) {
+      const at = now(going);
 
-    for (const [index, { at, going }] of all.entries()) {
-      solid.skeleton.bones[index + 1]?.matrixWorld.copy(boneAt(going, at));
+      highs.set(part, at.high);
+      solid.skeleton.bones[part]?.matrixWorld.copy(boneAt(going, at));
     }
+
+    const up = (part: number) => highs.get(part) ?? 1;
 
     const w = mixed(sizeBefore[0], sizeNow[0], settled);
     const deep = mixed(sizeBefore[1], sizeNow[1], settled);
@@ -274,12 +300,11 @@ export const openMarket = (first: Choices, crowded: number) => {
 
     for (const { at, part, power, size: wide } of blots) {
       const [x, z] = pointAt(part, at[0], at[2]);
-      const going = goings[part - 1];
 
       crowd.blob(
         [x, at[1], z],
         [wide[0] * 0.62, wide[1] * 0.62],
-        power * (going === undefined ? 1 : now(going).high)
+        power * up(part)
       );
     }
 
@@ -299,18 +324,23 @@ export const openMarket = (first: Choices, crowded: number) => {
       laid === null
         ? null
         : new Map(
-            goings.map((going) => [
-              going.block.key,
-              isMoved ? now(going) : going.from,
-            ])
+            goings
+              .values()
+              .map((going) => [
+                going.block.key,
+                isMoved ? now(going) : going.from,
+              ])
           );
 
-    const kept = new Set(market.lots.map(lotKey));
+    const had = pieces;
+
+    pieces = piecesOf(market, { rooms: scene.rooms, sign: choices.sign });
+
+    const kept = new Set(pieces.map(({ key }) => key));
 
     if (isMoved) {
-      leaving = [...(laid?.market.lots ?? []), ...leaving].filter(
-        (lot) =>
-          !kept.has(lotKey(lot)) && (before?.get(lotKey(lot))?.high ?? 0) > 0
+      leaving = [...had, ...leaving].filter(
+        ({ key }) => !kept.has(key) && (before?.get(key)?.high ?? 0) > 0
       );
 
       const wide = mixed(sizeBefore[0], sizeNow[0], settled);
@@ -325,19 +355,16 @@ export const openMarket = (first: Choices, crowded: number) => {
     }
 
     atlas.forget();
-    built = buildMarket(atlas, market, {
-      leaving,
-      rooms: scene.rooms,
-      sign: choices.sign,
-    });
-    goings = goingFrom(built.blocks, before, new Set(leaving.map(lotKey)));
-    solid.geometry.dispose();
-    solid.geometry = built.geometry;
-    solid.skeleton.dispose();
-    solid.bind(
-      skeletonOf(FIRST_MOVER + built.fittings.movers.length),
-      new Matrix4()
+    solidNow = buildPieces(atlas, [...pieces, ...leaving]);
+    goings = goingFrom(
+      solidNow.built,
+      before,
+      new Set(leaving.map(({ key }) => key))
     );
+    solid.geometry.dispose();
+    solid.geometry = solidNow.geometry;
+    solid.skeleton.dispose();
+    solid.bind(skeletonOf(solidNow.parts + 1), new Matrix4());
     isPlaced = false;
   };
 
@@ -362,14 +389,14 @@ export const openMarket = (first: Choices, crowded: number) => {
   };
 
   const moveParts = (at: Now) => {
-    if (built === null) {
+    if (solidNow === null) {
       return;
     }
 
     const kick = kickOf(weighedIn(at));
     const breath = 1 + Math.sin(at.idle * 1.8) * 0.035;
 
-    for (const mover of built.fittings.movers) {
+    for (const mover of solidNow.fittings.movers) {
       const { at: from, motion, on, own } = mover;
       const by = motion === "broom" ? Math.max(1e-4, 1 - night) : 1;
       const high = motion === "breath" ? breath : by;
@@ -390,13 +417,13 @@ export const openMarket = (first: Choices, crowded: number) => {
     }
   };
 
-  const drive = (market: Market, at: Now) => {
+  const drive = (market: Market, at: Now, lane: number) => {
     const ride = rideNow(at, market);
     const { isSeen, shake, x: along } = ride.trip;
     const { bay } = market;
     const x = bay.x + along;
-    const front = market.ground(x + 1.25, bay.z);
-    const back = market.ground(x - 0.9, bay.z);
+    const front = market.ground(x + 1.25, lane);
+    const back = market.ground(x - 0.9, lane);
     const pitch = Math.atan2(front - back, 2.15);
     const { bones } = tukTuk.skeleton;
 
@@ -474,11 +501,9 @@ export const openMarket = (first: Choices, crowded: number) => {
       root.clear();
     },
     draw: (at: Now) => {
-      if (laid === null || built === null) {
+      if (laid === null || solidNow === null) {
         return;
       }
-
-      const { market } = laid;
 
       if (!isPlaced || settled !== at.settled) {
         ({ settled } = at);
@@ -490,6 +515,8 @@ export const openMarket = (first: Choices, crowded: number) => {
         leaving = [];
       }
 
+      const market = marketNow(laid.market);
+
       moveParts(at);
 
       for (const actor of at.actors) {
@@ -497,7 +524,7 @@ export const openMarket = (first: Choices, crowded: number) => {
       }
 
       drawLying(crowd, market, at);
-      drive(market, at);
+      drive(market, at, laid.market.road.z);
       crowd.end();
     },
     dress: (next: Choices) => {
