@@ -17,7 +17,7 @@ const plain = (path: string, text: string) => ({ path, text, runs: false });
 
 /**
  * The shell devbox gives a machine, as a set. Its `zprofile` reads the `zshenv` beside it, which a
- * set holds under the name it has in home.
+ * set holds under the name it has in home, or the machine's own where a copy of the set has none.
  */
 export const DEVBOX_DOTFILES: DotSet = {
   agents: [],
@@ -27,7 +27,10 @@ export const DEVBOX_DOTFILES: DotSet = {
     plain(".config/starship.toml", textOf(starship)),
     plain(
       ".zprofile",
-      textOf(zprofile).replace(":A:h}/zshenv", ":A:h}/.zshenv")
+      textOf(zprofile).replace(
+        /^source (?<beside>"[^"]+\/)zshenv"$/mu,
+        'if [[ -r $1.zshenv" ]]; then source $1.zshenv"; elif [[ -r ~/.zshenv ]]; then source ~/.zshenv; fi'
+      )
     ),
     plain(".zshenv", textOf(zshenv)),
     plain(".zshrc", textOf(zshrc)),
