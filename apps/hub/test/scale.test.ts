@@ -35,6 +35,19 @@ const words = sources.flatMap(({ name, text }) =>
   )
 );
 
+const wornClasses = sources.flatMap(({ name, text }) =>
+  [
+    ...text.matchAll(
+      /(?:className=\{?|const [A-Z_]+ =\s+)["`](?<classes>[^"`]*)["`]/gu
+    ),
+  ].flatMap((match) =>
+    (match.groups?.classes ?? "").split(/\s+/u).map((word) => ({
+      name,
+      word: word.replace(/^(?:[^\s:]+:)+/u, ""),
+    }))
+  )
+);
+
 const SPACING = new Set([
   "0",
   "px",
@@ -310,6 +323,19 @@ describe("the hub's scale", () => {
 
     expect(styled.length).toBeGreaterThan(0);
     expect(styled.filter((name) => !worn.has(name))).toEqual([]);
+  });
+
+  test("wears no class that the stylesheet leaves out", () => {
+    const leftOut = [...css.matchAll(/@source not inline\("(?<names>[^"]+)"/gu)]
+      .flatMap((match) => match.groups?.names?.split(/[{},]/u) ?? [])
+      .filter((name) => name !== "");
+
+    expect(leftOut).not.toEqual([]);
+    expect(wornClasses.length).toBeGreaterThan(1000);
+
+    expect(wornClasses.filter(({ word }) => leftOut.includes(word))).toEqual(
+      []
+    );
   });
 
   test("rounds corners only on the radius scale", () => {
