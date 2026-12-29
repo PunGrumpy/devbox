@@ -34,3 +34,29 @@ export const roomText = (bytes: number) =>
 
 /** How big something on a disk is, to the nearest, in the units {@link roomText} counts in. */
 export const sizeText = (bytes: number) => sized(bytes, Math.round);
+
+/**
+ * What is used of a disk and how big it is, in {@link sizeText}'s units. `used` leaves its unit out
+ * where `total` says the same one, as in `314` and `500 GB`, and keeps it where they differ, as in
+ * `910 GB` and `2 TB`.
+ */
+export const usedParts = (disk: {
+  readonly total: number;
+  readonly used: number;
+}) => {
+  const total = sizeText(disk.total);
+  const used = sizeText(disk.used);
+  const unit = total.slice(total.lastIndexOf(" "));
+
+  return {
+    total,
+    used: used.endsWith(unit) ? used.slice(0, -unit.length) : used,
+  };
+};
+
+/** How much of a disk is used and how big it is: `314 of 500 GB`. */
+export const usedText = (disk: Parameters<typeof usedParts>[0]) => {
+  const { total, used } = usedParts(disk);
+
+  return `${used} of ${total}`;
+};

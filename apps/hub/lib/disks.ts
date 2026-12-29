@@ -1,5 +1,6 @@
+import { usedText } from "@/lib/disk-size";
 import { swapOf } from "@/lib/host";
-import { meter, shareOf, sizeOf } from "@/lib/machines";
+import { meter, shareOf } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
 
 const NEVER_WRITTEN: ReadonlySet<string> = new Set([
@@ -46,7 +47,7 @@ export const disksOf = ({ disks }: Pick<Host, "disks">) =>
       (disk) =>
         ({
           label: disk.mount,
-          meter: meter("disk", shareOf(disk), sizeOf(disk)),
+          meter: meter("disk", shareOf(disk), usedText(disk)),
           mount: disk.mount,
           total: disk.total,
           used: disk.used,
@@ -70,7 +71,7 @@ export const storageOf = ({
       : [
           {
             label: HOME,
-            meter: meter("disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
+            meter: meter("disk", shareOf(vitals.disk), usedText(vitals.disk)),
             mount: null,
             total: vitals.disk.total,
             used: vitals.disk.used,

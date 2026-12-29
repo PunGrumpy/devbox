@@ -989,7 +989,7 @@ describe("a machine's readings", () => {
         ["Latency", "–Unknown"],
       ]);
       expect(said(sectionOf(html, "Usage"))).toContain(
-        "Disks/40 of 100 GiB40%"
+        "Disks/42.9 of 107 GB40%"
       );
     }
   });

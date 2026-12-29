@@ -1118,7 +1118,7 @@ const GIBIBYTE = 1024 ** 3;
 const TENTHS = 10;
 const WHOLE_GB = 10;
 
-/** Bytes in gibibytes, as the page writes them: one decimal under 10, whole from there. */
+/** Bytes of memory in gibibytes, as the page writes them: one decimal under 10, whole from there. */
 export const formatGb = (bytes: number) => {
   const gb = Math.max(0, bytes) / GIBIBYTE;
   const rounded = Math.round(gb * TENTHS) / TENTHS;
@@ -1230,14 +1230,9 @@ export const meter = (key: MeterKey, share: number, size?: string) => {
 export const shareOf = ({ total, used }: Usage) =>
   total > 0 ? used / total : 0;
 
-/** How much of `usage` is used and how much there is, in GiB: `12 of 32 GiB`. */
+/**
+ * How much of a machine's memory or swap is used and how much there is, in GiB: `12 of 32 GiB`. A disk
+ * is said in GB, as it is sold, by `usedText`.
+ */
 export const sizeOf = ({ total, used }: Usage) =>
   `${formatGb(used)} of ${formatGb(total)} GiB`;
-
-/** The readings a machine reports as a percent. A spoke too old to report CPU leaves it out. */
-export const vitalsMeters = (vitals: Vitals) => [
-  meter("load", vitals.load),
-  ...(vitals.cpu === null ? [] : [meter("cpu", vitals.cpu / PERCENT)]),
-  meter("memory", shareOf(vitals.memory), sizeOf(vitals.memory)),
-  meter("disk", shareOf(vitals.disk), sizeOf(vitals.disk)),
-];

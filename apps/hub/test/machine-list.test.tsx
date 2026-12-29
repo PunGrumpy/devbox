@@ -297,7 +297,7 @@ describe("the machine table", () => {
 
     expect(cellOf(reporting, "cpu")).toBe("43%");
     expect(cellOf(reporting, "memory")).toBe("4.0 / 16 GiB");
-    expect(cellOf(reporting, "disk")).toBe("194 / 200 GiB, high");
+    expect(cellOf(reporting, "disk")).toBe("208 / 215 GB, high");
     expect(cellOf(fullDisk, "cpu")).toContain("Unknown");
     expect(cellOf(null, "memory")).toContain("Unknown");
   });

@@ -325,7 +325,7 @@ describe("what needs attention", () => {
       },
       {
         action: "View machine",
-        detail: "160 of 200 GiB.",
+        detail: "172 of 215 GB.",
         machine: "edge-9",
         sentence: "Disk is 80% full.",
         severity: "warning",
@@ -1169,7 +1169,7 @@ describe("a machine with more than one disk", () => {
     ).toEqual([
       {
         action: "View machine",
-        detail: "190 of 200 GiB.",
+        detail: "204 of 215 GB.",
         machine: "edge-7",
         sentence: "The disk at /home/example is 95% full.",
         severity: "urgent",
@@ -1274,7 +1274,7 @@ describe("a full disk on a machine that can clear space", () => {
       goes: [{ back: 0.9e9, count: 1, kind: "npm" }],
     };
 
-    expect(saidOn(roomy(0.91, little))).toEqual([["link", "85 of 93 GiB."]]);
+    expect(saidOn(roomy(0.91, little))).toEqual([["link", "91 of 100 GB."]]);
     expect(saidOn(roomy(0.805, little))).toEqual([
       ["clear", "0.9 GB can come back: package caches."],
     ]);
@@ -1293,9 +1293,9 @@ describe("a full disk on a machine that can clear space", () => {
     };
 
     expect(saidOn(roomy(0.91, { state: "clearing" }))).toEqual([
-      ["clear", "85 of 93 GiB."],
+      ["clear", "91 of 100 GB."],
     ]);
-    expect(saidOn(roomy(0.91, { last }))).toEqual([["clear", "85 of 93 GiB."]]);
+    expect(saidOn(roomy(0.91, { last }))).toEqual([["clear", "91 of 100 GB."]]);
   });
 
   test("keeps its link where the hub may not act for the user", () => {
@@ -1303,7 +1303,7 @@ describe("a full disk on a machine that can clear space", () => {
 
     expect(saidOn(roomy(0.91, {}, kept)).at(-1)).toEqual([
       "link",
-      "85 of 93 GiB.",
+      "91 of 100 GB.",
     ]);
   });
 });

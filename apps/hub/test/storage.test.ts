@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { roomText, sizeText } from "@/lib/disk-size";
+import { roomText, sizeText, usedText } from "@/lib/disk-size";
 import {
   backOf,
   choicesAmong,
@@ -49,6 +49,14 @@ describe("a size", () => {
     expect(sizeText(83_680_000_000)).toBe("83.7 GB");
     expect(sizeText(0)).toBe("0 GB");
     expect(sizeText(299_600_000_000)).toBe("300 GB");
+  });
+
+  test("of what is used names its own unit only where the disk's is another", () => {
+    expect(usedText({ total: 500e9, used: 314e9 })).toBe("314 of 500 GB");
+    expect(usedText({ total: 500e9, used: 0 })).toBe("0 of 500 GB");
+    expect(usedText({ total: 500e9, used: 40e6 })).toBe("40 MB of 500 GB");
+    expect(usedText({ total: 2e12, used: 910e9 })).toBe("910 GB of 2 TB");
+    expect(usedText({ total: 2e12, used: 1.2e12 })).toBe("1.2 of 2 TB");
   });
 });
 

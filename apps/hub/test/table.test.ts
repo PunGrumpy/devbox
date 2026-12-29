@@ -368,7 +368,7 @@ describe("the Machines page's tabs and search", () => {
 });
 
 describe("a machine's row", () => {
-  test("says memory and disk as used over total in GiB, and CPU as its percent", () => {
+  test("says memory as used over total in GiB, a disk in GB, and CPU as its percent", () => {
     const reported = vitals(0.2, 4.6, 29, 86);
 
     expect(usageOf({ vitals: reported }, "memory")).toMatchObject({
@@ -376,8 +376,8 @@ describe("a machine's row", () => {
       used: "4.6",
     });
     expect(usageOf({ vitals: reported }, "disk")).toMatchObject({
-      total: "/ 100 GiB",
-      used: "29",
+      total: "/ 107 GB",
+      used: "31.1",
     });
     expect(usageOf({ vitals: reported }, "cpu")).toMatchObject({
       total: null,
@@ -406,8 +406,8 @@ describe("a machine's row", () => {
     expect(usageOf({ host, vitals: vitals(0.2, 4, 18) }, "disk")).toMatchObject(
       {
         mount: "/home/example",
-        total: "/ 200 GiB",
-        used: "190",
+        total: "/ 215 GB",
+        used: "204",
       }
     );
   });
