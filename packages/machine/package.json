@@ -47,6 +47,7 @@
     "./project.ts": "./src/project.ts",
     "./rex-client.ts": "./src/rex-client.ts",
     "./rex.ts": "./src/rex.ts",
+    "./safe-folder.ts": "./src/safe-folder.ts",
     "./setting-up.ts": "./src/setting-up.ts",
     "./seal.ts": "./src/seal.ts",
     "./settings.ts": "./src/settings.ts",
