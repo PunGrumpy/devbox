@@ -27,6 +27,7 @@ import { recordRoute } from "./record";
 import { refuse } from "./refuse";
 import { repoReply } from "./repo";
 import { signInOp, withSignIns } from "./sign-ins";
+import { cleanOp, withStorage } from "./storage";
 import {
   manyAccounts,
   oneAccount,
@@ -1853,11 +1854,14 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
 const shownNow = (request: Request) => {
   const dataset = datasetOf(request);
 
-  return withSignIns(
-    withCopies(
-      request,
-      withMemoryBackups(request, snapshotIn(dataset, snapshot())),
-      (each) => runsOf(demoNameOf(dataset, each), Date.now())
+  return withStorage(
+    request,
+    withSignIns(
+      withCopies(
+        request,
+        withMemoryBackups(request, snapshotIn(dataset, snapshot())),
+        (each) => runsOf(demoNameOf(dataset, each), Date.now())
+      )
     )
   );
 };
@@ -1904,6 +1908,13 @@ const shownRoute = async (
     takesMs: run.lines.length * LINE_MS,
   });
 
+  if (what === "clean") {
+    return await cleanOp(request, {
+      machine,
+      startRun: (run) => start({ ...run, what }),
+    });
+  }
+
   if (what === "apply" || what === "copy") {
     const op = {
       machine,
@@ -1919,7 +1930,13 @@ const shownRoute = async (
   return await memoryOp(request, { index, machine, startRun: start });
 };
 
-const SHOWN_ACTS = new Set(["apply", "backup-memory", "copy", "sign-in"]);
+const SHOWN_ACTS = new Set([
+  "apply",
+  "backup-memory",
+  "clean",
+  "copy",
+  "sign-in",
+]);
 
 const enroll = async (request: Request) => {
   await later();

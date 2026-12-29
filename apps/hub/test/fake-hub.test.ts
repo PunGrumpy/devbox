@@ -181,6 +181,7 @@ const WRONG = [
     "database",
     "backup-database",
     "backup-memory",
+    "clean",
   ].map((act) => ({
     body: {},
     method: "POST",
