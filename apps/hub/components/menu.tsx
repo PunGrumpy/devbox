@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -125,13 +126,14 @@ export const Menu = ({
     }
   });
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        setOpen(false);
-      }
-    };
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (isOpen && event.key === "Escape" && !event.defaultPrevented) {
+      event.preventDefault();
+      setOpen(false);
+    }
+  });
 
+  useEffect(() => {
     const onMove = () => {
       setOpen(false);
     };
