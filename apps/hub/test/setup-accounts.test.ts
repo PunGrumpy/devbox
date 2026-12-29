@@ -83,7 +83,7 @@ describe("the accounts of a machine, as the hub tells them", () => {
           unlisted: 2,
         },
       },
-      edge(),
+      edge({ copying: { off: [], unlisted: 0 } }),
     ]);
 
     expect(first?.accounts?.map(({ sameAs }) => sameAs)).toEqual([undefined]);
@@ -100,7 +100,7 @@ describe("the accounts of a machine, as the hub tells them", () => {
       edge({
         accounts: [account("claudeAgent_2", "Personal", { sameAs: 1 })],
       }),
-      setUp("build-2", undefined, {
+      setUp("build-2", { apps: ["t3"] }, {
         copying: {
           off: [],
           rest: [short("claudeAgent_40", "Mine", { sameAs: 1 })],

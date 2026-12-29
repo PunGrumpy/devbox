@@ -18,6 +18,7 @@ import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
+import { NEVER_RAN } from "./support/setups.ts";
 import { answerOf } from "./support/spoke.ts";
 import {
   databaseFile,
@@ -581,7 +582,7 @@ describe("the accounts a machine reports", () => {
 
     const never = await halfOf(makeMachine());
     expect(never).not.toHaveProperty("accounts");
-    expect(never.copying).toEqual({ off: [], signsIn: true, unlisted: 0 });
+    expect(never.copying).toEqual(NEVER_RAN.copying);
   });
 });
 

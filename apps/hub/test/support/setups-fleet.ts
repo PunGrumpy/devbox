@@ -4,7 +4,7 @@ import type { Account, Machine } from "@/lib/machines";
 import { requestSetups } from "@/lib/setups";
 
 import type { Random } from "../../../../packages/cli/test/search/search";
-import { thing } from "../../../../packages/cli/test/support/setups";
+import { thing, unsaid } from "../../../../packages/cli/test/support/setups";
 import { accountOf } from "../../../../packages/machine/src/setup";
 import type {
   Setup,
@@ -68,19 +68,25 @@ export const thingsFor = (random: Random) =>
   ] satisfies readonly Thing[];
 
 const machineFor = (random: Random, name: string) => {
-  const made = setUp(
+  const apps = some(random, APPS);
+  const accounts = accountsFor(random);
+  const neverRan = !apps.includes("t3") && random.int(3) > 0;
+
+  const has = setUp(
     name,
     {
+      apps,
       agents: some(random, AGENTS),
-      apps: some(random, APPS),
       skills: some(random, SKILLS),
       tools: some(random, TOOLS),
     },
     {
-      accounts: accountsFor(random),
+      accounts,
       kind: random.int(4) === 0 ? "mac" : "vm",
     }
   );
+
+  const made: Machine = neverRan ? unsaid(has) : has;
 
   const away = {
     ...made,
@@ -112,7 +118,7 @@ export const taken = (machine: Machine, things: readonly ThingId[]) => {
   const ids = (kind: ThingKind) =>
     things.flatMap((each) => (each.kind === kind ? [each.id] : []));
 
-  const { accounts = [], chosen, installed } = machine;
+  const { accounts, chosen, installed } = machine;
 
   const had = setUp(machine.name, {
     agents: knownIn(AGENTS, [...(chosen?.agents ?? []), ...ids("agent")]),
@@ -121,21 +127,24 @@ export const taken = (machine: Machine, things: readonly ThingId[]) => {
     tools: knownIn(TOOLS, [...(chosen?.tools ?? []), ...ids("tool")]),
   });
 
-  return {
-    ...machine,
-    accounts: [
-      ...accounts,
-      ...ids("account").map((each) => {
-        const { driver, id } = accountOf(each);
+  const added = ids("account").map((each) => {
+    const { driver, id } = accountOf(each);
 
-        return account(id, id, { driver, signedIn: false });
-      }),
-    ],
+    return account(id, id, { driver, signedIn: false });
+  });
+
+  const has = {
+    ...machine,
+    accounts: [...(accounts ?? []), ...added],
     apps: had.apps,
     chosen: had.chosen,
     installed: installed === null ? null : had.installed,
     t3: had.t3 ?? machine.t3,
   } satisfies Machine;
+
+  const isSaid = accounts !== undefined || has.t3 !== null;
+
+  return (isSaid || added.length > 0 ? has : unsaid(has)) satisfies Machine;
 };
 
 const madeSchema = z.object({ id: z.string() });

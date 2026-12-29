@@ -298,8 +298,16 @@ const skillsOn = ({ chosen }: MachineHere) => {
   return refs?.every((ref) => ref.includes("/")) === true ? refs : null;
 };
 
-const accountsOn = ({ accounts, copying }: MachineHere) =>
-  accounts === undefined ? null : [...accounts, ...(copying?.rest ?? [])];
+const T3 = { kind: "app", id: "t3" } satisfies ThingId;
+
+const saysNoT3 = ({ chosen, t3 }: MachineHere) =>
+  t3 === null && chosen?.apps.includes(T3.id) === false;
+
+const accountsOn = (machine: MachineHere) => {
+  const { accounts = saysNoT3(machine) ? [] : null, copying } = machine;
+
+  return accounts === null ? null : [...accounts, ...(copying?.rest ?? [])];
+};
 
 const isMissingSome = ({ copying }: MachineHere) =>
   (copying?.unlisted ?? 0) > (copying?.rest?.length ?? 0);
@@ -570,8 +578,6 @@ const waitOf = ({ setup }: Judging, machine: string, thing: ThingId) =>
       wait.things.some((each) => isSameThing(each, thing))
   );
 
-const T3 = { kind: "app", id: "t3" } satisfies ThingId;
-
 const getsT3 = (judging: Judging, machine: string) =>
   judging.setup.things.some(
     (item) => item.state === "in" && isSameThing(item, T3)
@@ -587,9 +593,7 @@ const reportedIn = (
   const said = reported(machine, thing, number);
 
   const isWithoutT3 =
-    machine?.t3 === null &&
-    machine.chosen?.apps.includes(T3.id) === false &&
-    !getsT3(judging, name);
+    machine !== undefined && saysNoT3(machine) && !getsT3(judging, name);
 
   const isLacked = said === null || said.answer === "missing";
 

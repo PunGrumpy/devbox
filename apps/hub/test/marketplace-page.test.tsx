@@ -159,7 +159,10 @@ describe("Installed", () => {
       setUp(
         "edge-7",
         { agents: ["claude"] },
-        { accounts: [account("claudeAgent_2", "Work", { signedIn: false })] }
+        {
+          accounts: [account("claudeAgent_2", "Work", { signedIn: false })],
+          copying: { off: [], unlisted: 0 },
+        }
       ),
       setUp(
         "edge-8",

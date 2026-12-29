@@ -37,6 +37,11 @@ export const account = (id: string, sameAs?: number, name = id) =>
 
 type Chosen = NonNullable<MachineHere["chosen"]>;
 
+/** What a machine says of T3 Code's accounts where T3 Code never ran: that it can sign in, and none. */
+export const NEVER_RAN = {
+  copying: { off: [], unlisted: 0, signsIn: true },
+};
+
 /** `machine` while T3 Code there has not said which accounts it has. */
 export const unsaid = <
   Told extends Pick<MachineHere, "name"> & { readonly accounts?: unknown },
@@ -45,7 +50,7 @@ export const unsaid = <
   ...machine
 }: Told) => machine;
 
-/** A machine that is on and has all it chose. */
+/** A machine that is on and has all it chose. One without T3 Code never had it. */
 export const machineHere = (
   name: string,
   {
@@ -55,19 +60,26 @@ export const machineHere = (
     tools = [],
     ...rest
   }: Partial<Chosen & Omit<MachineHere, "apps" | "chosen" | "name">> = {}
-) =>
-  ({
+) => {
+  const machine = {
     kind: "computer",
     t3: {},
     apps: apps.map((id) => ({ id })),
     chosen: { agents, apps, tools, skillRefs, skills: null },
     installed: { agents, tools },
+    ...NEVER_RAN,
     accounts: [],
-    copying: { off: [], unlisted: 0 },
     runs: [],
     ...rest,
     name,
-  }) satisfies MachineHere;
+  } satisfies MachineHere;
+
+  const isNew = rest.t3 === null && !apps.includes("t3");
+
+  return (
+    isNew && rest.accounts === undefined ? unsaid(machine) : machine
+  ) satisfies MachineHere;
+};
 
 /** What a hub lists of a machine that is off. */
 export const offline = (name: string) =>
@@ -102,10 +114,16 @@ export const given = (machine: MachineHere, things: readonly ThingId[]) => {
   const ids = (kind: ThingKind) =>
     things.flatMap((each) => (each.kind === kind ? [each.id] : []));
 
-  const { chosen, installed } = machine;
+  const { accounts, chosen, installed } = machine;
   const apps = ids("app");
 
-  return {
+  const added = ids("account").map((each) => {
+    const { driver, id } = accountOf(each);
+
+    return { id, driver, name: id, signedIn: false };
+  });
+
+  const has = {
     ...machine,
     t3: apps.includes("t3") ? {} : machine.t3,
     apps: [...machine.apps, ...apps.map((id) => ({ id }))],
@@ -121,13 +139,10 @@ export const given = (machine: MachineHere, things: readonly ThingId[]) => {
       tools: [...(installed?.tools ?? []), ...ids("tool")],
     },
     runs: [],
-    accounts: [
-      ...(machine.accounts ?? []),
-      ...ids("account").map((each) => {
-        const { driver, id } = accountOf(each);
-
-        return { id, driver, name: id, signedIn: false };
-      }),
-    ],
+    accounts: [...(accounts ?? []), ...added],
   } satisfies MachineHere;
+
+  const isSaid = accounts !== undefined || apps.includes("t3");
+
+  return (isSaid || added.length > 0 ? has : unsaid(has)) satisfies MachineHere;
 };

@@ -13,6 +13,7 @@ import {
   offline,
   THINGS,
   whole,
+  work,
   WORK,
 } from "./support/setups-pair";
 import { settledStep } from "./support/step";
@@ -313,6 +314,68 @@ test("an account waits for no press on a machine without T3 Code, and its row sa
 
   expect(page.find(`Update ${laptop}`)).toBeUndefined();
   expect(page.said()).toContain(`Workno T3 Code on ${laptop}`);
+});
+
+const T3 = thing("app", "t3");
+const NODE = thing("tool", "node");
+
+const withNew = () => {
+  const { desk, laptop } = fresh();
+
+  return {
+    laptop,
+    has: [
+      setUp(desk, { apps: ["t3"] }, { accounts: [work(true)] }),
+      setUp(laptop, { tools: ["node"] }),
+    ],
+  };
+};
+
+const appsAndAccounts = () =>
+  page
+    .copies()
+    .map(({ accounts, apps, to }) => [to, apps, accounts.map(({ id }) => id)]);
+
+describe("a machine where T3 Code never ran gets it in one copy with its accounts", () => {
+  test("by linking it to one that has both", async () => {
+    const { has, laptop } = withNew();
+
+    await page.open("#/setups", { has });
+    await page.tick(laptop);
+
+    expect(page.said()).toContain(`${laptop}Gets 1 account and 1 app`);
+
+    await page.submit("Share on 2 machines");
+
+    expect(appsAndAccounts()).toContainEqual([
+      laptop,
+      ["t3"],
+      ["claudeAgent_2"],
+    ]);
+  });
+
+  test("by its Update, whose line counts both", async () => {
+    const { has, laptop } = withNew();
+
+    await openShared(has, { things: [T3, NODE, WORK] });
+
+    expect(page.said()).toContain(`${laptop}2 things behind`);
+
+    await page.press(`Update ${laptop}`);
+
+    expect(appsAndAccounts()).toEqual([[laptop, ["t3"], ["claudeAgent_2"]]]);
+  });
+
+  test("by an Update once the account was added to a setup that brings T3 Code", async () => {
+    const { has, laptop } = withNew();
+
+    await openShared(has, { things: [T3, NODE] });
+    await page.press("Add Work to all");
+
+    expect(question()?.textContent).toContain(
+      `${laptop} is not ready, and lacks it until you press Update there.`
+    );
+  });
 });
 
 describe("what a person said of a row", () => {
