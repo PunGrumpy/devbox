@@ -508,17 +508,32 @@ const onRollers = (lift: number, count: number) =>
     } satisfies Pose;
   });
 
-const onTable = ([x, y, z]: Vec3, columns: number, count: number) =>
-  Array.from({ length: Math.max(columns * 2, count + 2) }, (_, index) => {
-    const row = Math.floor(index / columns) % 2;
+const onTable = ([x, y, z]: Vec3, columns: number, count: number) => {
+  const cells = Array.from({ length: columns * 2 }, (_, index) => ({
+    column: index % columns,
+    row: Math.floor(index / columns),
+  })).toSorted(
+    (one, other) =>
+      ((one.column + one.row) % 2) - ((other.column + other.row) % 2)
+  );
 
-    return {
-      x: x + ((index % columns) - (columns - 1) / 2) * TABLE.step + 0.25,
-      y: y + Math.floor(index / (columns * 2)) * 0.27,
-      yaw: (index % 3) * 0.12 - 0.12,
-      z: z + (row === 0 ? 0.2 : -0.2) + (index % 2) * 0.04,
-    } satisfies Pose;
-  });
+  return Array.from(
+    { length: Math.max(cells.length, count + 2) },
+    (_, index) => {
+      const { column, row } = cells[index % cells.length] ?? {
+        column: 0,
+        row: 0,
+      };
+
+      return {
+        x: x + (column - (columns - 1) / 2) * TABLE.step + 0.25,
+        y: y + Math.floor(index / cells.length) * 0.27,
+        yaw: (index % 3) * 0.12 - 0.12,
+        z: z + (row === 0 ? -0.2 : 0.2) + (column % 2) * 0.04,
+      } satisfies Pose;
+    }
+  );
+};
 
 const freshFor = (scene: Scene, ratio: number, before: Floor | null) => {
   const machines = machinesOf(scene).map(

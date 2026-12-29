@@ -1,4 +1,13 @@
-import { InstancedMesh, Matrix4, SkinnedMesh, Vector3 } from "three";
+import {
+  BufferGeometry,
+  InstancedMesh,
+  Matrix4,
+  Raycaster,
+  SkinnedMesh,
+  Vector2,
+  Vector3,
+} from "three";
+import type { Object3D } from "three";
 
 import { OWN_CHOICES } from "@/lib/factory-look";
 import { createRun } from "@/world/engine/run";
@@ -77,4 +86,61 @@ export const placesOf = (
 
     return new Vector3(...at).applyMatrix4(matrix);
   });
+};
+
+const isGeometry = (each: unknown): each is BufferGeometry =>
+  each instanceof BufferGeometry;
+
+const inksOf = (each: Object3D, name: string) => {
+  const geometry = "geometry" in each ? each.geometry : null;
+
+  return each.name !== "glass" &&
+    isGeometry(geometry) &&
+    geometry.hasAttribute(name)
+    ? geometry.getAttribute(name)
+    : null;
+};
+
+const GAMMA = 2.2;
+const GREEN = 0.7152;
+const RED = 0.2126;
+
+/**
+ * Looks at points of `run` as a person does. For each it says what is there, the nearest first: its name
+ * and how light it is by night or by day. Glass is not among it.
+ */
+export const eyesOn = (
+  { camera, root }: Pick<Run, "camera" | "root">,
+  isNight: boolean
+) => {
+  const ray = new Raycaster();
+
+  root.updateMatrixWorld(true);
+  root.traverse((each) => {
+    if (isSkinned(each)) {
+      each.computeBoundingSphere();
+    }
+  });
+
+  return (at: Vector3) => {
+    const { x, y } = at.clone().project(camera);
+
+    ray.setFromCamera(new Vector2(x, y), camera);
+
+    return ray.intersectObject(root).flatMap(({ face, object }) => {
+      const inks = inksOf(object, isNight ? "aNight" : "aDay");
+
+      if (inks === null || face === null || face === undefined) {
+        return [];
+      }
+
+      const [red = 0, green = 0, blue = 0] = [0, 1, 2].map(
+        (channel) => inks.getComponent(face.a, channel) ** GAMMA
+      );
+
+      const light = RED * red + GREEN * green + (1 - RED - GREEN) * blue;
+
+      return [{ light, name: object.name }];
+    });
+  };
 };

@@ -6,6 +6,7 @@ import { createMesher } from "@/world/town/mesher";
 import type { Mesher } from "@/world/town/mesher";
 
 const { PI } = Math;
+const COVER = 0x28_74_b6;
 
 const made = (atlas: HouseAtlas, make: (m: Mesher) => void) => {
   const m = createMesher(atlas.white);
@@ -18,25 +19,30 @@ const made = (atlas: HouseAtlas, make: (m: Mesher) => void) => {
 /** A piece of work: a stack of folders with a band round it. */
 export const parcelGeometry = (atlas: HouseAtlas) =>
   made(atlas, (m) => {
-    for (const [index, [ink, turn]] of [
-      [0x3f_8f_c4, 0.05],
-      [0xf4_a8_3a, -0.05],
-      [0x2f_9a_84, 0.03],
-      [0xf4_a8_3a, -0.02],
-    ].entries()) {
-      m.box([0.44, 0.058, 0.32], ink ?? HOUSE.paper, {
+    for (const [index, [ink, turn]] of (
+      [
+        [HOUSE.marigold, 0.05],
+        [COVER, -0.05],
+        [0x2f_9a_84, 0.03],
+        [COVER, -0.02],
+      ] as const
+    ).entries()) {
+      m.box([0.46, 0.058, 0.34], ink, {
         at: [0, 0.031 + index * 0.066, 0],
         bevel: 0.012,
-        turn: [0, turn ?? 0, 0],
+        turn: [0, turn, 0],
       });
-      m.box([0.41, 0.02, 0.3], 0xff_ff_ff, {
-        at: [0.01, 0.064 + index * 0.066, 0],
-        turn: [0, turn ?? 0, 0],
-      });
+
+      if (index > 0) {
+        m.box([0.42, 0.02, 0.31], 0xff_ff_ff, {
+          at: [0.01, index * 0.066 - 0.002, 0],
+          turn: [0, turn, 0],
+        });
+      }
     }
 
-    m.box([0.05, 0.28, 0.336], HOUSE.teal, { at: [-0.13, 0.138, 0] });
-    m.box([0.17, 0.012, 0.13], HOUSE.paper, { at: [0.07, 0.262, 0.03] });
+    m.box([0.07, 0.275, 0.356], HOUSE.marigold, { at: [-0.12, 0.134, 0] });
+    m.box([0.12, 0.012, 0.09], HOUSE.paper, { at: [0.09, 0.262, 0.05] });
   });
 
 /** The sign somebody holds over the railing who waits for a person: round, on a stick. */
