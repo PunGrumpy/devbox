@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** The worlds a person can have the Factory drawn as. */
-export const WORLDS = ["market", "boxes"] as const;
+export const WORLDS = ["market", "boxes", "hq"] as const;
 
 export type WorldId = (typeof WORLDS)[number];
 
@@ -72,7 +72,7 @@ const own = choicesSchema.optional().catch(OWN_CHOICES);
 
 const lookSchema = z.object({
   light: z.enum(LIGHTS).catch("page"),
-  of: z.object({ boxes: own, market: own }).catch({}),
+  of: z.object({ boxes: own, hq: own, market: own }).catch({}),
   pace: z.enum(PACES).catch("lively"),
   v: z.literal(1).catch(1),
   world: z.enum(WORLDS).catch("market"),
@@ -90,6 +90,12 @@ export const PRESETS = [
     look: { light: "page", of: {}, pace: "lively", v: 1, world: "market" },
     name: "Night market",
     says: "Each machine is a stall, and your agents keep it.",
+  },
+  {
+    id: "headquarters",
+    look: { light: "page", of: {}, pace: "lively", v: 1, world: "hq" },
+    name: "Headquarters",
+    says: "Each machine is a corner of the top floor, and your agents work there.",
   },
   {
     id: "neon-market",

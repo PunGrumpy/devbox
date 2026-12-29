@@ -103,6 +103,7 @@ describe("how the Factory is drawn", () => {
   test("is still a preset until something in it is the person's own", () => {
     expect(PRESETS.map(({ look }) => presetOf(look))).toEqual([
       "night-market",
+      "headquarters",
       "neon-market",
       "box-works",
       "blueprint",
