@@ -3,7 +3,7 @@ import {
   manifestOf,
   MAX_VERSIONS,
 } from "../../../packages/machine/src/dotfiles";
-import type { DotSet } from "../../../packages/machine/src/dotfiles";
+import type { DotLists, DotSet } from "../../../packages/machine/src/dotfiles";
 import type { Dataset } from "./datasets";
 
 const SHELL = new URL("../../../packages/cli/shell/", import.meta.url);
@@ -31,6 +31,8 @@ export interface Version extends Said {
 
 export interface Named {
   readonly id: string;
+  /** The agents, skills and tools beside the files, or those of the newest version where nobody saved since. */
+  readonly lists?: DotLists;
   readonly name: string;
   /** The newest first. */
   readonly versions: readonly Version[];
@@ -40,6 +42,8 @@ export interface Named {
 export interface Has {
   readonly at: string;
   readonly changed: readonly string[];
+  /** The hash of what it was given, where that is not the hash of the version. */
+  readonly given?: string;
   readonly hash: string;
   readonly later: boolean;
   readonly more: number;

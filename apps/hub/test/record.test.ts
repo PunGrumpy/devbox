@@ -22,8 +22,15 @@ const READS = new Set(
   )
 );
 
+const NOT_RECORDED = new Set([
+  ...READS,
+  "read-dotfiles",
+  "setup-changes",
+  "setups",
+]);
+
 const RECORDED = entriesOf(new URL("roles.ts", HUB), "LEAST").flatMap(
-  ([name]) => (READS.has(name) || name === "read-dotfiles" ? [] : [name])
+  ([name]) => (NOT_RECORDED.has(name) ? [] : [name])
 );
 
 const titled = (action: string, about: Change["about"] = {}) =>
@@ -41,7 +48,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(48);
+    expect(RECORDED).toHaveLength(51);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -129,8 +136,33 @@ describe("what a change says it was", () => {
       { dotfiles: "Everyday", on: "edge-7", version: "12" },
       "Give version 12 of dotfiles Everyday to edge-7",
     ],
+    ["add-setup", { setup: "Everyday" }, "Make setup Everyday"],
+    ["change-setup", { setup: "Everyday" }, "Change setup Everyday"],
+    ["remove-setup", { setup: "Everyday" }, "Stop sharing setup Everyday"],
   ])("says %s of %o as %s", (action, about, title) => {
     expect(titled(action, about)).toBe(title);
+  });
+
+  test.each([
+    [{}, null],
+    [{ added: "go", left: "edge-7" }, "Adds go. No longer shared by edge-7"],
+    [
+      { dropped: "claude_work,codex_team,+24", name: "Mine" },
+      "Now called Mine. Takes out claude_work, codex_team and 24 more",
+    ],
+    [
+      { joined: "edge-7,core-4", kept: "rust" },
+      "Kept for one machine: rust. Shared by edge-7 and core-4",
+    ],
+  ])("says of a change of a setup with %o %p", (about, detail) => {
+    expect(
+      changeDetail(
+        change(1, {
+          about: { setup: "Everyday", ...about },
+          action: "change-setup",
+        })
+      )
+    ).toBe(detail);
   });
 
   test("names what a machine was given, and the backup a database came from", () => {

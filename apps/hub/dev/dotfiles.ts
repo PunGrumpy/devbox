@@ -4,7 +4,9 @@ import { AGENTS, TOOLS } from "@/lib/recipe";
 import { skillRefOf } from "@/lib/skills";
 
 import {
+  hashOf,
   isSameName,
+  manifestOf,
   MAX_HUB_BYTES,
   MAX_SETS,
   MAX_VERSIONS,
@@ -17,6 +19,7 @@ import {
 } from "../../../packages/machine/src/dotfiles";
 import type {
   DotFile,
+  DotLists,
   DotSet,
   Trouble,
 } from "../../../packages/machine/src/dotfiles";
@@ -56,7 +59,7 @@ const codes = new Map<string, Coded>();
 const words = z.array(z.string());
 
 const addingSchema = z.object({
-  agents: words,
+  agents: words.optional(),
   files: z.array(
     z.union([
       z.object({ path: z.string(), runs: z.boolean(), text: z.string() }),
@@ -71,13 +74,13 @@ const addingSchema = z.object({
   notSecret: z
     .array(z.object({ line: z.number(), path: z.string() }))
     .optional(),
-  skills: words,
-  tools: words,
+  skills: words.optional(),
+  tools: words.optional(),
   what: z.string(),
 });
 
 const changingSchema = addingSchema.extend({
-  from: z.number().int().min(1).max(1_000_000),
+  from: z.number().int().min(0).max(1_000_000),
   name: z.string().optional(),
 });
 
@@ -140,13 +143,30 @@ const versionIn = (sets: readonly Named[], id: string, n: string) => {
 
   return version === undefined
     ? refuse(HTTP_NOT_FOUND, NO_VERSION)
-    : { name: held.name, version };
+    : { held, version };
+};
+
+const NO_LISTS = { agents: [], skills: [], tools: [] } satisfies DotLists;
+
+const listsOf = ({ lists, versions }: Named) =>
+  lists ?? versions[0]?.set ?? NO_LISTS;
+
+const givenOf = (named: Named, { set }: Version) => {
+  const { agents, skills, tools } = listsOf(named);
+
+  return { agents, skills, tools, files: set.files } satisfies DotSet;
 };
 
 const wholeOf = async (
-  { agents, files, skills, tools }: Adding | Changing,
+  { files, ...body }: Adding | Changing,
   sets: readonly Named[]
 ) => {
+  const {
+    agents = [],
+    skills = [],
+    tools = [],
+  } = "from" in body ? NO_LISTS : body;
+
   const wanted = new Set(
     files.flatMap((file) => ("sha256" in file ? [file.sha256] : []))
   );
@@ -277,7 +297,10 @@ const noRoom = (sets: readonly Named[], saved: Named, isNew: boolean) => {
 
 const newId = () => crypto.randomUUID().replaceAll("-", "").slice(-12);
 
-const withVersion = (
+const hashOfFiles = async ({ files }: DotSet) =>
+  await hashOf(await manifestOf({ ...NO_LISTS, files }));
+
+const withVersion = async (
   was: Named | null,
   version: Version,
   { machines }: Shelf
@@ -285,7 +308,10 @@ const withVersion = (
   const versions = was?.versions ?? [];
   const [newest] = versions;
 
-  if (newest?.hash === version.hash) {
+  if (
+    newest !== undefined &&
+    (await hashOfFiles(newest.set)) === version.hash
+  ) {
     return versions;
   }
 
@@ -343,17 +369,23 @@ const saved = async (
   was: Named | null,
   shelf: Shelf
 ) => {
-  const version = await versionOf(set, {
-    at: new Date().toISOString(),
-    by: "made-up-user",
-    n: (was?.versions[0]?.n ?? 0) + 1,
-    what: body.what,
-  });
+  const { files, ...lists } = set;
+
+  const version = await versionOf(
+    { ...NO_LISTS, files },
+    {
+      at: new Date().toISOString(),
+      by: "made-up-user",
+      n: (was?.versions[0]?.n ?? 0) + 1,
+      what: body.what,
+    }
+  );
 
   return {
     id: was?.id ?? newId(),
+    lists: was === null ? lists : listsOf(was),
     name: body.name ?? was?.name ?? "",
-    versions: withVersion(was, version, shelf),
+    versions: await withVersion(was, version, shelf),
   } satisfies Named;
 };
 
@@ -409,7 +441,13 @@ const listing = (request: Request, { machines, sets }: Shelf) =>
   Response.json({
     canSave: hasStoreKey(request),
     machines: [...machines]
-      .map(([name, { at, hash, set }]) => ({ at, hash, name, set }))
+      .map(([name, { at, hash, set, given = hash }]) => ({
+        at,
+        given,
+        hash,
+        name,
+        set,
+      }))
       .toSorted((a, b) => (a.name < b.name ? -1 : 1)),
     sets: [
       ...sets.map(({ id, name, versions }) => ({
@@ -448,14 +486,14 @@ const oneVersion = (
     return found;
   }
 
-  const { name, version } = found;
+  const { held, version } = found;
 
   if (what === undefined) {
     return Response.json({
       id,
-      name,
+      name: held.name,
       ...shownVersion(version),
-      ...version.set,
+      ...givenOf(held, version),
     });
   }
 
@@ -527,8 +565,9 @@ export const dotfilesRoute = async (request: Request, ...path: string[]) => {
     : oneVersion(request, shelf, path);
 };
 
-const hadBy = (id: string, { hash, n, set }: Version) =>
+const hadBy = (id: string, { hash, n, set }: Version, given: string) =>
   ({
+    given,
     hash,
     at: new Date().toISOString(),
     changed: [],
@@ -572,27 +611,30 @@ export const takeDotfiles = async (request: Request) => {
     return found;
   }
 
-  const { name, version } = found;
+  const { held, version } = found;
+  const set = givenOf(held, version);
+  const hash = await hashOf(await manifestOf(set));
 
   if (machine !== undefined) {
     shelves.set(dataset, {
       ...shelf,
-      machines: new Map(shelf.machines).set(machine, hadBy(id, version)),
+      machines: new Map(shelf.machines).set(machine, hadBy(id, version, hash)),
     });
   }
 
   return Response.json({
     id,
     n,
-    name,
-    hash: version.hash,
+    hash,
+    name: held.name,
     hub: HUB_KEY,
-    ...version.set,
+    ...set,
   });
 };
 
-const saysOf = ({ at: _at, changed, own, ...has }: Has) => ({
+const saysOf = ({ at: _at, changed, given, own, ...has }: Has) => ({
   ...has,
+  hash: given ?? has.hash,
   changed: [...changed],
   hub: HUB_KEY,
   own: [...own],

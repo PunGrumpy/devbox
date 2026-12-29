@@ -5,6 +5,8 @@ import { createSetNames } from "@/lib/dotfiles-names";
 import { promptOf } from "@/lib/dotfiles-prompt";
 import { standingsOf, standingText } from "@/lib/dotfiles-standing";
 
+import { machine } from "./support/machine";
+
 const file = (path: string, text: string) => ({ path, text, runs: false });
 
 const TOML = ".config/starship.toml";
@@ -114,6 +116,40 @@ describe("the machines that use a set", () => {
       ["cloud-2", "Version 8, 2 behind"],
       ["box-1", "Newest"],
     ]);
+  });
+
+  test("say what changed of what they were given, which is not the version's own hash where lists came with it", () => {
+    const had = machineAt("box-1", "hash-12");
+
+    const changed = (given: string | undefined, hash: string) => {
+      const box = machine("box-1", {
+        dotfiles: {
+          hash,
+          changed: [TOML],
+          hub: null,
+          later: false,
+          more: 2,
+          own: [],
+          set: SET.id,
+          version: 10,
+        },
+      });
+
+      const shelf = {
+        ...SHELF,
+        machines: [given === undefined ? had : { ...had, given }],
+      } satisfies Shelf;
+
+      return standingsOf(SET, shelf, [box]).map(standingText);
+    };
+
+    expect(changed(undefined, had.hash)).toEqual([
+      "Newest, 3 files changed there",
+    ]);
+    expect(changed("with-lists", "with-lists")).toEqual([
+      "Newest, 3 files changed there",
+    ]);
+    expect(changed("with-lists", had.hash)).toEqual(["Newest"]);
   });
 });
 

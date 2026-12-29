@@ -21,6 +21,8 @@ const member = () => "member" as const;
 
 const owner = () => "owner" as const;
 
+const viewer = () => "viewer" as const;
+
 // WARNING: the hub decides, in packages/cli/src/hub/roles.ts, and roles.test.ts holds this to it.
 const LEAST = {
   "accept-request": owner,
@@ -30,6 +32,7 @@ const LEAST = {
   "add-invite": owner,
   "add-notice-place": owner,
   "add-person": owner,
+  "add-setup": owner,
   apply: owner,
   "backup-database": ({ act }) => (act === "dump" ? "member" : "owner"),
   "backup-memory": ({ act }) => (act === "run" ? "member" : "owner"),
@@ -39,6 +42,7 @@ const LEAST = {
   "change-door": owner,
   "change-notice-place": owner,
   "change-role": owner,
+  "change-setup": owner,
   "code-for-dotfiles": owner,
   "connect-cloudflare": owner,
   connections: owner,
@@ -67,9 +71,12 @@ const LEAST = {
   "remove-notice-place": owner,
   "remove-person": owner,
   "remove-project": owner,
+  "remove-setup": owner,
   "replace-agent-token": owner,
   "restart-unit": member,
   "save-dotfiles": owner,
+  "setup-changes": viewer,
+  setups: viewer,
   "sign-in": owner,
   "take-down": owner,
   "test-notice-place": owner,
