@@ -65,7 +65,7 @@ When the machine stops halfway through a change, the next `devbox serve` or `dev
 
 The hub refuses these, and the machine refuses them again by itself:
 
-- **A path out of home**, or one where SSH keys, sign-ins, devbox's own files or programs that start by themselves are, such as `.ssh`, `.claude`, `.aws`, `.netrc`, `.npmrc`, `.config/gh`, `.config/devbox`, `.config/systemd` and `Library/LaunchAgents`.
+- **A path out of home**, or one where SSH keys, sign-ins, devbox's own files, programs that start by themselves or the environment of every program are, such as `.ssh`, `.claude`, `.aws`, `.azure`, `.netrc`, `.npmrc`, `.config/gh`, `.config/gcloud`, `.config/devbox`, `.config/systemd` and `Library/LaunchAgents`.
 - **A key**, such as a private key or a token of GitHub, AWS, Slack or an agent's provider. The refusal names the file and the line, and never repeats it.
 - **More** than 256 KB in a file, 1 MB or 200 files in a set, 100 skills, 20 sets on a hub, or 64 MB for all of them.
 
