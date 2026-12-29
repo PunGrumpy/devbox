@@ -111,6 +111,10 @@ type Instead = (asked: AskedAt) => Reply | null;
 
 const answersNone: Instead = () => null;
 
+const nobody = async () => {
+  await Promise.resolve();
+};
+
 const named = (name: string) =>
   [
     ...document.querySelectorAll<HTMLElement>("a, button, [role^=menuitem]"),
@@ -146,14 +150,16 @@ const asSent = ({ chosen, ...machine }: Machine) => ({
  * copies and sign-ins. `instead` answers in the place of all of these, `make` keeps a setup before
  * the page opens, and `saves` is what the page asked the hub to keep, in order. `elsewhere` is a
  * change of another owner, which the page hears of with `hears`. `meanwhile` runs once, before the
- * hub answers what the page asks it to keep next, and `hasNow` is what the machines report by then.
+ * hub answers what the page asks it to keep next, `justAfter` once the hub kept that and before the
+ * page hears of it, and `hasNow` is what the machines report by then.
  */
 export const setupsPage = (width = 1440, height = 900) => {
   let at = "";
   let machines: readonly Machine[] = [];
   let role: Role = "owner";
   let instead = answersNone;
-  let meanwhile: (() => Promise<void>) | null = null;
+  let meanwhile = nobody;
+  let justAfter = nobody;
   let asked: AskedAt[] = [];
   const ends = new Map<string, CopyEnd>();
 
@@ -176,14 +182,21 @@ export const setupsPage = (width = 1440, height = 900) => {
 
   const answered = async (path: string, { body, method }: Asked) => {
     if (path.startsWith(SETUPS)) {
-      if (method !== "GET" && meanwhile !== null) {
-        const run = meanwhile;
-
-        meanwhile = null;
-        await run();
+      if (method === "GET") {
+        return await askSetups(method, path, body);
       }
 
-      return await askSetups(method, path, body);
+      const [before, after] = [meanwhile, justAfter];
+
+      meanwhile = nobody;
+      justAfter = nobody;
+      await before();
+
+      const answer = await askSetups(method, path, body);
+
+      await after();
+
+      return answer;
     }
 
     if (path === "/api/machines") {
@@ -261,7 +274,8 @@ export const setupsPage = (width = 1440, height = 900) => {
     asked = [];
     ends.clear();
     instead = answersNone;
-    meanwhile = null;
+    meanwhile = nobody;
+    justAfter = nobody;
     machines = [];
     role = "owner";
   });
@@ -302,6 +316,9 @@ export const setupsPage = (width = 1440, height = 900) => {
     },
     instead: (answers: Instead) => {
       instead = answers;
+    },
+    justAfter: (run: () => Promise<void>) => {
+      justAfter = run;
     },
     kept: async () => {
       const answer = await requestSetups(async () => {

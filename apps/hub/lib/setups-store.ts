@@ -49,7 +49,8 @@ const withOnTop = (
 /**
  * The setups of the hub as a list React can follow, asked for again while a page shows it. What the
  * hub answers to a change goes on top at once, and stays there until a list asked for after it lands
- * (`isPast`), so nothing a person did goes back for a moment.
+ * (`isPast`), so nothing a person did goes back for a moment. `share` answers with the new setup as
+ * the hub lists it by then, or with null where the hub does not say.
  */
 export const createSetupsStore = (
   { edit, list, share, stop }: Requests,
@@ -112,6 +113,22 @@ export const createSetupsStore = (
     }
   };
 
+  const listed = async (id: string) => {
+    await heard.refresh();
+
+    const shown = heard.getState().rows ?? [];
+    const here = shown.find((setup) => setup.id === id);
+
+    if (here !== undefined) {
+      return here;
+    }
+
+    const answer = await list();
+    const setups = answer.ok ? answer.value.setups : [];
+
+    return setups.find((setup) => setup.id === id) ?? null;
+  };
+
   const minded = <Value>(outcome: OpOutcome<Value>) => {
     if (!outcome.ok && outcome.signedOut) {
       onSignedOut();
@@ -137,11 +154,13 @@ export const createSetupsStore = (
     share: async (asked: SetupAsked) => {
       const outcome = minded(await share(asked));
 
-      if (outcome.ok) {
-        await heard.refresh();
+      if (!outcome.ok) {
+        return outcome;
       }
 
-      return outcome;
+      const { id } = outcome.value;
+
+      return { ...outcome, value: { id, setup: await listed(id) } };
     },
     stop: async (id: string) => {
       const outcome = minded(await stop(id));

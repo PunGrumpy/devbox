@@ -216,15 +216,15 @@ const useShare = ({ into, linked }: SideProps) => {
   const [sharing, setSharing] = useState<Sharing>({ kind: "idle" });
 
   const keep = async (name: string) => {
-    if (into !== null) {
-      return await setupsStore.edit(into.id, fillingOf(linked));
+    if (into === null) {
+      return await setupsStore.share(makingOf(linked, name));
     }
 
-    const made = await setupsStore.share(makingOf(linked, name));
+    const kept = await setupsStore.edit(into.id, fillingOf(linked));
 
-    return made.ok
-      ? { ...made, value: { ...linked.draft, id: made.value.id } }
-      : made;
+    return kept.ok
+      ? { ...kept, value: { id: into.id, setup: kept.value } }
+      : kept;
   };
 
   return {
@@ -240,14 +240,16 @@ const useShare = ({ into, linked }: SideProps) => {
         return;
       }
 
+      const { id, setup } = outcome.value;
+
       setSharing({ kind: "idle" });
-      handOut(linked.told, outcome.value);
+
+      if (setup !== null) {
+        handOut(linked.told, setup);
+      }
 
       if (isHere()) {
-        router.navigate(
-          { id: outcome.value.id, kind: "setup" },
-          { replace: true }
-        );
+        router.navigate({ id, kind: "setup" }, { replace: true });
       }
     },
     sharing,

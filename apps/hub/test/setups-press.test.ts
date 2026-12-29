@@ -3,10 +3,13 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 import type { Machine } from "@/lib/machines";
 
 import { thing } from "../../../packages/cli/test/support/setups";
-import type { SetupAsked } from "../../../packages/machine/src/setup";
+import type {
+  SetupAsked,
+  SetupEdit,
+} from "../../../packages/machine/src/setup";
 import { agree, question } from "./support/buttons";
 import { setUp } from "./support/copying";
-import { setupsPage } from "./support/setups-page";
+import { refused, setupsPage } from "./support/setups-page";
 import {
   fresh,
   half,
@@ -187,6 +190,51 @@ test("a press shares nothing that another owner took out of the list before it",
   await page.submit("Share on 2 machines");
 
   expect(went()).toEqual([{ ...codexTo(laptop), tools: ["go"] }]);
+});
+
+describe("a new setup shares what the hub lists by then", () => {
+  const { desk, laptop } = fresh();
+
+  const get = (...tools: string[]) => [{ ...codexTo(laptop), tools }];
+
+  const CHANGES: readonly (readonly [string, SetupEdit, readonly unknown[]])[] =
+    [
+      [
+        "once a tool is taken out",
+        { drop: [{ id: "go", kind: "tool" }] },
+        get(),
+      ],
+      ["once a machine is taken out", { leave: [laptop] }, []],
+      ["while nobody changed it", {}, get("go")],
+    ];
+
+  test.each(CHANGES)("%s", async (_, edit, gets) => {
+    await page.open("#/setups", { has: [whole(desk), half(laptop)] });
+    page.justAfter(async () => {
+      const [made] = await page.kept();
+
+      await page.elsewhere(made?.id ?? "", edit);
+    });
+    await page.submit("Share on 2 machines");
+
+    expect<readonly unknown[]>(went()).toEqual(gets);
+  });
+
+  test("and nothing while the hub does not say", async () => {
+    await page.open("#/setups", { has: [whole(desk), half(laptop)] });
+    page.justAfter(async () => {
+      await Promise.resolve();
+      page.instead(({ method, path }) =>
+        method === "GET" && path === "/api/setups"
+          ? refused(503, "The hub is away.")
+          : null
+      );
+    });
+    await page.submit("Share on 2 machines");
+
+    expect(page.saves()).toHaveLength(1);
+    expect(went()).toEqual([]);
+  });
 });
 
 describe("the machine that gets it first", () => {
