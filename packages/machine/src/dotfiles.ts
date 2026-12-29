@@ -203,7 +203,7 @@ export interface Secret {
 export const SECRET_BELONGS =
   "Keep it on that machine, in a line of your own in ~/.zshrc, or have a command there ask your password manager";
 
-// WARNING: the hub reads up to 1 MB of these for whoever may save, so each takes time linear in the line. dotfiles.test.ts holds them to it.
+// WARNING: the hub reads up to 1 MB of these for whoever may save, so each takes time linear in the line. dotfiles-rules.test.ts holds them to it.
 const KEYS: readonly (readonly [kind: string, looks: RegExp])[] = [
   ["a private key", /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY/u],
   [
