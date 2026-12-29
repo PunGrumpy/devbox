@@ -16,7 +16,7 @@ import type { HubSettings } from "@/lib/hub-settings";
 import type { SettingsSection } from "@/lib/route";
 import type { Offers } from "@/lib/search";
 import { followTheme, PAGE_COLOR } from "@/lib/theme";
-import { themePreference } from "@/lib/view";
+import { hiddenAreas, themePreference } from "@/lib/view";
 
 import { settledStep, step } from "./support/step";
 
@@ -84,6 +84,7 @@ afterEach(async () => {
   document.body.replaceChildren();
   document.head.replaceChildren();
   themePreference.choose("system");
+  hiddenAreas.choose("");
 });
 
 afterAll(async () => {
@@ -192,6 +193,114 @@ describe("what is the person's own", () => {
     await opened("appearance");
 
     expect(asked).toEqual([]);
+  });
+});
+
+const switches = (page: HTMLElement) => [
+  ...page.querySelectorAll<HTMLInputElement>('input[role="switch"]'),
+];
+
+const nameOf = (control: Element) => control.getAttribute("aria-label");
+
+const isOff = (control: Element | undefined) =>
+  control?.getAttribute("aria-disabled") === "true";
+
+const switchOf = (page: HTMLElement, name: string) => {
+  const found = switches(page).find((each) => nameOf(each) === name);
+
+  if (found === undefined) {
+    throw new Error(`there is no switch for ${name}`);
+  }
+
+  return found;
+};
+
+const taken = (page: HTMLElement) =>
+  switches(page).flatMap((each) => (each.checked ? [] : [nameOf(each)]));
+
+describe("which pages the sidebar lists", () => {
+  test("there is a switch for each page this hub has but Home, Needs a look and Settings", async () => {
+    const page = await opened("appearance");
+
+    expect(switches(page).map(nameOf)).toEqual([
+      "Activity",
+      "Machines",
+      "Setups",
+      "Factory",
+      "Backups",
+      "Storage",
+      "Topology",
+      "Marketplace",
+    ]);
+
+    const all = await opened("appearance", { offers: new Set(["projects"]) });
+
+    expect(switches(all).map(nameOf)).toContain("Databases");
+  });
+
+  test("a switch takes one page out and puts it back, and the browser keeps it", async () => {
+    const page = await opened("appearance");
+
+    await step(() => {
+      switchOf(page, "Topology").click();
+    });
+    await step(() => {
+      switchOf(page, "Backups").click();
+    });
+
+    expect(taken(page)).toEqual(["Backups", "Topology"]);
+    expect(localStorage.getItem("devbox.hidden")).toBe("#/topology #/backups");
+    expect(taken(await opened("appearance"))).toEqual(["Backups", "Topology"]);
+
+    await step(() => {
+      switchOf(page, "Topology").click();
+    });
+
+    expect(localStorage.getItem("devbox.hidden")).toBe("#/backups");
+  });
+
+  test("one button puts them all back and keeps focus, with nothing to do while they are all there", async () => {
+    const page = await opened("appearance");
+    const all = button(page, "Show all");
+
+    expect(isOff(all)).toBe(true);
+
+    await step(() => {
+      switchOf(page, "Topology").click();
+      switchOf(page, "Factory").click();
+    });
+
+    expect(isOff(all)).toBe(false);
+
+    await step(() => {
+      all?.focus();
+      all?.click();
+    });
+
+    expect(taken(page)).toEqual([]);
+    expect(document.activeElement).toBe(all ?? null);
+    expect(isOff(all)).toBe(true);
+  });
+
+  test("Factory's switch says that its count goes with it, and no other does", async () => {
+    const page = await opened("appearance");
+
+    const said = switches(page).flatMap((each) => {
+      const about = each.getAttribute("aria-describedby");
+
+      return about === null
+        ? []
+        : [
+            [
+              nameOf(each),
+              document.querySelector(`[id="${about}"]`)?.textContent,
+            ],
+          ];
+    });
+
+    expect(said).toEqual([
+      ["Factory", "Its count of agents that need you goes with it."],
+    ]);
   });
 });
 

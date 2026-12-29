@@ -25,6 +25,7 @@ const { useSearchKey } = await import("@/components/search");
 const { Select } = await import("@/components/select");
 const { FirstMenu } = await import("@/components/setup-add");
 const { RowMenu } = await import("@/components/setup-rows");
+const { HubFoot, Sidebar } = await import("@/components/sidebar");
 
 const idle = mock<() => void>();
 let root: Root | null = null;
@@ -66,6 +67,14 @@ const STOP = {
   tabIndex: 0,
 } as const satisfies Stop;
 
+const FOOT = {
+  failing: false,
+  onRefresh: idle,
+  onSignOut: idle,
+  signedInAs: null,
+  status: "Checked 2s ago",
+};
+
 const MENUS = [
   [
     "New",
@@ -93,6 +102,20 @@ const MENUS = [
       row={{ key: "codex", places: [], thing: CODEX }}
       setup={setupOf(["laptop", "desk-1"], [item("agent", "codex")])}
       stop={STOP}
+    />,
+  ],
+  ["The foot of the phone's menu", <HubFoot key="foot" {...FOOT} />],
+  [
+    "The sidebar's account",
+    <Sidebar
+      key="account"
+      {...FOOT}
+      machines={[]}
+      now={0}
+      offers={new Set()}
+      onJump={idle}
+      route={{ kind: "overview" }}
+      shortcut="Ctrl K"
     />,
   ],
 ] as const satisfies readonly (readonly [string, ReactNode])[];

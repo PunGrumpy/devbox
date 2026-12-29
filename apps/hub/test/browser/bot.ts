@@ -58,9 +58,43 @@ const freeOnFreshPage = async (page: Page, waits: readonly string[]) => {
   return waits.filter((each) => !busy.includes(each));
 };
 
-const touch = async (page: Page, step: Touch) => {
+const hold = async (page: Page, key: string) => {
+  const point = await page.evaluate((each) => bot.pointAt(each), key);
+  const away = await page.evaluate(() => bot.spotAt("page"));
+
+  if (point === null || away === null) {
+    return null;
+  }
+
+  const url = page.url();
+
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  const lit = await page.evaluate(() => bot.litRows());
+
+  await page.mouse.move(away.x, away.y);
+  await page.mouse.up();
+
+  if (lit.join(", ") !== key) {
+    return "a row that is held does not look like the current one";
+  }
+
+  return page.url() === url ? null : "a press that slid off its row opens it";
+};
+
+const touch = async (page: Page, step: Exclude<Touch, { do: "hold" }>) => {
   if (step.do === "key") {
     await page.keyboard.press(step.key);
+
+    return null;
+  }
+
+  if (step.do === "point") {
+    const spot = await page.evaluate((at) => bot.spotAt(at), step.at);
+
+    if (spot !== null) {
+      await page.mouse.move(spot.x, spot.y, { steps: 4 });
+    }
 
     return null;
   }
@@ -273,7 +307,9 @@ const move = async (tabs: Tabs, stage: Stage, step: Move) => {
 };
 
 const isStill = (step: Step) =>
-  step.do === "wait" || (step.do === "key" && !step.key.endsWith("Tab"));
+  step.do === "point" ||
+  step.do === "wait" ||
+  (step.do === "key" && !step.key.endsWith("Tab"));
 
 interface PlayOptions {
   /** Whether a break is one to play on past. */
@@ -297,10 +333,16 @@ export const play = async (
 
   const context = await browser.newContext({
     colorScheme: start.dark ? "dark" : "light",
+    reducedMotion: start.calm ? "reduce" : "no-preference",
     viewport: { height: HEIGHT, width: start.width },
   });
 
   await context.addInitScript({ content: inPage });
+  await context.addInitScript((hidden) => {
+    if (localStorage.getItem("devbox.hidden") === null) {
+      localStorage.setItem("devbox.hidden", hidden);
+    }
+  }, start.hidden);
 
   const tabs = openTabs(context, stage);
 
@@ -347,10 +389,17 @@ export const play = async (
       case "double":
       case "key":
       case "paste":
+      case "point":
       case "type": {
         const pressed = await touch(tabs.current().page, step);
 
         return { held: isStill(step) ? held : pressed, why: null };
+      }
+
+      case "hold": {
+        const why = await hold(tabs.current().page, step.on);
+
+        return { held: null, why: newIn([why]) };
       }
 
       case "back":

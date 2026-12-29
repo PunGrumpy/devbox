@@ -62,7 +62,7 @@ const RowView = ({ now, readable, row }: RowProps) => {
 
   return (
     <tr className="hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
-      <td>
+      <td data-narrow="name">
         <RowName
           about={`Release ${release.id} on ${machine}`}
           href={hrefOf(
@@ -80,7 +80,7 @@ const RowView = ({ now, readable, row }: RowProps) => {
           name={name}
         />
       </td>
-      <td>
+      <td data-narrow="state">
         {isAway(row) ? (
           <Offline />
         ) : (
@@ -100,7 +100,7 @@ const RowView = ({ now, readable, row }: RowProps) => {
       <td className="text-muted">
         <Clipped className="max-w-48">{release.askedBy}</Clipped>
       </td>
-      <td className="text-muted w-full">
+      <td className="text-muted @min-[40rem]:w-full" data-narrow="fact">
         <When at={release.askedAt} now={now} />
       </td>
     </tr>

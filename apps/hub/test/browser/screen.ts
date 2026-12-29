@@ -1,3 +1,4 @@
+import { wrongWithSide } from "./side";
 import { followFocus, unasked } from "./unasked";
 
 /** Something on the screen to press or type in, and the name that finds it again. */
@@ -6,6 +7,8 @@ export interface Target {
   readonly isMain: boolean;
   /** Whether it is on the page itself, and not in the sidebar or the top bar. */
   readonly isNear: boolean;
+  /** Whether it is a row of the sidebar's list. */
+  readonly isRow: boolean;
   readonly key: string;
   readonly kind: "field" | "press";
 }
@@ -158,6 +161,62 @@ const sideways = () => {
     `sideways scroll: ${widest === undefined ? "nothing seen" : aboutOf(widest)}`,
   ];
 };
+
+const PHONE_LIST_PX = 640;
+const NAME_PX = 48;
+
+const isShownAtAll = (cell: Element) => {
+  const said = document.createRange();
+
+  said.selectNodeContents(cell);
+
+  return said.getBoundingClientRect().width > 0;
+};
+
+const isSqueezed = (cell: Element) =>
+  [...cell.querySelectorAll(":not([data-part])")].some(
+    (part) =>
+      part.clientWidth > 0 &&
+      part.clientWidth < NAME_PX &&
+      part.scrollWidth > part.clientWidth &&
+      getComputedStyle(part).textOverflow === "ellipsis"
+  );
+
+const cutRows = () =>
+  [...document.querySelectorAll("table.flush-table")].flatMap((table) => {
+    const box = table.parentElement;
+
+    if (
+      box === null ||
+      box.clientWidth === 0 ||
+      box.clientWidth >= PHONE_LIST_PX
+    ) {
+      return [];
+    }
+
+    const about = plain(table.getAttribute("aria-label") ?? "");
+
+    const isCut = [...table.querySelectorAll("tr:has(> [data-narrow])")].some(
+      (row) =>
+        row.checkVisibility() &&
+        ["name", "state", "fact"].some((place) => {
+          const cell = row.querySelector(`[data-narrow=${place}]`);
+
+          return (
+            cell === null ||
+            !isShownAtAll(cell) ||
+            (place === "name" && isSqueezed(cell))
+          );
+        })
+    );
+
+    return [
+      ...(box.scrollWidth > box.clientWidth + 1
+        ? [`a list scrolls sideways on a phone: ${about}`]
+        : []),
+      ...(isCut ? [`a row hides its name, state or fact: ${about}`] : []),
+    ];
+  });
 
 const spilled = () =>
   [...document.querySelectorAll("[popover][data-open]")].flatMap((popup) =>
@@ -315,6 +374,7 @@ export const look = () => {
     faults: [
       ...nameless(),
       ...sideways(),
+      ...cutRows(),
       ...spilled(),
       ...endless(),
       ...unreadable(),
@@ -323,6 +383,7 @@ export const look = () => {
       ...standingsOutOfView(),
       ...lostIn(focus),
       ...unasked(),
+      ...wrongWithSide(),
     ],
     focus: focus === null ? null : aboutOf(focus),
     isOver: focus !== null && focus.closest(POPUPS) !== null,
@@ -335,6 +396,7 @@ export const look = () => {
               key,
               isMain: element.matches(MAIN),
               isNear: element.closest(`main, ${POPUPS}`) !== null,
+              isRow: element.matches(".side-list a"),
               kind: element.matches(TYPED) ? "field" : "press",
             } satisfies Target,
           ]
@@ -369,6 +431,17 @@ export const pointAt = (key: string) => {
 
   return isOpen(element) ? middleOf(element) : null;
 };
+
+const CLEAR = "rgba(0, 0, 0, 0)";
+
+/** The rows of the sidebar's list that are drawn with a fill. */
+export const litRows = () =>
+  shown.flatMap(({ element, key }) =>
+    element.matches(".side-list:not([inert]) a") &&
+    getComputedStyle(element).backgroundColor !== CLEAR
+      ? [key]
+      : []
+  );
 
 /** Pastes as a browser does, and says whether the page left the text for the field to take. */
 export const paste = (text: string) => {

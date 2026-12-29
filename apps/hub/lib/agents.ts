@@ -267,6 +267,10 @@ export const needsYou = ({ status }: Pick<FleetAgent, "status">) =>
 export const needCount = (fleet: Fleet) =>
   fleetAgents(fleet).filter(needsYou).length;
 
+/** How many agents need you, in words. */
+export const needsText = (count: number) =>
+  count === 1 ? "1 agent needs you" : `${count} agents need you`;
+
 const REASONS = [
   "offline",
   "t3Unread",

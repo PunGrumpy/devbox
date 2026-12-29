@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { Accounts } from "@/components/accounts";
@@ -12,9 +12,9 @@ import { Clipped } from "@/components/popover";
 import { Select } from "@/components/select";
 import { Setting, SettingCard } from "@/components/setting";
 import { useRowKeys } from "@/components/sidebar";
+import { useFades } from "@/components/use-fades";
 import { When } from "@/components/when";
 import { fleetAccounts } from "@/lib/accounts";
-import { fadesDown, setFades } from "@/lib/fade";
 import type { Machine } from "@/lib/machines";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -40,13 +40,10 @@ interface PickerProps {
   view: ListedUsers;
 }
 
-const fadeEnds = (box: HTMLElement) => {
-  setFades(box, fadesDown(box));
-};
-
 const UserList = ({ machine, view: { listed, picked } }: PickerProps) => {
   const nav = useRowKeys();
   const scroller = useRef<HTMLDivElement>(null);
+  const onScroll = useFades(scroller);
 
   useLayoutEffect(() => {
     const box = scroller.current;
@@ -57,28 +54,6 @@ const UserList = ({ machine, view: { listed, picked } }: PickerProps) => {
     }
   }, []);
 
-  useEffect(() => {
-    const box = scroller.current;
-
-    if (box === null) {
-      return () => null;
-    }
-
-    const observer = new ResizeObserver(() => {
-      fadeEnds(box);
-    });
-
-    for (const part of [box, box.firstElementChild]) {
-      if (part !== null) {
-        observer.observe(part);
-      }
-    }
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
   return (
     <nav
       aria-label={`Users of ${machine}`}
@@ -87,9 +62,7 @@ const UserList = ({ machine, view: { listed, picked } }: PickerProps) => {
     >
       <div
         className="scroll-fade-y relative max-h-[calc(100dvh-var(--stuck,0px)-10rem)] overflow-y-auto overscroll-contain"
-        onScroll={(event) => {
-          fadeEnds(event.currentTarget);
-        }}
+        onScroll={onScroll}
         ref={scroller}
       >
         <div className="flex flex-col gap-px">

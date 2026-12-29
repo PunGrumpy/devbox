@@ -41,8 +41,11 @@ export const TEXT_LINK =
 const ROW_LINK =
   "text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
 
-export const NAME_WIDTH = "max-w-[max(9rem,min(20rem,24cqw))]";
-export const LONG_WIDTH = "max-w-[max(11rem,min(32rem,40cqw))]";
+export const NAME_WIDTH =
+  "max-w-[max(9rem,min(20rem,24cqw))] @max-[40rem]:max-w-full";
+
+export const LONG_WIDTH =
+  "max-w-[max(11rem,min(32rem,40cqw))] @max-[40rem]:max-w-full";
 
 interface RowNameProps {
   /** What the row says of itself under its name. */
@@ -509,9 +512,14 @@ interface FlushTableProps extends PropsWithChildren {
  * A list page's table, flush to the main panel's edges with no frame of its own, under a rule:
  * 41 px heads that each carry a glyph, 52 px rows, rules between them. Where the person has larger
  * letters every row grows alike, and the gaps of a `ListRows` go by the height a drawn one has. Give
- * it a `FlushHead` and a `tbody`. On a phone it keeps every column and scrolls sideways, and fades
- * where there is more. It is a size container, so a row's link can reach across the whole row with
+ * it a `FlushHead` and a `tbody`. Where it is wider than its box it scrolls sideways, and fades where
+ * there is more. It is a size container, so a row's link can reach across the whole row with
  * `after:w-[100cqw]`, as a `RowName` does.
+ *
+ * On a phone it has no heads, and a row is two lines of the cells marked for it by `data-narrow`:
+ * `name` and `state`, over `fact` at the right. Where the name says nothing of itself, the cell
+ * marked `about` is under it. A `row-act` in the state, which is there to press, has a line of its
+ * own. Every other cell is left out, so what a row says there must not need its head.
  */
 export const FlushTable = ({ children, label }: FlushTableProps) => {
   const box = useRef<HTMLDivElement>(null);

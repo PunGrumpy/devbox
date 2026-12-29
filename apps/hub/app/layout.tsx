@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import type { PropsWithChildren } from "react";
 
 import { DataToggle } from "@/components/data-toggle";
+import { SET_SHELL } from "@/lib/first-paint";
 import { PAGE_COLOR } from "@/lib/theme";
 
 const sans = Geist({
@@ -34,8 +35,6 @@ export const metadata: Metadata = {
   description: "Every machine you own, and the agents, apps and runs on each.",
   robots: { follow: false, index: false },
 };
-
-const SET_SHELL = `try{const theme=localStorage.getItem("devbox.theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme}catch{}let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}const shell=document.querySelector(".shell");shell?.setAttribute("data-side",side);if(!/^(#\\/?)?$/.test(location.hash))shell?.setAttribute("data-elsewhere","")`;
 
 const RootLayout = ({ children }: PropsWithChildren) => (
   <html

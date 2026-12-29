@@ -21,6 +21,9 @@ const PAGES = {
   v: { kind: "activity", show: "all" },
 } satisfies Record<string, Route>;
 
+/** The key that folds the sidebar away and brings it back, on its own. */
+export const FOLD_KEY = "[";
+
 const LEAD = "g";
 
 const WAIT_MS = 1500;
@@ -28,7 +31,7 @@ const WAIT_MS = 1500;
 const NOT_LATIN = /^[^\p{ASCII}\p{Script=Latin}]$/u;
 
 const MARKS = new Map([
-  ["BracketLeft", "["],
+  ["BracketLeft", FOLD_KEY],
   ["Slash", "/"],
 ]);
 

@@ -199,12 +199,6 @@ const wakeAll = () => {
   wake(Number.POSITIVE_INFINITY);
 };
 
-const wakeOnKey = ({ key }: KeyboardEvent) => {
-  if (key !== "[") {
-    wakeAll();
-  }
-};
-
 const nextFrame = async () => {
   const { promise, resolve } = Promise.withResolvers<number>();
   requestAnimationFrame(resolve);
@@ -252,7 +246,7 @@ export const restWhile = async (move: () => void, browser = BROWSER) => {
 
   window.addEventListener("wheel", wakeAll, { once: true, passive: true });
   window.addEventListener("pointerdown", wakeAll, { once: true });
-  window.addEventListener("keydown", wakeOnKey, true);
+  window.addEventListener("keydown", wakeAll, true);
 
   turns += 1;
   const turn = turns;
@@ -265,6 +259,6 @@ export const restWhile = async (move: () => void, browser = BROWSER) => {
   if (turn === turns) {
     window.removeEventListener("wheel", wakeAll);
     window.removeEventListener("pointerdown", wakeAll);
-    window.removeEventListener("keydown", wakeOnKey, true);
+    window.removeEventListener("keydown", wakeAll, true);
   }
 };

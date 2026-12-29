@@ -4,6 +4,8 @@ import { calledIn, DATASETS } from "../../dev/datasets";
 import type { Dataset } from "../../dev/datasets";
 import { LONG_PROJECT } from "../../dev/projects";
 import type { Look } from "./screen";
+import { SPOTS } from "./side";
+import type { Spot } from "./side";
 import { FATES, ROLES_PLAYED } from "./stage";
 import type { Fate, Scene } from "./stage";
 import {
@@ -34,9 +36,13 @@ const SHOP = [
 /** How a run starts. */
 export interface Opening {
   readonly at: string;
+  /** Whether the person asked for less motion. */
+  readonly calm: boolean;
   readonly dark: boolean;
   readonly data: Dataset;
   readonly docker: Scene["docker"];
+  /** The pages the person took out of the sidebar before, as the browser keeps them. */
+  readonly hidden: string;
   /** Whether somebody else's deploy of shop is on its way by then. */
   readonly isDeploying: boolean;
   readonly role: Scene["role"];
@@ -45,8 +51,10 @@ export interface Opening {
 
 /** A step on what is on the screen. */
 export type Touch =
+  | { readonly do: "hold"; readonly on: string }
   | { readonly do: "click" | "double"; readonly on: string }
   | { readonly do: "key"; readonly key: string }
+  | { readonly do: "point"; readonly at: Spot }
   | {
       readonly do: "paste" | "type";
       readonly on: string;
@@ -97,6 +105,13 @@ const TURNS: ReadonlySet<string> = new Set([
 
 export const isTurn = (step: Step): step is Turn => TURNS.has(step.do);
 
+const HIDDEN = [
+  "",
+  "",
+  "#/topology #/agents",
+  "#/machines #/setups #/agents #/backups #/storage #/topology",
+] as const;
+
 const LONG_THINGS = new Map([
   ["shop", LONG_PROJECT],
   ["shop-db", LONG_DATABASE],
@@ -138,12 +153,14 @@ export const opening = (random: Random, isSetups = false) => {
   return {
     ...placing(random, isDeploying, isThere),
     isDeploying,
+    calm: random.chance(0.2),
     dark: random.chance(0.3),
     docker: isDeploying
       ? "there"
       : random.pick(["there", "there", "late", "none"]),
     role: random.chance(0.8) ? "owner" : random.pick(ROLES_PLAYED),
     width: random.pick(WIDTHS),
+    hidden: random.pick(HIDDEN),
   } satisfies Opening;
 };
 
@@ -195,6 +212,30 @@ const pressing = (random: Random, { targets }: Look) => {
     : clicking(random, target.key, 0.2);
 };
 
+const pointing = (random: Random) => () => ({
+  at: random.pick(SPOTS),
+  do: "point" as const,
+});
+
+const crossing = ({ targets }: Look) => {
+  const way = targets.find(
+    ({ isNear, key }) => !isNear && /^a (?:Back|Settings)/u.test(key)
+  );
+
+  return way === undefined
+    ? ({ do: "key", key: "[" } satisfies Touch)
+    : ({ do: "click", on: way.key } satisfies Touch);
+};
+
+const holding = (random: Random, { targets }: Look) => {
+  const rows = targets.filter(({ isRow }) => isRow);
+  const row = rows[random.int(rows.length)];
+
+  return row === undefined
+    ? ({ do: "key", key: "Tab" } satisfies Touch)
+    : ({ do: "hold", on: row.key } satisfies Touch);
+};
+
 const keying = (random: Random) => () => ({
   do: "key" as const,
   key: random.pick(KEYS),
@@ -205,8 +246,13 @@ const waiting = (random: Random) => () => ({
   ms: random.pick([300, 900, 2500]),
 });
 
-const around = (random: Random) =>
+const around = (random: Random, look: Look) =>
   random.pick<() => Step>([
+    () => crossing(look),
+    () => holding(random, look),
+    pointing(random),
+    pointing(random),
+    pointing(random),
     keying(random),
     keying(random),
     keying(random),
@@ -254,5 +300,5 @@ export const nextStep = (random: Random, look: Look, watches: boolean) => {
     return trouble(random);
   }
 
-  return random.chance(0.28) ? around(random) : pressing(random, look);
+  return random.chance(0.34) ? around(random, look) : pressing(random, look);
 };
