@@ -7,6 +7,8 @@ import { ENTRY_IDS, MARKET_SHOWS } from "@/lib/market-ids";
 import type { EntryId, MarketShow } from "@/lib/market-ids";
 import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
+import { STATIONS } from "@/lib/stations";
+import type { Station } from "@/lib/stations";
 import { ACTIVITY_SHOWS } from "@/lib/timeline";
 import type { ActivityShow } from "@/lib/timeline";
 import { nameOf, OUTSIDES, THING_KINDS, WAYS_IN } from "@/lib/topology";
@@ -133,6 +135,8 @@ export interface RestoreDraft {
 export type Route =
   | { kind: "activity"; show: ActivityShow }
   | {
+      /** The one station the page lists, or all of them when it is left out. */
+      at?: Station;
       kind: "agents";
       machine: string | null;
       /** The one status the page lists, or every status when it is left out. */
@@ -345,12 +349,17 @@ const activityOf = (query: string) => {
 const agentsOf = (query: string) => {
   const params = new URLSearchParams(query);
   const machine = params.get("machine") ?? "";
+  const at = STATIONS.find((each) => each === params.get("at"));
   const status = AGENT_STATUSES.find((each) => each === params.get("status"));
 
   const route: Extract<Route, { kind: "agents" }> = {
     kind: "agents",
     machine: machine === "" ? null : machine,
   };
+
+  if (at !== undefined) {
+    route.at = at;
+  }
 
   if (status !== undefined) {
     route.status = status;
@@ -682,10 +691,15 @@ export const parseRoute = (hash: string) =>
   parsePath(hash.replace(/^#\/?/u, ""));
 
 const agentsPath = ({
+  at,
   machine,
   status,
 }: Extract<Route, { kind: "agents" }>) => {
   const params = new URLSearchParams();
+
+  if (at !== undefined) {
+    params.set("at", at);
+  }
 
   if (machine !== null) {
     params.set("machine", machine);
