@@ -79,9 +79,9 @@ The People page, under Settings, shows who may use the hub and what each of them
 
 | Role | May |
 | --- | --- |
-| `viewer` | See the machines, projects, databases, the record, who may use the hub, where notices go and which agents have a [token](#give-an-agent-a-token-of-its-own) |
+| `viewer` | See the machines, projects, databases, the record, who may use the hub, where notices go, the names and versions of the [dotfiles](dotfiles.md), and which agents have a [token](#give-an-agent-a-token-of-its-own) |
 | `member` | Also read logs, journals and the Rex Board, deploy, roll back, back up now and restart a service. T3 Code prints its pairing link to its journal, so only an owner reads that one, or the one of `user@<uid>.service`, which holds it too |
-| `owner` | Also everything else: add and remove machines, set up projects, databases and backups, write secrets, restore, reboot, update, [copy a setup](manage-machines.md#copy-a-setup), [sign agent accounts in](manage-machines.md#sign-in-to-an-agent-account), pair, publish, connect Cloudflare, let people in, give agents tokens and choose where notices go |
+| `owner` | Also everything else: add and remove machines, set up projects, databases and backups, write secrets, restore, reboot, update, [copy a setup](manage-machines.md#copy-a-setup), [sign agent accounts in](manage-machines.md#sign-in-to-an-agent-account), pair, publish, connect Cloudflare, let people in, give agents tokens, choose where notices go, and read, save and give out [dotfiles](dotfiles.md) |
 
 | Request | What it does |
 | --- | --- |
@@ -212,7 +212,7 @@ The hub writes down each change someone asks for: when, who, what, on which mach
 ```
 
 - **`by`** is a person, or an agent by its [token](#give-an-agent-a-token-of-its-own) as `{"kind": "agent", "id": "3", "name": "Codex on edge-7"}`. A row from before each agent had its own says only `{"kind": "agent"}`.
-- **`about`** names a project, a database, a service, a secret or what else the change was for. It never holds a secret's value, a project's source, a one-time code or a pairing link.
+- **`about`** names a project, a database, a service, a secret or what else the change was for. It never holds a secret's value, a project's source, a one-time code, a pairing link or a line of a dotfile.
 - **`outcome`** is `under-way` until the hub has an answer, `done`, `started` when the machine took it and works on it, `refused` when the person's [role](#let-other-people-in), the agent's token or the machine does not allow it, `failed`, or `unknown` when no clear answer came or the hub stopped meanwhile. The machine may have done an `unknown` one.
 
 The hub shows the last 90 days, keeps 10,000 rows at most, and has no request that changes or removes one. Past 10,000 it drops the oldest row of whoever has the most, so nobody can push out the rows of others by asking again and again. They can still push out their own. An agent's token counts as one person. On the Worker the rows and the people you let in are in the Durable Object's own SQLite. On a hub machine they are in `~/.local/state/devbox/hub.sqlite`, which only you can read. While the hub cannot read them, nobody can use the page. What root or `devbox hub cloudflare` does in a terminal does not go through the page, so it is not in there.

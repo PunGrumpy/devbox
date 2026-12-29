@@ -12,6 +12,7 @@ What do you want to do?
 - [Run the hub on a machine](hub.md): `devbox hub`, GitHub sign-in, people, agents and the API
 - [Manage machines from the hub](manage-machines.md): update, change, add and remove machines
 - [Get notices from the hub](notices.md): webhooks and their signatures
+- [Keep your dotfiles on the hub](dotfiles.md): your shell, Git and agent rules on every machine, with one line
 
 ## Run servers
 
@@ -54,4 +55,5 @@ The hub, the command line and these docs mean the same thing by each word.
 | project | A repo or an image that runs on one machine behind its own domains. See [Deploy projects](projects.md). |
 | release | One version of a project, built once. A rollback goes to the one before, which stays on the machine. |
 | database | A PostgreSQL server that runs on one machine, with its data. See [Run databases](databases.md). |
+| set | Dotfiles under one name, with the agents, tools and skills that go with them. Each save is a version. See [Keep your dotfiles on the hub](dotfiles.md). |
 | run | One job the hub had a machine do, such as an update or an install. A machine does one at a time. See [Activity](manage-machines.md#activity). |

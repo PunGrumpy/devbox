@@ -38,7 +38,7 @@ These secrets are optional:
 
 To move from a hub on a machine and keep the machines that trust it, give the Worker that hub's key: `npx wrangler secret put HUB_KEY < ~/.local/state/devbox/hub-key`.
 
-A new `HUB_STORE_KEY` cannot open what the old one sealed, so paste the Cloudflare token and each [notice address](notices.md#send-notices-to-more-places) again after you change it.
+A new `HUB_STORE_KEY` cannot open what the old one sealed, so paste the Cloudflare token and each [notice address](notices.md#send-notices-to-more-places) again after you change it. Your [dotfiles](dotfiles.md) do not open either: remove each set and save it again. A machine that has one still holds its files, in `<data>/.config/devbox/dotfiles/versions`.
 
 > [!WARNING]
 > Workers Builds also builds every other branch as a Preview, which has machines and history of its own and none of your secrets. A Preview runs a branch's code before anyone has reviewed it, and that code can read every secret you give it. Give Previews none of your real hub's values. With its `HUB_KEY`, a branch could sign requests your machines accept.
