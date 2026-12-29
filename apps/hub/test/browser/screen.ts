@@ -162,6 +162,23 @@ const sideways = () => {
 const PHONE_LIST_PX = 640;
 const NAME_PX = 48;
 
+const isShownAtAll = (cell: Element) => {
+  const said = document.createRange();
+
+  said.selectNodeContents(cell);
+
+  return said.getBoundingClientRect().width > 0;
+};
+
+const isSqueezed = (cell: Element) =>
+  [...cell.querySelectorAll(":not([data-part])")].some(
+    (part) =>
+      part.clientWidth > 0 &&
+      part.clientWidth < NAME_PX &&
+      part.scrollWidth > part.clientWidth &&
+      getComputedStyle(part).textOverflow === "ellipsis"
+  );
+
 const cutRows = () =>
   [...document.querySelectorAll("table.flush-table")].flatMap((table) => {
     const box = table.parentElement;
@@ -180,14 +197,13 @@ const cutRows = () =>
       (row) =>
         row.checkVisibility() &&
         ["name", "state", "fact"].some((place) => {
-          const said = row.querySelector(
-            `[data-narrow=${place}] :not(.sr-only)`
+          const cell = row.querySelector(`[data-narrow=${place}]`);
+
+          return (
+            cell === null ||
+            !isShownAtAll(cell) ||
+            (place === "name" && isSqueezed(cell))
           );
-
-          const { left = 0, right = 0 } = said?.getBoundingClientRect() ?? {};
-          const least = place === "name" ? NAME_PX : 1;
-
-          return right - left < least || right > box.clientWidth + 1;
         })
     );
 
