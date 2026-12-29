@@ -117,6 +117,21 @@ describe("the walk of sign-ins", () => {
     );
   });
 
+  test("signs in to an account whose id the machine writes in other capitals", async () => {
+    const { desk } = fresh();
+
+    await openWalk([
+      machineWith(desk, {
+        accounts: [out(HOME.toUpperCase(), "Home"), out(LAB, "Lab")],
+      }),
+    ]);
+    await page.press("Get the link");
+    await sendCode();
+
+    expect(page.said()).toContain("1 of 2 left");
+    expect(card()).toBe(`Sign in to Lab on ${desk}`);
+  });
+
   test("says so when all are signed in, and leads back", async () => {
     const { desk } = fresh();
     const id = await openWalk([machineWith(desk)]);

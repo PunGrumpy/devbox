@@ -33,7 +33,7 @@ import {
 } from "@/lib/setups-walk";
 import type { Mistaken, WalkStop } from "@/lib/setups-walk";
 import { signInDriver } from "@/lib/sign-ins";
-import { isDoneHere, isGoing, signingInStore } from "@/lib/signing-in";
+import { isDoneHere, isGoing, signingInStore, turnOf } from "@/lib/signing-in";
 import type { SigningIns } from "@/lib/signing-in";
 
 import type { Setup } from "../../../packages/machine/src/setup";
@@ -301,13 +301,11 @@ const useWalk = (
   return { ...walked, signingIns };
 };
 
-const openIn = (stops: readonly WalkStop[], { open }: SigningIns) =>
-  open === null
-    ? null
-    : (stops.find(
-        ({ account, machine }) =>
-          account.id === open.who.account && machine.name === open.who.machine
-      ) ?? null);
+const openIn = (stops: readonly WalkStop[], signingIns: SigningIns) =>
+  stops.find(
+    ({ account, machine }) =>
+      turnOf(signingIns, machine.name, account.id) !== null
+  ) ?? null;
 
 const placeOf = (stops: readonly WalkStop[], stop: WalkStop) => {
   const same = stops.filter(({ thing }) => thing.id === stop.thing.id);

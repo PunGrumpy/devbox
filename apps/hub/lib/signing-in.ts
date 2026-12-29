@@ -89,9 +89,11 @@ const NONE: SigningIns = { done: new Set(), open: null };
 const ASKING: Turn = { phase: "asking" };
 
 const keyOf = (machine: string, account: string) =>
-  [machine, account].join("\n");
+  [machine, account.toLowerCase()].join("\n");
 
-const isSameAccount = (one: Who, other: Who) =>
+type AccountOn = Pick<Who, "account" | "machine">;
+
+const isSameAccount = (one: AccountOn, other: AccountOn) =>
   keyOf(one.machine, one.account) === keyOf(other.machine, other.account);
 
 const isHidden = () => globalThis.document?.hidden ?? false;
@@ -530,8 +532,7 @@ export const turnOf = (
   machine: string,
   account: string
 ) =>
-  open !== null &&
-  keyOf(open.who.machine, open.who.account) === keyOf(machine, account)
+  open !== null && isSameAccount(open.who, { account, machine })
     ? open.turn
     : null;
 
