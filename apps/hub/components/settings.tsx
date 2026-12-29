@@ -13,7 +13,8 @@ import {
   UNDERLINED_LINK,
 } from "@/components/frame";
 import { useHubSettings } from "@/components/hub-settings";
-import { LinkOutIcon } from "@/components/icons";
+import { LinkOutIcon, Outline } from "@/components/icons";
+import { Later } from "@/components/later";
 import { TEXT_LINK } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -28,13 +29,14 @@ import { chordTo, NEW_KEY } from "@/lib/chords";
 import { howToSet } from "@/lib/hub-settings";
 import type { HubSettings } from "@/lib/hub-settings";
 import { DOCS } from "@/lib/integrations";
-import { areasFor } from "@/lib/nav";
+import { areasFor, mayHide } from "@/lib/nav";
+import { createPart } from "@/lib/part";
 import { peopleStore } from "@/lib/people-store";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offers } from "@/lib/search";
 import { isFolded, sidebar, toggleSide } from "@/lib/side";
-import { themePreference, THEMES } from "@/lib/view";
+import { hiddenAreas, themePreference, THEMES } from "@/lib/view";
 
 interface ProfileProps {
   onSignOut: () => void;
@@ -62,12 +64,30 @@ const Profile = ({ onSignOut, user }: ProfileProps) => (
   </SettingCard>
 );
 
+const switches = createPart(async () => {
+  const { AreaSwitches } = await import("@/components/area-switches");
+
+  return AreaSwitches;
+});
+
+const SWITCHED = {
+  ACTION,
+  areasFor,
+  hiddenAreas,
+  hrefOf,
+  mayHide,
+  Outline,
+  SettingCard,
+};
+
+const FEW_ROWS = [7, 11, 9];
+
 const SIDES = [
   { key: "shown", label: "Shown" },
   { key: "folded", label: "Folded" },
 ] as const;
 
-const Appearance = () => {
+const Appearance = ({ offers }: Pick<ShortcutsProps, "offers">) => {
   const theme = useSyncExternalStore(
     themePreference.subscribe,
     themePreference.get,
@@ -78,34 +98,47 @@ const Appearance = () => {
   const side = folded ? "folded" : "shown";
 
   return (
-    <SettingCard note="Kept in this browser.">
-      <Setting name="Theme">
-        <Choice
-          label="Theme"
-          onChoose={(chosen) => {
-            themePreference.choose(chosen);
-          }}
-          options={THEMES}
-          value={theme}
+    <>
+      <SettingCard note="Kept in this browser.">
+        <Setting name="Theme">
+          <Choice
+            label="Theme"
+            onChoose={(chosen) => {
+              themePreference.choose(chosen);
+            }}
+            options={THEMES}
+            value={theme}
+          />
+        </Setting>
+        <Setting
+          about="Folded, it opens while the pointer rests on the left edge."
+          name="Sidebar"
+          wideOnly
+        >
+          <Choice
+            label="Sidebar"
+            onChoose={(chosen) => {
+              if (chosen !== side) {
+                toggleSide();
+              }
+            }}
+            options={SIDES}
+            value={side}
+          />
+        </Setting>
+      </SettingCard>
+      <section aria-labelledby="in-sidebar">
+        <h2 className="text-muted mb-2 text-sm" id="in-sidebar">
+          Pages in the sidebar
+        </h2>
+        <Later
+          coming={<SettingWords names={FEW_ROWS} />}
+          name="The list of pages"
+          part={switches}
+          props={{ hub: SWITCHED, offers }}
         />
-      </Setting>
-      <Setting
-        about="Folded, it opens while the pointer rests on the left edge."
-        name="Sidebar"
-        wideOnly
-      >
-        <Choice
-          label="Sidebar"
-          onChoose={(chosen) => {
-            if (chosen !== side) {
-              toggleSide();
-            }
-          }}
-          options={SIDES}
-          value={side}
-        />
-      </Setting>
-    </SettingCard>
+      </section>
+    </>
   );
 };
 
@@ -347,8 +380,6 @@ type HubSection = keyof typeof HUB_PARTS;
 const isHubSection = (section: SettingsSection): section is HubSection =>
   Object.hasOwn(HUB_PARTS, section);
 
-const HUB_ROWS = [7, 11, 9];
-
 const LISTS = { agents: agentTokensStore, people: peopleStore };
 
 const NO_LIST = {
@@ -390,7 +421,7 @@ const HubOwn = ({ section, user }: HubOwnProps) => {
   }
 
   if (answer.kind === "asked" || !listCame) {
-    return <SettingWords names={HUB_ROWS} />;
+    return <SettingWords names={FEW_ROWS} />;
   }
 
   const Part = HUB_PARTS[section];
@@ -403,7 +434,7 @@ interface SettingsProps extends ProfileProps, ShortcutsProps {
 }
 
 const OWN_PARTS = {
-  appearance: () => <Appearance />,
+  appearance: ({ offers }) => <Appearance offers={offers} />,
   profile: (props) => <Profile {...props} />,
   shortcuts: (props) => <Shortcuts {...props} />,
 } satisfies Record<

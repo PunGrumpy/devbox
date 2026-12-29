@@ -73,3 +73,12 @@ describe("a page that is not Storage does not grow for it", () => {
     }
   );
 });
+
+test("the switches for the sidebar's pages come later too, and import nothing that every page loads", () => {
+  const switches = "components/area-switches.tsx";
+
+  expect(others.has(switches)).toBe(false);
+  expect([...reachedFrom(switches)].filter((file) => others.has(file))).toEqual(
+    []
+  );
+});
