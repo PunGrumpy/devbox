@@ -97,11 +97,13 @@ export const createCrowd = (
   const limb = new Matrix4();
   let most = Math.max(LEAST, crowd);
 
+  const isSlight = (name: string) => things.slight?.has(name) === true;
+
   const add = (
     name: string,
     geometry: BufferGeometry,
     kind: keyof typeof HAS_PICTURE,
-    shadow: Shadow = kind === "crowd" ? "own" : "none"
+    shadow: Shadow = kind === "crowd" && !isSlight(name) ? "own" : "none"
   ) => {
     const batch = createBatch(geometry, {
       most,
@@ -169,12 +171,7 @@ export const createCrowd = (
   const more = new Map(
     Object.entries(things.more ?? {}).map(([name, geometry]) => [
       name,
-      add(
-        name,
-        geometry(),
-        "crowd",
-        things.small?.has(name) === true ? "none" : "own"
-      ),
+      add(name, geometry(), "crowd"),
     ])
   );
 

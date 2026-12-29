@@ -171,16 +171,21 @@ export const crateGeometry = (atlas: HouseAtlas) =>
     m.box([0.54, 0.05, 0.08], HOUSE.oak, { at: [0, 0.12, 0.18] });
   });
 
-/** Which of the things of the staff are too small for a shadow. */
-export const SMALL = new Set([
+/** Which things are drawn without a shadow, since nobody would miss it. */
+export const SLIGHT = new Set([
   "board",
+  "broken",
+  "crates",
   "cup",
   "draft",
   "drop",
+  "float",
   "iron",
+  "laptop",
   "pencil",
   "puddle",
   "puff",
+  "torn",
 ]);
 
 /** What only the staff of the headquarters have about them, by the names their poses use. */

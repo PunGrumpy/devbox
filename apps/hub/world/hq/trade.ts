@@ -25,7 +25,7 @@ import {
   brokeGeometry,
   crateGeometry,
   moreThings,
-  SMALL,
+  SLIGHT,
   parcelGeometry,
   tornGeometry,
 } from "@/world/hq/props";
@@ -89,7 +89,7 @@ export const houseTrade = () => {
       more: moreThings(atlas),
       parcel: () => parcelGeometry(atlas),
       shade: () => shadeGeometry(atlas),
-      small: SMALL,
+      slight: SLIGHT,
       torn: () => tornGeometry(atlas),
     },
   } satisfies Trade<Floor>;

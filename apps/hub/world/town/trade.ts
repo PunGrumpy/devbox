@@ -49,8 +49,8 @@ export interface Things {
   readonly parcel: () => BufferGeometry;
   /** One simple body that throws the shadow of everybody. Without it each throws its own. */
   readonly shade?: () => BufferGeometry;
-  /** Which of `more` are too small for a shadow. */
-  readonly small?: ReadonlySet<string>;
+  /** Which of all these are too small or too high up for anybody to miss a shadow of theirs. */
+  readonly slight?: ReadonlySet<string>;
   readonly torn: () => BufferGeometry;
 }
 
