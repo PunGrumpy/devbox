@@ -65,6 +65,7 @@ const COMMANDS = {
 
 const NOT_OURS = new Set([
   "Command",
+  "HUB_KEY_COMMAND",
   "McpCommand",
   "isForCommand",
   "mcpCommand",
