@@ -11,6 +11,7 @@ import type { NoticePlace } from "@/lib/notice-places";
 import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
 import { refuse } from "./refuse";
+import { hasStoreKey, NO_STORE_KEY } from "./store-key";
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -20,11 +21,6 @@ const HTTP_UNAVAILABLE = 503;
 
 const TEST_MS = 1500;
 const NO_ANSWER_MS = 10_000;
-
-const NO_KEY = /(?:^|;\s*)devbox-store-key=none/u;
-
-const NO_STORE_KEY =
-  "Set the HUB_STORE_KEY secret on the Worker to 32 or more random characters, such as the output of openssl rand -base64 32. The hub seals the logins and addresses you connect with it.";
 
 const LABEL = {
   discord: "Discord",
@@ -193,7 +189,7 @@ const save = async (
   };
 
   if (address !== undefined) {
-    if (NO_KEY.test(request.headers.get("cookie") ?? "")) {
+    if (!hasStoreKey(request)) {
       return refuse(HTTP_UNAVAILABLE, NO_STORE_KEY);
     }
 
@@ -235,7 +231,7 @@ export const noticePlacesRoute = async (
     return request.method === "POST"
       ? await save(request, places, null)
       : Response.json({
-          canSave: !NO_KEY.test(request.headers.get("cookie") ?? ""),
+          canSave: hasStoreKey(request),
           places,
         });
   }

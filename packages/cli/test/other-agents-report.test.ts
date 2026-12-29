@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 
 import { reportHere } from "@devbox/daemon/report.ts";
+import type { ReportOptions } from "@devbox/daemon/report.ts";
 import { fleetSnapshot, Report } from "@devbox/machine/fleet.ts";
 import {
   keepable,
@@ -9,7 +10,7 @@ import {
   WorkspaceFrame,
 } from "@devbox/machine/wire.ts";
 import { agentLine, bytesOf } from "@devbox/machine/workspace.ts";
-import { DateTime, Schema } from "effect";
+import { DateTime, Option, Schema } from "effect";
 
 import {
   machineRunning,
@@ -69,10 +70,13 @@ const halfOf = async (m: FakeMachine) => {
   return Schema.decodeUnknownSync(WorkspaceFrame)(line).workspace;
 };
 
-const frameOf = async (m: FakeMachine) => {
+const frameOf = async (
+  m: FakeMachine,
+  doctor: ReportOptions["doctor"] = Option.none
+) => {
   const { value } = await runWith(
     m,
-    reportHere({ ...optionsFor(m), kind: "vm", trusts: () => [] }, null)
+    reportHere({ ...optionsFor(m), doctor, kind: "vm", trusts: () => [] }, null)
   );
 
   return value;
@@ -109,6 +113,29 @@ describe("agents and threads that do not all fit", () => {
     expect(statusesOf(otherAgents)).toContain("waiting");
     expect(statusesOf(otherAgents)).not.toContain("running");
     expect(t3Work?.threads.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("never leave a report over its limit, however much else it holds", async () => {
+    const m = crowded(6, 3);
+
+    const frames = await Promise.all(
+      Array.from({ length: 30 }, async (_, i) => {
+        const doctor = {
+          checkedAt: "2026-12-04T10:00:00.000Z",
+          failed: [
+            {
+              check: "part.1",
+              detail: "x".repeat(9600 + i * 60),
+              status: "FAIL",
+            },
+          ],
+        };
+
+        return await frameOf(m, () => Option.some(doctor));
+      })
+    );
+
+    expect(frames.filter((frame) => !keepable(frame))).toEqual([]);
   });
 
   test("take the room that the threads leave", async () => {

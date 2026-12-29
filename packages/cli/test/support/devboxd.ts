@@ -2,6 +2,7 @@ import { Http } from "@devbox/machine/http.ts";
 import type { Answer } from "@devbox/machine/http.ts";
 import type { Project, ProjectSpec } from "@devbox/machine/project.ts";
 import { handOut, newChallenges } from "@devbox/machine/signed.ts";
+import type { DotfilesHere } from "@devbox/machine/vitals.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Result, Schema, Semaphore } from "effect";
@@ -10,6 +11,7 @@ import { constUndefined, constVoid } from "effect/Function";
 import type { AgentTokens } from "../../src/hub/agent-tokens.ts";
 import { answerRequest } from "../../src/hub/api.ts";
 import { answer } from "../../src/hub/ask.ts";
+import type { Dotfiles } from "../../src/hub/dotfiles-store.ts";
 import { enroll, take } from "../../src/hub/enroll.ts";
 import type { Kv } from "../../src/hub/enroll.ts";
 import { githubSignInOf } from "../../src/hub/github.ts";
@@ -25,6 +27,7 @@ import type { Line } from "../../src/hub/relay.ts";
 import { keepHost, tick } from "../../src/hub/sample.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { SIGNED_IN } from "./callers.ts";
+import { noDotfiles } from "./dotfiles-store.ts";
 import { githubSettings } from "./github.ts";
 import {
   KNOWN_MACHINE,
@@ -165,10 +168,13 @@ interface Playing {
   readonly tokens?: AgentTokens;
   readonly projects?: Readonly<Record<string, readonly Project[]>>;
   readonly record?: RecordBook;
-  readonly people?: People;
   /** Answers what the hub asks of GitHub's API. */
   readonly request?: Http["Service"]["request"];
   readonly noticePlaces?: NoticePlaces;
+  readonly dotfiles?: Dotfiles;
+  readonly people?: People;
+  /** What the known machine says of its dotfiles. */
+  readonly has?: DotfilesHere | null;
   /** Takes what the hub posts anywhere but to a machine. */
   readonly post?: Http["Service"]["post"];
 }
@@ -218,6 +224,8 @@ const requestOf = (
  */
 export const workerOver = ({
   kv = memoryKv(),
+  dotfiles = noDotfiles(),
+  has,
   noticePlaces = noNoticePlaces(),
   post = NO_HTTP.post,
   projects = {},
@@ -281,11 +289,12 @@ export const workerOver = ({
         people,
         record,
         noticePlaces,
+        dotfiles,
         github: SIGN_IN,
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
-        attachments: () => [reporting(Date.now())],
+        attachments: () => [reporting(Date.now(), KNOWN_MACHINE, has)],
         linesOf: (name) => (name === KNOWN_MACHINE ? [line] : []),
         close: constVoid,
         atomically: (write) => write(),
@@ -321,6 +330,8 @@ const noStore = Layer.succeed(HubStore, {
 
 /** `devbox hub` with a machine that answers each signed request over HTTP with `says`. */
 export const machineOver = ({
+  dotfiles = noDotfiles(),
+  has,
   noticePlaces = noNoticePlaces(),
   people = nobody(),
   post = NO_HTTP.post,
@@ -370,6 +381,7 @@ export const machineOver = ({
             people,
             record,
             noticePlaces,
+            dotfiles,
             agentTokens: tokens,
             github: SIGN_IN,
             secrets: SIGNER,
@@ -377,7 +389,7 @@ export const machineOver = ({
             t3Port: 3773,
             tunnels: Semaphore.makeUnsafe(1),
             by: askerOf(asking?.caller ?? SIGNED_IN),
-            names: [KNOWN_MACHINE],
+            machines: [{ name: KNOWN_MACHINE, dotfiles: has }],
           }).pipe(
             Effect.provide(Layer.merge(Layer.succeed(Http, http), noStore))
           )

@@ -825,7 +825,7 @@ export const postStart = (config: ServeConfig, home: string) =>
       yield* currentTools(config.data)
     );
     yield* cafe(config.data, env);
-    let placed = yield* setupShell(home);
+    let placed = yield* setupShell(home, config.data);
     const ids = yield* currentAgents(config.data);
     const host = yield* Host;
     yield* updateAgents(

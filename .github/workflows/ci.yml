@@ -76,9 +76,9 @@ jobs:
           cd packages/cli
           bun test $(grep --files-with-matches --extended-regexp 'from "(\.\./)+apps/' test/*.test.ts)
       - run: bun install --frozen-lockfile
-      # Without them the tests that back up with the real tools are skipped.
+      # Without them the tests that back up with the real tools, and those that start a real zsh, are skipped.
       - if: matrix.name == 'Test'
-        run: sudo apt-get install --yes --no-install-recommends restic sqlite3
+        run: sudo apt-get install --yes --no-install-recommends restic sqlite3 zsh
       - run: ${{ matrix.command }}
 
   changeset:

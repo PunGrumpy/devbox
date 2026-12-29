@@ -355,13 +355,24 @@ const doctorSchema = z.object({
   ),
 });
 
+const countSchema = z.number().int().nonnegative().catch(0);
+
+const dotfilesSchema = z.object({
+  changed: z.array(z.string()),
+  hash: z.string(),
+  hub: z.string().nullable(),
+  later: z.boolean(),
+  more: countSchema,
+  own: readable(z.object({ lines: countSchema, path: z.string() })),
+  set: z.string(),
+  version: countSchema,
+});
+
 const userSchema = z.object({
   admin: z.boolean(),
   lastLogin: z.iso.datetime().optional().catch(undefined),
   name: z.string(),
 });
-
-const countSchema = z.number().int().nonnegative().catch(0);
 
 const keysSchema = z.object({
   listed: readable(
@@ -469,6 +480,7 @@ const machineSchema = z.object({
   daemon: daemonSchema.optional().catch(undefined),
   devbox: devboxSchema.nullable().catch(null),
   doctor: doctorSchema.optional().catch(undefined),
+  dotfiles: dotfilesSchema.nullable().optional().catch(undefined),
   half: halfSchema.optional().catch(undefined),
   here: z.boolean(),
   host: hostSchema.optional().catch(undefined),

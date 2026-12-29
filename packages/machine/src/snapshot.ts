@@ -11,6 +11,7 @@ import type {
   Daemon,
   Devbox,
   Doctor,
+  DotfilesHere,
   Installed,
   Os,
   OtherAgents,
@@ -34,6 +35,7 @@ export type {
   Daemon,
   Devbox,
   Doctor,
+  DotfilesHere,
   Installed,
   Os,
   OtherAgents,
@@ -152,6 +154,8 @@ export interface Machine {
   readonly accounts?: readonly Account[];
   /** What a copy of a setup to or from it has to know. Absent when its spoke is too old to take one. */
   readonly copying?: Copying;
+  /** The dotfiles it has from a hub, null for none. Absent when its spoke did not say. */
+  readonly dotfiles?: DotfilesHere | null;
 }
 
 export interface Snapshot {
@@ -356,6 +360,7 @@ export const merge = (
         | "doctor"
         | "users"
         | "backupSetup"
+        | "dotfiles"
         | "lastHeard"
       >
     ]: Machine[K];
@@ -455,6 +460,7 @@ const said = (spoke: SpokeAnswer | null) => {
     backupSetup,
     copying,
     doctor,
+    dotfiles,
     os,
     otherAgents,
     t3Work,
@@ -466,6 +472,7 @@ const said = (spoke: SpokeAnswer | null) => {
     backupSetup,
     copying,
     doctor,
+    dotfiles,
     os,
     otherAgents,
     t3Work,

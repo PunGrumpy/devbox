@@ -19,6 +19,10 @@ import {
 import type { AgentTokens, AgentTokensAsk } from "./agent-tokens.ts";
 import { answerCloudflare } from "./cloudflare-ask.ts";
 import type { CloudflareAsk } from "./cloudflare-ask.ts";
+import { answerDotfiles } from "./dotfiles-answer.ts";
+import { isDotfilesAsk } from "./dotfiles-ask.ts";
+import type { DotfilesAsk } from "./dotfiles-ask.ts";
+import type { Dotfiles, Listed } from "./dotfiles-store.ts";
 import type { GitHubSignIn } from "./github.ts";
 import { answerInvites, isInvitesAsk } from "./invite-ask.ts";
 import type { InvitesAsk } from "./invite-ask.ts";
@@ -58,12 +62,13 @@ export interface AskContext {
   readonly t3Port: number;
   /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
   readonly tunnels: Semaphore.Semaphore;
-  /** Every machine the hub knows, by name. */
-  readonly names: readonly string[];
+  /** Every machine the hub knows. */
+  readonly machines: readonly Listed[];
   readonly record: RecordBook;
   readonly people: People;
   readonly agentTokens: AgentTokens;
   readonly noticePlaces: NoticePlaces;
+  readonly dotfiles: Dotfiles;
   readonly github: Option.Option<GitHubSignIn>;
   /** Who the request is from. None for one that needs no sign-in. */
   readonly by: Option.Option<Asker>;
@@ -99,7 +104,9 @@ const tunnelJob = (machine: Machine, context: AskContext) =>
       machine.tailscale === null
         ? null
         : origin(machine.tailscale.ip, context.t3Port),
-    others: context.names.filter((name) => name !== machine.name),
+    others: context.machines.flatMap(({ name }) =>
+      name === machine.name ? [] : [name]
+    ),
     tell: (action, fields) =>
       Effect.map(
         tellSpoke(
@@ -158,6 +165,7 @@ export type Ask =
   | AccessAsk
   | AgentTokensAsk
   | NoticePlacesAsk
+  | DotfilesAsk
   | SkillsAsk
   | RepoAsk
   | RecordAsk;
@@ -166,6 +174,7 @@ type Doing = Exclude<
   Ask,
   | InvitesAsk
   | AccessAsk
+  | DotfilesAsk
   | SkillsAsk
   | RepoAsk
   | RecordAsk
@@ -244,6 +253,15 @@ export const answer = (asked: Ask, context: AskContext) => {
 
   if (isAccessAsk(asked)) {
     return answerAccess(asked, { ...context, now: Date.now });
+  }
+
+  if (isDotfilesAsk(asked)) {
+    return answerDotfiles(asked, {
+      ...context,
+      key: context.secrets.key,
+      machines: () => context.machines,
+      now: Date.now,
+    });
   }
 
   if (asked.ask === "agent-tokens") {

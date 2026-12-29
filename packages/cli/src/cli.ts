@@ -19,6 +19,7 @@ import { backup } from "./backup/command.ts";
 import { hub } from "./hub/hub.ts";
 import { HubStore } from "./hub/store.ts";
 import { copy } from "./machine/copy.ts";
+import { dotfiles } from "./machine/dotfiles.ts";
 import { link } from "./machine/link.ts";
 import { serve } from "./machine/serve.ts";
 import { t3Reader } from "./machine/t3-reader.ts";
@@ -39,6 +40,7 @@ export const devbox = Command.make("devbox").pipe(
     up,
     update,
     copy,
+    dotfiles,
     backup,
     serve,
     pair,

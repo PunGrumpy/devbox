@@ -58,8 +58,13 @@ export type Asker =
 
 type Doer = Extract<By, { readonly kind: "person" }> | AskingAgent;
 
-/** What the record holds of somebody whom no role lets ask for it. */
-type OwnAction = "take-invite" | "ask-to-join" | "come-in" | "go-out";
+/** What the record holds of somebody whom no role lets ask for it, or of a machine with a code. */
+type OwnAction =
+  | "take-invite"
+  | "ask-to-join"
+  | "come-in"
+  | "go-out"
+  | "take-dotfiles";
 
 /** One change as the record holds it. */
 export interface Written {

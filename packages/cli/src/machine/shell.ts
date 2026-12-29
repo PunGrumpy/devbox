@@ -1,6 +1,10 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  heldByDotfiles,
+  SOURCED_BY_DEVBOX,
+} from "@devbox/machine/dotfiles-here.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
@@ -24,8 +28,12 @@ const FILES = [
 
 type ShellFile = (typeof FILES)[number];
 
-export const SOURCED_BY_DEVBOX =
-  "# Written by devbox, which keeps the next line. Lines after it are this machine's own.";
+/** Devbox's own file for `target` in home, or null where it has none. */
+export const shellSource = (target: string) => {
+  const file = FILES.find((each) => each.target === target);
+
+  return file === undefined ? null : path.join(SHELL_DIR, file.source);
+};
 
 type Sourcing = Data.TaggedEnum<{
   Write: { readonly text: string };
@@ -144,9 +152,12 @@ const placeFile = (home: string, file: ShellFile) =>
     return linked;
   });
 
-const linkFiles = (home: string) =>
+const linkFiles = (home: string, isHeld: (target: string) => boolean) =>
   Effect.map(
-    Effect.forEach(FILES, (file) => placeFile(home, file)),
+    Effect.forEach(
+      FILES.filter(({ target }) => !isHeld(target)),
+      (file) => placeFile(home, file)
+    ),
     (placed) => !placed.includes(false)
   );
 
@@ -210,11 +221,12 @@ const loginShell = Effect.gen(function* () {
 
 /**
  * The files come first, so zsh never starts without the PATH that zshenv sets. Whether each file it
- * had to write is written.
+ * had to write is written. A file that is in the set of dotfiles this machine has stays as that set
+ * and its user left it.
  */
-export const setupShell = (home: string) =>
+export const setupShell = (home: string, data: string) =>
   Effect.gen(function* () {
-    const placed = yield* linkFiles(home);
+    const placed = yield* linkFiles(home, yield* heldByDotfiles(data));
 
     if (yield* installZsh) {
       yield* loginShell;

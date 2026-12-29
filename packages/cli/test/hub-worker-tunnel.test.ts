@@ -31,6 +31,7 @@ import {
   TUNNEL_TOKEN,
 } from "./support/cloudflare.ts";
 import type { Call, FakeCloudflare } from "./support/cloudflare.ts";
+import { noDotfiles } from "./support/dotfiles-store.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -183,6 +184,7 @@ const hubOf = ({
     people: nobody(),
     github: Option.none(),
     noticePlaces: noNoticePlaces(),
+    dotfiles: noDotfiles(),
     now: () => NOW,
   };
 

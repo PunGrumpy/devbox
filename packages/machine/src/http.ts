@@ -10,6 +10,8 @@ export interface Request {
   readonly method: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: string;
+  /** The most bytes of an answer to read, 1 MiB when not given. */
+  readonly mostBytes?: number;
 }
 
 /** What a server answered, whatever the status. */
@@ -84,8 +86,8 @@ const REFUSED = /Expected 101 status code: (?<status>\d{3})/u;
 
 const MAX_ANSWER_BYTES = 1024 * 1024;
 
-const capped = async (response: Response) => {
-  if (Number(response.headers.get("content-length") ?? 0) > MAX_ANSWER_BYTES) {
+const capped = async (response: Response, most = MAX_ANSWER_BYTES) => {
+  if (Number(response.headers.get("content-length") ?? 0) > most) {
     return Option.none<string>();
   }
 
@@ -100,8 +102,8 @@ const capped = async (response: Response) => {
     write: (chunk) => {
       size += chunk.byteLength;
 
-      if (size > MAX_ANSWER_BYTES) {
-        throw new Error(`the answer is past ${MAX_ANSWER_BYTES} bytes`);
+      if (size > most) {
+        throw new Error(`the answer is past ${most} bytes`);
       }
 
       chunks.push(chunk);
@@ -119,7 +121,7 @@ const capped = async (response: Response) => {
 
 const request = (
   url: string,
-  { method, headers = {}, body }: Request,
+  { method, headers = {}, body, mostBytes }: Request,
   timeoutMs: number
 ) =>
   Effect.promise(async () => {
@@ -132,7 +134,7 @@ const request = (
         signal: AbortSignal.timeout(timeoutMs),
       });
 
-      const answer = await capped(response);
+      const answer = await capped(response, mostBytes);
 
       return Option.map(answer, (text) => ({
         status: response.status,
