@@ -601,8 +601,12 @@
     display: none;
   }
 
-  /* The HTML holds Home's blocks. On another address they wait for the page to read which it is. */
-  .shell[data-elsewhere] > [data-guess] > * > * {
+  /*
+   * The HTML holds Home's blocks. On another address they wait for the page to read which it is, and
+   * so do the sidebar's areas on one of Settings, which has a list of its own.
+   */
+  .shell[data-elsewhere] > main[data-guess] > * > *,
+  .shell[data-elsewhere="settings"] > .side > [data-guess] {
     visibility: hidden;
   }
 

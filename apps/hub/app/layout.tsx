@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   robots: { follow: false, index: false },
 };
 
-const SET_SHELL = `try{const theme=localStorage.getItem("devbox.theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme}catch{}let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}const shell=document.querySelector(".shell");shell?.setAttribute("data-side",side);if(!/^(#\\/?)?$/.test(location.hash))shell?.setAttribute("data-elsewhere","")`;
+const SET_SHELL = `try{const theme=localStorage.getItem("devbox.theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme}catch{}let side="shown";try{if(localStorage.getItem("devbox.side")==="folded")side="folded"}catch{}const shell=document.querySelector(".shell");shell?.setAttribute("data-side",side);const at=location.hash.match(/^#\\/?([^/?]+)/);if(at)shell?.setAttribute("data-elsewhere",at[1])`;
 
 const RootLayout = ({ children }: PropsWithChildren) => (
   <html

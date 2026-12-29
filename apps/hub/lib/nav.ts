@@ -143,6 +143,13 @@ export const areasFor = (offers: Offers) =>
     return has.length === 0 ? [] : [{ areas: has, title } satisfies AreaGroup];
   });
 
+/** Which of its two lists the sidebar shows: the hub's areas, or the parts of Settings. */
+export type NavLevel = "areas" | "settings";
+
+/** The list that a page belongs to. */
+export const navLevelOf = (route: Route | null) =>
+  (route?.kind === "settings" ? "settings" : "areas") satisfies NavLevel;
+
 const HELD_BY = new Map<Route["kind"], Route["kind"]>([
   ["backup-setup", "backups"],
   ["copy-setup", "machines"],

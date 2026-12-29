@@ -61,7 +61,7 @@ import { loadTopology } from "@/components/use-topology-page";
 import { PROVIDER_KINDS, providerFields, PROVIDERS } from "@/lib/blueprint";
 import { LOOK_BANDS } from "@/lib/look";
 import { waiting } from "@/lib/machines";
-import { AREA_GROUPS, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
+import { AREA_GROUPS, currentOf, navLevelOf, SETTINGS_GROUPS } from "@/lib/nav";
 import type { Area } from "@/lib/nav";
 import { NEW_MACHINE_WAYS } from "@/lib/new-machine";
 import type { NewMachineWay } from "@/lib/new-machine";
@@ -138,7 +138,11 @@ const Side = ({ route }: SideProps) => (
         <SidebarIcon className="size-4" />
       </span>
     </div>
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-3 pt-2">
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-3 pt-2"
+      data-guess={route === null ? "" : undefined}
+      key={navLevelOf(route)}
+    >
       {route?.kind === "settings" ? <SideBack /> : null}
       {(route?.kind === "settings" ? SETTINGS_GROUPS : AREA_GROUPS).map(
         ({ areas, title }) => (
