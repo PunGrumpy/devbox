@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Copying } from "@/lib/copying";
 import { accountsLike, followingOf, specLike } from "@/lib/like";
 import type { Machine } from "@/lib/machines";
-import { DEFAULTS } from "@/lib/recipe";
+import { NOTHING } from "@/lib/recipe";
 import type { Spec } from "@/lib/recipe";
 import { refsOf } from "@/lib/skills";
 
@@ -47,7 +47,7 @@ describe("a new machine like one you have", () => {
       "accounts/codex_1",
     ]);
     expect(accountsLike(edge(), { ...LISTS, apps: ["herdr"] })).toEqual([]);
-    expect(accountsLike(edge(), DEFAULTS)).toEqual([]);
+    expect(accountsLike(edge(), NOTHING)).toEqual([]);
   });
 
   test("gets an account of an agent ticked for it that the first never chose itself", () => {

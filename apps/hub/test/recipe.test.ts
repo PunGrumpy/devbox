@@ -162,7 +162,7 @@ describe("commandFor on the machine", () => {
     expect(noAgents()).toContain("none");
   });
 
-  test("always says which tools, so the page's choice wins over devbox's defaults", () => {
+  test("always says which tools, so the page's choice wins over what the machine had", () => {
     expect(wordAfter("--tools", noTools())).toBe("none");
     expect(wordAfter("--tools", twoTools())).toBe("node,uv");
   });

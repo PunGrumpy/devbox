@@ -177,6 +177,18 @@ describe("a machine whose T3 Code answers and has no Rex", () => {
       "T3 Code has no open thread on edge-7."
     );
   });
+
+  test("says no agent is installed when it has T3 Code alone, unless another machine has one", () => {
+    const bare = { ...quiet, installed: { agents: [], tools: null } };
+
+    expect(fleetAgentsView({ machines: [bare] }, "edge-7").empty).toBe(
+      "No coding agent is installed on edge-7. Add one from the Marketplace."
+    );
+    expect(
+      fleetAgentsView({ machines: [bare, { ...quiet, name: "mac-3" }] }, null)
+        .empty
+    ).toBe("T3 Code has no open thread on edge-7 and mac-3.");
+  });
 });
 
 describe("the fake hub's threads and accounts", () => {
