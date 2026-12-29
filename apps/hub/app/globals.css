@@ -875,6 +875,16 @@
       translate var(--speed-drawer) var(--ease-drawer),
       visibility var(--speed-drawer);
 
+    /* A finger that goes across pushes it, and the browser keeps the ones that scroll. */
+    &,
+    & > * {
+      touch-action: pan-y pinch-zoom;
+    }
+
+    &[data-pushed] {
+      transition: none;
+    }
+
     &[data-open] {
       visibility: visible;
       translate: none;
