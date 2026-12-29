@@ -45,16 +45,16 @@ const columnsOf = <Head extends string>(
     (head, index) =>
       ({
         ...cells[head],
-        className: index === heads.length - 1 ? "w-full" : "",
+        className: index === heads.length - 1 ? "@min-[40rem]:w-full" : "",
         head,
       }) satisfies Column
   );
 
 const PROJECT_COLUMNS = columnsOf(PROJECT_HEADS, {
   Domains: { letters: 16 },
-  Machine: { room: 8 },
-  Project: { room: 24 },
-  State: { letters: 7, room: 14 },
+  Machine: { narrow: "fact", room: 8 },
+  Project: { narrow: "name", room: 24 },
+  State: { narrow: "state", letters: 7, room: 14 },
   "Visitors get": { room: 20 },
 });
 
@@ -74,31 +74,31 @@ export const ProjectsSkeleton = ({ state }: { state?: ProjectFilter }) => (
 const RELEASE_COLUMNS = columnsOf(RELEASE_HEADS, {
   "Asked by": { letters: 9, room: 11 },
   "Built from": { room: 18 },
-  Project: { room: 16 },
-  State: { letters: 7, room: 16 },
-  When: { room: 7 },
+  Project: { narrow: "name", room: 16 },
+  State: { narrow: "state", letters: 7, room: 16 },
+  When: { narrow: "fact", room: 7 },
 });
 
 const DOMAIN_COLUMNS = columnsOf(DOMAIN_HEADS, {
-  Certificate: { letters: 7, room: 18 },
-  Domain: { room: 17 },
-  "Leads to": { room: 9 },
-  Machine: { letters: 7 },
+  Certificate: { narrow: "state", letters: 7, room: 18 },
+  Domain: { narrow: "name", room: 17 },
+  "Leads to": { narrow: "about", room: 9 },
+  Machine: { letters: 7, narrow: "fact" },
 });
 
 const BACKUP_COLUMNS = columnsOf(BACKUP_HEADS, {
-  "Last one that worked": { letters: 7 },
-  Name: { room: 18 },
-  State: { letters: 7, room: 28 },
+  "Last one that worked": { letters: 7, narrow: "fact" },
+  Name: { narrow: "name", room: 18 },
+  State: { letters: 7, narrow: "state", room: 28 },
 });
 
 const DATABASE_COLUMNS = columnsOf(DATABASE_HEADS, {
-  Database: { room: 14 },
+  Database: { narrow: "name", room: 14 },
   "Last backup": { letters: 7, room: 29 },
-  Machine: { room: 8 },
+  Machine: { narrow: "fact", room: 8 },
   Projects: { room: 6 },
-  State: { letters: 7, room: 11 },
-  Version: { room: 10 },
+  State: { letters: 7, narrow: "state", room: 11 },
+  Version: { narrow: "about", room: 10 },
 });
 
 /** The list of databases before the hub has answered. */

@@ -162,6 +162,62 @@ const sideways = () => {
   ];
 };
 
+const PHONE_LIST_PX = 640;
+const NAME_PX = 48;
+
+const isShownAtAll = (cell: Element) => {
+  const said = document.createRange();
+
+  said.selectNodeContents(cell);
+
+  return said.getBoundingClientRect().width > 0;
+};
+
+const isSqueezed = (cell: Element) =>
+  [...cell.querySelectorAll(":not([data-part])")].some(
+    (part) =>
+      part.clientWidth > 0 &&
+      part.clientWidth < NAME_PX &&
+      part.scrollWidth > part.clientWidth &&
+      getComputedStyle(part).textOverflow === "ellipsis"
+  );
+
+const cutRows = () =>
+  [...document.querySelectorAll("table.flush-table")].flatMap((table) => {
+    const box = table.parentElement;
+
+    if (
+      box === null ||
+      box.clientWidth === 0 ||
+      box.clientWidth >= PHONE_LIST_PX
+    ) {
+      return [];
+    }
+
+    const about = plain(table.getAttribute("aria-label") ?? "");
+
+    const isCut = [...table.querySelectorAll("tr:has(> [data-narrow])")].some(
+      (row) =>
+        row.checkVisibility() &&
+        ["name", "state", "fact"].some((place) => {
+          const cell = row.querySelector(`[data-narrow=${place}]`);
+
+          return (
+            cell === null ||
+            !isShownAtAll(cell) ||
+            (place === "name" && isSqueezed(cell))
+          );
+        })
+    );
+
+    return [
+      ...(box.scrollWidth > box.clientWidth + 1
+        ? [`a list scrolls sideways on a phone: ${about}`]
+        : []),
+      ...(isCut ? [`a row hides its name, state or fact: ${about}`] : []),
+    ];
+  });
+
 const spilled = () =>
   [...document.querySelectorAll("[popover][data-open]")].flatMap((popup) =>
     popup.scrollWidth > popup.clientWidth + 1 &&
@@ -308,6 +364,7 @@ export const look = () => {
     faults: [
       ...nameless(),
       ...sideways(),
+      ...cutRows(),
       ...spilled(),
       ...endless(),
       ...unreadable(),
