@@ -457,6 +457,27 @@ export const LONG_PROJECT = "customer-onboarding-eu-west-1-st";
 const LONG_BRANCH =
   "feature/PLAT-1284-move-invoice-rendering-out-of-the-request-path";
 
+const ODD_BRANCHES = new Map([
+  ["api", "renovate/@types/node"],
+  ["blog", "feature/c++-build"],
+  ["docs", "fix/#1284-login"],
+]);
+
+const onOddBranch = (project: Project) => {
+  const branch = ODD_BRANCHES.get(project.name);
+
+  return branch === undefined
+    ? project
+    : ({
+        ...project,
+        source: { ...project.source, branch },
+        spec: {
+          ...project.spec,
+          source: { ...project.spec.source, branch },
+        },
+      } satisfies Project);
+};
+
 const MAX_DOMAINS = 5;
 
 const LONG_FOLDERS = Array.from(
@@ -468,7 +489,10 @@ const LONG_WHY = `the build stopped at "RUN --mount=type=cache,target=/root/.cac
 
 const worst = () =>
   demo().map((project) => {
-    const elsewhere = { ...project, machine: worstNameOf(project.machine) };
+    const elsewhere = {
+      ...onOddBranch(project),
+      machine: worstNameOf(project.machine),
+    };
 
     return project.name === "shop"
       ? {
