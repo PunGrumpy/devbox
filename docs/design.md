@@ -68,7 +68,7 @@ Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. N
 
 Dotfiles has one, for the same reason: the picture of a shell is dark in both themes and has the colours of a terminal, on a tint that each set keeps. The colours come from the set's files as one of a fixed list or as a checked `#rrggbb`, and no other text of a file reaches a style. A sentence in its place tells a screen reader what the prompt shows.
 
-A world of the Factory has colours, light and shadows of its own, and so has its picture under **Look**. Nothing around it does, and these hold in every world:
+A world of the Factory has colours, light and shadows of its own, and so has what shows it under **Look**: the picture of a look, the drawing of a character and the colour of a machine. Nothing around it does, and these hold in every world:
 
 - Red and pink mean that an agent waits or failed, and nothing else. The two have a shape of their own as well.
 - The names over it, and all it knows, are the page's. It shows what **Plan** shows, and never a state the list does not have.
@@ -115,7 +115,7 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | The sidebar | 360 ms |
 | Work on the Factory's floor | 420 to 800 ms by how far it goes |
 | A walk in a world of the Factory | As long as a walk there takes |
-| The camera of a world, when a person picks something in it | About a second, and it turns round at once when they pick again |
+| The camera of a world, when a person picks or changes something in it | About a second, and it turns round at once when they pick again |
 
 Things fade. Only what comes from an edge of the window slides, a chevron turns, and the map moves. The lines of a picked way draw themselves, one step after the other. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
 
