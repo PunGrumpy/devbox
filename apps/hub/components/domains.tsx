@@ -72,7 +72,7 @@ const RowView = ({
         ) : (
           <SeverityMark severity={isOpen ? "warning" : "info"} />
         )}
-        {certificate}
+        <Clipped>{certificate}</Clipped>
       </span>
     </td>
     <td className="@min-[40rem]:w-full" data-narrow="fact">

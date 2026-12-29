@@ -94,3 +94,24 @@ describe("a row of a list on a phone says its name, its state and one fact", () 
     expectTwoLines();
   });
 });
+
+test("a certificate's words are cut where a phone has no room for them", async () => {
+  await show("#/domains", fleet, [], "signed-in", "owner", {
+    phase: "ready",
+    projects: [SHOP],
+  });
+  await settle();
+
+  const states = rowsHere().map((row) =>
+    row.querySelector("[data-narrow=state]")
+  );
+
+  expect(states).not.toBeEmpty();
+
+  for (const state of states) {
+    expect(state?.textContent).not.toBe("");
+    expect(state?.querySelector("[data-clipped]")?.textContent).toBe(
+      state?.textContent ?? ""
+    );
+  }
+});
