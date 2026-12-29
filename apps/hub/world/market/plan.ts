@@ -417,15 +417,6 @@ const placesOf = (
         ]),
     {
       anchors: [
-        { at: [scale.x, 1.85, scale.z] },
-        { at: [shelves.x, 2.66, shelves.z - 0.6] },
-        { at: [scale.x, 0.1, scale.z + 0.6], isFoot: true },
-      ],
-      box: round(wide, 2.4),
-      id: "pull-request",
-    } satisfies Place,
-    {
-      anchors: [
         { at: [slips.x, 2.02, slips.z] },
         { at: [bay.x + 0.4, ROAD, bay.z + 0.8], isFoot: true },
       ],
@@ -442,6 +433,19 @@ const placesOf = (
         ],
       },
       id: "merged",
+    } satisfies Place,
+    {
+      anchors: [
+        { at: [scale.x, 1.85, scale.z] },
+        { at: [shelves.x, 2.66, shelves.z - 0.6] },
+        {
+          at: [shelves.x - shelves.w / 2, 0, shelves.z + shelves.d / 2],
+          isFoot: true,
+        },
+        { at: [shelves.x, 0, shelves.z + shelves.d / 2], isFoot: true },
+      ],
+      box: round(wide, 2.4),
+      id: "pull-request",
     } satisfies Place,
   ];
 };

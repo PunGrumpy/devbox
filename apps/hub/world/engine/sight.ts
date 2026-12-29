@@ -1,6 +1,8 @@
 import { Box3, Raycaster, Vector2, Vector3 } from "three";
 import type { PerspectiveCamera } from "three";
 
+import { cornersOf } from "@/world/engine/eye";
+import type { Outline, Point } from "@/world/engine/labels";
 import type { Actor, Box, Place, Vec3 } from "@/world/engine/types";
 
 /** What a person points at or goes to: somebody by its key, or a place by its id. */
@@ -17,6 +19,40 @@ export const isSameTarget = (one: Target | null, other: Target | null) => {
   return one.kind === "folk"
     ? other.kind === "folk" && one.key === other.key
     : other.kind === "place" && one.id === other.id;
+};
+
+const half = (points: Outline) => {
+  const kept: Point[] = [];
+
+  for (const { x, y } of points) {
+    for (;;) {
+      const last = kept.at(-1);
+      const before = kept.at(-2);
+
+      if (
+        last === undefined ||
+        before === undefined ||
+        (last.x - before.x) * (y - before.y) >
+          (last.y - before.y) * (x - before.x)
+      ) {
+        break;
+      }
+
+      kept.pop();
+    }
+
+    kept.push({ x, y });
+  }
+
+  return kept.slice(0, -1);
+};
+
+const round = (points: Outline) => {
+  const across = points.toSorted(
+    (one, other) => one.x - other.x || one.y - other.y
+  );
+
+  return [...half(across), ...half(across.toReversed())] satisfies Outline;
 };
 
 /** How large somebody is to a pointer. */
@@ -106,6 +142,8 @@ export const createSight = () => {
 
       return { h: Math.max(...ys) - y, w: Math.max(...xs) - x, x, y };
     },
+    outlineOf: (own: Box, camera: PerspectiveCamera) =>
+      round(cornersOf(own).map((each) => project(each, camera))),
     resize: (wide: number, high: number) => {
       size = { high, wide };
     },

@@ -1,4 +1,10 @@
-import { clamp } from "@/world/engine/motion";
+import { clamp, mixed } from "@/world/engine/motion";
+
+/** A point of the page, in pixels. */
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
 
 /** A part of the page, in pixels. */
 export interface Area {
@@ -7,6 +13,9 @@ export interface Area {
   readonly x: number;
   readonly y: number;
 }
+
+/** The corners of something as it is seen, in their order round it. */
+export type Outline = readonly Point[];
 
 /** Something a label had better not cover. The more it weighs, the further the label goes round it. */
 export interface Weight extends Area {
@@ -28,6 +37,8 @@ export interface Stood {
 }
 
 export interface Tag {
+  /** What its line had better not cross, though the label itself may lie over it. */
+  readonly across: readonly Outline[];
   /** What it keeps clear of besides what all labels do. */
   readonly clear: readonly Weight[];
   readonly h: number;
@@ -41,12 +52,14 @@ export interface Tag {
 
 const UPS = [14, 24, 36, 52, 74, 100, 130, 165];
 const SIDES = [0, -0.3, 0.3, -0.62, 0.62, -1, 1, -1.5, 1.5];
-const ALONG = [0.25, 0.5, 0.75];
+const ALONG = [0.1, 0.3, 0.5, 0.7, 0.9];
+const EDGE = 12;
 
 const PRICE = {
+  across: 300,
   far: 1.1,
   label: 8,
-  line: 14,
+  line: 8,
   out: 400,
   perch: 5,
   side: 34,
@@ -69,26 +82,45 @@ const overlap = (one: Area, other: Area, gap: number) =>
 const isOver = ({ h, w, x, y }: Area, px: number, py: number) =>
   px > x && px < x + w && py > y && py < y + h;
 
+const isInside = (outline: Outline, x: number, y: number) =>
+  outline.every((one, at) => {
+    const next = outline[at + 1] ?? outline[0] ?? one;
+
+    return (next.x - one.x) * (y - one.y) >= (next.y - one.y) * (x - one.x);
+  });
+
 const outside = (area: Area, room: Area) =>
   Math.max(0, room.x - area.x) +
   Math.max(0, area.x + area.w - room.x - room.w) +
   Math.max(0, room.y - area.y) +
   Math.max(0, area.y + area.h - room.y - room.h);
 
+const lineFrom = ({ h, w, x, y }: Area, perch: Perch) => ({
+  x: clamp(perch.x, x + EDGE, x + w - EDGE),
+  y: perch.isFoot ? y : y + h,
+});
+
 const lineCost = (
-  { isFoot, x, y }: Perch,
-  up: number,
+  area: Area,
+  perch: Perch,
+  across: readonly Outline[],
   weights: readonly Weight[]
 ) => {
+  const from = lineFrom(area, perch);
   let cost = 0;
 
   for (const part of ALONG) {
-    const at = y + (isFoot ? up : -up) * part;
+    const x = mixed(perch.x, from.x, part);
+    const y = mixed(perch.y, from.y, part);
 
     for (const each of weights) {
-      if (isOver(each, x, at)) {
+      if (isOver(each, x, y)) {
         cost += PRICE.line * Math.min(4, each.weight * 4);
       }
+    }
+
+    if (across.some((each) => isInside(each, x, y))) {
+      cost += PRICE.across;
     }
   }
 
@@ -109,7 +141,6 @@ const waysOf = ({ h, perches, w }: Tag) =>
     UPS.flatMap((up) =>
       SIDES.map((side) => ({
         perch,
-        up,
         price: up * PRICE.far + Math.abs(side) * PRICE.side + at * PRICE.perch,
         stood: { at, dx: side * w, dy: perch.isFoot ? up : -up - h },
       }))
@@ -124,7 +155,7 @@ const placed = (
 ) => {
   let best: { area: Area; cost: number; stood: Stood } | null = null;
 
-  for (const { perch, price, stood, up } of waysOf(tag)) {
+  for (const { perch, price, stood } of waysOf(tag)) {
     const area = areaOf(tag, perch, stood);
     let cost = price + outside(area, room) * PRICE.out;
 
@@ -139,7 +170,7 @@ const placed = (
     }
 
     if (best === null || cost < best.cost) {
-      cost += lineCost(perch, up, weights);
+      cost += lineCost(area, perch, tag.across, weights);
     }
 
     if (best === null || cost < best.cost) {
@@ -202,7 +233,6 @@ interface Parts {
   readonly w: number;
 }
 
-const EDGE = 12;
 const FOLLOWS = 12;
 
 const attributes = (
@@ -248,6 +278,7 @@ export const createLabels = (holder: HTMLElement) => {
 
       const x = Math.round(at.x + tag.dx - w / 2);
       const y = Math.round(at.y + tag.dy);
+      const from = lineFrom({ h, w, x, y }, at);
       const drawn = [x, y, at.x.toFixed(1), at.y.toFixed(1)].join(" ");
 
       if (tag.drawn === drawn) {
@@ -258,9 +289,9 @@ export const createLabels = (holder: HTMLElement) => {
 
       label.style.translate = `${x}px ${y}px`;
       attributes(line, {
-        x1: clamp(at.x, x + EDGE, x + w - EDGE),
+        x1: from.x,
         x2: at.x,
-        y1: at.isFoot ? y : y + h,
+        y1: from.y,
         y2: at.y,
       });
       attributes(dot, { cx: at.x, cy: at.y });

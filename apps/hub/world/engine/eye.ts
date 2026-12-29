@@ -30,7 +30,8 @@ const nothing = () =>
 
 const soft = (value: number, most: number) => most * Math.tanh(value / most);
 
-const cornersOf = ({ max, min }: Box) =>
+/** The eight corners of a box. */
+export const cornersOf = ({ max, min }: Box) =>
   [min[0], max[0]].flatMap((x) =>
     [min[1], max[1]].flatMap((y) =>
       [min[2], max[2]].map((z) => [x, y, z] satisfies Vec3)

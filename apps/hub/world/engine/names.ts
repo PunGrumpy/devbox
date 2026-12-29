@@ -110,6 +110,11 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
         weight: WEIGHS.elsewhere,
       }));
 
+      const outlines = places.map(({ box, id }) => ({
+        outline: sight.outlineOf(box, camera),
+        place: id,
+      }));
+
       const tags = places.flatMap((place) => {
         const own = labels.sizeOf(place.id);
         const isSpare = isBusy && own?.isSpare === true;
@@ -119,6 +124,9 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
           : [
               {
                 isSpare,
+                across: outlines.flatMap(({ outline, place: other }) =>
+                  other === place.id ? [] : [outline]
+                ),
                 clear: isSpare
                   ? areas.filter((area) => area.place !== place.id)
                   : [],
