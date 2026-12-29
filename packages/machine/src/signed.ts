@@ -212,6 +212,7 @@ export type Do =
   | "backup-memory"
   | "copy"
   | "sign-in"
+  | "clean"
   | RootOp;
 
 const SignedFields = Schema.Struct({
@@ -249,6 +250,7 @@ const SignedFields = Schema.Struct({
   snapshot: Schema.optionalKey(Schema.String),
   accounts: Schema.optionalKey(Schema.String),
   restart: Schema.optionalKey(Schema.String),
+  list: Schema.optionalKey(Schema.String),
 });
 
 /**
@@ -271,6 +273,9 @@ const SignedFields = Schema.Struct({
  * person agreed that T3 Code restarts there, or a `no`.
  * A sign-in names an agent account by its id in `name` and says what to do in `act`. The code a person
  * pasted goes in `token`, which every devboxd leaves out of its log.
+ * One about what a machine can clear says what to do in `act`, as `clean-ask.ts` reads it: to list, the
+ * line to begin at in `from`, and to clear, the name of the list the person saw in `list` and what goes
+ * from it in `lines`.
  */
 export type Fields = typeof SignedFields.Type;
 
