@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
 import { DocsLink } from "@/components/docs-link";
-import { UNDERLINED_LINK } from "@/components/frame";
+import { SMALL_ACTION_LINK, UNDERLINED_LINK } from "@/components/frame";
 import { CloseIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
 import { PageLink } from "@/components/page-link";
@@ -12,17 +12,35 @@ import { ThingMark, TroubleMark, WayMark } from "@/components/topology-mark";
 import { PickedTalks } from "@/components/topology-picked-talks";
 import type { SiteTalks } from "@/components/use-talks";
 import { countText } from "@/lib/count";
+import { countWords } from "@/lib/host";
 import type { DaemonHub } from "@/lib/host";
-import type { Cloudflare } from "@/lib/machines";
+import { LEVEL_WORD } from "@/lib/machines";
+import type { Cloudflare, Machine } from "@/lib/machines";
 import { FIREWALL_NOTE } from "@/lib/reach";
 import { hrefOf, pickHref } from "@/lib/route";
 import { APART } from "@/lib/stage";
 import { getNow } from "@/lib/store";
 import { walk } from "@/lib/topology";
-import type { Graph, PickName, Site, Thing, ThingName } from "@/lib/topology";
+import type {
+  Graph,
+  Outside,
+  PickName,
+  Site,
+  Thing,
+  ThingName,
+} from "@/lib/topology";
 import { isOnTailnet, partsOf } from "@/lib/topology-links";
 import type { Link } from "@/lib/topology-links";
-import { atText, nowText, TROUBLE_TONE } from "@/lib/topology-rows";
+import {
+  atText,
+  factOn,
+  metersOf,
+  nowText,
+  TROUBLE_TONE,
+} from "@/lib/topology-rows";
+import { isFromGithub, outsideLabel } from "@/lib/topology-scene";
+import { wayTitle } from "@/lib/topology-way";
+import type { Step } from "@/lib/topology-way";
 import {
   doorsOf,
   KIND_LABEL,
@@ -107,6 +125,89 @@ const Named = ({
     </Part>
   );
 
+const STEPS_SHOWN = 8;
+
+const Steps = ({ steps }: { steps: readonly Step[] }) => {
+  const [isAll, setIsAll] = useState(false);
+
+  return steps.length === 0 ? null : (
+    <>
+      <ol className="flex flex-col gap-2">
+        {(isAll ? steps : steps.slice(0, STEPS_SHOWN)).map(
+          ({ number, on, text, trouble }) => (
+            <li className="flex items-start gap-2" key={`${number} ${on}`}>
+              <span className="topology-step" data-tone={trouble ?? undefined}>
+                {number}
+              </span>
+              <span className="min-w-0 text-pretty wrap-anywhere">{text}</span>
+            </li>
+          )
+        )}
+      </ol>
+      {steps.length > STEPS_SHOWN ? (
+        <button
+          className={`${TEXT_LINK} self-start text-xs`}
+          onClick={() => {
+            setIsAll(!isAll);
+          }}
+          type="button"
+        >
+          {isAll
+            ? `Show ${STEPS_SHOWN}`
+            : `Show all ${countText(steps.length)}`}
+        </button>
+      ) : null}
+    </>
+  );
+};
+
+interface WayProps {
+  id: string;
+  steps: readonly Step[];
+  unseen: number;
+}
+
+const Way = ({ id, steps, unseen }: WayProps) =>
+  steps.length === 0 && unseen === 0 ? null : (
+    <Part title={steps.length === 0 ? "Its lines" : wayTitle(id)}>
+      <Steps steps={steps} />
+      {unseen === 0 ? null : (
+        <p className="text-muted text-xs">
+          {`The map has no room for ${countWords(unseen, "more line")}. Pick one thing here to see its own.`}
+        </p>
+      )}
+    </Part>
+  );
+
+const Readings = ({ machine }: { machine: Machine }) => {
+  const meters = metersOf(machine);
+
+  return meters.length === 0 ? null : (
+    <dl className="flex gap-6 text-xs">
+      {meters.map(({ key, label, level, percent }) => (
+        <div key={key}>
+          <dt className="text-muted">{label}</dt>
+          <dd
+            className={`text-sm tabular-nums ${level === "ok" ? "" : TROUBLE_TONE[level === "high" ? "failed" : "look"]}`}
+          >
+            {percent}
+            {level === "ok" ? null : (
+              <span className="sr-only">{`, ${LEVEL_WORD[level]}`}</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+};
+
+const factsOf = (thing: Thing, machine: Machine) =>
+  thing.trouble === null && thing.kind !== "machine"
+    ? [nowText(thing, getNow()), factOn(thing, machine)].filter(
+        (fact) => fact !== null
+      )
+    : [];
+
 interface BoxProps extends PropsWithChildren {
   about?: ReactNode;
   mark?: ReactNode;
@@ -128,7 +229,9 @@ const Box = ({ about, children, mark, says, spot, title }: BoxProps) => {
       {...{ [APART]: "" }}
     >
       <div className="topology-panel-head bg-surface flex items-start gap-2 px-4 py-3">
-        <span className="flex h-6 items-center">{mark}</span>
+        {mark === undefined ? null : (
+          <span className="flex h-6 items-center">{mark}</span>
+        )}
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
           <h2 className="font-heading text-base wrap-anywhere" id={id}>
             {title}
@@ -252,7 +355,11 @@ interface AskedProps {
   latest: string | null;
   mayAsk: boolean;
   onMap: OnMap;
+  /** The way to it, which the map numbers. */
+  steps: readonly Step[];
   talks: SiteTalks;
+  /** How many lines of that way the map has no room for. */
+  unseen: number;
 }
 
 interface ThingProps extends AskedProps {
@@ -270,12 +377,15 @@ const ThingPanel = ({
   onMap,
   site,
   spot,
+  steps,
   talks,
   thing,
+  unseen,
 }: ThingProps) => {
   const says = useId();
   const { machine } = site;
   const { id, kind, name } = thing;
+  const facts = factsOf(thing, machine.of);
 
   return (
     <Box
@@ -287,6 +397,10 @@ const ThingPanel = ({
     >
       <Part>
         <Trouble thing={thing} />
+        {kind === "machine" ? <Readings machine={machine.of} /> : null}
+        {facts.length === 0 ? null : (
+          <p className="text-muted">{facts.join(", ")}</p>
+        )}
         <Acts
           cloudflare={cloudflare}
           latest={latest}
@@ -294,6 +408,7 @@ const ThingPanel = ({
           thing={thing}
         />
       </Part>
+      <Way id={id} steps={steps} unseen={unseen} />
       <Reach graph={graph} site={site} thing={thing} />
       <Part title="What stops with it">
         <p className="text-pretty wrap-anywhere" id={says}>
@@ -339,7 +454,9 @@ const DevicePanel = ({
   onMap,
   site,
   spot,
+  steps,
   talks,
+  unseen,
 }: Omit<ThingProps, "thing">) => {
   const { machine: device } = site;
   const says = useId();
@@ -374,6 +491,7 @@ const DevicePanel = ({
           {TAILSCALE_NOTE}
         </p>
       </Part>
+      <Way id={device.id} steps={steps} unseen={unseen} />
       {talks.rows.length === 0 ? null : (
         <Part title="Talks with">
           <PickedTalks
@@ -482,13 +600,96 @@ const TailscalePanel = ({
   );
 };
 
+const OUTSIDE_SAYS = {
+  github: "The hub knows GitHub from where the code of each project comes.",
+  r2: "The agents’ memory is copied there, as each machine was set up.",
+  repository: "The agents’ memory is copied there, as each machine was set up.",
+  s3: "The agents’ memory is copied there, as each machine was set up.",
+} satisfies Record<Outside, string>;
+
+const OutsidePanel = ({
+  graph,
+  outside,
+  spot,
+  steps,
+  unseen,
+}: Pick<ThingProps, "graph" | "spot" | "steps" | "unseen"> & {
+  outside: Outside;
+}) => {
+  const isCode = outside === "github";
+
+  const projects = isCode
+    ? [...graph.things.values()].filter(
+        (thing) => thing.kind === "project" && isFromGithub(thing.of)
+      )
+    : [];
+
+  return (
+    <Box
+      about={
+        <span className="text-muted text-xs">
+          {isCode ? "Holds code" : "Keeps backups"}
+        </span>
+      }
+      mark={<WayMark way={outside} />}
+      spot={spot}
+      title={outsideLabel(outside)}
+    >
+      <Part>
+        <p className="text-pretty">{OUTSIDE_SAYS[outside]}</p>
+        {isCode ? null : (
+          <PageLink
+            className={`${SMALL_ACTION_LINK} self-start`}
+            href={hrefOf({ kind: "backups" })}
+          >
+            Open backups
+          </PageLink>
+        )}
+      </Part>
+      <Way id={outside} steps={steps} unseen={unseen} />
+      {projects.length === 0 ? null : (
+        <Part title="Projects it holds the code of">
+          <Facts endOf={({ machine }) => machine} things={projects} />
+        </Part>
+      )}
+    </Box>
+  );
+};
+
 const missingText = ({ kind, machine }: ThingName) => {
   const on = kind === "machine" ? "" : ` on ${machine}`;
 
   return `The map has no ${kind} of this name${on}. `;
 };
 
+const NOT_THERE = {
+  github: "No project here has its code on GitHub. ",
+  r2: "No machine keeps its agents’ memory there. ",
+  repository: "No machine keeps its agents’ memory there. ",
+  s3: "No machine keeps its agents’ memory there. ",
+} satisfies Record<Outside, string>;
+
+interface MissingProps extends Pick<ThingProps, "spot"> {
+  says: string;
+  title: string;
+}
+
+const Missing = ({ says, spot, title }: MissingProps) => (
+  <Box spot={spot} title={title}>
+    <Part>
+      <p>
+        {says}
+        <PageLink className={UNDERLINED_LINK} href={WHOLE}>
+          Show the whole map
+        </PageLink>
+      </p>
+    </Part>
+  </Box>
+);
+
 interface PickedProps extends AskedProps {
+  /** Whether the map has an icon or a box for it. */
+  isOnMap: boolean;
   links: readonly Link[];
   pick: PickName;
   spot: RefObject<HTMLElement | null>;
@@ -501,6 +702,7 @@ interface PickedProps extends AskedProps {
  */
 export const PickedPanel = ({
   graph,
+  isOnMap,
   links,
   pick,
   spot,
@@ -508,10 +710,28 @@ export const PickedPanel = ({
   ...asked
 }: PickedProps) => {
   if (!("machine" in pick)) {
-    return pick.kind === "internet" ? (
-      <InternetPanel graph={graph} links={links} spot={spot} />
+    if (pick.kind === "internet") {
+      return <InternetPanel graph={graph} links={links} spot={spot} />;
+    }
+
+    if (pick.kind === "tailscale") {
+      return <TailscalePanel graph={graph} spot={spot} />;
+    }
+
+    return isOnMap ? (
+      <OutsidePanel
+        graph={graph}
+        outside={pick.kind}
+        spot={spot}
+        steps={asked.steps}
+        unseen={asked.unseen}
+      />
     ) : (
-      <TailscalePanel graph={graph} spot={spot} />
+      <Missing
+        says={NOT_THERE[pick.kind]}
+        spot={spot}
+        title={outsideLabel(pick.kind)}
+      />
     );
   }
 
@@ -521,18 +741,7 @@ export const PickedPanel = ({
       : graph.sites.find(({ machine }) => machine.name === thing.machine);
 
   if (thing === undefined || site === undefined) {
-    return (
-      <Box spot={spot} title={pick.name}>
-        <Part>
-          <p>
-            {missingText(pick)}
-            <PageLink className={UNDERLINED_LINK} href={WHOLE}>
-              Show the whole map
-            </PageLink>
-          </p>
-        </Part>
-      </Box>
-    );
+    return <Missing says={missingText(pick)} spot={spot} title={pick.name} />;
   }
 
   return partsOf(graph).devices.some(({ id }) => id === thing.id) ? (

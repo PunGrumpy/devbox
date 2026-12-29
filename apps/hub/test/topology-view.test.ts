@@ -1,23 +1,27 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  around,
+  boxOn,
+  clearing,
+  EDGE,
   fittedOn,
+  FOOT,
   keptOn,
   LEAST_ZOOM,
   middleOf,
   MOST_ZOOM,
   READABLE_ZOOM,
   showing,
+  tallFor,
   wheeled,
   zoomedAt,
 } from "@/lib/topology-view";
-import type { Stage } from "@/lib/topology-view";
-
-const BARE = { bottom: 0, right: 0 };
+import type { Box, Stage } from "@/lib/topology-view";
 
 const stage = (over: Partial<Stage> = {}) =>
   ({
-    cover: BARE,
+    beside: 0,
     map: { height: 420, width: 780 },
     room: { height: 620, width: 1160 },
     ...over,
@@ -28,15 +32,12 @@ const opened = (on: Stage) => fittedOn(on, READABLE_ZOOM);
 const TALL = stage({ map: { height: 4000, width: 780 } });
 
 describe("a map that is fitted", () => {
-  test("stands in the middle at its own size where there is room", () => {
-    expect(opened(stage())).toEqual({ x: 190, y: 78, zoom: 1 });
-  });
+  test("stands in the middle, and grows little where there is room", () => {
+    const { x, y, zoom } = opened(stage());
 
-  test("leaves the panel its room, and shrinks for it", () => {
-    const { x, zoom } = opened(stage({ cover: { bottom: 0, right: 332 } }));
-
-    expect(x).toBeGreaterThanOrEqual(12);
-    expect(x + 780 * zoom).toBeLessThanOrEqual(1160 - 332);
+    expect(zoom).toBe(1.15);
+    expect(x).toBeCloseTo((1160 - 780 * zoom) / 2);
+    expect(y).toBeCloseTo((620 - FOOT - 420 * zoom) / 2);
   });
 
   test("stays large enough to read and shows its top where it is tall", () => {
@@ -108,7 +109,7 @@ describe("a map that is moved", () => {
   test("reaches its foot with the wheel", () => {
     const end = wheeled(opened(TALL), { x: 0, y: 90_000 }, TALL);
 
-    expect(end?.y).toBeCloseTo(620 - 44 - 4000 * READABLE_ZOOM);
+    expect(end?.y).toBeCloseTo(620 - FOOT - 4000 * READABLE_ZOOM);
   });
 
   test("moves by the least that shows a thing, and not at all where it shows", () => {
@@ -118,15 +119,82 @@ describe("a map that is moved", () => {
     expect(showing(view, { ...box, y: 100 }, stage())).toEqual(view);
     expect(showing(view, box, stage())).toEqual({
       x: 0,
-      y: 620 - 44 - 24 - 36 - 900,
+      y: 620 - FOOT - 36 - 900,
       zoom: 1,
     });
   });
 });
 
-test("the middle is of what the panel leaves", () => {
-  expect(middleOf(stage({ cover: { bottom: 236, right: 0 } }))).toEqual({
-    x: 580,
-    y: 192,
+describe("a pick beside the panel", () => {
+  const beside = stage({ beside: 332, map: { height: 520, width: 1060 } });
+  const free = 1160 - 332;
+  const home = opened(beside);
+
+  const isClear = (box: Box) =>
+    box.x >= EDGE - 1 && box.x + box.width <= free - EDGE + 1;
+
+  test("moves nothing where all of it is clear", () => {
+    const box = { height: 200, width: 300, x: 20, y: 40 };
+
+    expect(isClear(boxOn(home, box))).toBe(true);
+    expect(clearing(home, box, beside)).toEqual(home);
   });
+
+  test("slides clear at its size where the left of the map can leave", () => {
+    const box = { height: 200, width: 260, x: 800, y: 40 };
+    const next = clearing(home, box, beside);
+
+    expect(isClear(boxOn(home, box))).toBe(false);
+    expect(isClear(boxOn(next, box))).toBe(true);
+    expect(next.zoom).toBe(home.zoom);
+  });
+
+  test("keeps the left of the map too where that costs little of its size", () => {
+    const box = { height: 200, width: 700, x: 120, y: 40 };
+    const next = clearing(home, box, beside);
+
+    expect(isClear(boxOn(next, { ...box, width: 820, x: 0 }))).toBe(true);
+    expect(next.zoom).toBeGreaterThan(home.zoom * 0.85);
+  });
+
+  test("shrinks no further than a name can be read", () => {
+    const wide = { height: 200, width: 4000, x: 0, y: 0 };
+
+    expect(clearing(home, wide, beside).zoom).toBe(0.65);
+  });
+
+  test("goes around all that belongs to it", () => {
+    expect(around([])).toBeNull();
+    expect(
+      around([
+        { height: 10, width: 10, x: 5, y: 40 },
+        { height: 30, width: 5, x: 60, y: 0 },
+      ])
+    ).toEqual({ height: 50, width: 60, x: 5, y: 0 });
+  });
+});
+
+describe("a stage for a tall map", () => {
+  const room = { height: 700, width: 950 };
+
+  test("stays as it is for a map that has room at a size people can read", () => {
+    expect(tallFor({ height: 820, width: 950 }, room)).toBeNull();
+  });
+
+  test("grows to show all of one that has none, so that nothing is cut", () => {
+    const map = { height: 1500, width: 950 };
+    const height = tallFor(map, room) ?? 0;
+
+    const { y, zoom } = opened(
+      stage({ map, room: { height, width: 950 + 2 * EDGE } })
+    );
+
+    expect(zoom).toBeCloseTo(1);
+    expect(y).toBe(EDGE);
+    expect(y + map.height * zoom).toBeLessThanOrEqual(height - FOOT);
+  });
+});
+
+test("the middle is of what the panel leaves", () => {
+  expect(middleOf(stage({ beside: 332 }))).toEqual({ x: 414, y: 310 });
 });

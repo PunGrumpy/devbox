@@ -1,5 +1,13 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 
+import { loadTopology } from "@/components/use-topology-page";
 import type { Connections } from "@/lib/connections";
 import { connectionsStore } from "@/lib/connections-store";
 import type { Machine } from "@/lib/machines";
@@ -10,6 +18,7 @@ import { database, databaseMachine } from "./support/databases";
 import { livePage, machine } from "./support/live-page";
 import { project } from "./support/projects";
 import { settledStep } from "./support/step";
+import { socket } from "./support/yours";
 
 const SHOP = holder("project", "shop");
 const SPARE = holder("database", "spare");
@@ -78,6 +87,8 @@ const { leave, show } = livePage(1280, 768, async (path) => {
     : { body: JSON.stringify({ error }), status: 503 };
 });
 
+beforeAll(loadTopology);
+
 beforeEach(async () => {
   connectionsStore.keepFor("4242");
   asked = [];
@@ -129,9 +140,11 @@ const things = () => [
 ];
 
 const places = () =>
-  [...document.querySelectorAll("main .topology-card")].map((card) =>
-    card.getAttribute("style")
-  );
+  [
+    ...document.querySelectorAll(
+      "main .topology-box, main .topology-map [data-thing]"
+    ),
+  ].map((each) => each.getAttribute("style"));
 
 const lit = () =>
   things()
@@ -262,6 +275,40 @@ describe("a pick", () => {
     expect(textOf(panel())).toContain("Talks with");
     expect(textOf(panel())).toContain(
       "laptop →to caddy on edge-7 at port :443"
+    );
+  });
+
+  test("of a machine that talks with more than there is room for says how many lines are not drawn", async () => {
+    const many = Array.from({ length: 6 }, (_, nth) =>
+      teller(`m-${nth + 1}`, v4(100, 64, 1, nth + 1))
+    );
+
+    const ports = Array.from({ length: 14 }, (_, nth) => 4000 + nth);
+
+    const busy = teller("busy-1", v4(100, 64, 1, 100), {
+      ports: ports.map((port) => socket(`web-${port}`, port)),
+    });
+
+    told.set(
+      "busy-1",
+      telling(
+        many.flatMap((_, nth) =>
+          ports.map((port) =>
+            connection(
+              "in",
+              holder("process", `web-${port}`),
+              { address: v4(100, 64, 1, nth + 1) },
+              port
+            )
+          )
+        )
+      )
+    );
+
+    await at("#/topology/machine/busy-1", [busy, ...many]);
+
+    expect(textOf(panel())).toMatch(
+      /Its lines ?The map has no room for \d+ more lines\. Pick one thing here to see its own\./u
     );
   });
 
