@@ -154,7 +154,8 @@ export interface Tunneling {
 
 /**
  * What a request comes to. `accept` names the machine whose socket to accept. `joined` answers a
- * machine that joined under a new name, and `leaves` is the name it left, for the hub to forget.
+ * machine that joined under the new name `joinsAs`, and `leaves` is the one it left, for the hub to
+ * forget.
  */
 export type Routed =
   | Reply
@@ -163,7 +164,11 @@ export type Routed =
   | { readonly cloudflare: CloudflareAsk }
   | { readonly tunnel: Tunneling }
   | { readonly forget: string }
-  | { readonly joined: Reply; readonly leaves: string }
+  | {
+      readonly joined: Reply;
+      readonly joinsAs: string;
+      readonly leaves: string;
+    }
   | { readonly enrolled: () => Reply; readonly name: string }
   | { readonly people: PeopleChange }
   | { readonly agentTokens: AgentTokenChange }
@@ -254,7 +259,8 @@ const taking = (request: HubRequest, hub: EdgeHub) => {
 
             return Option.match(left, {
               onNone: () => reply,
-              onSome: (leaves) => ({ joined: reply, leaves }) satisfies Routed,
+              onSome: (leaves) =>
+                ({ leaves, joined: reply, joinsAs: name }) satisfies Routed,
             });
           },
         }),
@@ -633,21 +639,15 @@ const tunnelling = (tunneling: Tunneling, edge: Edge) => {
   );
 };
 
-const forgetWhole = (
-  { dotfiles, kv, now }: Edge,
-  name: string,
-  by: Option.Option<Asker>
-) => {
-  dotfiles.setups.leave(name, { at: now(), by: loginOf(by) });
-  forget(kv, name);
-};
-
 const forgetHere = (edge: Edge, name: string, by: Option.Option<Asker>) => {
-  edge.dotfiles.ready();
-  edge.atomically(() => {
-    forgetWhole(edge, name, by);
+  const { atomically, close, dotfiles, kv, now } = edge;
+
+  dotfiles.ready();
+  atomically(() => {
+    dotfiles.setups.leave(name, { at: now(), by: loginOf(by) });
+    forget(kv, name);
   });
-  edge.close(name);
+  close(name);
 };
 
 const mcpReaches = (edge: Edge, asking: () => Option.Option<AskingAgent>) => {
@@ -876,7 +876,11 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       });
 
       if ("leaves" in wanted) {
-        forgetWhole(edge, wanted.leaves, by);
+        edge.dotfiles.setups.rename(wanted.leaves, wanted.joinsAs, {
+          at: edge.now(),
+          by: loginOf(by),
+        });
+        forget(edge.kv, wanted.leaves);
       }
 
       return wanted;

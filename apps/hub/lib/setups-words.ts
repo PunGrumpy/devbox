@@ -71,7 +71,15 @@ export const changeWords = (
   setup: Pick<Setup, "things">,
   { machines, what }: SetupChange
 ) => {
-  const { add = [], drop = [], join = [], leave = [], name, shares } = what;
+  const {
+    add = [],
+    drop = [],
+    join = [],
+    leave = [],
+    name,
+    renamed,
+    shares,
+  } = what;
 
   if (shares === false) {
     return ["Stopped sharing"];
@@ -82,6 +90,9 @@ export const changeWords = (
       ? `Made from ${placeWords(join.length === 0 ? machines : join)}`
       : null,
     name === undefined || shares === true ? null : `Named ${name}`,
+    renamed === undefined
+      ? null
+      : `${renamed.from} joined the hub again as ${renamed.to}`,
     join.length === 0 || shares === true ? null : `${placeWords(join)} joined`,
     leave.length === 0 ? null : `${placeWords(leave)} left`,
     add.length === 0 ? null : `Added ${thingWords(add)}`,

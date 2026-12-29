@@ -34,7 +34,7 @@ const ChangeRow = ({ change, now, setup }: ChangeRowProps) => {
         ))}
       </span>
       <span className="text-muted min-w-0 text-xs wrap-anywhere">
-        {`${visible(change.by)}, `}
+        {change.by === "" ? null : `${visible(change.by)}, `}
         <When at={change.at} now={now} />
       </span>
     </li>

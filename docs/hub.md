@@ -376,7 +376,7 @@ A setup is what machines share under one name: lists of agents, apps, tools, ski
 - **`things`** is the list. A `kind` is `agent`, `app`, `tool`, `skill` or `account`. The `id` of an account is its agent's in T3 Code, a colon and its own, and `about` is its color. A thing that was taken off stays in the answer with `"state": "out"`.
 - **`keeps`** is what is so on one machine alone: `has` for a thing only that one has, and `not` for one it goes without.
 - **A change** has any of `add`, `drop`, `keep`, `join`, `leave` and `name`. `join` and `leave` name machines. `null` as the `want` of a `keep` takes it back. Send only what changes, so that two owners can change two things at once.
-- **A machine** is in one setup at most. When it leaves, what was kept for it alone is forgotten.
+- **A machine** is in one setup at most. When it leaves, what was kept for it alone is forgotten. When it joins the hub again under a new name, it stays in its setup under that name, and `/changes` has both as `renamed`.
 
 A setup holds 64 accounts and 100 skills, 50 machines share one, and a hub has 20 with the dotfiles counted in. A change that does not fit what is there answers 409, and one that names something no machine can have answers 422. Either way nothing is saved, and the answer says why. The [record](#see-who-asked-for-what) names the setup and the ids of what changed, and never the name of an account, since that may be an email.
 

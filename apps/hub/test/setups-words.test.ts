@@ -54,6 +54,14 @@ describe("a change of a setup", () => {
         keep: [{ ...go, machine: "mini", want: "has" }],
       }),
     ],
+    [
+      ["laptop joined the hub again as mini"],
+      change({ renamed: { from: "laptop", to: "mini" } }),
+    ],
+    [
+      ["laptop joined the hub again as mini", "laptop left"],
+      change({ leave: ["laptop"], renamed: { from: "laptop", to: "mini" } }),
+    ],
     [["3 machines left"], change({ leave: ["a", "b", "c"] })],
     [["Took out Work"], change({ drop: [work] })],
     [

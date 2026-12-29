@@ -120,6 +120,9 @@ const What = Schema.fromJsonString(
     ),
     join: Schema.optionalKey(Schema.Array(Schema.String)),
     leave: Schema.optionalKey(Schema.Array(Schema.String)),
+    renamed: Schema.optionalKey(
+      Schema.Struct({ from: Schema.String, to: Schema.String })
+    ),
   })
 );
 
@@ -213,6 +216,11 @@ export interface Setups {
   readonly stop: (id: string, said: Said) => boolean;
   /** Takes a machine that the hub forgets out of the setup it shares, if it shares one. */
   readonly leave: (machine: string, said: Said) => void;
+  /**
+   * Has the machine that the hub knew as `from` share what it shares as `to`, with what it keeps for
+   * itself. It leaves instead where the hub has a machine of the name `to` in a setup already.
+   */
+  readonly rename: (from: string, to: string, said: Said) => void;
   /** The newest changes of a setup, from the ones before `before` when that names one. */
   readonly changes: (
     id: string,
@@ -429,6 +437,13 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
       });
     });
 
+  const sharedBy = (machine: string) =>
+    all().flatMap(({ id, machines }) =>
+      machines.flatMap(({ name }) =>
+        isMachine(name, machine) ? [{ id, name }] : []
+      )
+    );
+
   const setups = {
     all,
     edit,
@@ -472,15 +487,37 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
         });
       }),
     leave: (machine: string, said: Said) => {
-      for (const { id, machines } of all()) {
-        const leave = machines.flatMap(({ name }) =>
-          isMachine(name, machine) ? [name] : []
-        );
-
-        if (leave.length > 0) {
-          edit(id, { leave }, said);
-        }
+      for (const { id, name } of sharedBy(machine)) {
+        edit(id, { leave: [name] }, said);
       }
+    },
+    rename: (from: string, to: string, said: Said) => {
+      atomically(() => {
+        const isSharing = sharedBy(to).length > 0;
+
+        for (const { id, name } of sharedBy(from)) {
+          for (const table of ["machine", "keep"]) {
+            if (isSharing) {
+              sql(`DELETE FROM setup_${table} WHERE machine = ?`, name);
+            } else {
+              sql(
+                `UPDATE setup_${table} SET machine = ? WHERE machine = ?`,
+                to,
+                name
+              );
+            }
+          }
+
+          const renamed = { from: name, to };
+
+          note(
+            id,
+            isSharing ? { renamed, leave: [name] } : { renamed },
+            [name, to],
+            said
+          );
+        }
+      });
     },
     stop: (id: string, said: Said) =>
       atomically(() => {

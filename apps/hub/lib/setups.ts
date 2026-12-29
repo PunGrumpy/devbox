@@ -91,6 +91,7 @@ const changeSchema = saidSchema.extend({
       .optional(),
     leave: namesSchema.optional(),
     name: z.string().optional(),
+    renamed: z.object({ from: z.string(), to: z.string() }).optional(),
     shares: z.boolean().optional(),
   }),
 }) satisfies z.ZodType<SetupChange>;

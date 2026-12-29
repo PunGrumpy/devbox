@@ -140,6 +140,8 @@ export interface SetupChange extends Said {
   readonly id: string;
   readonly what: Omit<SetupEdit, "add"> & {
     readonly add?: readonly Thing[];
+    /** A machine that joined the hub again under another name, and what it is called now. */
+    readonly renamed?: { readonly from: string; readonly to: string };
     /** True on the line that made the setup, and false on the one that stopped it. */
     readonly shares?: boolean;
   };

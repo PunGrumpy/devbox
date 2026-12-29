@@ -608,15 +608,35 @@ describe("the setup of a machine that the hub on Cloudflare forgets", () => {
     expect(hub.log()).toEqual([]);
   });
 
-  test("loses the old name of one that joins under a new one, and keeps one that joins again", async () => {
+  test("keeps one that joins again, and says nothing of it", async () => {
     const hub = await sharing();
     await takes(hub, await hub.makeCode("edge-7"), hub.token);
-    expect(hub.held()).toEqual(BOTH);
 
+    expect(hub.held()).toEqual(BOTH);
+    expect(hub.log()).toEqual([]);
+  });
+
+  test("has one that joins under a new name share it by that one, with what it keeps", async () => {
+    const hub = await sharing();
     await takes(hub, await hub.makeCode("edge-9"), hub.other);
 
+    expect(hub.held()).toEqual({
+      keeps: ["edge-7", "edge-9"],
+      machines: ["edge-7", "edge-9"],
+    });
+    expect(hub.log().map(({ what }) => what)).toEqual([
+      { renamed: { from: "edge-8", to: "edge-9" } },
+    ]);
+  });
+
+  test("loses the old name of one that takes the name of another that shares one", async () => {
+    const hub = await sharing();
+    await takes(hub, await hub.makeCode("edge-7"), hub.other);
+
     expect(hub.held()).toEqual({ keeps: ["edge-7"], machines: ["edge-7"] });
-    expect(hub.log()).toMatchObject([{ what: { leave: ["edge-8"] } }]);
+    expect(hub.log().map(({ what }) => what)).toEqual([
+      { leave: ["edge-8"], renamed: { from: "edge-8", to: "edge-7" } },
+    ]);
   });
 
   test("says nothing of one that shares none", async () => {
