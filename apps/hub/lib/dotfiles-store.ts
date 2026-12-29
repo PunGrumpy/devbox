@@ -3,8 +3,10 @@ import { requestShelf, requestVersion } from "@/lib/dotfiles";
 import type { Whole } from "@/lib/dotfiles";
 import { onForget } from "@/lib/dotfiles-forget";
 import { createDrafts } from "@/lib/dotfiles-kept";
+import { createSaves } from "@/lib/dotfiles-saved";
 import { createListStore, LIST_POLL_MS } from "@/lib/list-store";
 import { meStore } from "@/lib/me-store";
+import { refreshWithPage } from "@/lib/part-refresh";
 import { markSignedOut } from "@/lib/store";
 
 /** What the page knows of what a version holds. */
@@ -116,6 +118,10 @@ export const shelfStore = createListStore(
   markSignedOut,
   { pollMs: LIST_POLL_MS }
 );
+
+refreshWithPage(shelfStore.refresh);
+
+export const saves = createSaves();
 
 export const versions = createVersions(requestVersion, markSignedOut);
 

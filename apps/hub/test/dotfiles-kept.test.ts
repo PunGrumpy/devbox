@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { NO_EDITS, NOTHING, withFile, withName } from "@/lib/dotfiles-draft";
 import type { Edits } from "@/lib/dotfiles-draft";
 import { draftPlace, forgetDrafts } from "@/lib/dotfiles-forget";
-import { createDrafts } from "@/lib/dotfiles-kept";
+import { createDrafts, NEW_SET } from "@/lib/dotfiles-kept";
 
 const ACCOUNT = "4242";
 const SET = "4a1f0c9e27b3";
@@ -85,6 +85,18 @@ describe("what a person did not save", () => {
     expect(draft?.edits.files.size).toBe(2);
   });
 
+  test("is there with nothing in it where it is a set the hub does not have yet", () => {
+    const browser = memory();
+    const first = tab(browser);
+    first.drafts.set(NEW_SET, { edits: NO_EDITS, from: null });
+
+    expect(first.leave()).toBe("left");
+    expect(tab(browser).drafts.get(NEW_SET)).toEqual({
+      edits: NO_EDITS,
+      from: null,
+    });
+  });
+
   test("is gone from the browser once nothing of it is left", () => {
     const browser = memory();
     const { drafts } = tab(browser);
@@ -159,6 +171,17 @@ describe("what a person did not save", () => {
     expect(late.drafts.get(SET)).toBeNull();
     account = ACCOUNT;
     expect(late.drafts.get(SET)).toEqual(first.drafts.get(SET));
+  });
+
+  test("is kept for whoever typed it when the session ends before it is written", () => {
+    const browser = memory();
+    let account: string | null = ACCOUNT;
+    const first = tab(browser, () => account);
+    first.drafts.change(SET, 12, typed(".zshrc", "one\n"));
+    account = null;
+
+    expect(first.leave()).toBe("left");
+    expect(tab(browser).drafts.get(SET)).toEqual(first.drafts.get(SET));
   });
 
   test("is thrown away when it is not one this page wrote", () => {

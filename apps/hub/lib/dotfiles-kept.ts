@@ -75,7 +75,7 @@ interface Page {
 }
 
 interface Options {
-  /** The id of the account that is signed in, or null while the hub has not said. */
+  /** The id of the account that is signed in, or null while the hub has not said, or says no more. */
   account: () => string | null;
   delayMs?: number;
   page?: () => Page;
@@ -105,6 +105,13 @@ export const createDrafts = ({
   const unkept = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isWatching = false;
+  let known: string | null = null;
+
+  const writer = () => {
+    known = account() ?? known;
+
+    return known;
+  };
 
   const mayWrite = (
     set: string,
@@ -147,7 +154,7 @@ export const createDrafts = ({
 
   const keep = (set: string) => {
     const draft = drafts.get(set) ?? null;
-    const by = account();
+    const by = writer();
     let isKept = draft === null;
 
     if (by !== null) {
@@ -205,7 +212,7 @@ export const createDrafts = ({
 
   const get = (set: string) => {
     const held = drafts.get(set);
-    const by = account();
+    const by = writer();
 
     if (held !== undefined || by === null) {
       return held ?? null;
@@ -226,8 +233,12 @@ export const createDrafts = ({
 
   const set = (id: string, draft: Draft | null) => {
     const isWorth =
-      draft !== null && (isEdited(draft.edits) || draft.edits.what !== null);
+      draft !== null &&
+      (draft.from === null ||
+        isEdited(draft.edits) ||
+        draft.edits.what !== null);
 
+    writer();
     drafts.set(id, isWorth ? draft : null);
     waiting.add(id);
     watch();
@@ -241,6 +252,7 @@ export const createDrafts = ({
     drafts.clear();
     waiting.clear();
     unkept.clear();
+    known = null;
     emit();
   });
 
