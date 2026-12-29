@@ -203,6 +203,7 @@ describe("making a database", () => {
       databaseMachine("edge-7", [])
     );
     await type("Name", "shop-db");
+    await type("Name it gets the address under", "DATABASE_URL");
 
     expect(said()).toContain("/etc/devbox/projects/shop.env");
     expect(said()).toContain("This hub never sees either.");
@@ -627,7 +628,7 @@ describe("a database's form that was left, on the way back", () => {
     await comeTo("login", FOR_SHOP);
 
     expect(field("Name")?.value).toBe("");
-    expect(field(VARIABLE)?.value).toBe("DATABASE_URL");
+    expect(field(VARIABLE)?.value).toBe("DATABASE_URL_2");
   });
 
   test("is empty once the machine took the database", async () => {

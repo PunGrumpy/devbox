@@ -9,6 +9,7 @@ import {
   databaseSteps,
   databaseTitle,
   engineText,
+  freeEnv,
   envStand,
   isDatabaseMoving,
   isDumpMissing,
@@ -274,6 +275,31 @@ describe("the name a project gets an address under", () => {
     ["", { kind: "invalid" }],
   ] as const)("%p stands as %p", (env, stand) => {
     expect(envStand(env, shop, databases, "new-db")).toEqual(stand);
+  });
+
+  test("starts as one the project does not have, whatever it has and whatever the database is called", () => {
+    const names = ["", "new-db", "9lives", "database", "a".repeat(32)];
+
+    for (const name of names) {
+      const taken: string[] = [];
+
+      for (let more = 0; more < 8; more += 1) {
+        const holder = project("shop", { secrets: [...taken] });
+        const offered = freeEnv(holder, databases, name);
+
+        expect([
+          name,
+          taken,
+          envStand(offered, holder, databases, name),
+        ]).toEqual([name, taken, { kind: "free" }]);
+        taken.push(offered);
+      }
+
+      expect(taken[0]).toBe("DATABASE_URL");
+    }
+
+    expect(freeEnv(shop, databases, "new-db")).toBe("NEW_DB_URL");
+    expect(freeEnv(shop, databases, "9lives")).toBe("DB_9LIVES_URL");
   });
 });
 

@@ -19,7 +19,7 @@ import { requestDisconnect } from "@/lib/database-ops";
 import {
   canWrite,
   databaseNamed,
-  EMPTY_ENV,
+  freeEnv,
   engineText,
   envStand,
   hasDeployedSince,
@@ -403,7 +403,7 @@ const pairOf = (from: ConnectFormProps["from"], chosen: string) =>
 export const ConnectForm = ({ databases, from, onDone }: ConnectFormProps) => {
   const options = optionsOf(from);
   const [picked, setPicked] = useState("");
-  const [draft, setDraft] = useState<EnvDraft>(EMPTY_ENV);
+  const [typed, setTyped] = useState<EnvDraft | null>(null);
 
   const chosen = options.some(({ value }) => value === picked)
     ? picked
@@ -414,6 +414,11 @@ export const ConnectForm = ({ databases, from, onDone }: ConnectFormProps) => {
   if (database === undefined || project === undefined) {
     return null;
   }
+
+  const draft = typed ?? {
+    env: freeEnv(project, databases, database.name),
+    replace: false,
+  };
 
   const stand = envStand(draft.env, project, databases, database.name);
   const ready = canWrite(stand, draft);
@@ -441,7 +446,7 @@ export const ConnectForm = ({ databases, from, onDone }: ConnectFormProps) => {
           labelShown
           onChoose={(next) => {
             setPicked(next);
-            setDraft(({ env }) => ({ env, replace: false }));
+            setTyped(typed === null ? null : { ...typed, replace: false });
           }}
           options={options}
           value={chosen}
@@ -455,7 +460,7 @@ export const ConnectForm = ({ databases, from, onDone }: ConnectFormProps) => {
       <EnvField
         draft={draft}
         machine={database.machine}
-        onChange={setDraft}
+        onChange={setTyped}
         project={project.name}
         stand={stand}
       />
