@@ -2,35 +2,22 @@ import { Euler, Matrix4, Vector3 } from "three";
 import type { BufferGeometry, Object3D } from "three";
 
 import type { Vec3 } from "@/world/engine/types";
-import type { Atlas, Print } from "@/world/market/atlas";
-import { createBatch, createHalos } from "@/world/market/batch";
-import type { Batch } from "@/world/market/batch";
-import type { Face } from "@/world/market/faces";
-import {
-  armGeometry,
-  BUILDS,
-  fruitGeometry,
-  legGeometry,
-  patchGeometry,
-} from "@/world/market/figures";
-import type { Fruit } from "@/world/market/figures";
-import type { Materials } from "@/world/market/material";
-import { appInk, MARKET } from "@/world/market/palette";
-import {
-  askGeometry,
-  blobGeometry,
-  brokeGeometry,
-  crateGeometry,
-  labelGeometry,
-  parcelGeometry,
-  slipGeometry,
-  tornGeometry,
-} from "@/world/market/props";
+import { appInk } from "@/world/town/apps";
+import type { Atlas, Print } from "@/world/town/atlas";
+import { createBatch, createHalos } from "@/world/town/batch";
+import type { Batch } from "@/world/town/batch";
+import type { Face } from "@/world/town/faces";
+import { flatGeometry, patchGeometry } from "@/world/town/figures";
+import { ALARM } from "@/world/town/ink";
+import type { Materials } from "@/world/town/material";
+import { blobGeometry, labelGeometry, slipGeometry } from "@/world/town/props";
+import type { Character, Things } from "@/world/town/trade";
 
 const FINE = 90;
 const LEAST = 12;
 const HAS_PICTURE = { blob: false, crowd: false, cut: true, print: true };
 const FLAT = [-Math.PI / 2, 0, 0] satisfies Vec3;
+const WHITE = 0xff_ff_ff;
 
 /**
  * How somebody holds itself at this moment. A pose fills it in. `here` is from 0 to 1, and 2 more than
@@ -58,7 +45,7 @@ export interface Figure {
 /** Who it is, as far as a look at it goes. */
 export interface Who {
   readonly app: string;
-  readonly fruit: Fruit;
+  readonly character: Character;
   readonly host: string;
 }
 
@@ -89,19 +76,19 @@ const SIDES = [-1, 1] as const;
 const ONE: Vec3 = [1, 1, 1];
 
 /**
- * All that moves with somebody: the fruit, what they carry, and what they hold up. Each frame starts from
+ * All that moves with somebody: the body of its character, what they carry, and what they hold up. Each frame starts from
  * nobody, and `end` draws whoever was put down since. `reserve` makes room for more people and pieces of
- * work. What is put on the ground between `startGround` and `keepGround` stays there.
+ * work, and `undress` is for characters that look otherwise from now on. What is put on the ground between `startGround` and `keepGround` stays there.
  */
 export const createCrowd = (
-  atlas: Atlas,
+  { atlas, things }: { readonly atlas: Atlas; readonly things: Things },
   materials: Materials,
   parent: Object3D,
   crowd: number
 ) => {
   const isFine = crowd <= FINE;
-  const bodies = new Map<Fruit, Batch>();
-  const all: Batch[] = [];
+  const bodies = new Map<string, Batch>();
+  const all = new Set<Batch>();
   const own = new Matrix4();
   const held = new Matrix4();
   const limb = new Matrix4();
@@ -120,14 +107,14 @@ export const createCrowd = (
       material: materials[kind],
     });
 
-    all.push(batch);
+    all.add(batch);
     parent.add(batch.mesh);
 
     return batch;
   };
 
-  const arms = add("arms", armGeometry(atlas, isFine), "crowd");
-  const legs = add("legs", legGeometry(atlas, isFine), "crowd");
+  const arms = add("arms", things.arm(isFine), "crowd");
+  const legs = add("legs", things.leg(isFine), "crowd");
 
   const faces = add(
     "faces",
@@ -141,20 +128,32 @@ export const createCrowd = (
     "cut"
   );
 
+  const flatFaces = add(
+    "flat-faces",
+    flatGeometry({ high: 0.86, low: -0.02, wide: 0.72 }),
+    "cut"
+  );
+
+  const flatMarks = add(
+    "flat-marks",
+    flatGeometry({ high: -0.14, low: -0.8, wide: 0.33 }),
+    "cut"
+  );
+
   const marks = add(
     "marks",
     patchGeometry({ high: 0, low: -0.56, out: 1.06, steps: [3, 3], yaw: 0.3 }),
     "cut"
   );
 
-  const parcels = add("parcels", parcelGeometry(atlas), "crowd");
+  const parcels = add("parcels", things.parcel(), "crowd");
   const labels = add("labels", labelGeometry(atlas), "cut");
   const slips = add("slips", slipGeometry(atlas), "cut");
   const prints = add("prints", slipGeometry(atlas), "print");
-  const asks = add("asks", askGeometry(atlas), "crowd");
-  const broken = add("broken", brokeGeometry(atlas), "crowd");
-  const torn = add("torn", tornGeometry(atlas), "crowd");
-  const crates = add("crates", crateGeometry(atlas), "crowd");
+  const asks = add("asks", things.ask(), "crowd");
+  const broken = add("broken", things.broke(), "crowd");
+  const torn = add("torn", things.torn(), "crowd");
+  const crates = add("crates", things.crate(), "crowd");
   const blobs = add("blobs", blobGeometry(), "blob");
   const halos = createHalos(materials.halo);
 
@@ -163,16 +162,16 @@ export const createCrowd = (
   blobs.mesh.receiveShadow = false;
   parent.add(halos.mesh);
 
-  const bodyOf = (fruit: Fruit) => {
-    const had = bodies.get(fruit);
+  const bodyOf = ({ geometry, id }: Character) => {
+    const had = bodies.get(id);
 
     if (had !== undefined) {
       return had;
     }
 
-    const batch = add(fruit, fruitGeometry(fruit, atlas, isFine), "crowd");
+    const batch = add(id, geometry(isFine), "crowd");
 
-    bodies.set(fruit, batch);
+    bodies.set(id, batch);
 
     return batch;
   };
@@ -191,7 +190,7 @@ export const createCrowd = (
       power,
       size,
       always: true,
-      hex: MARKET.signal,
+      hex: ALARM.signal,
     });
   };
 
@@ -213,7 +212,7 @@ export const createCrowd = (
     ) => {
       blobs.add(
         placed(own, [x, y + 0.014, z], [0, 0, 0], [wide, 1, deep]),
-        MARKET.white,
+        WHITE,
         power
       );
     },
@@ -242,13 +241,14 @@ export const createCrowd = (
       parcels.add(put(spot), undefined, here);
       labels.add(own, undefined, here, atlas.label(letter));
     },
-    person: (figure: Figure, { app, fruit, host }: Who) => {
+    person: (figure: Figure, { app, character, host }: Who) => {
       const { here, lean, roll, size, squash, x, y, yaw, z } = figure;
-      const { limb: ink, middle, reach } = BUILDS[fruit];
+      const { build, isPale = false } = character;
+      const { isFlat = false, limb: ink, middle, reach, slope = 0 } = build;
       const shoulder = middle + reach[1] * 0.02;
 
       placed(own, [x, y, z], [lean, yaw, roll], [size, size * squash, size]);
-      bodyOf(fruit).add(own, appInk(host), here);
+      bodyOf(character).add(own, appInk(host), here);
 
       for (const side of SIDES) {
         const isLeft = side < 0;
@@ -273,15 +273,15 @@ export const createCrowd = (
         legs.add(held.multiplyMatrices(own, limb), ink, here);
       }
 
-      placed(limb, [0, middle, 0], [0, 0, 0], reach);
+      placed(limb, [0, middle, 0], [slope, 0, 0], reach);
       held.multiplyMatrices(own, limb);
-      faces.add(
+      (isFlat ? flatFaces : faces).add(
         held,
         undefined,
         here,
-        atlas.face(figure.face, fruit === "mangosteen")
+        atlas.face(figure.face, isPale)
       );
-      marks.add(held, undefined, here, atlas.mark(app));
+      (isFlat ? flatMarks : marks).add(held, undefined, here, atlas.mark(app));
     },
     reserve: (people: number, pieces: number) => {
       most = Math.max(most, people);
@@ -294,7 +294,16 @@ export const createCrowd = (
         batch.reserve(people * 2);
       }
 
-      for (const batch of [faces, marks, asks, broken, torn, crates]) {
+      for (const batch of [
+        asks,
+        broken,
+        crates,
+        faces,
+        flatFaces,
+        flatMarks,
+        marks,
+        torn,
+      ]) {
         batch.reserve(people);
       }
 
@@ -329,6 +338,15 @@ export const createCrowd = (
     },
     tear: (spot: Spot) => {
       torn.add(put(spot));
+    },
+    undress: () => {
+      for (const batch of bodies.values()) {
+        parent.remove(batch.mesh);
+        batch.dispose();
+        all.delete(batch);
+      }
+
+      bodies.clear();
     },
   };
 };

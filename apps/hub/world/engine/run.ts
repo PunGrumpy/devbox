@@ -93,8 +93,10 @@ export const createRun = <Own extends Layout>(
 
   const boxOf = (own: Target) => {
     if (own.kind === "place") {
+      const { places = [], sights = [] } = laid?.layout ?? {};
+
       return (
-        laid?.layout.places.find((place) => place.id === own.id)?.box ?? null
+        [...places, ...sights].find(({ id }) => id === own.id)?.box ?? null
       );
     }
 

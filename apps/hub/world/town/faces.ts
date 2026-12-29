@@ -1,5 +1,5 @@
-import { dot, line, ROUND } from "@/world/market/pen";
-import type { Pen } from "@/world/market/pen";
+import { dot, line, ROUND } from "@/world/town/pen";
+import type { Pen } from "@/world/town/pen";
 
 /** A face somebody makes. */
 export const FACES = [

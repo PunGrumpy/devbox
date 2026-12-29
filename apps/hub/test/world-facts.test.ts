@@ -6,9 +6,9 @@ import { createCast } from "@/world/engine/cast";
 import { STEPS, createWatch } from "@/world/engine/watch";
 import type { Step } from "@/world/engine/watch";
 import { nightMarket } from "@/world/market";
-import { linesOf } from "@/world/market/pen";
 import { sceneOf, walksOf } from "@/world/scene";
 import type { Facts } from "@/world/scene";
+import { linesOf } from "@/world/town/pen";
 
 import { seeded } from "../../../packages/cli/test/search/search";
 import { otherAccounts } from "../dev/t3-work";

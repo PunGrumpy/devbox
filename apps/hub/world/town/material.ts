@@ -147,13 +147,14 @@ const darkOf = () => {
 };
 
 /**
- * What all of one market is made of: flat colours under one light with a shadow, and the warm light of
+ * What all of one town is made of: flat colours under one light with a shadow, and the warm light of
  * the bulbs read from a picture of the ground, so that a hundred bulbs cost as much as one. The
  * materials share their `uniforms`, so night falls on everything at once, and near a lamp a colour stays
  * that colour and does not burn to white.
  *
- * `half` is half the size of the market, for the dark on the page under it. `crowd` is for people and what they carry: each has a tint and may be faint, and the samples of a
- * pixel take that share, so nothing has to be sorted. One that is more than 2 there is a grey ghost.
+ * `half` is half the size of the town, for the dark on the page under it, and `warm` the light that falls
+ * on the page round it. `crowd` is for people and what they carry: each has a tint and may be faint, and
+ * the samples of a pixel take that share, so nothing has to be sorted. One that is more than 2 there is a grey ghost.
  * `cut` is the same with a picture cut out of the signs, and `print` is one that lies on the ground.
  */
 export const createMaterials = (map: Texture) => {
@@ -170,6 +171,7 @@ export const createMaterials = (map: Texture) => {
   };
 
   const half = new Vector2(1, 1);
+  const warm = new Color(1, 1, 1);
 
   const made: { readonly dispose: () => void }[] = [none];
 
@@ -199,7 +201,7 @@ export const createMaterials = (map: Texture) => {
       written(shader, kind, { ...uniforms, ...more });
     };
 
-    material.customProgramCacheKey = () => `market:${kind}`;
+    material.customProgramCacheKey = () => `town:${kind}`;
 
     return material;
   };
@@ -225,6 +227,7 @@ export const createMaterials = (map: Texture) => {
     depth,
     half,
     uniforms,
+    warm,
     blob: keep(
       new ShaderMaterial({
         blending: MultiplyBlending,
@@ -251,14 +254,32 @@ export const createMaterials = (map: Texture) => {
         each.dispose();
       }
     },
-    ground: (day: Texture, dark: Texture, tile: number) => {
+    ground: (tile: number) => {
+      const dark = { value: none };
+
       const material = lit("ground", {
-        more: { uDark: { value: dark }, uTile: { value: tile } },
+        more: { uDark: dark, uTile: { value: tile } },
       });
 
-      material.map = day;
+      let worn: readonly Texture[] = [];
 
-      return material;
+      const wear = ([day = none, late = none]: readonly Texture[]) => {
+        for (const texture of worn) {
+          texture.dispose();
+        }
+
+        worn = [day, late];
+        material.map = day;
+        dark.value = late;
+      };
+
+      made.push({
+        dispose: () => {
+          wear([]);
+        },
+      });
+
+      return { material, wear };
     },
     halo: keep(
       new ShaderMaterial({
@@ -290,7 +311,7 @@ export const createMaterials = (map: Texture) => {
     spill: keep(
       new ShaderMaterial({
         depthWrite: false,
-        fragmentShader: `uniform float uNight; uniform vec2 uHalf; varying vec2 vAt; varying vec3 vSeen;
+        fragmentShader: `uniform float uNight; uniform vec2 uHalf; uniform vec3 uWarm; varying vec2 vAt; varying vec3 vSeen;
           float past(vec2 at, vec2 wide, float soft) {
             vec2 off = max(abs(at) - wide, 0.0) / soft;
             float near = clamp(1.0 - length(off), 0.0, 1.0);
@@ -303,10 +324,14 @@ export const createMaterials = (map: Texture) => {
             vec3 ink = mix(vec3(0.376, 0.29, 0.227), vec3(0.016, 0.012, 0.031), uNight);
             float all = dark + warm * (1.0 - dark);
             if (all < 0.004) discard;
-            gl_FragColor = vec4((ink * dark + vec3(1.0, 0.59, 0.27) * warm * (1.0 - dark)) / all, all);
+            gl_FragColor = vec4((ink * dark + uWarm * warm * (1.0 - dark)) / all, all);
           }`,
         transparent: true,
-        uniforms: { uHalf: { value: half }, uNight: uniforms.uNight },
+        uniforms: {
+          uHalf: { value: half },
+          uNight: uniforms.uNight,
+          uWarm: { value: warm },
+        },
         vertexShader: `varying vec2 vAt; varying vec3 vSeen;
           void main() {
             vec4 stands = modelMatrix * vec4(position, 1.0);

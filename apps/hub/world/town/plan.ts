@@ -1,16 +1,18 @@
 import { smooth } from "@/world/engine/motion";
 import { holds } from "@/world/engine/seating";
 import type {
-  Anchor,
   Box,
   Layout,
+  Lens,
   Place,
   Pose,
   Room,
   Scene,
   Seat,
   Seats,
+  Sight,
   Stand,
+  Vec2,
   Vec3,
 } from "@/world/engine/types";
 import {
@@ -26,8 +28,8 @@ import {
   SLOT,
   STRIP,
   TOP,
-} from "@/world/market/drafts";
-import type { Draft, Machine, Sized, Strip } from "@/world/market/drafts";
+} from "@/world/town/drafts";
+import type { Draft, Machine, Sized, Strip } from "@/world/town/drafts";
 import {
   BENCH_ROW,
   EDGE,
@@ -36,15 +38,10 @@ import {
   REST,
   SEAT,
   standingOf,
-} from "@/world/market/lots";
-import type { Stall } from "@/world/market/lots";
-import { wayIn } from "@/world/market/way";
-import type { Street, Yard } from "@/world/market/way";
-
-/** How high the floor of a stall is, how far the road lies under the paving, and how deep the block goes. */
-export const FLOOR = 0.2;
-export const ROAD = -0.34;
-export const DEEP = -1.05;
+} from "@/world/town/lots";
+import type { Stall } from "@/world/town/lots";
+import { wayIn } from "@/world/town/way";
+import type { Street, Yard } from "@/world/town/way";
 
 const SPARE = 3;
 
@@ -83,10 +80,49 @@ export interface Rack extends Patch {
   readonly high: number;
 }
 
-export interface Market extends Layout {
+/** What `Site` says of heights. */
+export interface Heights {
+  /** How deep the block goes that it all stands on. */
+  readonly deep: number;
+  /** The floor of a lot, and the road, by how far they are over what is between. */
+  readonly floor: number;
+  readonly road: number;
+}
+
+/** How deep the back of a lot is and how deep a lane, for few machines or for many. */
+export interface Depth {
+  readonly counter: number;
+  readonly lane: number;
+}
+
+/** Shelves by how high each is, and how far to the front. */
+export type Tiers = readonly (readonly [high: number, front: number])[];
+
+/** What one world makes of the plan that every town has. */
+export interface Site {
+  readonly few: Depth;
+  readonly heights: Heights;
+  /** What rises over the lots, or lies round them, and has to be in view as well. */
+  readonly hullOf: (town: Ground) => readonly Vec3[];
+  /** Whether merged work leaves on the left and people come from the right, for a view from the right. */
+  readonly isMirrored: boolean;
+  readonly lens: Lens;
+  readonly many: Depth;
+  readonly placesOf: (town: Ground) => readonly Place[];
+  readonly sightsOf: (town: Ground) => readonly Sight[];
+  readonly signsOf: (town: Ground) => readonly Box[];
+  /** How high what stands on a lot is, about. */
+  readonly tall: number;
+  readonly tiers: { readonly board: Tiers; readonly shelves: Tiers };
+}
+
+export interface Town extends Layout, Ground {}
+
+/** Where the lots and the stations of a town are. */
+export interface Ground {
   /** The shelves of the Board, or null where no machine has one. */
   readonly board: Rack | null;
-  /** Where the tuk-tuk waits. */
+  /** Where what takes merged work away waits. */
   readonly bay: Patch;
   readonly d: number;
   readonly lanes: readonly number[];
@@ -110,12 +146,12 @@ const NO_SEATS: Seats = { bench: [], front: [], rest: [] };
 const between = (count: number, step: number) =>
   Array.from({ length: count }, (_, index) => (index - (count - 1) / 2) * step);
 
-const seatsIn = (stall: Stall, x: number, z: number) => {
+const seatsIn = (stall: Stall, floor: number, [x, z]: Vec2) => {
   const front = z + stall.rows * BENCH_ROW;
 
   const bench = stall.benches.flatMap(({ host, row, seats, x: middle }) =>
     between(seats, SEAT).map((off) =>
-      seat(x + middle + off, z + row * BENCH_ROW + 0.5, FLOOR, host)
+      seat(x + middle + off, z + row * BENCH_ROW + 0.5, floor, host)
     )
   );
 
@@ -131,7 +167,7 @@ const seatsIn = (stall: Stall, x: number, z: number) => {
         seat(
           x + stall.w - EDGE - (index + 0.5) * SEAT - (row % 2) * 0.2,
           at,
-          FLOOR
+          floor
         )
       )
     ),
@@ -140,7 +176,7 @@ const seatsIn = (stall: Stall, x: number, z: number) => {
         seat(
           x + EDGE + 0.1 + (index + 0.5) * REST + (row % 2) * 0.1,
           at - 0.12,
-          FLOOR + 0.03
+          floor + 0.03
         )
       )
     ),
@@ -188,6 +224,7 @@ const lotAt = (
 };
 
 interface Laid {
+  readonly floor: number;
   readonly lots: Lot[];
   readonly seats: Map<string, Seats>;
   readonly streets: Street[];
@@ -200,7 +237,7 @@ const put = (laid: Laid, lot: Sized, counter: number, x: number, z: number) => {
   laid.lots.push(lotAt(lot, x, z, counter));
   laid.seats.set(
     machine.room.name,
-    stall === null ? NO_SEATS : seatsIn(stall, x, z + counter)
+    stall === null ? NO_SEATS : seatsIn(stall, laid.floor, [x, z + counter])
   );
 
   if (stall !== null) {
@@ -246,10 +283,7 @@ const layRows = (
   return z;
 };
 
-const rackSlots = (
-  { columns, high, x, z }: Rack,
-  tiers: readonly (readonly [number, number])[]
-) =>
+const rackSlots = ({ columns, high, x, z }: Rack, tiers: Tiers) =>
   Array.from({ length: high }, (_, layer) =>
     tiers.flatMap(([y, off]) =>
       between(columns, SLOT).map(
@@ -264,24 +298,15 @@ const rackSlots = (
     )
   ).flat();
 
-/** The shelves of the Board and of the pull requests, each by how high it is and how far to the front. */
-export const TIERS = {
-  board: [
-    [1.12, -0.12],
-    [0.62, 0.34],
-  ],
-  shelves: [
-    [1.62, -0.42],
-    [1.12, -0.02],
-    [0.62, 0.42],
-  ],
-} as const;
-
 const strips = (
   laid: Laid,
   { across, small }: Draft,
   strip: Strip,
-  { counter, z }: { counter: number; z: number }
+  {
+    counter,
+    isMirrored,
+    z,
+  }: { counter: number; isMirrored: boolean; z: number }
 ) => {
   const middle = z + 1.15;
   const right = across - MARGIN;
@@ -326,142 +351,53 @@ const strips = (
   const passes = [MARGIN / 2, from - 0.1, until, across - MARGIN / 2];
   let x = from + gap;
 
+  const sideOf = (at: number) => (isMirrored ? across - at : at);
+
+  const turned = <Own extends Patch>(own: Own) => ({
+    ...own,
+    x: sideOf(own.x),
+  });
+
   for (const lot of small) {
-    put(laid, lot, counter, x, z - 0.05);
+    put(laid, lot, counter, isMirrored ? across - x - lot.w : x, z - 0.05);
     x += lot.w + gap;
     passes.push(x - gap / 2);
   }
 
-  laid.streets.push({ passes, z: z + STRIP - 0.12 });
+  laid.streets.push({ passes: passes.map(sideOf), z: z + STRIP - 0.12 });
 
-  return { board, scale, shelves, slips };
+  return {
+    board: board === null ? null : turned(board),
+    scale: turned(scale),
+    shelves: turned(shelves),
+    slips: turned(slips),
+  };
 };
 
-const standOf = (
-  rack: Rack,
-  tiers: readonly (readonly [number, number])[],
-  bring: Pose
-) =>
+const standOf = (rack: Rack, tiers: Tiers, bring: Pose) =>
   ({
     bring,
     fetch: { x: rack.x + 0.3, y: 0, yaw: Math.PI, z: rack.z + 1.22 },
     slots: rackSlots(rack, tiers),
   }) satisfies Stand;
 
-const round = ({ d, w, x, z }: Patch, high: number, y = 0) =>
-  ({
-    max: [x + w / 2 + 0.4, high, z + d / 2 + 0.6],
-    min: [x - w / 2 - 0.4, y, z - d / 2 - 0.4],
-  }) satisfies Box;
-
-const anchorsOf = ({ d, standing, w, x, z }: Lot) => {
-  const middle = x + w / 2;
-
-  return standing === "open"
-    ? ([
-        { at: [middle, 3.76, z + 1.95] },
-        { at: [x + 0.25, 2.5, z + 1.3] },
-        { at: [x + w - 0.25, 2.5, z + 1.3] },
-      ] satisfies readonly Anchor[])
-    : ([
-        { at: [middle, 2.12, z + 0.5] },
-        { at: [middle, 0, z + d - 0.1], isFoot: true },
-      ] satisfies readonly Anchor[]);
-};
-
-const placesOf = (
-  lots: readonly Lot[],
-  {
-    bay,
-    board,
-    scale,
-    shelves,
-    slips,
-  }: Pick<Market, "bay" | "board" | "scale" | "shelves" | "slips">
-) => {
-  const machines = lots.map(
-    (lot) =>
-      ({
-        anchors: anchorsOf(lot),
-        box: {
-          max: [
-            lot.x + lot.w,
-            lot.standing === "open" ? 3.5 : 2,
-            lot.z + lot.d + 0.5,
-          ],
-          min: [lot.x, 0, lot.z - 0.2],
-        },
-        id: `machine:${lot.room.name}`,
-      }) satisfies Place
-  );
-
-  const wide = {
-    ...shelves,
-    w: scale.x + scale.w / 2 - shelves.x + shelves.w / 2,
-    x: (scale.x + scale.w / 2 + shelves.x - shelves.w / 2) / 2,
-  };
-
-  return [
-    ...machines,
-    ...(board === null
-      ? []
-      : [
-          {
-            anchors: [
-              { at: [board.x - 0.5, 2.24, board.z - 0.3] },
-              { at: [board.x - 0.6, 0.1, board.z + 0.75], isFoot: true },
-            ],
-            box: round(board, 2),
-            id: "board",
-          } satisfies Place,
-        ]),
-    {
-      anchors: [
-        { at: [slips.x, 2.02, slips.z] },
-        { at: [bay.x + 0.4, ROAD, bay.z + 0.8], isFoot: true },
-      ],
-      box: {
-        max: [
-          Math.max(bay.x + bay.w / 2, slips.x + slips.w / 2) + 0.3,
-          2,
-          bay.z + bay.d / 2,
-        ],
-        min: [
-          Math.min(bay.x - bay.w / 2, slips.x - slips.w / 2),
-          ROAD,
-          slips.z - 0.4,
-        ],
-      },
-      id: "merged",
-    } satisfies Place,
-    {
-      anchors: [
-        { at: [scale.x, 1.85, scale.z] },
-        { at: [shelves.x, 2.66, shelves.z - 0.6] },
-        {
-          at: [shelves.x - shelves.w / 2, 0, shelves.z + shelves.d / 2],
-          isFoot: true,
-        },
-        { at: [shelves.x, 0, shelves.z + shelves.d / 2], isFoot: true },
-      ],
-      box: round(wide, 2.4),
-      id: "pull-request",
-    } satisfies Place,
-  ];
-};
-
 const RAMP = 1.7;
 
-const roadHeight = (w: number, x: number) => {
+const roadHeight = ({ deep, road }: Heights, w: number, x: number) => {
   const off = Math.max(0, -x, x - w);
 
-  return Math.max(DEEP, ROAD - (off / RAMP) * (ROAD - DEEP));
+  return Math.max(deep, road - (off / RAMP) * (road - deep));
 };
 
 const groundOf =
-  (d: number, w: number, yards: readonly Yard[]) => (x: number, z: number) => {
+  (
+    heights: Heights,
+    { d, w }: Pick<Ground, "d" | "w">,
+    yards: readonly Yard[]
+  ) =>
+  (x: number, z: number) => {
     if (z > d + 0.02) {
-      return roadHeight(w, x);
+      return roadHeight(heights, w, x);
     }
 
     let high = 0;
@@ -474,7 +410,7 @@ const groundOf =
       );
 
       if (inside > -0.2 && z > yard.z - 0.2) {
-        high = Math.max(high, FLOOR * smooth(-0.2, 0.1, inside));
+        high = Math.max(high, heights.floor * smooth(-0.2, 0.1, inside));
       }
     }
 
@@ -497,21 +433,33 @@ const machinesOf = ({ folks, rooms }: Scene) => {
   });
 };
 
-const fresh = (scene: Scene, view: number, before: Market | null) => {
+const fresh = (site: Site, scene: Scene, view: number, before: Town | null) => {
+  const { heights, isMirrored, tiers } = site;
   const machines = machinesOf(scene);
-  const sizes = sizesFor(machines.length);
+  const sizes = sizesFor(site, machines.length);
 
-  const { draft, strip } = bestDraft(
-    scene,
-    machines,
+  const { draft, strip } = bestDraft(site, scene, machines, {
     view,
-    before?.rows ?? null
-  );
+    rows: before?.rows ?? null,
+  });
 
-  const laid: Laid = { lots: [], seats: new Map(), streets: [], yards: [] };
+  const laid: Laid = {
+    floor: heights.floor,
+    lots: [],
+    seats: new Map(),
+    streets: [],
+    yards: [],
+  };
+
   const z = layRows(laid, draft, sizes);
   const w = draft.across;
-  const parts = strips(laid, draft, strip, { counter: sizes.counter, z });
+
+  const parts = strips(laid, draft, strip, {
+    isMirrored,
+    z,
+    counter: sizes.counter,
+  });
+
   const d = z + STRIP;
 
   const road = {
@@ -521,8 +469,15 @@ const fresh = (scene: Scene, view: number, before: Market | null) => {
     z: d + ROAD_WIDE / 2,
   } satisfies Patch;
 
-  const bay = { d: 2, w: 3.4, x: w - 3.2, z: road.z } satisfies Patch;
-  const deep = d + ROAD_WIDE;
+  const side = isMirrored ? -1 : 1;
+
+  const bay = {
+    d: 2,
+    w: 3.4,
+    x: isMirrored ? 3.2 : w - 3.2,
+    z: road.z,
+  } satisfies Patch;
+
   const { board, scale, shelves, slips } = parts;
   const { lots, seats, yards } = laid;
   const lanes = laid.streets.map((street) => street.z);
@@ -533,152 +488,96 @@ const fresh = (scene: Scene, view: number, before: Market | null) => {
   ] satisfies readonly Street[];
 
   const bring = { x: scale.x, y: 0, yaw: Math.PI, z: scale.z + 1.05 };
-  const load = { x: bay.x - 2.1, y: ROAD, yaw: Math.PI / 2, z: bay.z - 0.1 };
 
-  const hull = [
-    [0, 0, 0],
-    [w, 0.6, 0],
-    [0, DEEP, deep],
-    [w + 0.5, DEEP, deep],
-    [0, DEEP, 0],
-    [w * 0.16, 4.5, 0.3],
-    [w * 0.66, 4.4, 0.3],
-    [w - 0.4, 4.9, 0.4],
-    [-1.4, DEEP, deep - 0.4],
-  ] satisfies readonly Vec3[];
+  const load = {
+    x: bay.x - side * 2.1,
+    y: heights.road,
+    yaw: (side * Math.PI) / 2,
+    z: bay.z - 0.1,
+  };
 
-  return {
+  const ground = {
     bay,
     board,
     d,
-    hull,
     lanes,
     lots,
     road,
     scale,
-    seats,
     shelves,
     slips,
     w,
-    door: { x: -0.4, y: roadHeight(w, -0.4), yaw: Math.PI / 2, z: road.z },
-    ground: groundOf(d, w, yards),
-    places: placesOf(lots, { bay, board, scale, shelves, slips }),
     rows: draft.rows.length,
-    signs: signsOf(lots, { bay, board, shelves, slips, w }),
+  } satisfies Ground;
+
+  return {
+    seats,
+    ...ground,
+    door: {
+      x: isMirrored ? w + 0.4 : -0.4,
+      y: roadHeight(heights, w, -0.4),
+      yaw: (side * Math.PI) / 2,
+      z: road.z,
+    },
+    ground: groundOf(heights, ground, yards),
+    hull: site.hullOf(ground),
+    places: site.placesOf(ground),
+    sights: site.sightsOf(ground),
+    signs: site.signsOf(ground),
     stands: {
-      board: board === null ? null : standOf(board, TIERS.board, bring),
+      board: board === null ? null : standOf(board, tiers.board, bring),
       merged: { bring: load, fetch: load, slots: [] },
-      "pull-request": standOf(shelves, TIERS.shelves, bring),
+      "pull-request": standOf(shelves, tiers.shelves, bring),
     },
     way: (from, to) => wayIn({ streets, yards }, from, to),
-  } satisfies Market;
+  } satisfies Town;
 };
 
-const SIGN = { high: 0.78, lift: 0.72, wide: 3.6 };
-
-const plate = (
-  [x, y, z]: Vec3,
-  { high, wide }: { readonly high: number; readonly wide: number }
-) =>
-  ({
-    max: [x + wide / 2, y + high / 2, z],
-    min: [x - wide / 2, y - high / 2, z],
-  }) satisfies Box;
-
-const lotSign = ({ counter, d, standing, w, x, z }: Lot) => {
-  const middle = x + w / 2;
-
-  return standing === "open"
-    ? plate([middle, 2.62 + SIGN.lift, z + counter + 0.2], {
-        high: SIGN.high,
-        wide: Math.min(w, SIGN.wide),
-      })
-    : plate([middle, 1.7, z + d / 2 - 0.7], { high: 0.6, wide: 1.8 });
-};
-
-/** Where the name of the whole market hangs, over the back of it. */
-export const gateOf = (w: number) => {
-  const wide = Math.min(8.2, w * 0.56);
-
-  return { wide, high: wide / 5.4, x: w * 0.4, y: 3.75, z: 0.3 };
-};
-
-const signsOf = (
-  lots: readonly Lot[],
-  {
-    bay,
-    board,
-    shelves,
-    slips,
-    w,
-  }: Pick<Market, "bay" | "board" | "shelves" | "slips" | "w">
-) => {
-  const gate = gateOf(w);
-
-  return [
-    ...lots.map(lotSign),
-    plate([gate.x, gate.y, gate.z], gate),
-    ...(board === null
-      ? []
-      : [
-          plate([board.x, 1.86, board.z - 0.3], {
-            high: 0.75,
-            wide: Math.min(board.w, 2.3),
-          }),
-        ]),
-    plate([shelves.x, 2.28, shelves.z - 0.6], {
-      high: 0.7,
-      wide: Math.min(shelves.w, 2.6),
-    }),
-    plate([slips.x, 1.5, slips.z], { high: 1, wide: slips.w }),
-    plate([bay.x, ROAD + 1.1, bay.z + 0.4], { high: 1.8, wide: 3.1 }),
-  ];
-};
-
-const seatsLeft = (market: Market) => {
+const seatsLeft = (town: Town) => {
   let all = 0;
 
-  for (const { bench, front, rest } of market.seats.values()) {
+  for (const { bench, front, rest } of town.seats.values()) {
     all += bench.length + front.length + rest.length;
   }
 
   return all;
 };
 
-const stillHolds = (scene: Scene, market: Market) => {
+const stillHolds = (scene: Scene, town: Town) => {
   const by = Map.groupBy(scene.folks, ({ machine }) => machine);
 
   const lies = (stop: "board" | "pull-request") =>
     scene.parcels.filter(({ at }) => at === stop).length <=
-    (market.stands[stop]?.slots.length ?? 0);
+    (town.stands[stop]?.slots.length ?? 0);
 
   const isSame =
-    scene.rooms.length === market.lots.length &&
-    scene.hasBoard === (market.board !== null) &&
+    scene.rooms.length === town.lots.length &&
+    scene.hasBoard === (town.board !== null) &&
     lies("board") &&
     lies("pull-request");
 
-  const byName = new Map(market.lots.map((lot) => [lot.room.name, lot]));
+  const byName = new Map(town.lots.map((lot) => [lot.room.name, lot]));
 
   return (
     isSame &&
-    seatsLeft(market) <= scene.folks.length * SPARE + scene.rooms.length * 6 &&
+    seatsLeft(town) <= scene.folks.length * SPARE + scene.rooms.length * 6 &&
     scene.rooms.every((room) => {
       const own = by.get(room.name) ?? [];
 
       return (
         byName.get(room.name)?.standing === standingOf(room, own) &&
-        holds(market.seats.get(room.name), own)
+        holds(town.seats.get(room.name), own)
       );
     })
   );
 };
 
 /**
- * Lays the market out so that it fills a view of `ratio`, wide over high, as well as it can. It stays
- * as it was `before` while everybody has a place in it, and close to that where they do not.
+ * Lays a town of `site` out so that it fills a view of `ratio`, wide over high, as well as it can. It
+ * stays as it was `before` while everybody has a place in it, and close to that where they do not.
  */
-export const planOf = (scene: Scene, ratio: number, before: Market | null) =>
-  before !== null && stillHolds(scene, before)
-    ? before
-    : fresh(scene, ratio, before);
+export const planOf =
+  (site: Site) => (scene: Scene, ratio: number, before: Town | null) =>
+    before !== null && stillHolds(scene, before)
+      ? before
+      : fresh(site, scene, ratio, before);

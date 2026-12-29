@@ -1,8 +1,6 @@
 import type { Choices } from "@/lib/factory-look";
 import { coloursFor } from "@/world/colours";
 import type { Room } from "@/world/engine/types";
-import type { Atlas } from "@/world/market/atlas";
-import { under } from "@/world/market/blocks";
 import {
   buildBoard,
   buildDog,
@@ -13,16 +11,17 @@ import {
   overhead,
   street,
 } from "@/world/market/commons";
-import { createKit } from "@/world/market/kit";
-import type { Piece } from "@/world/market/kit";
-import { createMesher } from "@/world/market/mesher";
+import type { MarketKit } from "@/world/market/kit";
 import { TARP_IDS, TARPS } from "@/world/market/palette";
-import type { Market, Patch } from "@/world/market/plan";
+import { petAt } from "@/world/market/site";
 import { lotPieces } from "@/world/market/stall";
+import { under } from "@/world/town/blocks";
+import type { Piece } from "@/world/town/kit";
+import type { Ground } from "@/world/town/plan";
 
-/** All that stands still in `market`, with the machines as they are in `rooms`, as a person has it. */
+/** All that stands still in `town`, with the machines as they are in `rooms`, as a person has it. */
 export const piecesOf = (
-  market: Market,
+  town: Ground,
   rooms: readonly Room[],
   { paint, sign }: Pick<Choices, "paint" | "sign">
 ) => {
@@ -33,17 +32,12 @@ export const piecesOf = (
   );
 
   const byName = new Map(rooms.map((room) => [room.name, room]));
-  const { board, d, lanes, lots, scale, shelves, slips, w } = market;
+  const { board, d, lots, scale, shelves, slips, w } = town;
 
-  const dog = {
-    d: 1,
-    w: 1,
-    x: w * (lots.length === 0 ? 0.74 : 0.47),
-    z: (lanes.at(-2) ?? lanes.at(-1) ?? 5) + 0.05,
-  } satisfies Patch;
+  const dog = petAt(town);
 
   return [
-    ...street(market),
+    ...street(town),
     ...overhead(w, sign),
     ...lots.flatMap((lot) =>
       lotPieces({
@@ -64,7 +58,7 @@ export const piecesOf = (
             key: "free",
             x: 0,
             z: 0,
-          } satisfies Piece,
+          } satisfies Piece<MarketKit>,
         ]),
     ...(board === null
       ? []
@@ -74,7 +68,7 @@ export const piecesOf = (
             build: (kit) => {
               buildBoard(kit, board);
             },
-          } satisfies Piece,
+          } satisfies Piece<MarketKit>,
         ]),
     {
       ...under("shelves", shelves),
@@ -100,29 +94,5 @@ export const piecesOf = (
         buildDog(kit, [dog.x, 0, dog.z]);
       },
     },
-  ] satisfies readonly Piece[];
+  ] satisfies readonly Piece<MarketKit>[];
 };
-
-/** Builds `pieces` into one solid, with the lights and the dark that go with them. */
-export const buildPieces = (
-  atlas: Atlas,
-  pieces: readonly Piece[],
-  isCoarse: boolean
-) => {
-  const kit = createKit(createMesher(atlas.white, isCoarse), atlas);
-
-  for (const { build, ...block } of pieces) {
-    kit.piece(block, () => {
-      build(kit);
-    });
-  }
-
-  return {
-    built: kit.built,
-    fittings: kit.fittings,
-    geometry: kit.m.build(),
-    parts: kit.parts(),
-  };
-};
-
-export type Solid = ReturnType<typeof buildPieces>;

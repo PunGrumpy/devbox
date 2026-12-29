@@ -1,56 +1,5 @@
-import { seedOf } from "@/world/engine/motion";
-
-const PLAIN = 2 ** 24;
-
-const partOf = (hex: number, at: number) => Math.floor(hex / 256 ** at) % 256;
-
-/**
- * One colour by day and another once it is dark, in one number. A plain `0xrrggbb` is the same at both,
- * so whatever takes a colour takes either.
- */
-export const both = (day: number, night: number) => day + (night + 1) * PLAIN;
-
-/** The colour of `ink` by day or once it is dark. */
-export const inkAt = (ink: number, isNight: boolean) =>
-  isNight && ink >= PLAIN ? Math.floor(ink / PLAIN) - 1 : ink % PLAIN;
-
-/** Red, green and blue of a colour, each from 0 to 255. */
-export const channelsOf = (hex: number) =>
-  [partOf(hex, 2), partOf(hex, 1), partOf(hex, 0)] as const;
-
-const changed = (change: (isNight: boolean, at: number) => number) => {
-  const hexOf = (isNight: boolean) => {
-    let hex = 0;
-
-    for (const at of [2, 1, 0]) {
-      const value = Math.round(change(isNight, at));
-
-      hex = hex * 256 + Math.min(255, Math.max(0, value));
-    }
-
-    return hex;
-  };
-
-  const day = hexOf(false);
-  const night = hexOf(true);
-
-  return day === night ? day : both(day, night);
-};
-
-/** `ink` made lighter, by more than 1, or darker, by less. */
-export const shade = (ink: number, by: number) =>
-  changed((isNight, at) => partOf(inkAt(ink, isNight), at) * by);
-
-/** The colour at `by` of the way from one to another. */
-export const mix = (one: number, other: number, by: number) =>
-  changed(
-    (isNight, at) =>
-      partOf(inkAt(one, isNight), at) * (1 - by) +
-      partOf(inkAt(other, isNight), at) * by
-  );
-
-/** `hex` as CSS has it. */
-export const cssOf = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
+import { both } from "@/world/town/ink";
+import type { Light } from "@/world/town/trade";
 
 /** The cloth over a stall: a colour in stripes with white, as it is sold, and what goes with it. */
 export interface Tarp {
@@ -62,10 +11,7 @@ export interface Tarp {
   readonly stripe: number;
 }
 
-/**
- * Every colour of the market. Red and pink are kept for one thing alone, that somebody needs you or
- * failed, so they are only in `signal` and `failed`. A test holds the rest to that.
- */
+/** The colours of the market. */
 export const MARKET = {
   amber: 0xf3_a7_2e,
   bed: both(0x8f_85_7a, 0x35_3a_5e),
@@ -78,7 +24,6 @@ export const MARKET = {
   crossing: both(0xff_fd_f6, 0xc9_bf_c4),
   dark: 0x20_24_3a,
   earth: both(0x6d_65_5f, 0x23_27_4a),
-  failed: 0xe3_17_3f,
   glass: both(0xdf_e8_ee, 0x8e_a0_c4),
   greenPlastic: 0x2a_a3_7d,
   ink: 0x1f_24_38,
@@ -100,7 +45,6 @@ export const MARKET = {
   puddleLight: both(0xb4_c2_cc, 0xa9_87_7e),
   road: both(0x8f_8b_8d, 0x3f_41_64),
   shelf: 0xbf_c7_da,
-  signal: 0xff_1f_57,
   steel: 0x8b_97_b4,
   steelDark: 0x55_60_7e,
   teal: 0x17_a0_8c,
@@ -183,29 +127,6 @@ export const TARP_IDS = [
   "violet",
 ] as const satisfies readonly TarpId[];
 
-const APPS = new Map(
-  Object.entries({
-    cursor: 0xe0_dc_cf,
-    herdr: 0x2c_8f_63,
-    orca: 0x1f_86_b8,
-    rex: 0x8a_5b_d1,
-    t3: 0x24_30_4f,
-    terminal: 0x4c_56_70,
-    tmux: 0x2f_9d_8f,
-    vscode: 0x2c_7b_d0,
-    warp: 0x5a_78_d8,
-    zellij: 0xd9_9a_25,
-  })
-);
-
-const OTHER_APPS = [0x3f_7d_6a, 0x7d_6b_b0, 0xb9_8a_3a, 0x3f_6f_a8];
-
-/** The cloth of a bench and the apron of whoever works at it, by the app they run in. */
-export const appInk = (host: string) =>
-  APPS.get(host) ??
-  OTHER_APPS[Math.floor(seedOf(host) * OTHER_APPS.length)] ??
-  0x4c_56_70;
-
 const DRINKS = new Map(
   Object.entries({
     agy: 0xff_d2_4a,
@@ -220,28 +141,12 @@ const DRINKS = new Map(
 /** What is in the jar of an account: a drink for each agent. */
 export const drinkInk = (app: string) => DRINKS.get(app) ?? 0xcf_d6_e0;
 
-/** How the market is lit at one time of the day. */
-export interface Light {
-  readonly ambient: number;
-  readonly halo: number;
-  readonly lamp: number;
-  readonly rim: number;
-  readonly rimInk: number;
-  readonly shadow: number;
-  readonly sky: number;
-  readonly skyFrom: number;
-  readonly skyPower: number;
-  readonly sun: number;
-  readonly sunPower: number;
-}
-
 /** From where the one light with a shadow comes, by day and by night. */
 export const SUN = [-7.5, 11.5, 6.2] as const;
 
 export const LIGHT = {
   day: {
     ambient: 0.25,
-    halo: 0,
     lamp: 0,
     rim: 0.12,
     rimInk: 0xff_ff_ff,
@@ -249,12 +154,12 @@ export const LIGHT = {
     sky: 0xdf_ea_ff,
     skyFrom: 0xd8_bf_a0,
     skyPower: 2.1,
+    spill: 0xff_ca_8e,
     sun: 0xff_f0_d2,
     sunPower: 2.9,
   },
   night: {
     ambient: 0.12,
-    halo: 1,
     lamp: 2,
     rim: 0.6,
     rimInk: 0xff_c9_8a,
@@ -262,6 +167,7 @@ export const LIGHT = {
     sky: 0x9a_a2_f2,
     skyFrom: 0x5a_3a_56,
     skyPower: 1.25,
+    spill: 0xff_ca_8e,
     sun: 0xd8_dc_ff,
     sunPower: 1.75,
   },

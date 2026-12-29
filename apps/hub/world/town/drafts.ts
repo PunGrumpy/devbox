@@ -1,10 +1,8 @@
 import { clamp } from "@/world/engine/motion";
 import type { Folk, Room, Scene } from "@/world/engine/types";
-import { bestStall, SMALL_LOT, stallOf } from "@/world/market/lots";
-import type { Need, Stall } from "@/world/market/lots";
-
-/** The angles the market is seen from. A tall view has it more from the front, or it would lean out. */
-export const LENS = { fov: 17, narrow: 0.24, pitch: 0.68, yaw: 0.44 };
+import { bestStall, SMALL_LOT, stallOf } from "@/world/town/lots";
+import type { Need, Stall } from "@/world/town/lots";
+import type { Site } from "@/world/town/plan";
 
 export const STRIP = 2.45;
 export const ROAD_WIDE = 2.35;
@@ -14,7 +12,6 @@ export const TOP = 0.55;
 const MANY = 5;
 const FEW_SMALL = 3;
 export const SLOT = 0.62;
-const TALL = 4.2;
 const RATIOS = [0.62, 0.8, 1, 1.25, 1.6, 2.1];
 const MOST_ROWS = 7;
 const KEEPS = 1.07;
@@ -26,11 +23,12 @@ export const APART = 0.35;
 /** Whether there are so many machines that each is drawn small. */
 export const isCrowded = (count: number) => count > MANY;
 
-/** How deep the counter of a stall and a lane are, for so many machines. */
-export const sizesFor = (count: number) =>
-  isCrowded(count)
-    ? { counter: 1.5, lane: 1.45 }
-    : { counter: 1.75, lane: 1.7 };
+/** What a draft has to know of the world it is for. */
+type Terms = Pick<Site, "few" | "lens" | "many" | "tall">;
+
+/** How deep the back of a lot and a lane are, for so many machines. */
+export const sizesFor = ({ few, many }: Terms, count: number) =>
+  isCrowded(count) ? many : few;
 
 export const add = (numbers: readonly number[]) => {
   let sum = 0;
@@ -156,7 +154,7 @@ const stripFor = ({ hasBoard, parcels }: Scene) => {
   } satisfies Strip;
 };
 
-/** The market in rows, and how large it would be drawn. */
+/** A town in rows, and how large it would be drawn. */
 export interface Draft {
   readonly across: number;
   readonly rows: readonly (readonly Sized[])[];
@@ -166,23 +164,28 @@ export interface Draft {
 
 const isNarrow = (ratio: number) => ratio < NARROW;
 
-const scaleOf = (w: number, d: number, ratio: number) => {
-  const yaw = isNarrow(ratio) ? LENS.narrow : LENS.yaw;
+const scaleOf = (
+  { lens, tall }: Terms,
+  [w, d]: readonly [number, number],
+  ratio: number
+) => {
+  const yaw = Math.abs(isNarrow(ratio) ? lens.narrow : lens.yaw);
   const across = w * Math.cos(yaw) + d * Math.sin(yaw);
 
   const high =
-    (w * Math.sin(yaw) + d * Math.cos(yaw)) * Math.sin(LENS.pitch) +
-    TALL * Math.cos(LENS.pitch);
+    (w * Math.sin(yaw) + d * Math.cos(yaw)) * Math.sin(lens.pitch) +
+    tall * Math.cos(lens.pitch);
 
   return Math.min(ratio / across, 1 / high);
 };
 
 const drafted = (
+  site: Terms,
   all: readonly Sized[],
   strip: Strip,
   { count, stays, view }: { count: number; stays: boolean; view: number }
 ) => {
-  const { counter, lane } = sizesFor(all.length);
+  const { counter, lane } = sizesFor(site, all.length);
   const small = stays ? all.filter(({ stall }) => stall === null) : [];
   const large = stays ? all.filter(({ stall }) => stall !== null) : all;
   const rows = balanced(large, count);
@@ -204,28 +207,28 @@ const drafted = (
     across,
     small,
     rows: wide,
-    score: scaleOf(across, deep + STRIP + ROAD_WIDE, view),
+    score: scaleOf(site, [across, deep + STRIP + ROAD_WIDE], view),
   } satisfies Draft;
 };
 
 /**
- * The market that is drawn the largest in a view of `view`, wide over high, and what stands by its
+ * The town that is drawn the largest in a view of `view`, wide over high, and what stands by its
  * road. One with as many `rows` as before is as good as one a little larger.
  */
 export const bestDraft = (
+  site: Terms,
   scene: Scene,
   machines: readonly Machine[],
-  view: number,
-  rows: number | null
+  { rows, view }: { readonly rows: number | null; readonly view: number }
 ) => {
   const strip = stripFor(scene);
-  const { counter } = sizesFor(machines.length);
+  const { counter } = sizesFor(site, machines.length);
   const small = machines.filter(({ standing }) => standing !== "open").length;
   const mayStay = small <= FEW_SMALL;
   const isEither = mayStay && isNarrow(view) && small > 0;
   const most = clamp(machines.length, 1, MOST_ROWS);
   const start = machines.map((machine) => sized(machine, 1, counter));
-  let draft = drafted(start, strip, { count: 1, stays: mayStay, view });
+  let draft = drafted(site, start, strip, { count: 1, stays: mayStay, view });
   let score = 0;
 
   for (const ratio of RATIOS) {
@@ -233,7 +236,7 @@ export const bestDraft = (
 
     for (const stays of isEither ? [true, false] : [mayStay]) {
       for (let count = 1; count <= most; count += 1) {
-        const next = drafted(all, strip, { count, stays, view });
+        const next = drafted(site, all, strip, { count, stays, view });
         const own = next.score * (next.rows.length === rows ? KEEPS : 1);
 
         if (own > score) {

@@ -1,97 +1,12 @@
 import type { Vec2, Vec3 } from "@/world/engine/types";
-import type { Atlas, Print } from "@/world/market/atlas";
-import { hangAt } from "@/world/market/mesher";
-import type { Mesher } from "@/world/market/mesher";
-import { MARKET, shade } from "@/world/market/palette";
+import type { MarketAtlas } from "@/world/market/atlas";
+import { MARKET } from "@/world/market/palette";
 import type { Tarp } from "@/world/market/palette";
+import { shade } from "@/world/town/ink";
+import type { Kit } from "@/world/town/kit";
+import { hangAt } from "@/world/town/mesher";
 
 const { PI } = Math;
-
-/** The light a lamp throws on the ground, in the picture the shaders read. */
-export interface Lamp {
-  readonly ink: number;
-  readonly part: number;
-  readonly power: number;
-  readonly radius: number;
-  readonly x: number;
-  readonly z: number;
-}
-
-/** The soft light round a bulb or a sign. */
-export interface Halo {
-  readonly at: Vec3;
-  readonly ink: number;
-  readonly part: number;
-  readonly power: number;
-  readonly size: number;
-}
-
-/** The dark under what stands on the ground. */
-export interface Blot {
-  readonly at: Vec3;
-  readonly part: number;
-  readonly power: number;
-  readonly size: Vec2;
-}
-
-/** Letters painted on the ground, `size` by how wide and deep they are. */
-export interface Letters {
-  readonly at: Vec3;
-  readonly ink: number;
-  readonly part: number;
-  readonly print: Print;
-  readonly size: Vec2;
-}
-
-/** What moves by itself and says nothing. */
-export type Motion =
-  | "blade"
-  | "breath"
-  | "broom"
-  | "chaser"
-  | "needle"
-  | "tail";
-
-export interface Mover {
-  readonly at: Vec3;
-  readonly motion: Motion;
-  /** The part it stands on, and the one it is. */
-  readonly on: number;
-  readonly own: number;
-  readonly turn: number;
-}
-
-/** A piece of the ground, by its back left corner, and what stands on it. */
-export interface Block {
-  readonly d: number;
-  readonly key: string;
-  readonly w: number;
-  readonly x: number;
-  readonly z: number;
-}
-
-/**
- * A piece of the market that goes to its new place as one, where the market is laid out again. It has to
- * build the same thing wherever it stands, since a thing that keeps to another piece would jump.
- */
-export interface Piece extends Block {
-  readonly build: (kit: Kit) => void;
-}
-
-/** A piece as it was built, with the number of its bone. */
-export interface Built {
-  readonly block: Block;
-  readonly part: number;
-}
-
-/** All that belongs to the market beside its one solid. */
-export interface Fittings {
-  readonly blots: Blot[];
-  readonly halos: Halo[];
-  readonly lamps: Lamp[];
-  readonly letters: Letters[];
-  readonly movers: Mover[];
-}
 
 const LEGS = [
   [-1, -1],
@@ -115,48 +30,9 @@ export interface Strung {
   readonly sag: number;
 }
 
-/** Between 0 and 1, and always the same for one number. */
-export const chance = (index: number) => {
-  const wave = Math.sin(index * 127.1 + 3.7) * 43_758.5453;
-
-  return wave - Math.floor(wave);
-};
-
-/**
- * What the market is built with: the solids of a mesher, the lights and the dark that go with them, and
- * the small things a market is full of. All of one `piece` goes to its new place as one.
- */
-export const createKit = (m: Mesher, atlas: Atlas) => {
-  const built: Built[] = [];
-
-  const fittings: Fittings = {
-    blots: [],
-    halos: [],
-    lamps: [],
-    letters: [],
-    movers: [],
-  };
-
-  let part = 0;
-  let parts = 0;
-
-  const newPart = () => {
-    parts += 1;
-
-    return parts;
-  };
-
-  const halo = (at: Vec3, size: number, ink: number, power: number) => {
-    fittings.halos.push({ at, ink, part, power, size });
-  };
-
-  const lamp = ([x, z]: Vec2, radius: number, ink: number, power: number) => {
-    fittings.lamps.push({ ink, part, power, radius, x, z });
-  };
-
-  const blot = ([x, z]: Vec2, size: Vec2, power: number, y = 0) => {
-    fittings.blots.push({ at: [x, y, z], part, power, size });
-  };
+/** What the market is built with: what every town has, and the small things a market is full of. */
+export const createMarketKit = (kit: Kit, atlas: MarketAtlas) => {
+  const { blot, halo, lamp, m } = kit;
 
   const bulb = (at: Vec3) => {
     m.cyl(0.028, 0.07, MARKET.ink, {
@@ -202,15 +78,10 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
   };
 
   return {
+    ...kit,
     atlas,
-    blot,
-    built,
     bulb,
     crate,
-    fittings,
-    halo,
-    lamp,
-    m,
     basket: (at: Vec3, ink: number) => {
       m.lathe(
         [
@@ -237,17 +108,6 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
         });
         m.box([0.2, 0.03, 0.06], 0xc9_c5_ba, { at: [0, 0.56, 0] });
         m.box([0.1, 0.1, 0.03], MARKET.white, { at: [0, 0.38, 0.27] });
-      });
-    },
-    letters: (text: string, at: Vec3, high: number, ink: number) => {
-      const print = atlas.paint(text, 64);
-
-      fittings.letters.push({
-        at,
-        ink,
-        part,
-        print,
-        size: [high * print.ratio, high],
       });
     },
     machineSign: (
@@ -303,19 +163,6 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
         halo([x, y, z + 0.1], wide * 1.5, 0xff_d9_a0, 0.22);
         lamp([x, z + 0.5], 2.4, 0xff_ca_85, 0.32);
       }
-    },
-    mover: (motion: Motion, at: Vec3, turn: number, make: () => void) => {
-      const own = newPart();
-
-      fittings.movers.push({ at, motion, own, turn, on: part });
-      m.part(own, make);
-    },
-    parts: () => parts,
-    piece: (block: Block, make: () => void) => {
-      part = newPart();
-      built.push({ block, part });
-      m.part(part, make);
-      part = 0;
     },
     plant: ([x, z]: Vec2, size: number) => {
       blot([x, z], [0.6 * size, 0.6 * size], 0.5);
@@ -392,4 +239,4 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
   };
 };
 
-export type Kit = ReturnType<typeof createKit>;
+export type MarketKit = ReturnType<typeof createMarketKit>;

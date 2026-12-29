@@ -1,9 +1,9 @@
 import type { Machine } from "@/lib/machines";
 import { createCast } from "@/world/engine/cast";
 import { nightMarket } from "@/world/market";
-import type { Market } from "@/world/market/plan";
 import { sceneOf, walksOf } from "@/world/scene";
 import type { Facts } from "@/world/scene";
+import type { Town } from "@/world/town/plan";
 
 import { firstBroken } from "../../../../packages/cli/test/search/search";
 import type {
@@ -237,7 +237,7 @@ const wordsOf = (words: readonly string[]) => words.toSorted().join("; ");
 const watched = () => {
   const cast = createCast(nightMarket.ride);
   let facts: Facts | null = null;
-  let layout: Market | null = null;
+  let layout: Town | null = null;
   let ratio = 1.3;
 
   const show = (next: Facts) => {

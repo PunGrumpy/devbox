@@ -1,17 +1,12 @@
-import {
-  BufferAttribute,
-  Euler,
-  PlaneGeometry,
-  Quaternion,
-  Vector3,
-} from "three";
-import type { BufferGeometry } from "three";
+import { Euler, Quaternion, Vector3 } from "three";
 
 import type { Vec2, Vec3 } from "@/world/engine/types";
-import type { Atlas } from "@/world/market/atlas";
-import { createMesher, withParts } from "@/world/market/mesher";
-import type { Mesher } from "@/world/market/mesher";
-import { MARKET, mix, shade } from "@/world/market/palette";
+import { MARKET } from "@/world/market/palette";
+import type { Atlas } from "@/world/town/atlas";
+import type { Build } from "@/world/town/figures";
+import { mix, shade } from "@/world/town/ink";
+import { createMesher } from "@/world/town/mesher";
+import type { Mesher } from "@/world/town/mesher";
 
 const { PI } = Math;
 const UP = new Vector3(0, 1, 0);
@@ -39,14 +34,6 @@ const FRUITS = new Map<string, Fruit>(
 
 /** The fruit of an agent. One the hub has no name for is a young coconut. */
 export const fruitOf = (app: string) => FRUITS.get(app) ?? "coconut";
-
-/** How large a fruit is: how far it reaches to each side of its middle, how high that is, and its top. */
-export interface Build {
-  readonly limb: number;
-  readonly middle: number;
-  readonly reach: Vec3;
-  readonly tall: number;
-}
 
 export const BUILDS = {
   coconut: {
@@ -447,56 +434,4 @@ export const legGeometry = (atlas: Atlas, isFine: boolean) => {
   m.box([0.16, 0.025, 0.05], 0x2f_6f_e0, { at: [0, -0.16, 0.08] });
 
   return m.build();
-};
-
-/** Gives a geometry that three.js made the colours of the mesher: plain white, with no glow. */
-export const whitened = (geometry: BufferGeometry) => {
-  const { count } = geometry.getAttribute("position");
-  const day = new Uint8Array(count * 4).fill(255);
-  const night = new Uint8Array(count * 4).fill(255);
-
-  for (let index = 3; index < day.length; index += 4) {
-    day[index] = 0;
-    night[index] = 0;
-  }
-
-  return withParts(geometry, {
-    aDay: new BufferAttribute(day, 4, true),
-    aNight: new BufferAttribute(night, 4, true),
-  });
-};
-
-/** A part of the skin of a ball that is 1 in every way, for a face or a mark to be on. */
-export const patchGeometry = ({
-  high,
-  low,
-  out,
-  steps,
-  yaw,
-}: {
-  readonly high: number;
-  readonly low: number;
-  readonly out: number;
-  readonly steps: Vec2;
-  readonly yaw: number;
-}) => {
-  const geometry = new PlaneGeometry(1, 1, ...steps);
-  const places = geometry.getAttribute("position");
-  const normals = geometry.getAttribute("normal");
-
-  for (let index = 0; index < places.count; index += 1) {
-    const round = places.getX(index) * 2 * yaw;
-    const up = low + (places.getY(index) + 0.5) * (high - low);
-
-    const way = [
-      Math.sin(round) * Math.cos(up),
-      Math.sin(up),
-      Math.cos(round) * Math.cos(up),
-    ] as const;
-
-    places.setXYZ(index, way[0] * out, way[1] * out, way[2] * out);
-    normals.setXYZ(index, ...way);
-  }
-
-  return whitened(geometry);
 };

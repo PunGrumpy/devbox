@@ -1,15 +1,19 @@
 import { seedOf } from "@/world/engine/motion";
 import type { Account, Vec2, Vec3 } from "@/world/engine/types";
-import { under } from "@/world/market/blocks";
 import { FONTS } from "@/world/market/fonts";
-import { chance } from "@/world/market/kit";
-import type { Kit, Piece } from "@/world/market/kit";
-import { SEAT } from "@/world/market/lots";
-import { appInk, drinkInk, MARKET, mix, shade } from "@/world/market/palette";
+import type { MarketKit } from "@/world/market/kit";
+import { breathes, chases, isByDay, spins, wags } from "@/world/market/motions";
+import { drinkInk, MARKET } from "@/world/market/palette";
 import type { Tarp } from "@/world/market/palette";
-import { FLOOR } from "@/world/market/plan";
-import type { Bench, Lot, Patch } from "@/world/market/plan";
+import { FLOOR } from "@/world/market/site";
 import { WORDS } from "@/world/market/words";
+import { appInk } from "@/world/town/apps";
+import { under } from "@/world/town/blocks";
+import { mix, shade } from "@/world/town/ink";
+import { chance } from "@/world/town/kit";
+import type { Piece } from "@/world/town/kit";
+import { SEAT } from "@/world/town/lots";
+import type { Bench, Lot, Patch } from "@/world/town/plan";
 
 const { PI } = Math;
 const FRONT = 2.62;
@@ -23,7 +27,7 @@ export interface Covered extends Lot {
   readonly tarp: Tarp;
 }
 
-const jar = ({ m }: Kit, [x, y, z]: Vec3, account: Account) => {
+const jar = ({ m }: MarketKit, [x, y, z]: Vec3, account: Account) => {
   const { high, radius } = JAR;
   const ink = drinkInk(account.app);
 
@@ -74,7 +78,10 @@ const jar = ({ m }: Kit, [x, y, z]: Vec3, account: Account) => {
   });
 };
 
-const floorOf = ({ blot, m }: Kit, { d, room, tarp, w, x, z }: Covered) => {
+const floorOf = (
+  { blot, m }: MarketKit,
+  { d, room, tarp, w, x, z }: Covered
+) => {
   const middle = x + w / 2;
   const slat = 0xc9_95_60;
   const feet = Math.round(w / 1.1);
@@ -120,7 +127,7 @@ const floorOf = ({ blot, m }: Kit, { d, room, tarp, w, x, z }: Covered) => {
 };
 
 const roofOf = (
-  { m }: Kit,
+  { m }: MarketKit,
   { tarp, w, x }: Covered,
   { back, front }: { readonly back: number; readonly front: number }
 ) => {
@@ -201,7 +208,7 @@ const roofOf = (
 };
 
 const jarsOn = (
-  kit: Kit,
+  kit: MarketKit,
   accounts: readonly Account[],
   [middle, y, z]: Vec3,
   wide: number
@@ -237,8 +244,8 @@ const jarsOn = (
   }
 };
 
-const chaser = ({ m, mover }: Kit, at: Vec3) => {
-  mover("chaser", at, 0, () => {
+const chaser = ({ m, mover }: MarketKit, at: Vec3) => {
+  mover(chases, at, () => {
     m.cyl(0.012, 0.42, MARKET.steel, { at: [0, 0.21, 0], sides: 4 });
     m.box([0.07, 0.07, 0.07], 0x3b_41_60, { at: [0, 0.42, 0] });
 
@@ -259,7 +266,7 @@ const chaser = ({ m, mover }: Kit, at: Vec3) => {
   });
 };
 
-const counterOf = (kit: Kit, lot: Covered, front: number) => {
+const counterOf = (kit: MarketKit, lot: Covered, front: number) => {
   const { lamp, m } = kit;
   const { room, tarp, w, x, z } = lot;
   const middle = x + w / 2;
@@ -297,7 +304,7 @@ const counterOf = (kit: Kit, lot: Covered, front: number) => {
   jarsOn(kit, room.accounts, [middle, top + 0.035, at + 0.04], wide);
 };
 
-const tillOf = (kit: Kit, [x, z]: Vec2) => {
+const tillOf = (kit: MarketKit, [x, z]: Vec2) => {
   const { atlas, m } = kit;
   const top = FLOOR + 0.78;
 
@@ -308,7 +315,7 @@ const tillOf = (kit: Kit, [x, z]: Vec2) => {
   });
 };
 
-const wallOf = ({ atlas, m }: Kit, { x }: Lot, back: number) => {
+const wallOf = ({ atlas, m }: MarketKit, { x }: Lot, back: number) => {
   const card = atlas.card("credit", WORDS.noCredit, {
     back: "#ffe34d",
     font: FONTS.hand,
@@ -326,7 +333,7 @@ const wallOf = ({ atlas, m }: Kit, { x }: Lot, back: number) => {
   });
 };
 
-const goodOf = ({ basket, m }: Kit, [from, back]: Vec2, kind: number) => {
+const goodOf = ({ basket, m }: MarketKit, [from, back]: Vec2, kind: number) => {
   if (kind < 0.4) {
     basket([from, 1.45, back + 0.24], kind < 0.2 ? 0x35_a0_6b : 0x3d_7f_d6);
   } else if (kind < 0.75) {
@@ -356,10 +363,10 @@ const goodPieces = ({ room, w, x, z }: Lot, keyOf: (part: string) => string) =>
       key: keyOf(`good:${index}`),
       w: 1,
       x: from,
-    } satisfies Piece;
+    } satisfies Piece<MarketKit>;
   });
 
-const lunchOn = ({ m }: Kit, [x, y, z]: Vec3, kind: number) => {
+const lunchOn = ({ m }: MarketKit, [x, y, z]: Vec3, kind: number) => {
   if (kind === 0) {
     m.lathe(
       [
@@ -394,7 +401,7 @@ const lunchOn = ({ m }: Kit, [x, y, z]: Vec3, kind: number) => {
   }
 };
 
-const benchOf = (kit: Kit, { host, w, x, z }: Bench, seed: number) => {
+const benchOf = (kit: MarketKit, { host, w, x, z }: Bench, seed: number) => {
   const { atlas, blot, m } = kit;
   const ink = host === null ? 0x6b_73_90 : appInk(host);
   const top = FLOOR + 0.36;
@@ -459,7 +466,7 @@ const STRAW = [0x8d_6b_c0, 0xe7_dc_c0, 0x3f_9b_77, 0xe7_dc_c0].map((ink) =>
   mix(ink, shade(ink, 0.8), 0.5)
 );
 
-const matOf = ({ m }: Kit, { d, w, x, z }: Patch) => {
+const matOf = ({ m }: MarketKit, { d, w, x, z }: Patch) => {
   const count = Math.max(6, Math.round(w / 0.2));
   const y = FLOOR + 0.026;
 
@@ -485,7 +492,7 @@ const matOf = ({ m }: Kit, { d, w, x, z }: Patch) => {
   }
 };
 
-const fanOf = ({ m, mover }: Kit, [x, y, z]: Vec3, turn: number) => {
+const fanOf = ({ m, mover }: MarketKit, [x, y, z]: Vec3, turn: number) => {
   m.group({ at: [x, y, z], turn: [0, turn, 0] }, () => {
     m.cyl(0.2, 0.05, 0x3b_41_60, { at: [0, 0.03, 0] });
     m.cyl(0.025, 1.1, MARKET.steel, { at: [0, 0.58, 0], sides: 6 });
@@ -522,9 +529,8 @@ const fanOf = ({ m, mover }: Kit, [x, y, z]: Vec3, turn: number) => {
   });
 
   mover(
-    "blade",
+    spins(turn),
     [x + Math.sin(turn) * 0.09, y + 1.2, z + Math.cos(turn) * 0.09],
-    turn,
     () => {
       for (let index = 0; index < 3; index += 1) {
         m.group({ turn: [0, 0, (index / 3) * PI * 2] }, () => {
@@ -543,11 +549,11 @@ const fanOf = ({ m, mover }: Kit, [x, y, z]: Vec3, turn: number) => {
   );
 };
 
-const morningOf = ({ blot, m, mover }: Kit, { d, w, x, z }: Lot) => {
+const morningOf = ({ blot, m, mover }: MarketKit, { d, w, x, z }: Lot) => {
   const at = [x + 1.72, 0, z + d + 0.42] satisfies Vec3;
 
   blot([at[0], at[2]], [1, 0.7], 0.35);
-  mover("broom", at, 0, () => {
+  mover(isByDay, at, () => {
     for (const [right, up, front, turn] of [
       [-0.2, 0.13, 0, 0.2],
       [0.24, 0.13, 0.06, -0.3],
@@ -565,7 +571,7 @@ const morningOf = ({ blot, m, mover }: Kit, { d, w, x, z }: Lot) => {
       });
     }
   });
-  mover("broom", [x + w - 1.05, 0, z + d + 0.5], 0, () => {
+  mover(isByDay, [x + w - 1.05, 0, z + d + 0.5], () => {
     m.bar([0, 0.02, 0], [-0.15, 1.5, -0.44], 0.022, MARKET.woodPale);
     m.lathe(
       [
@@ -582,7 +588,11 @@ const morningOf = ({ blot, m, mover }: Kit, { d, w, x, z }: Lot) => {
 
 const HIGH = 2.35;
 
-const postsOf = ({ m, strung }: Kit, { d, w, x, z }: Lot, front: number) => {
+const postsOf = (
+  { m, strung }: MarketKit,
+  { d, w, x, z }: Lot,
+  front: number
+) => {
   const end = z + d - 0.16;
 
   for (const [side, inner] of [
@@ -627,11 +637,11 @@ const lightPieces = (
       d: 1,
       key: keyOf(`lights:${row}`),
       z: at,
-    } satisfies Piece;
+    } satisfies Piece<MarketKit>;
   });
 };
 
-const buildRoof = (kit: Kit, lot: Covered) => {
+const buildRoof = (kit: MarketKit, lot: Covered) => {
   const { counter, w, x, z } = lot;
   const front = z + counter + 0.1;
   const back = z + 0.12;
@@ -643,7 +653,7 @@ const buildRoof = (kit: Kit, lot: Covered) => {
 };
 
 const buildSign = (
-  kit: Kit,
+  kit: MarketKit,
   { room, tarp, w }: Covered,
   [middle, front]: Vec2
 ) => {
@@ -667,7 +677,7 @@ const buildSign = (
   }
 };
 
-const buildFront = (kit: Kit, lot: Lot) => {
+const buildFront = (kit: MarketKit, lot: Lot) => {
   const { cooler, letters, stools } = kit;
   const { at, d, room, w, x, z } = lot;
   const isEven = seedOf(room.name) < 0.5;
@@ -688,11 +698,11 @@ const buildFront = (kit: Kit, lot: Lot) => {
 };
 
 /** The cat of the market, asleep, with a tail that is not. */
-export const buildCat = ({ m, mover }: Kit, at: Vec3, turn: number) => {
+export const buildCat = ({ m, mover }: MarketKit, at: Vec3, turn: number) => {
   const fur = 0xf2_f0_ea;
   const dark = 0x3a_35_40;
 
-  mover("breath", at, turn, () => {
+  mover(breathes(turn), at, () => {
     m.ball(1, fur, {
       at: [0, 0.13, 0],
       paint: (up, round) =>
@@ -732,13 +742,12 @@ export const buildCat = ({ m, mover }: Kit, at: Vec3, turn: number) => {
   });
 
   mover(
-    "tail",
+    wags(turn),
     [
       at[0] - 0.34 * Math.cos(turn) + 0.05 * Math.sin(turn),
       at[1] + 0.07,
       at[2] + 0.34 * Math.sin(turn) + 0.05 * Math.cos(turn),
     ],
-    turn,
     () => {
       m.bar([0, 0, 0], [0.16, 0.02, 0.05], 0.036, dark, { sides: 6 });
       m.bar([0.16, 0.02, 0.05], [0.28, 0.03, 0.13], 0.032, dark, { sides: 6 });
@@ -747,7 +756,7 @@ export const buildCat = ({ m, mover }: Kit, at: Vec3, turn: number) => {
   );
 };
 
-const buildShut = (kit: Kit, lot: Covered) => {
+const buildShut = (kit: MarketKit, lot: Covered) => {
   const { atlas, blot, m, machineSign, stoolUpsideDown } = kit;
   const x = lot.x + lot.w / 2;
   const z = lot.z + lot.d / 2 + 0.1;
@@ -809,7 +818,10 @@ const buildShut = (kit: Kit, lot: Covered) => {
   buildCat(kit, [x + 0.62, 1.12, z + 0.1], -0.5);
 };
 
-const buildBare = ({ atlas, blot, m, machineSign }: Kit, lot: Covered) => {
+const buildBare = (
+  { atlas, blot, m, machineSign }: MarketKit,
+  lot: Covered
+) => {
   const x = lot.x + lot.w / 2;
   const z = lot.z + lot.d / 2;
 
@@ -872,7 +884,7 @@ const benchPieces = (
       build: (kit) => {
         benchOf(kit, bench, own * 11 + seedOf(room.name));
       },
-    } satisfies Piece;
+    } satisfies Piece<MarketKit>;
   });
 };
 
@@ -898,7 +910,7 @@ export const lotPieces = (lot: Covered) => {
         },
         key: keyOf(standing),
       },
-    ] satisfies readonly Piece[];
+    ] satisfies readonly Piece<MarketKit>[];
   }
 
   return [
@@ -963,7 +975,7 @@ export const lotPieces = (lot: Covered) => {
             build: (kit) => {
               matOf(kit, mat);
             },
-          } satisfies Piece,
+          } satisfies Piece<MarketKit>,
         ]),
     {
       w,
@@ -975,5 +987,5 @@ export const lotPieces = (lot: Covered) => {
       key: keyOf("front"),
       z: z + d,
     },
-  ] satisfies readonly Piece[];
+  ] satisfies readonly Piece<MarketKit>[];
 };

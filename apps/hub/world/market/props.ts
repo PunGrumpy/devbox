@@ -1,15 +1,12 @@
-import { PlaneGeometry } from "three";
-
-import type { Atlas } from "@/world/market/atlas";
-import { whitened } from "@/world/market/figures";
-import { createMesher } from "@/world/market/mesher";
-import type { Cell, Mesher } from "@/world/market/mesher";
-import { MARKET, shade } from "@/world/market/palette";
+import type { MarketAtlas } from "@/world/market/atlas";
+import { MARKET } from "@/world/market/palette";
+import { ALARM, shade } from "@/world/town/ink";
+import { createMesher } from "@/world/town/mesher";
+import type { Mesher } from "@/world/town/mesher";
 
 const { PI } = Math;
-const WHOLE: Cell = { u0: 0, u1: 1, v0: 0, v1: 1 };
 
-const made = (atlas: Atlas, make: (m: Mesher) => void) => {
+const made = (atlas: MarketAtlas, make: (m: Mesher) => void) => {
   const m = createMesher(atlas.white);
 
   make(m);
@@ -18,7 +15,7 @@ const made = (atlas: Atlas, make: (m: Mesher) => void) => {
 };
 
 /** A box of work, tied with green string. */
-export const parcelGeometry = (atlas: Atlas) =>
+export const parcelGeometry = (atlas: MarketAtlas) =>
   made(atlas, (m) => {
     m.box([0.42, 0.26, 0.32], MARKET.kraft, {
       at: [0, 0.13, 0],
@@ -30,25 +27,8 @@ export const parcelGeometry = (atlas: Atlas) =>
     m.box([0.03, 0.27, 0.332], 0xe9_d2_5a, { at: [0.155, 0.131, 0] });
   });
 
-/** The two labels on it, in front and on top. */
-export const labelGeometry = (atlas: Atlas) =>
-  made(atlas, (m) => {
-    m.sign(0.19, 0.19, WHOLE, { at: [0.03, 0.13, 0.163], glow: 0.2 });
-    m.sign(0.19, 0.19, WHOLE, {
-      at: [0.03, 0.264, 0.01],
-      glow: 0.2,
-      turn: [-PI / 2, 0, 0],
-    });
-  });
-
-/** A slip of paper on a board, and letters painted on the ground: a picture that lies flat. */
-export const slipGeometry = (atlas: Atlas) =>
-  made(atlas, (m) => {
-    m.sign(1, 1, WHOLE, { glow: 0.25, tint: 1 });
-  });
-
 /** The sign somebody holds up who waits for a person. */
-export const askGeometry = (atlas: Atlas) =>
+export const askGeometry = (atlas: MarketAtlas) =>
   made(atlas, (m) => {
     m.box([1.12, 0.98, 0.1], 0xff_f3_d6, {
       at: [0, 0.74, 0],
@@ -63,11 +43,11 @@ export const askGeometry = (atlas: Atlas) =>
   });
 
 /** The crossed sign beside somebody whose work failed. It stands on a corner, so its outline is another. */
-export const brokeGeometry = (atlas: Atlas) =>
+export const brokeGeometry = (atlas: MarketAtlas) =>
   made(atlas, (m) => {
     m.bar([0, 0, 0], [0, 0.72, 0], 0.028, 0x6b_6f_86);
     m.group({ at: [0, 1.02, 0.02], turn: [0, 0, PI / 4] }, () => {
-      m.box([0.66, 0.66, 0.07], MARKET.failed, { bevel: 0.03, shine: 0.5 });
+      m.box([0.66, 0.66, 0.07], ALARM.failed, { bevel: 0.03, shine: 0.5 });
       m.sign(0.6, 0.6, atlas.broke(), { at: [0, 0, 0.04], shine: 0.6 });
     });
   });
@@ -81,7 +61,7 @@ const FLAP = [
 ] as const;
 
 /** A parcel that broke, with its papers on the floor. */
-export const tornGeometry = (atlas: Atlas) =>
+export const tornGeometry = (atlas: MarketAtlas) =>
   made(atlas, (m) => {
     const dark = 0xa8_74_42;
 
@@ -110,7 +90,7 @@ export const tornGeometry = (atlas: Atlas) =>
   });
 
 /** An upturned bottle crate, which is what one stands on to be seen in a market. */
-export const crateGeometry = (atlas: Atlas) =>
+export const crateGeometry = (atlas: MarketAtlas) =>
   made(atlas, (m) => {
     const ink = 0xff_c6_2e;
 
@@ -139,12 +119,3 @@ export const crateGeometry = (atlas: Atlas) =>
 
     m.box([0.6, 0.2, 0.46], 0x7a_54_10, { at: [0, 0.13, 0] });
   });
-
-/** A disc on the ground, for the dark under what stands there. */
-export const blobGeometry = () => {
-  const disc = whitened(new PlaneGeometry(2, 2));
-
-  disc.rotateX(-PI / 2);
-
-  return disc;
-};

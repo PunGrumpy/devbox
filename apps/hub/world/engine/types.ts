@@ -94,6 +94,12 @@ export interface Place {
   readonly id: string;
 }
 
+/** What the camera can go to without anybody pointing at it, such as the sign of a world. */
+export interface Sight {
+  readonly box: Box;
+  readonly id: string;
+}
+
 /** Where a station has its work, and where whoever brings or fetches it stands. */
 export interface Stand {
   readonly bring: Pose;
@@ -111,6 +117,8 @@ export interface Layout {
   readonly hull: readonly Vec3[];
   readonly places: readonly Place[];
   readonly seats: ReadonlyMap<string, Seats>;
+  /** What a person who changes the look of the world is shown, beside the places. */
+  readonly sights: readonly Sight[];
   /** What a label had better not cover. */
   readonly signs: readonly Box[];
   readonly stands: Readonly<Record<Stop, Stand | null>>;

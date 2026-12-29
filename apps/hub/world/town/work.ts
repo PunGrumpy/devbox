@@ -1,15 +1,11 @@
 import { clamp, mixed, smooth } from "@/world/engine/motion";
 import type { Gone, Lying, Now, Vec3 } from "@/world/engine/types";
-import { SLIP } from "@/world/market/commons";
-import type { Crowd } from "@/world/market/crowd";
-import type { Market } from "@/world/market/plan";
-import { letterOf } from "@/world/market/poses";
-import { loadAt, RIDE, tripAt } from "@/world/market/tuktuk";
-import type { Trip } from "@/world/market/tuktuk";
+import type { Crowd } from "@/world/town/crowd";
+import { letterOf } from "@/world/town/poses";
+import type { Ride, Slips } from "@/world/town/trade";
 
 const HOP = 0.45;
 const WEIGHS = 1.75;
-const DISH = 1.24;
 
 const thrown = (from: Vec3, to: Vec3, part: number) => {
   const at = smooth(0, 1, part);
@@ -43,7 +39,7 @@ export const kickOf = (since: number) =>
 
 const liesAt = (
   { changed, from, parcel, pose }: Lying,
-  { scale }: Market,
+  dish: Vec3,
   time: number
 ) => {
   const to = [pose.x, pose.y, pose.z] satisfies Vec3;
@@ -57,19 +53,17 @@ const liesAt = (
     return thrown(from, to, since / HOP);
   }
 
-  const dish = [scale.x, 0.42 + DISH, scale.z] satisfies Vec3;
-
   return since < HOP + WEIGHS
     ? thrown(from, dish, since / HOP)
     : thrown(dish, to, (since - HOP - WEIGHS) / HOP);
 };
 
-/** Draws the work that lies at the stations. */
-export const drawLying = (crowd: Crowd, market: Market, now: Now) => {
+/** Draws the work that lies at the stations. A pull request is on the `dish` first, where it is weighed. */
+export const drawLying = (crowd: Crowd, dish: Vec3, now: Now) => {
   for (const each of now.lying) {
     crowd.parcel(
       {
-        at: liesAt(each, market, now.time),
+        at: liesAt(each, dish, now.time),
         size: 0.94,
         turn: [0, each.pose.yaw + Math.sin(each.pose.x * 9) * 0.06, 0],
       },
@@ -79,11 +73,12 @@ export const drawLying = (crowd: Crowd, market: Market, now: Now) => {
   }
 };
 
-const startOf = (gone: readonly Gone[]) => {
+/** When the ride began that merged work is on now, by the clock of the world. */
+export const rideFrom = (gone: readonly Gone[], boards: number) => {
   let from = Number.NEGATIVE_INFINITY;
 
   for (const { at } of gone) {
-    if (at !== null && at - from > RIDE.boards) {
+    if (at !== null && at - from > boards) {
       from = at;
     }
   }
@@ -91,47 +86,37 @@ const startOf = (gone: readonly Gone[]) => {
   return from;
 };
 
-/** The ride of the tuk-tuk at this moment, and how long it is since it began. */
-export const rideNow = ({ gone, time }: Now, { bay, w }: Market) => {
-  const from = startOf(gone);
-  const since = time - from;
-  const trip = tripAt(since, [-bay.x - 11, w + 13 - bay.x]);
-
-  return { from, since, trip };
-};
-
-const slipAt = ({ slips }: Market, index: number) =>
-  [
-    slips.x + (((index % SLIP.columns) + 0.5) / SLIP.columns - 0.5) * 1.32,
-    SLIP.top - Math.floor(index / SLIP.columns) * SLIP.high,
-    slips.z + 0.012 + (index % 3) * 0.002,
-  ] satisfies Vec3;
-
-/** What draws the merged work: the pieces in the tuk-tuk as it stands now, and the slips of the rest. */
+/** The merged work: what is on its way with the `ride`, as that is now, and the slips of the rest. */
 export const drawGone = (
   crowd: Crowd,
-  market: Market,
   now: Now,
   {
     from,
     inRide,
+    isLoaded,
     print,
-    since,
-    trip,
-  }: ReturnType<typeof rideNow> & {
+    ride: { away, boards, loadAt },
+    slipAt,
+    slips: { most, size },
+  }: {
+    readonly from: number;
     readonly inRide: (at: Vec3) => Vec3;
+    readonly isLoaded: boolean;
     readonly print: Parameters<Crowd["slip"]>[2];
-    readonly trip: Trip;
+    readonly ride: Pick<Ride, "away" | "boards" | "loadAt">;
+    readonly slipAt: (index: number) => Vec3;
+    readonly slips: Pick<Slips, "most" | "size">;
   }
 ) => {
-  const isUnderWay = since < RIDE.boards + RIDE.away;
+  const since = now.time - from;
+  const isUnderWay = since < boards + away;
   const hung: { readonly grown: number }[] = [];
   let loaded = 0;
 
   for (const { at, from: start, parcel } of now.gone) {
     const isRiding = isUnderWay && at !== null && at >= from;
 
-    if (isRiding && trip.isLoaded) {
+    if (isRiding && isLoaded) {
       const lies = inRide(loadAt(loaded));
       const part = clamp((now.time - at) / HOP, 0, 1);
 
@@ -146,19 +131,17 @@ export const drawGone = (
       loaded += 1;
     } else {
       hung.push({
-        grown: isRiding ? smooth(0, 0.5, since - RIDE.boards - 5) : 1,
+        grown: isRiding ? smooth(0, 0.5, since - boards - 5) : 1,
       });
     }
   }
-
-  const most = SLIP.columns * SLIP.rows;
 
   for (const [index, { grown }] of hung.slice(-most).entries()) {
     const turn = (((index * 7) % 5) - 2) * 0.035;
 
     crowd.slip(
-      { at: slipAt(market, index), turn: [0, 0, turn] },
-      [SLIP.wide * grown, SLIP.wide * grown],
+      { at: slipAt(index), turn: [0, 0, turn] },
+      [size * grown, size * grown],
       print
     );
   }

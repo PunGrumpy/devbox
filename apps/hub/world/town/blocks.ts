@@ -1,7 +1,7 @@
 import { mixed } from "@/world/engine/motion";
 import type { Vec2 } from "@/world/engine/types";
-import type { Block, Built } from "@/world/market/kit";
-import type { Patch } from "@/world/market/plan";
+import type { Block, Built } from "@/world/town/kit";
+import type { Patch } from "@/world/town/plan";
 
 /** Where a block is at this moment, how large, and how much of its height is up yet. */
 export interface Placed {
@@ -12,7 +12,7 @@ export interface Placed {
   readonly z: number;
 }
 
-/** A block with where it was before the market was laid out again, and where it goes. */
+/** A block with where it was before the town was laid out again, and where it goes. */
 export interface Going extends Built {
   readonly from: Placed;
   readonly to: Placed;

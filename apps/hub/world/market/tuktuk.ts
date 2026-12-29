@@ -1,10 +1,14 @@
-import type { Vec2, Vec3 } from "@/world/engine/types";
-import type { Atlas } from "@/world/market/atlas";
+import type { Now, Vec2, Vec3 } from "@/world/engine/types";
+import type { MarketAtlas } from "@/world/market/atlas";
 import { FONTS } from "@/world/market/fonts";
-import { createMesher } from "@/world/market/mesher";
-import type { Mesher } from "@/world/market/mesher";
-import { MARKET, shade } from "@/world/market/palette";
+import { MARKET } from "@/world/market/palette";
+import { ROAD } from "@/world/market/site";
 import { WORDS } from "@/world/market/words";
+import { shade } from "@/world/town/ink";
+import { createMesher } from "@/world/town/mesher";
+import type { Mesher } from "@/world/town/mesher";
+import type { Town } from "@/world/town/plan";
+import type { Ridden, Ride } from "@/world/town/trade";
 
 const { PI } = Math;
 const BLUE = 0x1f_63_d6;
@@ -134,7 +138,7 @@ const noseOf = (m: Mesher) => {
   m.bar([0.82, 1.06, -0.32], [0.82, 1.06, 0.32], 0.025, MARKET.dark);
 };
 
-const backOf = (m: Mesher, atlas: Atlas) => {
+const backOf = (m: Mesher, atlas: MarketAtlas) => {
   const saying = atlas.card("no-returns", WORDS.noReturns, {
     back: "#ffcb3d",
     font: FONTS.brush,
@@ -185,7 +189,7 @@ const fringe = (m: Mesher, points: readonly Vec3[], ink: number) => {
   m.face(points.toReversed(), UNDER);
 };
 
-const roofOf = (m: Mesher, atlas: Atlas) => {
+const roofOf = (m: Mesher, atlas: MarketAtlas) => {
   const { long, wide } = ROOF;
 
   m.cloth(
@@ -349,17 +353,15 @@ const wheelOf = (m: Mesher) => {
   }
 };
 
-export const WHEEL = 0.27;
+const WHEEL = 0.27;
 
-/** Where its three wheels turn. */
-export const WHEELS = [
+const WHEELS = [
   [1.27, WHEEL, 0],
   [-0.92, WHEEL, 0.66],
   [-0.92, WHEEL, -0.66],
 ] as const satisfies readonly Vec3[];
 
-/** The tuk-tuk, looking along x, with its wheels as the parts after the first. */
-export const tukTukOf = (atlas: Atlas) => {
+const tukTukOf = (atlas: MarketAtlas) => {
   const m = createMesher(atlas.white);
 
   m.box([2.7, 0.12, 1.16], MARKET.dark, { at: [-0.05, 0.36, 0], bevel: 0.03 });
@@ -391,23 +393,20 @@ export const tukTukOf = (atlas: Atlas) => {
 const ROW = 3;
 const LAYER = 6;
 
-/** Where piece `index` lies in the back of it. */
-export const loadAt = (index: number) =>
+const loadAt = (index: number) =>
   [
     -1.14 + (index % ROW) * 0.42,
     0.8 + Math.floor((index % (LAYER * 2)) / LAYER) * 0.27,
     index % LAYER < ROW ? 0.26 : -0.24,
   ] satisfies Vec3;
 
-/** How long it waits for more work, and how long it is away with it then. */
-export const RIDE = { away: 8.2, boards: 2 };
+const RIDE = { away: 8.2, boards: 2 };
 
 const LEAVES = 0.6;
 const OUT = 4.4;
 const BACK = 5.4;
 
-/** Where it is on its way. `along` is from where it waits, in the units of the road it has to go. */
-export interface Trip {
+interface Trip {
   readonly isLoaded: boolean;
   readonly isSeen: boolean;
   readonly shake: number;
@@ -416,11 +415,7 @@ export interface Trip {
 
 const HERE: Trip = { isLoaded: true, isSeen: true, shake: 0, x: 0 };
 
-/**
- * Where the tuk-tuk is `since` seconds after somebody put the first piece in it. It waits for more, goes
- * off along the road to `ahead`, and comes back empty from `behind`, all from the place where it waits.
- */
-export const tripAt = (since: number, [behind, ahead]: Vec2) => {
+const tripAt = (since: number, [behind, ahead]: Vec2) => {
   const gone = since - RIDE.boards;
 
   if (gone < 0 || gone >= RIDE.away) {
@@ -447,3 +442,49 @@ export const tripAt = (since: number, [behind, ahead]: Vec2) => {
     x: behind * left * left,
   } satisfies Trip;
 };
+
+const HALOS = [
+  { at: [1.6, 0.82, 0], hex: 0xff_f0_c0, size: 2.2 },
+  { at: [-1.5, 0.7, 0], hex: 0xff_a5_3a, size: 1.7 },
+] as const;
+
+const ridden = (
+  since: number,
+  { bay, ground, road, w }: Town,
+  { time }: Now
+) => {
+  const trip = tripAt(since, [-bay.x - 11, w + 13 - bay.x]);
+  const { isLoaded, isSeen, shake } = trip;
+  const x = bay.x + trip.x;
+  const front = ground(x + 1.25, road.z);
+  const back = ground(x - 0.9, road.z);
+  const pitch = Math.atan2(front - back, 2.15);
+  const shakes = Math.abs(Math.sin(time * 31)) * 0.012 * shake;
+  const [head, tail] = HALOS;
+
+  return {
+    isLoaded,
+    isSeen,
+    at: [x, back + 0.9 * Math.tan(pitch) + shakes, bay.z],
+    halos: [
+      { ...head, power: 0.6 + 0.4 * shake },
+      { ...tail, power: 0.28 },
+    ],
+    parts: WHEELS.map((at) => ({ at, turn: [0, 0, -x / WHEEL] })),
+    shade: { at: [x - 0.05, ROAD, bay.z], power: 0.6, size: [1.75, 0.95] },
+    turn: [0, 0, pitch + Math.sin(time * 27) * 0.008 * shake],
+  } satisfies Ridden;
+};
+
+/**
+ * The tuk-tuk that takes merged work away. It looks along x. It waits for more work, goes off along the
+ * road and up and down its ramps, and comes back empty from the other side.
+ */
+export const tukTuk = (atlas: MarketAtlas) =>
+  ({
+    ...RIDE,
+    loadAt,
+    ridden,
+    geometry: () => tukTukOf(atlas),
+    parts: WHEELS.length,
+  }) satisfies Ride;

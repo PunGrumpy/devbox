@@ -10,8 +10,8 @@ import {
 import type { BufferGeometry, Material, Matrix4 } from "three";
 
 import type { Vec3 } from "@/world/engine/types";
-import { withParts } from "@/world/market/mesher";
-import type { Cell } from "@/world/market/mesher";
+import { withParts } from "@/world/town/mesher";
+import type { Cell } from "@/world/town/mesher";
 
 const inks = new Map<number, Color>();
 

@@ -8,7 +8,7 @@ import {
 } from "three";
 
 import type { Vec2, Vec3 } from "@/world/engine/types";
-import { channelsOf, inkAt, mix } from "@/world/market/palette";
+import { channelsOf, inkAt, mix } from "@/world/town/ink";
 
 /** Gives `geometry` what each of its corners has, by the names that the shaders read it under. */
 export const withParts = (
@@ -50,6 +50,9 @@ export interface Glow {
 
 type Paint = (up: number, round: number) => number;
 
+/** What a tone makes of a colour, which may go by how the thing glows. */
+export type Toned = (ink: number, look: Glow) => number;
+
 export interface FaceLook extends Glow {
   readonly cell?: Cell;
 }
@@ -87,6 +90,8 @@ const NORMAL = 127;
 
 const COARSE = { bevel: 0.03, rings: 3, round: 0.7, sides: 4 };
 
+const asIs: Toned = (ink) => ink;
+
 const cornerOf = ({ u0, u1, v0, v1 }: Cell, index: number) =>
   [index === 1 || index === 2 ? u1 : u0, index > 1 ? v1 : v0] satisfies Vec2;
 
@@ -96,7 +101,7 @@ const nightOf = ({ glow = 0, shine = 0 }: Glow) =>
 /**
  * Puts many small solids into one geometry. Each vertex has its colour by day and by night, how it
  * glows, its place in the picture of the signs, and the part it moves with, so that all that stands in
- * the market is one draw call.
+ * a town is one draw call.
  *
  * A `face` has its corners in the order that turns left where it is seen from. `box`, `cyl` and `ball`
  * are round their own middle, `lathe` stands on its foot: each step of its profile is a radius and a
@@ -105,9 +110,15 @@ const nightOf = ({ glow = 0, shine = 0 }: Glow) =>
  * triangles there are so far.
  *
  * What is `isCoarse` is for a view from far off: it has no edges that would be thinner than a pixel, and
- * fewer sides to what is round.
+ * fewer sides to what is round. Every colour goes through `toned`, but for that of a picture.
  */
-export const createMesher = (white: Vec2, isCoarse = false) => {
+export const createMesher = (
+  white: Vec2,
+  {
+    isCoarse = false,
+    toned = asIs,
+  }: { readonly isCoarse?: boolean; readonly toned?: Toned } = {}
+) => {
   const places: number[] = [];
   const normals: number[] = [];
   const days: number[] = [];
@@ -187,11 +198,12 @@ export const createMesher = (white: Vec2, isCoarse = false) => {
 
     const normal: Vec3 = [along.x, along.y, along.z];
     const { cell } = look;
+    const own = cell === undefined ? toned(ink, look) : ink;
 
     const made = corners.map((corner, index) => {
       const uv: Vec2 = cell === undefined ? white : cornerOf(cell, index);
 
-      return vertex(corner, normal, ink, uv, look);
+      return vertex(corner, normal, own, uv, look);
     });
 
     const [start = 0] = made;
@@ -417,7 +429,7 @@ export const createMesher = (white: Vec2, isCoarse = false) => {
         return vertex(
           at(row, column),
           [Math.sin(angle) * out, lift, Math.cos(angle) * out],
-          paint(row / last, column / sides),
+          toned(paint(row / last, column / sides), look),
           white,
           look
         );

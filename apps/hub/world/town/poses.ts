@@ -1,9 +1,7 @@
 import { smooth } from "@/world/engine/motion";
 import type { Actor, Body, Now } from "@/world/engine/types";
-import type { Crowd, Figure } from "@/world/market/crowd";
-import { BUILDS, fruitOf } from "@/world/market/figures";
-import type { Fruit } from "@/world/market/figures";
-import { FLOOR } from "@/world/market/plan";
+import type { Crowd, Figure } from "@/world/town/crowd";
+import type { Character } from "@/world/town/trade";
 
 const TURN = Math.PI * 2;
 const HELPER = 0.66;
@@ -32,9 +30,9 @@ export const letterOf = (project: string) =>
 
 interface Moment {
   readonly actor: Actor;
+  readonly character: Character;
   readonly crowd: Crowd;
   readonly figure: Figure;
-  readonly fruit: Fruit;
   readonly isBlinking: boolean;
   readonly now: Now;
   readonly own: number;
@@ -114,7 +112,7 @@ const works = (moment: Moment) => {
     {
       at: [
         actor.x + Math.sin(figure.yaw) * 0.1,
-        FLOOR + 0.395 + jump * size + actor.y - FLOOR,
+        actor.y + 0.395 + jump * size,
         actor.z + 0.62 - (jump > 0.2 ? 0.06 : 0),
       ],
       size: 0.8 * (actor.folk.isHelper ? 0.8 : 1),
@@ -282,14 +280,21 @@ const acts = (moment: Moment) => {
   }
 };
 
-const carries = ({ actor, crowd, figure, fruit, isBlinking, size }: Moment) => {
+const carries = ({
+  actor,
+  character,
+  crowd,
+  figure,
+  isBlinking,
+  size,
+}: Moment) => {
   const { carry } = actor;
 
   if (carry === null) {
     return;
   }
 
-  const top = figure.y + (Math.min(1.2, BUILDS[fruit].tall) + 0.02) * size;
+  const top = figure.y + (Math.min(1.2, character.build.tall) + 0.02) * size;
 
   hands(figure, -2.72, 0.16);
   figure.face = isBlinking ? "blink" : "glad";
@@ -311,14 +316,19 @@ const carries = ({ actor, crowd, figure, fruit, isBlinking, size }: Moment) => {
 };
 
 /**
- * Puts somebody in its pose. Every motion is told by the clock alone, so any moment can be drawn again.
- *
+ * Puts somebody in its pose, as the character it is cast as. Every motion is told by the clock alone, so
+ * any moment can be drawn again.
  */
-export const pose = (crowd: Crowd, actor: Actor, now: Now) => {
+export const pose = (
+  crowd: Crowd,
+  actor: Actor,
+  now: Now,
+  castOf: (app: string) => Character
+) => {
   const size = sizeOf(actor);
   const own = now.idle + actor.seed * 40;
   const { app, host } = actor.folk;
-  const fruit = fruitOf(app);
+  const character = castOf(app);
 
   const figure: Figure = {
     size,
@@ -341,9 +351,9 @@ export const pose = (crowd: Crowd, actor: Actor, now: Now) => {
 
   const moment: Moment = {
     actor,
+    character,
     crowd,
     figure,
-    fruit,
     now,
     own,
     size,
@@ -374,7 +384,7 @@ export const pose = (crowd: Crowd, actor: Actor, now: Now) => {
     [0.6 * size, 0.52 * size],
     (isGhost ? 0.25 : 0.62) * actor.here
   );
-  crowd.person(figure, { app, fruit, host });
+  crowd.person(figure, { app, character, host });
 };
 
 /** Where to point at somebody, and how high its name stands. */

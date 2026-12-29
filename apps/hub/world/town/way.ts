@@ -5,7 +5,7 @@ const BEHIND = 0.55;
 const SAME = 0.05;
 
 /**
- * A lane along the whole market. `passes` are where a person gets to it from the lane before, between
+ * A lane along the whole town. `passes` are where a person gets to it from the lane before, between
  * what stands there, or null where nothing is in the way.
  */
 export interface Street {
@@ -22,7 +22,7 @@ export interface Yard {
   readonly zone: number;
 }
 
-/** All that a way through the market goes round. */
+/** All that a way through the town goes round. */
 export interface Streets {
   readonly streets: readonly Street[];
   readonly yards: readonly Yard[];

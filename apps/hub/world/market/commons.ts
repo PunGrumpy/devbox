@@ -1,18 +1,21 @@
 import type { Vec2, Vec3 } from "@/world/engine/types";
-import { under } from "@/world/market/blocks";
-import { chance } from "@/world/market/kit";
-import type { Kit, Piece } from "@/world/market/kit";
-import { MARKET, mix, shade, TARPS } from "@/world/market/palette";
-import { DEEP, gateOf, ROAD, TIERS } from "@/world/market/plan";
-import type { Market, Patch, Rack } from "@/world/market/plan";
+import type { MarketKit } from "@/world/market/kit";
+import { breathes, weighs } from "@/world/market/motions";
+import { MARKET, TARPS } from "@/world/market/palette";
+import { DEEP, gateOf, ROAD, TIERS } from "@/world/market/site";
 import { buildCat } from "@/world/market/stall";
 import { WORDS } from "@/world/market/words";
+import { under } from "@/world/town/blocks";
+import { mix, shade } from "@/world/town/ink";
+import { chance } from "@/world/town/kit";
+import type { Piece } from "@/world/town/kit";
+import type { Ground, Patch, Rack } from "@/world/town/plan";
 
 const { PI } = Math;
 const RAIL = 0x4b_58_7c;
 
 const shelfOf = (
-  { m }: Kit,
+  { m }: MarketKit,
   { w, x, z }: Rack,
   tiers: readonly (readonly [number, number])[],
   { deep, ink, lip }: { deep: number; ink: number; lip: number }
@@ -26,7 +29,7 @@ const shelfOf = (
 };
 
 /** The shelves of the Board: "work comes in". */
-export const buildBoard = (kit: Kit, rack: Rack) => {
+export const buildBoard = (kit: MarketKit, rack: Rack) => {
   const { atlas, blot, halo, lamp, m } = kit;
   const { d, w, x, z } = rack;
   const wide = Math.min(w - 0.1, 2.3);
@@ -98,7 +101,7 @@ export const buildBoard = (kit: Kit, rack: Rack) => {
 };
 
 /** The shelves where a pull request waits. */
-export const buildShelves = (kit: Kit, rack: Rack) => {
+export const buildShelves = (kit: MarketKit, rack: Rack) => {
   const { atlas, blot, halo, lamp, m } = kit;
   const { d, w, x, z } = rack;
   const wide = Math.min(w - 0.1, 2.6);
@@ -145,7 +148,7 @@ export const buildShelves = (kit: Kit, rack: Rack) => {
 
 /** The scale by the gate that everybody trusts. */
 export const buildScale = (
-  { atlas, blot, lamp, m, mover }: Kit,
+  { atlas, blot, lamp, m, mover }: MarketKit,
   { x, z }: Patch
 ) => {
   blot([x, z], [1.3, 1.1], 0.65);
@@ -191,7 +194,7 @@ export const buildScale = (
       { isFlat: true, isOpen: true }
     );
   });
-  mover("needle", [x, 0.94, z + 0.34], 0, () => {
+  mover(weighs, [x, 0.94, z + 0.34], () => {
     m.box([0.035, 0.3, 0.012], 0x1d_4f_a3, { at: [0, 0.12, 0] });
     m.cyl(0.035, 0.03, MARKET.ink, { sides: 8, turn: [PI / 2, 0, 0] });
   });
@@ -202,7 +205,7 @@ export const SLIP = { columns: 6, high: 0.27, rows: 4, top: 1.42, wide: 0.225 };
 
 /** The board where the slips of merged work hang: "sent". */
 export const buildSlips = (
-  { atlas, blot, halo, lamp, m }: Kit,
+  { atlas, blot, halo, lamp, m }: MarketKit,
   { w, x, z }: Patch
 ) => {
   blot([x, z], [w, 0.5], 0.5);
@@ -241,7 +244,7 @@ export const buildSlips = (
 
 const POLE = 5.1;
 
-const insulator = ({ m }: Kit, at: Vec3) => {
+const insulator = ({ m }: MarketKit, at: Vec3) => {
   m.lathe(
     [
       [0.05, 0],
@@ -255,7 +258,7 @@ const insulator = ({ m }: Kit, at: Vec3) => {
   );
 };
 
-const buildPole = (kit: Kit, w: number) => {
+const buildPole = (kit: MarketKit, w: number) => {
   const { m } = kit;
   const x = w - 0.55;
   const z = 0.34;
@@ -314,7 +317,7 @@ const buildPole = (kit: Kit, w: number) => {
   m.box([0.3, 0.36, 0.14], 0xd3_d0_c6, { at: [x, 2.05, z + 0.2], bevel: 0.02 });
 };
 
-const buildGate = (kit: Kit, w: number, sign: string | null) => {
+const buildGate = (kit: MarketKit, w: number, sign: string | null) => {
   const { atlas, halo, m } = kit;
   const { high, wide, x, y, z } = gateOf(w);
   const print = atlas.gate(sign ?? WORDS.market, sign === null);
@@ -372,7 +375,7 @@ const buildGate = (kit: Kit, w: number, sign: string | null) => {
 
 const LOOSE = { every: 0.8, pool: 0 };
 
-const buildCables = ({ m }: Kit, w: number) => {
+const buildCables = ({ m }: MarketKit, w: number) => {
   for (let index = 0; index < 9; index += 1) {
     m.hang(
       [w - 0.55, 3 + index * 0.06, 0.14],
@@ -444,11 +447,11 @@ export const overhead = (w: number, sign: string | null) => {
         buildGate(kit, w, sign);
       },
     },
-  ] satisfies readonly Piece[];
+  ] satisfies readonly Piece<MarketKit>[];
 };
 
 const layer = (
-  { m }: Kit,
+  { m }: MarketKit,
   { d, w, x, z }: Patch,
   [top, foot]: readonly [number, number],
   ink: number,
@@ -465,9 +468,9 @@ const CROSSED = 5;
 const SENT = 2.7;
 const PUDDLE = 2.4;
 
-const sentFrom = ({ bay }: Market) => bay.x - bay.w / 2 - 0.25 - SENT;
+const sentFrom = ({ bay }: Ground) => bay.x - bay.w / 2 - 0.25 - SENT;
 
-const buildPaving = (kit: Kit, { d, w }: Market) => {
+const buildPaving = (kit: MarketKit, { d, w }: Ground) => {
   const { m, plant } = kit;
   const { bed, earth, lip, masonry } = MARKET;
   const kerbs = Math.round(w / 0.7);
@@ -510,7 +513,7 @@ const buildPaving = (kit: Kit, { d, w }: Market) => {
 const LINE = 0.09;
 
 const stripe = (
-  { m }: Kit,
+  { m }: MarketKit,
   [x, z]: Vec2,
   [wide, deep]: Vec2,
   ink: number = MARKET.line
@@ -529,7 +532,7 @@ const stripe = (
 };
 
 const disc = (
-  { m }: Kit,
+  { m }: MarketKit,
   [x, z]: Vec2,
   { ink, radius, up }: { ink: number; radius: number; up: number }
 ) => {
@@ -541,7 +544,7 @@ const disc = (
   });
 };
 
-const buildRoad = (kit: Kit, { d, road, w }: Market) => {
+const buildRoad = (kit: MarketKit, { d, road, w }: Ground) => {
   const { m } = kit;
   const { bed, earth, lip, masonry } = MARKET;
   const deep = road.z + road.d / 2;
@@ -565,7 +568,7 @@ const buildRoad = (kit: Kit, { d, road, w }: Market) => {
   }
 };
 
-const buildRamp = ({ m }: Kit, from: number, way: -1 | 1, z: number) => {
+const buildRamp = ({ m }: MarketKit, from: number, way: -1 | 1, z: number) => {
   for (const off of [-0.42, 0.42]) {
     m.group(
       {
@@ -579,7 +582,7 @@ const buildRamp = ({ m }: Kit, from: number, way: -1 | 1, z: number) => {
   }
 };
 
-const buildCrossing = (kit: Kit, { d, road }: Market) => {
+const buildCrossing = (kit: MarketKit, { d, road }: Ground) => {
   const drain = [1.35, d + 1.2] as const;
 
   for (let index = 0; index < 5; index += 1) {
@@ -600,7 +603,7 @@ const buildCrossing = (kit: Kit, { d, road }: Market) => {
   }
 };
 
-const buildPuddle = (kit: Kit, x: number, d: number) => {
+const buildPuddle = (kit: MarketKit, x: number, d: number) => {
   disc(kit, [x, d + 1.5], { ink: MARKET.puddle, radius: 0.72, up: 0 });
   disc(kit, [x + 0.55, d + 1.62], {
     ink: MARKET.puddle,
@@ -614,7 +617,7 @@ const buildPuddle = (kit: Kit, x: number, d: number) => {
   });
 };
 
-const buildBay = (kit: Kit, { bay }: Market) => {
+const buildBay = (kit: MarketKit, { bay }: Ground) => {
   const from = bay.x - bay.w / 2;
   const to = bay.x + bay.w / 2;
 
@@ -632,9 +635,9 @@ const buildBay = (kit: Kit, { bay }: Market) => {
 };
 
 /** What the market stands on, and the road with all that is painted on it. */
-export const street = (market: Market) => {
-  const { bay, d, road, w } = market;
-  const left = sentFrom(market);
+export const street = (town: Ground) => {
+  const { bay, d, road, w } = town;
+  const left = sentFrom(town);
   const free = left - CROSSED;
   const puddle = CROSSED + free * 0.45;
   const along = { d: road.d, z: d };
@@ -644,7 +647,7 @@ export const street = (market: Market) => {
       d,
       w,
       build: (kit) => {
-        buildPaving(kit, market);
+        buildPaving(kit, town);
       },
       key: "paving",
       x: 0,
@@ -653,7 +656,7 @@ export const street = (market: Market) => {
     {
       ...along,
       build: (kit) => {
-        buildRoad(kit, market);
+        buildRoad(kit, town);
       },
       key: "road",
       w,
@@ -680,7 +683,7 @@ export const street = (market: Market) => {
     {
       ...along,
       build: (kit) => {
-        buildCrossing(kit, market);
+        buildCrossing(kit, town);
       },
       key: "crossing",
       w: CROSSED,
@@ -689,7 +692,7 @@ export const street = (market: Market) => {
     {
       ...under("bay", bay),
       build: (kit) => {
-        buildBay(kit, market);
+        buildBay(kit, town);
       },
     },
     ...(free > 0
@@ -707,7 +710,7 @@ export const street = (market: Market) => {
             key: "sent",
             w: SENT,
             x: left,
-          } satisfies Piece,
+          } satisfies Piece<MarketKit>,
         ]
       : []),
     ...(free > PUDDLE
@@ -720,19 +723,19 @@ export const street = (market: Market) => {
             key: "puddle",
             w: 1,
             x: puddle,
-          } satisfies Piece,
+          } satisfies Piece<MarketKit>,
         ]
       : []),
-  ] satisfies readonly Piece[];
+  ] satisfies readonly Piece<MarketKit>[];
 };
 
 /** Someone always sleeps in the way. */
-export const buildDog = ({ blot, m, mover }: Kit, at: Vec3) => {
+export const buildDog = ({ blot, m, mover }: MarketKit, at: Vec3) => {
   const tan = 0xc9_8d_52;
   const shirt = 0x2f_a0_7f;
 
   blot([at[0], at[2]], [1, 0.7], 0.6);
-  mover("breath", at, -0.5, () => {
+  mover(breathes(-0.5), at, () => {
     m.ball(1, tan, {
       at: [-0.02, 0.17, 0],
       scale: [0.5, 0.18, 0.24],
@@ -808,7 +811,7 @@ export const buildDog = ({ blot, m, mover }: Kit, at: Vec3) => {
 };
 
 /** Three lots that wait for a machine, the middle one lit, for a market nobody has a stall in yet. */
-export const buildFree = (kit: Kit, w: number) => {
+export const buildFree = (kit: MarketKit, w: number) => {
   const { atlas, cooler, halo, letters, m, stools, strung } = kit;
   const wide = Math.min(3.4, (w - 2.2) / 3);
   const z = 1;
