@@ -2,15 +2,14 @@ import { useLayoutEffect, useRef } from "react";
 
 import { hub } from "@/components/factory-hub";
 
-const STOPS = "[data-row], [data-tab], [data-piece]";
+const STOPS = "[data-row], [data-tab]";
 
-const nameOf = ({ dataset }: HTMLElement) =>
-  dataset.row ?? dataset.tab ?? dataset.piece;
+const nameOf = ({ dataset }: HTMLElement) => dataset.row ?? dataset.tab;
 
 /**
  * Keeps the keyboard in a list whose rows come and go with a poll, each stop of a row named by its
- * `data-row`, or by its `data-piece` where the list is drawn. Where the row that had focus went to
- * another group, focus goes with it, and where it is gone, focus goes to what stands in its place.
+ * `data-row`. Where the row that had focus went to another group, focus goes with it, and where it is
+ * gone, focus goes to what stands in its place.
  * Give the ref to what holds the rows and their tabs.
  */
 export const useRowFocus = <Holder extends HTMLElement>() => {

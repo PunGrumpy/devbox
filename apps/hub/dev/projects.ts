@@ -457,43 +457,172 @@ export const LONG_PROJECT = "customer-onboarding-eu-west-1-st";
 const LONG_BRANCH =
   "feature/PLAT-1284-move-invoice-rendering-out-of-the-request-path";
 
+const ODD_BRANCHES = new Map([
+  ["api", "renovate/@types/node"],
+  ["blog", "feature/c++-build"],
+  ["docs", "fix/#1284-login"],
+]);
+
+const onOddBranch = (project: Project) => {
+  const branch = ODD_BRANCHES.get(project.name);
+
+  return branch === undefined
+    ? project
+    : ({
+        ...project,
+        source: { ...project.source, branch },
+        spec: {
+          ...project.spec,
+          source: { ...project.spec.source, branch },
+        },
+      } satisfies Project);
+};
+
 const MAX_DOMAINS = 5;
+const MAX_FOLDERS = 5;
 
 const LONG_FOLDERS = Array.from(
-  { length: MAX_DOMAINS },
+  { length: MAX_FOLDERS },
   (_, index) => `/var/lib/${"customer-invoice-attachments/".repeat(3)}${index}`
 );
 
+const ENV_PARTS = ["ADYEN", "BRAINTREE", "PAYPAL", "STRIPE"] as const;
+
+const ENV_ENDS = [
+  "API_KEY",
+  "CLIENT_ID",
+  "CLIENT_SECRET",
+  "MERCHANT_ACCOUNT",
+  "WEBHOOK_SIGNING_KEY",
+  "WEBHOOK_URL",
+] as const;
+
+const LONG_SECRETS = [
+  "CUSTOMER_ONBOARDING_PRIMARY_READ_WRITE_DATABASE_CONNECTION_URL_1",
+  "STRIPE_WEBHOOK_SIGNING_SECRET_FOR_THE_EUROPEAN_MARKETPLACE_ACCOUNT_LIVE",
+  "X",
+  ...ENV_PARTS.flatMap((part) =>
+    ENV_ENDS.map((end) => `CUSTOMER_ONBOARDING_EU_WEST_1_${part}_${end}`)
+  ),
+];
+
+const LONG_DOMAINS = [
+  "xn--12c1fe0br.example.com",
+  "pr-1284-customer-onboarding-invoice-rendering-eu-west-1-preview.preview.platform.example.com",
+  ...[1, 2, 3].map(
+    (number) =>
+      `invoices-and-receipts-invoices-and-receipts-${number}.eu-west-1.staging.example.com`
+  ),
+];
+
+const LONG_HEALTH = "/api/internal/v1/health/readiness/database-and-queue";
+
 const LONG_WHY = `the build stopped at "RUN --mount=type=cache,target=/root/.cache/${"nested/".repeat(9)} bun run build --filter=@example/${LONG_PROJECT}" with code 1`;
+
+const LONG_SOURCE = {
+  branch: LONG_BRANCH,
+  kind: "repo",
+  url: `https://git.example.com/platform/billing/reconciliation/services/${LONG_PROJECT}.git`,
+};
+
+const HOURS_TAKEN = new Map([
+  ["2", 3],
+  ["3", 0],
+]);
+
+const taking = ({ askedAt, endedAt, id }: Release) => {
+  const hours = HOURS_TAKEN.get(id);
+
+  return hours === undefined
+    ? endedAt
+    : new Date(Date.parse(askedAt) + hours * HOUR).toISOString();
+};
+
+const CLOCK_AHEAD_HOURS = 1 / 6;
+
+const clockAhead = (project: Project) => ({
+  ...project,
+  releases: project.releases.map((each, index) =>
+    index === 0
+      ? {
+          ...each,
+          askedAt: ago(-CLOCK_AHEAD_HOURS),
+          endedAt: ago(-CLOCK_AHEAD_HOURS),
+        }
+      : each
+  ),
+});
+
+const UNREAD = {
+  first: [
+    { line: 1, why: 'starts with "export"' },
+    { line: 4, why: 'has no "="' },
+    { line: 5, why: 'has no name before the "="' },
+    {
+      line: 9,
+      why: 'needs a name of only A-Z, a-z, 0-9 and "_", with no digit first and no space in it or after it',
+    },
+    { line: 12, why: "is not UTF-8 text" },
+  ],
+  more: 27,
+} satisfies Project["unreadLines"];
+
+const UNREAD_WHY =
+  'line 1 of /etc/devbox/projects/docs.env is not NAME=value: it starts with "export". 31 more lines cannot be read either';
+
+const badlyWritten = (project: Project) => {
+  if (project.name === "docs") {
+    return {
+      ...project,
+      releases: project.releases.map((each) =>
+        each.outcome === "failed"
+          ? { ...each, step: "start", why: UNREAD_WHY }
+          : each
+      ),
+      unreadLines: UNREAD,
+    };
+  }
+
+  return project.name === "api"
+    ? { ...project, secrets: [...project.secrets, ...project.secrets] }
+    : project;
+};
 
 const worst = () =>
   demo().map((project) => {
-    const elsewhere = { ...project, machine: worstNameOf(project.machine) };
+    const elsewhere = {
+      ...badlyWritten(
+        onOddBranch(project.name === "status" ? clockAhead(project) : project)
+      ),
+      machine: worstNameOf(project.machine),
+    };
 
     return project.name === "shop"
       ? {
           ...elsewhere,
-          domains: Array.from({ length: MAX_DOMAINS }, (_, index) => ({
+          domains: LONG_DOMAINS.map((name, index) => ({
             certificate: index % 2 === 0 ? "waiting" : "revoked-by-the-issuer",
-            name: `${"invoices-and-receipts-".repeat(2)}${index + 1}.eu-west-1.staging.example.com`,
+            name,
           })),
+          health: LONG_HEALTH,
           name: LONG_PROJECT,
           releases: project.releases.map((each) => ({
             ...each,
             askedBy: "aleksandra-wisniewska-kowalczyk-dev-ops",
-            of: each.id === "5" ? LONG_BRANCH : each.of,
+            endedAt: taking(each),
             why: each.why === null ? null : LONG_WHY,
           })),
           backup: { last: { last: "never" as const }, running: true },
           data: foldersIn(LONG_PROJECT, ...LONG_FOLDERS, UNUSED),
-          secrets: Array.from(
-            { length: 24 },
-            (_, index) => `THIRD_PARTY_INTEGRATION_SECRET_${index + 1}`
-          ),
-          source: {
-            branch: LONG_BRANCH,
-            kind: "repo",
-            url: `https://git.example.com/platform/${LONG_PROJECT}.git`,
+          secrets: LONG_SECRETS,
+          source: LONG_SOURCE,
+          spec: {
+            ...project.spec,
+            data: LONG_FOLDERS,
+            domains: LONG_DOMAINS,
+            health: LONG_HEALTH,
+            name: LONG_PROJECT,
+            source: { ...LONG_SOURCE, follow: true },
           },
         }
       : elsewhere;
@@ -840,6 +969,21 @@ const APP_LINES = [
   "GET /healthz 200 1ms",
 ];
 
+const LINE_MAX = 1000;
+
+const LONG_LINES = [
+  ...APP_LINES,
+  `{"level":"error","msg":"could not render the invoice","stack":"${"at renderInvoice (/app/packages/invoices/dist/render.js:1284:42) ".repeat(20)}`.slice(
+    0,
+    LINE_MAX
+  ),
+  "ลูกค้า: ห้างหุ้นส่วนจำกัด ตัวอย่าง ชำระเงินแล้ว",
+  "العميل: شركة المثال دفع الفاتورة",
+  "お客様: 株式会社サンプル 支払い済み",
+  "",
+  ".",
+];
+
 const readLog = (url: URL, project: Project) => {
   const log = url.searchParams.get("log") ?? "deploy";
   const { live, next } = project.deployment;
@@ -850,7 +994,8 @@ const readLog = (url: URL, project: Project) => {
     (log === "app" ? (live ?? newest) : newest);
 
   const one = project.releases.find((each) => each.id === id);
-  const all = log === "app" ? APP_LINES : deployLines(one ?? fresh(project));
+  const appLines = project.name === LONG_PROJECT ? LONG_LINES : APP_LINES;
+  const all = log === "app" ? appLines : deployLines(one ?? fresh(project));
 
   return Response.json({
     log,

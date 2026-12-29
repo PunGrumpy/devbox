@@ -10,7 +10,7 @@ import { DateTime, Option, Schema } from "effect";
 
 import { backupTroublesOf } from "./backups.ts";
 import { measuredAgain } from "./disks.ts";
-import { revoke, stillJoined } from "./enroll.ts";
+import { HOST_PASSED_OVER, revoke, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { nextKept } from "./fold.ts";
 import { HISTORY_LIMIT, marked, SAMPLE_MS, SAMPLE_SECONDS } from "./history.ts";
@@ -56,11 +56,14 @@ export interface ServedHalf {
  * The snapshot the page reads. This hub hands out join codes, which `enroll` tells the page, so
  * the page offers one where the hub on a machine shows a command per machine on the tailnet. A
  * machine whose spoke has sent an inventory has its latest as `host`, and one that has not has no
- * `host`. A machine whose devboxd keeps a workspace has what the hub says of its half as `half`.
+ * `host`. While what it sends is longer than the hub reads, `host` is the last one that was not, and
+ * `hostPassedOver` is when the hub passed over the first that was, as an ISO time. A machine whose
+ * devboxd keeps a workspace has what the hub says of its half as `half`.
  */
 export type Served = Omit<HubSnapshot, "key" | "machines"> & {
   readonly machines: readonly (HubMachine & {
     readonly host?: ServedHost;
+    readonly hostPassedOver?: string;
     readonly half?: ServedHalf;
   })[];
   readonly key: string | null;
@@ -189,10 +192,19 @@ export const tick = (
 
 const hostKey = (name: string) => `${HOST}${name.toLowerCase()}`;
 
+const passedOverKey = (name: string) =>
+  `${HOST_PASSED_OVER}${name.toLowerCase()}`;
+
+const passedOverIn = (kv: Kv) => {
+  const since = new Map(kv.list(HOST_PASSED_OVER));
+
+  return (name: string) => since.get(passedOverKey(name));
+};
+
 /**
  * Keeps `host` as the latest inventory of the machine `name`, in place of the one before, with when
- * the hub received it. A machine that holds no join token, such as one the hub has just forgotten
- * while its socket has yet to close, has nothing kept.
+ * the hub received it, and ends what `passOverHost` said. A machine that holds no join token, such as
+ * one the hub has just forgotten while its socket has yet to close, has nothing kept.
  */
 export const keepHost = (
   kv: Kv,
@@ -202,6 +214,24 @@ export const keepHost = (
 ) => {
   if (stillJoined(kv, [{ name }]).length > 0) {
     kv.put(hostKey(name), Schema.encodeSync(KeptHost)({ host, receivedAt }));
+
+    if (passedOverIn(kv)(name) !== undefined) {
+      kv.delete(passedOverKey(name));
+    }
+  }
+};
+
+/**
+ * Keeps the inventory the machine `name` sent before, and since when the hub has passed over what it
+ * sends, until it reads one again. Only the first one passed over is written, since a machine sends
+ * one each minute.
+ */
+export const passOverHost = (kv: Kv, name: string, receivedAt: number) => {
+  if (
+    passedOverIn(kv)(name) === undefined &&
+    stillJoined(kv, [{ name }]).length > 0
+  ) {
+    kv.put(passedOverKey(name), new Date(receivedAt).toISOString());
   }
 };
 
@@ -448,6 +478,7 @@ const servedHalfOf = (
  */
 export const dropSent = (kv: Kv, name: string) => {
   kv.delete(hostKey(name));
+  kv.delete(passedOverKey(name));
   kv.delete(halfKey(name));
 };
 
@@ -489,6 +520,9 @@ const noHistory = (startedAt: string) =>
     vitals: {},
   }) satisfies History;
 
+const servedPassedOver = (hostPassedOver: string | undefined) =>
+  hostPassedOver === undefined ? {} : { hostPassedOver };
+
 const seenAt = (
   kv: Kv,
   attachments: readonly Attachment[],
@@ -506,6 +540,7 @@ const seenAt = (
   const kept = readAt(kv, end);
   const resumed = Option.isSome(sampled) ? kept : undefined;
   const halves = halvesIn(kv);
+  const passedOver = passedOverIn(kv);
 
   const snapshot = fleetSnapshot(
     receivedOf(withPeers(kv, withHalves(halves, attachments), now)),
@@ -526,6 +561,7 @@ const seenAt = (
         ...m,
         tunnel: tunnelOf(saved.tunnels, m.name),
         ...hostIn(kv, m),
+        ...servedPassedOver(passedOver(m.name)),
         ...servedHalfOf(halves, m),
       })),
       looping: loopingOf(resumed?.units),

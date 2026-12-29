@@ -22,7 +22,7 @@ export const taskOn = (machine: string, id: string, text = `Task ${id}`) =>
     },
   }) satisfies MachineTask;
 
-/** What the Factory page knows of `machines`, as it hands it to the flat floor and to a world. */
+/** What the Factory page knows of `machines`, as it hands it to a world. */
 export const factsOf = (
   machines: readonly Machine[],
   tasks: readonly MachineTask[] = []

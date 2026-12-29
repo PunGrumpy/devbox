@@ -66,7 +66,8 @@ const CHANGES = [
   { on: "core-4", what: "Install system updates", who: "you" },
 ] as const;
 
-const COLUMNS = "grid h-11 grid-cols-[1fr_3.5rem_4rem] items-center gap-3 px-4";
+const COLUMNS =
+  "grid h-11 grid-cols-[1fr_2.75rem_3.5rem] items-center gap-2 px-3 sm:grid-cols-[1fr_3.5rem_4rem] sm:gap-3 sm:px-4";
 
 const ActivityMock = () => (
   <Panel>

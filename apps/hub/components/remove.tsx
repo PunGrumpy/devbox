@@ -5,8 +5,9 @@ import { useState } from "react";
 import { ActionButton, RunOn } from "@/components/actions";
 import type { MachineActionControl, Question } from "@/components/actions";
 import { useOrigin } from "@/components/origin";
-import { leaveCommand, removalOf, removalWords } from "@/lib/actions";
+import { removalOf, removalWords } from "@/lib/actions";
 import type { MachineAction } from "@/lib/actions";
+import { leaveCommand } from "@/lib/commands";
 import type { Machine } from "@/lib/machines";
 
 interface RemovalProps {

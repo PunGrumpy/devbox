@@ -336,6 +336,7 @@ describe("people who asked to join", () => {
 
     await press("Show all 50");
 
+    expect(document.activeElement).toBe(rowOf("stranger-5") ?? null);
     expect(rowOf("stranger-49")).toBeDefined();
   });
 

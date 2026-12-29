@@ -24,7 +24,10 @@ const { factoryPage } = await import("@/components/factory-code");
 const MOST_TURNS = 200;
 const NOW = Date.parse(READ_AT);
 
-const net = { isUp: true };
+const net = { asked: 0, isUp: true, searches: 0 };
+
+/** How often the code of a world was asked for. */
+export const timesAsked = () => net.asked;
 
 /** Whether the code of a world comes. */
 export const letCome = (isUp: boolean) => {
@@ -33,6 +36,8 @@ export const letCome = (isUp: boolean) => {
 
 const createPart: typeof HUB_PARTS.createPart = (load) =>
   HUB_PARTS.createPart(async () => {
+    net.asked += 1;
+
     if (!net.isUp) {
       throw new Error("The file did not come");
     }
@@ -61,12 +66,12 @@ const TEAM = [
 
 let root = createRoot(document.body);
 
-const nothing = () => {
-  throw new Error("nobody asked for this");
+const searched = () => {
+  net.searches += 1;
 };
 
-/** Shows the Factory page at the address the browser has. */
-export const show = async (machines: readonly Machine[] = TEAM) => {
+/** Shows the Factory page at the address the browser has, for a report that came `after` the first one. */
+export const show = async (machines: readonly Machine[] = TEAM, after = 0) => {
   const route = parseRoute(location.hash);
 
   if (route.kind !== "agents") {
@@ -82,9 +87,9 @@ export const show = async (machines: readonly Machine[] = TEAM) => {
         machines={machines}
         maySignIn={false}
         now={NOW}
-        onSearch={nothing}
+        onSearch={searched}
         query=""
-        readAt={READ_AT}
+        readAt={new Date(NOW + after).toISOString()}
         status={route.status ?? null}
       />
     );

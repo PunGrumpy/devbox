@@ -21,6 +21,13 @@ import { Outline } from "@/components/icons";
 import { Refusal } from "@/components/mark";
 import { Select } from "@/components/select";
 import { Setting, SettingCard } from "@/components/setting";
+import {
+  FEW_SETTINGS,
+  ShowAll,
+  ShowAllRow,
+  useFirstRows,
+  useIsNew,
+} from "@/components/show-all";
 import { PersonMark } from "@/components/sidebar";
 import { TOOL_SELECT } from "@/components/tab-parts";
 import {
@@ -235,17 +242,20 @@ interface RequestsProps extends Pick<RequestRowProps, "onAct" | "onSettled"> {
 /** Who asked to join and waits for an answer, the one who waits longest first. Nothing when nobody does. */
 export const Requests = ({ refused, requests, ...acts }: RequestsProps) => {
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
-  const [isOpen, setIsOpen] = useState(false);
+  const list = useId();
+
+  const { shown, toggle } = useFirstRows(requests, {
+    few: FEW,
+    isKept: (waiting) => refused.has(aboutWaiting(waiting)),
+  });
 
   if (requests.length === 0) {
     return null;
   }
 
-  const shown = isOpen ? requests : requests.slice(0, FEW);
-
   return (
     <Titled count={requests.length} title="Asked to join">
-      <SettingCard>
+      <SettingCard id={list}>
         {shown.map((waiting) => (
           <RequestRow
             key={waiting.id}
@@ -256,18 +266,11 @@ export const Requests = ({ refused, requests, ...acts }: RequestsProps) => {
           />
         ))}
       </SettingCard>
-      {requests.length > FEW ? (
-        <button
-          aria-expanded={isOpen}
-          className={`${SMALL_ACTION} self-start`}
-          onClick={() => {
-            setIsOpen((was) => !was);
-          }}
-          type="button"
-        >
-          {isOpen ? "Show fewer" : `Show all ${requests.length}`}
-        </button>
-      ) : null}
+      <ShowAll
+        className={`${SMALL_ACTION} self-start`}
+        list={list}
+        toggle={toggle}
+      />
     </Titled>
   );
 };
@@ -586,23 +589,38 @@ export const AllowList = ({
   refused,
   user,
   ...form
-}: Omit<AllowListProps, "allowed">) => (
-  <Titled title="Without a link">
-    <SettingCard note={note}>
-      <DoorRow door={door} onSettled={onSettled} refusal={refused.get(DOOR)} />
-      <AllowForm allowed={allowed} onSettled={onSettled} {...form} />
-      {allowed.toReversed().map((row) => (
-        <AllowedRow
-          isYou={
-            row.kind === "account" &&
-            row.for.toLowerCase() === user?.login.toLowerCase()
-          }
-          key={row.id}
+}: Omit<AllowListProps, "allowed">) => {
+  const list = useId();
+  const isNew = useIsNew(allowed.map(({ id }) => id));
+
+  const { shown, toggle } = useFirstRows(allowed.toReversed(), {
+    few: FEW_SETTINGS,
+    isKept: (row) => isNew(row.id) || refused.has(aboutAllowed(row)),
+  });
+
+  return (
+    <Titled title="Without a link">
+      <SettingCard id={list} note={note}>
+        <DoorRow
+          door={door}
           onSettled={onSettled}
-          refusal={refused.get(aboutAllowed(row))}
-          row={row}
+          refusal={refused.get(DOOR)}
         />
-      ))}
-    </SettingCard>
-  </Titled>
-);
+        <AllowForm allowed={allowed} onSettled={onSettled} {...form} />
+        {shown.map((row) => (
+          <AllowedRow
+            isYou={
+              row.kind === "account" &&
+              row.for.toLowerCase() === user?.login.toLowerCase()
+            }
+            key={row.id}
+            onSettled={onSettled}
+            refusal={refused.get(aboutAllowed(row))}
+            row={row}
+          />
+        ))}
+        <ShowAllRow list={list} toggle={toggle} what="on the list" />
+      </SettingCard>
+    </Titled>
+  );
+};

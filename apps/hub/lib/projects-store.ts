@@ -1,3 +1,4 @@
+import { helpPart } from "@/components/help-part";
 import { askOnce } from "@/lib/ask-once";
 import type { FetchLike } from "@/lib/auth";
 import { fleetSchema, isMoving } from "@/lib/projects";
@@ -53,12 +54,17 @@ const createReader = (request: FetchLike) => {
       answered = keepSame(answered, jsonSchema.parse(await response.json()));
       const answer = fleetSchema.safeParse(answered);
 
-      return response.ok && answer.success
-        ? ({
-            phase: "ready",
-            projects: answer.data.projects,
-          } satisfies ProjectsState)
-        : ("failed" as const);
+      if (!response.ok || !answer.success) {
+        return "failed" as const;
+      }
+
+      const { projects } = answer.data;
+
+      if (projects.some(({ unreadLines }) => unreadLines !== undefined)) {
+        await helpPart.ask();
+      }
+
+      return { phase: "ready", projects } satisfies ProjectsState;
     } catch {
       return "failed" as const;
     }
@@ -78,6 +84,8 @@ interface Options {
  * reports a change within about a second of it, so after asking one for something, `until` asks once
  * a second, up to ten times, and says whether the list came to show it. What `mark` gives says later
  * whether the list was read since. A hub without projects is asked once and then only on `refresh`.
+ * A list with a file its machine cannot read waits for the words about it, so nothing on the page
+ * moves for them.
  */
 export const createProjectsStore = (
   request: FetchLike,

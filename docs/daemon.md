@@ -2,9 +2,11 @@
 
 `devboxd` runs as root on a server and reports to a [hub on Cloudflare](cloudflare.md): its disks, processes, system services, listening ports and pending updates. It runs your [projects](projects.md) and [databases](databases.md), and does what else you let the hub ask for. A [hub on a machine](hub.md) does not reach it.
 
+A hub reads a report of 256 KiB at most, so devboxd leaves out processes, ports, services and disks where they do not fit, and when projects and databases alone are longer than that, the page keeps what it last read and says so until a report fits again.
+
 ## Install the daemon as root
 
-The server needs Linux with systemd, on x86_64 or aarch64.
+The server needs Linux with systemd, on x86_64 or aarch64. A Mac [joins without `devboxd`](machine.md#what-a-mac-does-not-have).
 
 1. On the hub, open **New machine** and pick **A server I have**.
 2. Type its name and select **Make the command**.
@@ -25,7 +27,7 @@ The command allows every [op](#root-ops-a-hub-can-ask-for) the page offers but `
 
 Run the install command again without `DEVBOX_JOIN=<code>` to update. devboxd keeps its token, and your projects go on serving.
 
-Run again for the same hub, `enroll` keeps each `--trust`, `--name` and `--ops` you leave out. devboxd 0.2.0 and older keep none of them, so give it every flag again. A list you give replaces the whole one before, and `enroll` says which keys and ops the machine loses. Give `none` as the whole list to give all of them up. Another hub gets none of them, and the ops go too when `--trust` names none of the keys that had them. Where the page needs an op the machine does not allow, it shows the full command to run there as root:
+Run again for the same hub, `enroll` keeps each `--trust`, `--name` and `--ops` you leave out. devboxd 0.2.0 and older keep none of them, so give it every flag again. A list you give replaces the whole one before, and `enroll` says which keys and ops the machine loses. Give `none` as the whole list to give all of them up. Another hub gets none of them, and the ops go too when `--trust` names none of the keys that had them. Where the page needs an op the machine does not allow, it shows the full command to run there as root, with `--workspace` on a machine whose [workspace devboxd carries](#move-a-machine-from-its-spoke-to-devboxd):
 
 ```sh
 sudo devboxd enroll --hub https://hub.example.com --trust=<hub key> --name edge-7 --ops project,deploy,journal,restart-unit

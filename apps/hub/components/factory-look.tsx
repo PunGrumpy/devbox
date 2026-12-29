@@ -22,32 +22,6 @@ import type { Machine } from "@/lib/machines";
 import type { Target } from "@/world/engine/sight";
 import { CHOICES } from "@/world/every";
 
-const PICTURE = { height: 64, width: 320 };
-
-const TABLES = [
-  [34, 26],
-  [34, 38],
-  [136, 26],
-  [238, 26],
-  [238, 38],
-] as const;
-
-const PlanPicture = () => (
-  <svg
-    aria-hidden="true"
-    className="look-picture"
-    data-picture="plan"
-    viewBox={`0 0 ${PICTURE.width} ${PICTURE.height}`}
-  >
-    {[16, 118, 220].map((x) => (
-      <rect height={36} key={x} rx={5} width={84} x={x} y={14} />
-    ))}
-    {TABLES.map(([x, y]) => (
-      <path d={`M${x} ${y}h48`} key={`${x} ${y}`} />
-    ))}
-  </svg>
-);
-
 type Preset = (typeof PRESETS)[number];
 
 interface CardProps {
@@ -61,15 +35,11 @@ const Card = ({ isOwn, now, preset: { id, look, name } }: CardProps) => {
 
   return (
     <>
-      {id === "plan" ? (
-        <PlanPicture />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="look-picture"
-          data-picture={`${id}-${isNight ? "night" : "day"}`}
-        />
-      )}
+      <span
+        aria-hidden="true"
+        className="look-picture"
+        data-picture={`${id}-${isNight ? "night" : "day"}`}
+      />
       <span className="look-name text-xs">
         <span className="font-heading truncate">{name}</span>
         {isOwn ? <span className="text-muted shrink-0">Yours</span> : null}
@@ -103,7 +73,7 @@ interface OfWorldProps extends PanelProps {
 const OfWorld = ({ asked, kept, machines, pieces }: OfWorldProps) => {
   const of = CHOICES[kept.world];
 
-  return of === null ? null : (
+  return (
     <div className="look-parts">
       <Part title="Light">
         <Segments
@@ -326,6 +296,7 @@ export const LookPanel = ({
             />
           )}
         </Choices>
+        <p className="look-says text-muted text-xs">{base.says}</p>
         <OfWorld {...props} kept={kept} />
       </HandsProvider>
     </section>

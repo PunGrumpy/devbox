@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Piece } from "@/lib/factory";
-import { floorOf } from "@/lib/floor";
 import { createCast } from "@/world/engine/cast";
 import { STEPS, createWatch } from "@/world/engine/watch";
 import type { Step } from "@/world/engine/watch";
@@ -30,30 +29,6 @@ const worldOf = (skin: Skin, facts: Facts) => {
   return { cast, layout, scene };
 };
 
-const drawnFlat = ({ hasBoard, machines, pieces }: Facts) => {
-  const { spots } = floorOf({
-    hasBoard,
-    before: null,
-    machines: machines.map(({ name }) => name),
-    pieces: pieces.map((piece) => ({
-      app: piece.kind === "agent" ? piece.agent.host : null,
-      at: piece.at,
-      key: piece.key,
-      machine: piece.machine,
-      rank: 0,
-    })),
-    width: 760,
-  });
-
-  const byKey = new Map(pieces.map((piece) => [piece.key, piece]));
-
-  return spots.flatMap(({ key, place }) => {
-    const piece = byKey.get(key);
-
-    return piece === undefined ? [] : [{ piece, place }];
-  });
-};
-
 const nearestOf = (
   { layout }: ReturnType<typeof worldOf>,
   [x, z]: readonly [number, number]
@@ -78,10 +53,10 @@ const missingIn = (skin: Skin, facts: Facts) => {
     ])
   );
 
-  const isTold = ({ piece, place }: { piece: Piece; place: string }) => {
+  const isTold = (piece: Piece) => {
     const actor = actors.get(piece.key);
 
-    if (piece.at !== "agent" && work.get(piece.key) !== place) {
+    if (piece.at !== "agent" && work.get(piece.key) !== piece.at) {
       return false;
     }
 
@@ -93,11 +68,11 @@ const missingIn = (skin: Skin, facts: Facts) => {
     );
   };
 
-  return drawnFlat(facts).filter((each) => !isTold(each));
+  return facts.pieces.filter((piece) => !isTold(piece));
 };
 
 describe.each(SKINS)("what %s tells", (_, skin) => {
-  test("is every piece the plan shows, on the same machine or at the same station and in the same state", () => {
+  test("is every piece of the list, on the same machine or at the same station and in the same state", () => {
     let shown = 0;
 
     for (const seed of SEEDS) {
@@ -108,18 +83,17 @@ describe.each(SKINS)("what %s tells", (_, skin) => {
         seed % 3 === 0 ? [taskOn("edge-1", "1"), taskOn("edge-1", "2")] : []
       );
 
-      shown += drawnFlat(facts).length;
+      shown += facts.pieces.length;
       expect([seed, missingIn(skin, facts)]).toEqual([seed, []]);
     }
 
     expect(shown).toBeGreaterThan(500);
   });
 
-  test("is every agent the page knows, though the plan has no place for more of them", () => {
+  test("is every agent the page knows, however many they are", () => {
     const facts = factsOf(crowdOn(3, 200));
     const { cast } = worldOf(skin, facts);
 
-    expect(drawnFlat(facts).length).toBeLessThan(facts.pieces.length);
     expect(cast.actors()).toHaveLength(200);
     expect(new Set(cast.actors().map(({ key }) => key))).toEqual(
       new Set(facts.pieces.map(({ key }) => key))

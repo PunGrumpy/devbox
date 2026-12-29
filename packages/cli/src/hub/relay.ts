@@ -206,7 +206,10 @@ export const tell = async (
     return {
       kind: "unanswered",
       sent: false,
-      reply: refuse(409, `${name} has no open socket to this hub.`),
+      reply: refuse(
+        409,
+        `${name} is not connected to this hub now, so nothing was done. Try again once it shows as online.`
+      ),
     } satisfies Told;
   }
 
@@ -230,7 +233,10 @@ export const tell = async (
     return {
       kind: "unanswered",
       sent: false,
-      reply: refuse(502, `${name} gave no challenge to sign.`),
+      reply: refuse(
+        502,
+        `${name} did not answer as this hub expects, so nothing was done. Update devbox there, then try again.`
+      ),
     } satisfies Told;
   }
 

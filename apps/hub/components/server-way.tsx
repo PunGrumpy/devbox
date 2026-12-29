@@ -17,13 +17,15 @@ import {
 } from "@/components/frame";
 import { Solid } from "@/components/icons";
 import { useJoinCode } from "@/components/join-code";
+import { Late } from "@/components/late";
 import { RunMark, SeverityMark } from "@/components/mark";
 import { AllowedOps } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
+import { joinCommand } from "@/lib/commands";
+import type { DaemonHub } from "@/lib/commands";
 import { dockerInstall, dockerOn } from "@/lib/docker";
 import type { DockerInstall } from "@/lib/docker";
-import { joinCommand, takesProjects } from "@/lib/host";
-import type { DaemonHub } from "@/lib/host";
+import { takesProjects } from "@/lib/host";
 import { DOCS } from "@/lib/integrations";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -83,6 +85,7 @@ const Waiting = ({ phase }: { phase: Phase }) => {
       <RunMark status="running" />
       <span className="min-w-0 wrap-anywhere">
         {`Waiting for ${watched.name} to connect. Keep this open.`}
+        <Late daemon="devboxd" />
       </span>
     </span>
   ) : (

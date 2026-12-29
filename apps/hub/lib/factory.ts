@@ -12,9 +12,7 @@ import {
   groupsOf,
   NO_PLACES,
   placesOf,
-  pullRequestText,
   titleOf,
-  whereOf,
   withHelpers,
   workFound,
 } from "@/lib/work";
@@ -321,29 +319,6 @@ export const pieceState = (piece: Piece) => {
     : STATION_LABEL[piece.at];
 };
 
-/** What a person hears of a piece on the floor, where its row says the same in columns. */
-export const pieceSaid = (piece: Piece) => {
-  const parts =
-    piece.kind === "task"
-      ? [`on the Board of ${piece.machine}`]
-      : [
-          piece.agent.name === pieceTitle(piece) ? null : piece.agent.name,
-          whereOf(piece.agent),
-        ];
-
-  const pullRequest =
-    piece.kind === "agent" ? pullRequestText(piece.agent) : null;
-
-  return [
-    pieceTitle(piece),
-    pieceState(piece),
-    ...parts,
-    pullRequest === null ? null : `pull request ${pullRequest}`,
-  ]
-    .filter((part) => part !== null)
-    .join(", ");
-};
-
 const FULL = 100;
 
 /** How much of an account is left by its fullest limit, in percent, or null where nothing says. */
@@ -381,29 +356,6 @@ export const accountSays = (account: FleetAccount) => {
   const left = roomLeft(account);
 
   return left === null ? "no limit known" : `${left}% left`;
-};
-
-/** What the sheet of a piece of work has on it. */
-export type Look = "cross" | "rest" | "text" | "tick" | "unknown";
-
-const LOOK = {
-  blocked: "text",
-  done: "text",
-  failed: "cross",
-  idle: "rest",
-  unknown: "unknown",
-  working: "text",
-} satisfies Record<AgentStatus, Look>;
-
-/** How the sheet of a piece of work looks. */
-export const lookOf = (piece: Piece) => {
-  if (piece.at === "merged") {
-    return "tick" satisfies Look;
-  }
-
-  return piece.kind === "task" || piece.at === "pull-request"
-    ? ("text" satisfies Look)
-    : LOOK[piece.status];
 };
 
 /** The account an agent failed on that a person has to sign in to first, where the hub can do that, or null. */

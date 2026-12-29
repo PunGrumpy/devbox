@@ -96,7 +96,7 @@ export const Choice = <Key extends string>({
 }: ChoiceProps<Key>) => (
   <SegmentedControl
     aria-label={label}
-    className={`flex gap-1 rounded-full p-1 shadow-[inset_0_0_0_1px_var(--line)] ${className}`}
+    className={`rounded-frame flex max-w-full flex-wrap gap-1 p-1 shadow-[inset_0_0_0_1px_var(--line)] ${className}`}
     onValueChange={(next) => {
       const chosen = options.find(({ key }) => key === next);
 

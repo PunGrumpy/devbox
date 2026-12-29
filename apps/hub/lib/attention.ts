@@ -4,7 +4,14 @@ import { appsOf } from "@/lib/apps";
 import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import type { MachineDisk } from "@/lib/disks";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
-import { allowedOps, mayReadJournal, countWords, glanceOf } from "@/lib/host";
+import {
+  allowedOps,
+  countWords,
+  glanceOf,
+  MAKE_SHORTER,
+  mayReadJournal,
+  TOO_LONG,
+} from "@/lib/host";
 import { lastSeenAt, span, workedAt } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
 import { vitalsMeters } from "@/lib/meters";
@@ -94,6 +101,11 @@ type Fact =
       /** How long since a backup worked, or null when none has. */
       readonly worked: string | null;
     }
+  | {
+      readonly kind: "too-long";
+      /** Whether the hub has an older report to show in its place. */
+      readonly hasOlder: boolean;
+    }
   | { readonly kind: "untrusted" };
 
 /**
@@ -116,6 +128,7 @@ const SEVERITY = {
   offline: "warning",
   reboot: "warning",
   run: "urgent",
+  "too-long": "warning",
   unit: "warning",
   untrusted: "info",
   update: "info",
@@ -272,6 +285,17 @@ const hosted = (machine: Machine) => {
       : []),
   ];
 };
+
+const tooLong = (machine: Machine) =>
+  machine.hostPassedOver === undefined
+    ? []
+    : [
+        {
+          ...about(machine, "too-long", machine.hostPassedOver),
+          hasOlder: machine.host !== undefined,
+          kind: "too-long",
+        } satisfies Item,
+      ];
 
 const vitals = (machine: Machine) => {
   if (machine.vitals === null) {
@@ -472,6 +496,7 @@ const itemsOf = remember(
       ...agents(machine),
       ...restarting(machine, looping),
       ...hosted(machine),
+      ...tooLong(machine),
       ...backups(machine, trouble, now),
       ...readings,
       ...forecast,
@@ -513,10 +538,11 @@ const order = (a: Item, b: Item) =>
  * old. A machine that is setting itself up raises nothing about what it chose and lacks, since that
  * may be on its way. Each disk the machine reports raises its own item, named by where it is
  * mounted on a machine that has more than one. What its devboxd reports raises the services that
- * failed and a reboot its updates wait for. Backups are raised while the hub says they fail or have stopped. A failed run is
- * shown for 24 hours after it ended, and not once what it was for is evidently done: an update when
- * no update is out, an apply when nothing chosen is missing. After that, what is still wrong raises
- * its own item.
+ * failed and a reboot its updates wait for, and one whose reports the hub passes over for their
+ * length raises that. Backups are raised while the hub says they fail or have stopped. A failed run
+ * is shown for 24 hours after it ended, and not once what it was for is evidently done: an update
+ * when no update is out, an apply when nothing chosen is missing. After that, what is still wrong
+ * raises its own item.
  */
 export const attention = (
   { backupTroubles, history, latest, looping, machines }: Snapshot,
@@ -761,6 +787,19 @@ const SAID: Sayings = {
     action: link(item.machine, "View log", "activity"),
     detail: item.lastLine,
     sentence: FAILED.get(item.what) ?? "A run of devbox up failed.",
+  }),
+  "too-long": (item) => ({
+    action: {
+      href: hrefOf({ kind: "projects" }),
+      kind: "link",
+      label: "View projects",
+    },
+    detail: `${
+      item.hasOlder
+        ? "Its services, processes, projects and databases here are the last the hub read."
+        : "The hub has read nothing yet of its services, processes, projects or databases."
+    } What runs there goes on. ${MAKE_SHORTER}`,
+    sentence: `Its report is ${TOO_LONG}.`,
   }),
   unit: (item) => ({
     action: item.journal

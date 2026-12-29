@@ -2,13 +2,12 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { Choices } from "@/lib/factory-look";
-import { isLongAfter } from "@/lib/flight";
 import type { Change } from "@/world/engine/cast";
 import type { OpenWorld, Start, Told } from "@/world/engine/open";
 import type { Lit } from "@/world/engine/run";
 import type { Target } from "@/world/engine/sight";
 import type { Scene } from "@/world/engine/types";
-import { walksOf } from "@/world/scene";
+import { isLongAfter, walksOf } from "@/world/scene";
 import type { Facts } from "@/world/scene";
 
 /** What opens a world in an element of the page. */
@@ -34,8 +33,8 @@ type Last = Pick<Shown, "pieces" | "readAt" | "scene">;
 /**
  * Keeps a world open in `holder` as long as the page shows it, and tells it what changed.
  *
- * Somebody walks where a piece flies over the flat floor, and as there nobody does on the first
- * picture, on a report that comes long after the one before it, or in a tab that was in the back.
+ * Somebody walks where their work moves on, and nobody does on the first picture, on a report that comes
+ * long after the one before it, or in a tab that was in the back.
  */
 export const useWorld = (
   holder: RefObject<HTMLElement | null>,

@@ -29,6 +29,8 @@ const columnsOf = (options: readonly Option[]) => {
 
 interface OptionListProps {
   className?: string;
+  /** What a person knows one of `options` by, which the field over a long list asks for. */
+  knownBy?: "date" | "name";
   options: readonly Option[];
 }
 
@@ -36,7 +38,11 @@ interface OptionListProps {
  * The list every picker of the page opens: each option's mark, its name, how it stands, and a check
  * on the chosen one, in columns that line up. One too long to take in at a glance has a field to search it.
  */
-export const OptionList = ({ className = "", options }: OptionListProps) => {
+export const OptionList = ({
+  className = "",
+  knownBy = "name",
+  options,
+}: OptionListProps) => {
   const columns = columnsOf(options);
   const marked = options.some(({ mark }) => mark !== undefined);
 
@@ -50,18 +56,18 @@ export const OptionList = ({ className = "", options }: OptionListProps) => {
         <div className="border-line flex shrink-0 items-center gap-2 border-b px-4">
           <SearchIcon className="text-muted size-4 shrink-0" />
           <SelectInput
-            aria-label="Find by name"
+            aria-label={`Find by ${knownBy}`}
             autoCapitalize="none"
             autoComplete="off"
             autoCorrect="off"
             className="placeholder:text-muted h-10 min-w-0 flex-1 bg-transparent text-sm outline-none"
-            placeholder="Find by name"
+            placeholder={`Find by ${knownBy}`}
             spellCheck={false}
           />
         </div>
       )}
       <SelectEmpty className="text-muted hidden px-4 py-3 text-sm data-empty:block">
-        Nothing by that name.
+        {`Nothing by that ${knownBy}.`}
       </SelectEmpty>
       <SelectList className="min-h-0 overflow-y-auto overscroll-contain p-1 data-empty:hidden">
         {options.map(({ label, mark, note = null, said, state, value }) => (

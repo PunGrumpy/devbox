@@ -172,7 +172,7 @@ const createWorld = () => {
             sheet={sheet}
           />
         )}
-        <ArrivalStep dispatch={send} sheet={sheet} />
+        <ArrivalStep dispatch={send} enroll sheet={sheet} />
       </ol>
     );
   };

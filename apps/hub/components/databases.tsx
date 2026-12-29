@@ -5,6 +5,7 @@ import { SystemMark } from "@/components/brand";
 import { DatabasePage } from "@/components/database";
 import { DatabaseForm } from "@/components/database-form";
 import { DatabaseStandingText, LastBackup } from "@/components/database-parts";
+import { DocsLink } from "@/components/docs-link";
 import { EmptyCard, UNDERLINED_LINK, Unknown } from "@/components/frame";
 import {
   FlushHead,
@@ -23,6 +24,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RoleNote } from "@/components/role";
 import { SubjectMark } from "@/components/subject-mark";
+import type { DaemonHub } from "@/lib/commands";
 import {
   DATABASE_HEADS,
   databaseNamed,
@@ -35,7 +37,6 @@ import {
 } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
 import { useFilled } from "@/lib/filled";
-import type { DaemonHub } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import { ago, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -160,7 +161,13 @@ const NoneYet = ({ machines }: { machines: readonly Machine[] }) => {
           projects there. {may("database") ? <WaysToMake /> : null}
         </>
       ) : (
-        "No machine here makes databases yet. One needs a newer devboxd than any that reports to this hub."
+        <>
+          No machine here makes databases yet. One needs a newer devboxd than
+          any that reports to this hub.{" "}
+          <DocsLink to="daemon.md#update-it-or-change-what-it-allows">
+            Update devboxd
+          </DocsLink>
+        </>
       )}
     </EmptyCard>
   );

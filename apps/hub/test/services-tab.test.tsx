@@ -78,7 +78,7 @@ describe("a machine whose devboxd could not list its sockets", () => {
 
     expect(columns()).not.toContain("Ports");
     expect(text()).toContain(
-      "The daemon could not list this machine's sockets, so no service's ports are shown."
+      "The daemon could not list the ports in use on this machine, so none is shown beside a service."
     );
   });
 
@@ -86,7 +86,7 @@ describe("a machine whose devboxd could not list its sockets", () => {
     await network(UNLISTED);
 
     expect(text()).toContain(
-      "The daemon on edge-7 could not list its sockets, so the hub does not know which ports it listens on."
+      "The daemon on edge-7 could not list the ports in use there, so the hub does not know which ones it listens on."
     );
     expect(text()).not.toContain("Nothing listens");
   });
@@ -109,7 +109,7 @@ describe("a machine whose daemon could not send a part of it", () => {
     await services(UNREAD);
 
     expect(text()).not.toContain("too old");
-    expect(text()).not.toContain("sockets");
+    expect(text()).not.toContain("ports in use");
     expect(text()).toContain("AllRunningStoppedProblems");
   });
 
@@ -128,7 +128,7 @@ describe("a machine whose daemon could not send a part of it", () => {
   test("is not said to listen on nothing", async () => {
     await network(UNREAD);
 
-    expect(text()).toContain("does not know which ports it listens on");
+    expect(text()).toContain("does not know which ones it listens on");
     expect(text()).not.toContain("Nothing listens");
   });
 });

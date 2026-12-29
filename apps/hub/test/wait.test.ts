@@ -124,7 +124,7 @@ describe("a hub that says nothing until the page gives up", () => {
       async (r) => await requestAction("disconnect", "", r),
       "The hub did not answer in time, and it may have forgotten its Cloudflare login. Try again to make sure.",
     ],
-    ["Make a command", async (r) => await requestEnroll("edge-9", r), AGAIN],
+    ["Make the command", async (r) => await requestEnroll("edge-9", r), AGAIN],
     ["Sign in with GitHub", requestGitHubSignIn, AGAIN],
   ])("ends a press of %s the same way", async (_name, ask, message) => {
     expect(await afterItsTime(ask)).toMatchObject({ message, ok: false });

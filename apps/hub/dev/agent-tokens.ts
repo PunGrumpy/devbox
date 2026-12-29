@@ -63,6 +63,9 @@ const token = (id: string, name: string, given: Partial<AgentToken> = {}) =>
 
 const OLDER = { endsAt: null, madeAt: null, madeBy: null };
 
+const GONE_MACHINE =
+  "ci-runner-prod-eu-west-1-arm64-graviton4-ultra-large-0003.corp";
+
 const kept = new Map<Dataset, readonly AgentToken[]>([
   [
     "demo",
@@ -93,14 +96,14 @@ const kept = new Map<Dataset, readonly AgentToken[]>([
         deploys: [
           ...on(worstNameOf("edge-7"), LONG_PROJECT, "docs", "api", "sandbox"),
           ...on(worstNameOf("node-8"), "status", "forum"),
-          ...on("m".repeat(64), "p".repeat(32), "retired-storefront"),
+          ...on(
+            GONE_MACHINE,
+            "invoice-rendering-eu-west-1-gone",
+            "retired-storefront"
+          ),
         ],
-        machines: [
-          worstNameOf("edge-7"),
-          worstNameOf("node-8"),
-          "m".repeat(64),
-        ],
-        madeBy: "a".repeat(39),
+        machines: [worstNameOf("edge-7"), worstNameOf("node-8"), GONE_MACHINE],
+        madeBy: "konstantin-papadopoulos-northwind-indus",
       }),
       token("2", "X", OLDER),
       token("3", "Aleksandra Wisniewska-Kowalczyk.s agents", {

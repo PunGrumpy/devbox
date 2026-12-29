@@ -23,6 +23,7 @@ import {
   TabSection,
   TOOL_SELECT,
 } from "@/components/tab-parts";
+import type { DaemonHub } from "@/lib/commands";
 import { countText } from "@/lib/count";
 import {
   allowedOps,
@@ -32,7 +33,7 @@ import {
   staleNote,
   unreadText,
 } from "@/lib/host";
-import type { DaemonHub, Service } from "@/lib/host";
+import type { Service } from "@/lib/host";
 import { createKept, useKeptWords } from "@/lib/kept";
 import { ago } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";

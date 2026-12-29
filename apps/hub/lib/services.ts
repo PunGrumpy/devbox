@@ -235,7 +235,7 @@ export const servicesNote = (usage: boolean, ports: boolean) => {
 
   return ports
     ? undefined
-    : "The daemon could not list this machine's sockets, so no service's ports are shown.";
+    : "The daemon could not list the ports in use on this machine, so none is shown beside a service.";
 };
 
 const collator = new Intl.Collator("en", { numeric: true });

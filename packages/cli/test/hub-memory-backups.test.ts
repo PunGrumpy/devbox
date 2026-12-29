@@ -135,7 +135,12 @@ describe.each(HUBS)("the backups of agent memory, over %s", (_hub, hubOver) => {
     [502, BACKUP_STILL_ON, 502, "its backups are still on. Try again."],
     [409, ALREADY_RUNNING, 409, "is already running something"],
     [400, "this spoke does not do that", 409, "devbox"],
-    [403, notAllowed("backup-memory"), 403, "ops"],
+    [
+      403,
+      notAllowed("backup-memory"),
+      403,
+      "does not allow backing up what agents remember",
+    ],
   ])(
     "say what to do when the machine answers %i, %s",
     async (status, error, replied, says) => {

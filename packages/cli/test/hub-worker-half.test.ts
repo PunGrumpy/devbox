@@ -174,6 +174,12 @@ const HALF = {
 const frameOf = (half: WorkspaceHalf) =>
   Schema.encodeSync(WorkspaceFrame)({ kind: "workspace", workspace: half });
 
+const saying = (line: string) =>
+  frameOf({ ...HALF, runs: [{ ...RUN, tail: [line] }] });
+
+const frameLong = (bytes: number) =>
+  saying("x".repeat(bytes - Buffer.byteLength(saying(""))));
+
 const joinedAs = (kv: Kv, name: string) => {
   take(kv, enroll(kv, name, NOW).code, NOW);
 };
@@ -333,6 +339,17 @@ describe("a workspace's half", () => {
         passedOver: HALF_TOO_LONG,
       },
     });
+  });
+
+  test("is told by its bytes: one at the most is kept, and one a byte over is passed over", () => {
+    const kv = joinedWithHalf();
+
+    expect(sends(kv, frameLong(MAX_WORKSPACE_FRAME_BYTES)).kind).toBe("half");
+    expect(machineOf(kv, FROM_DEVBOXD)?.half?.passedOver).toBeNull();
+    expect(sends(kv, frameLong(MAX_WORKSPACE_FRAME_BYTES + 1)).kind).toBe(
+      "half-passed-over"
+    );
+    expect(machineOf(kv, FROM_DEVBOXD)?.half?.passedOver).toBe(HALF_TOO_LONG);
   });
 
   test("longer than even a host frame is passed over, not refused", () => {

@@ -5,23 +5,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Factory } from "@/components/factory";
 import { factoryPart } from "@/components/factory-part";
 import { Nav } from "@/components/sidebar";
-import { threadKey } from "@/lib/agents";
 import type { AgentStatus } from "@/lib/agents";
-import { factoryLook } from "@/lib/factory-look";
 import type { Machine } from "@/lib/machines";
 import type { Station } from "@/lib/stations";
 
 import { namedAccounts, otherAccounts, otherThreads } from "../dev/t3-work";
-import { lookOf } from "./support/looks";
 import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 import { atWork, other, READ_AT, thread } from "./support/work";
 
-const PLAN = lookOf("plan");
-
 await factoryPart.ask();
-
-factoryLook.choose(PLAN);
 
 const NOW = Date.parse(READ_AT);
 
@@ -60,14 +53,6 @@ const rowOf = (html: string, title: string) =>
     .slice(1)
     .map((row) => inside(row.split("</li>")[0] ?? ""))
     .find((row) => textOf(row).includes(title)) ?? "";
-
-const piecesOf = (html: string) =>
-  elementsOf(html, "button[data-piece]").map(
-    ({ attributes }) => attributes.get("aria-label") ?? ""
-  );
-
-const roomOf = (html: string, name: string) =>
-  textOf(inside(partOf(html, `data-room="${name}"`, "</a>")));
 
 const TEAM = [
   atWork(
@@ -279,124 +264,6 @@ describe("the list on the Factory page", () => {
   });
 });
 
-describe("the floor on the Factory page", () => {
-  test("has every piece the list has, helpers too, in the order of the list and with a name", () => {
-    const html = page(TEAM);
-    const titles = piecesOf(html).map((said) => said.split(", ")[0] ?? "");
-
-    expect(titles).toEqual([
-      "Pick a name",
-      "Round the totals",
-      "Move the queue",
-      "Sort the logs",
-      "Read the logs",
-      "Add a retry",
-      "Read the notes",
-      "Claude Code",
-      "Drop the old job",
-    ]);
-  });
-
-  test("says of each piece what its row says", () => {
-    expect(piecesOf(page(TEAM)).slice(0, 2)).toEqual([
-      "Pick a name, Waiting for you, An agent in T3 Code, devbox in T3 Code on edge-1",
-      "Round the totals, Waiting for you, Claude Code, shop in herdr on edge-1, workspace Checkout",
-    ]);
-  });
-
-  test("takes the keyboard once, at the piece the card is about", () => {
-    const stops = elementsOf(page(TEAM), 'button[data-piece][tabindex="0"]');
-
-    expect(stops.map(({ attributes }) => attributes.get("data-piece"))).toEqual(
-      [threadKey("edge-1", "1")]
-    );
-  });
-
-  test("hides its drawing from a screen reader, which hears the pieces and the places", () => {
-    const html = page(TEAM);
-
-    const drawings = elementsOf(html, ".factory-floor svg");
-
-    expect(
-      drawings.filter(
-        ({ attributes }) => attributes.get("aria-hidden") !== "true"
-      )
-    ).toEqual([]);
-    expect(
-      elementsOf(html, ".factory-floor nav a").map(({ text }) =>
-        text.replaceAll(/\s+/gu, " ").trim()
-      )
-    ).toEqual(["edge-1 5", "edge-2 2", "Pull request 1", "Merged 1"]);
-  });
-
-  test("draws an agent whose state nobody knows dashed, and never as one that works", () => {
-    const html = page(TEAM);
-
-    const looks = html
-      .split("data-piece=")
-      .slice(1)
-      .map((piece) => /data-look="(?<look>\w+)"/u.exec(piece)?.groups?.look);
-
-    expect(looks).toEqual([
-      "text",
-      "text",
-      "cross",
-      "text",
-      "text",
-      "text",
-      "rest",
-      "unknown",
-      "tick",
-    ]);
-  });
-
-  test("gives a machine with no agent a room that says why", () => {
-    const html = page([
-      ...TEAM,
-      atWork("edge-4", []),
-      machine("edge-5", {
-        lastHeard: "2026-12-02T07:00:00Z",
-        state: "offline",
-      }),
-      machine("edge-6", { installed: { agents: ["claude"], tools: null } }),
-    ]);
-
-    expect(roomOf(html, "edge-4")).toContain("No agent runs here.");
-    expect(roomOf(html, "edge-5")).toContain("Offline, last seen 3h ago.");
-    expect(roomOf(html, "edge-6")).toContain(
-      "Its devbox is too old to say which agents run."
-    );
-  });
-
-  test("says how many more agents a room has than it can show", () => {
-    const many = Array.from({ length: 200 }, (_, at) => thread(`${at}`));
-    const html = page([atWork("edge-1", many)]);
-    const drawn = piecesOf(html).length;
-
-    expect(drawn).toBeGreaterThan(20);
-    expect(roomOf(html, "edge-1")).toContain(`+${200 - drawn} more`);
-  });
-
-  test("gives no room to machines with no agent once there are more than twelve, and counts them", () => {
-    const names = Array.from({ length: 40 }, (_, at) => `node-${at}`);
-
-    const html = page([
-      ...TEAM,
-      ...names.map((name) => machine(name, { rex: null })),
-    ]);
-
-    expect(elementsOf(html, "[data-room]")).toHaveLength(2);
-    expect(textOf(html)).toContain("40 more machines show no agent.");
-  });
-
-  test("says so where the hub has no machine to draw", () => {
-    const html = page([]);
-
-    expect(html).not.toContain("factory-floor");
-    expect(textOf(html)).toContain("No machine has a room here yet.");
-  });
-});
-
 describe("the accounts on the Factory page", () => {
   const cloud = atWork("cloud-2", [], [], {
     accounts: otherAccounts(NOW),
@@ -421,16 +288,10 @@ describe("the accounts on the Factory page", () => {
 
     expect(textOf(one)).toContain("On box-1 and cloud-2");
     expect(textOf(one).match(/On cloud-2/gu)).toHaveLength(3);
-    expect(roomOf(page([box, cloud]), "cloud-2")).toContain("Work 69% left");
-    expect(roomOf(page([box, cloud]), "box-1")).toContain("Work 69% left");
   });
 
   test("are there though no agent is", () => {
     expect(page([box])).toContain("Accounts</h2>");
-  });
-
-  test("say on the floor how much each has left, by its machine", () => {
-    expect(roomOf(page([box, cloud]), "cloud-2")).toContain("% left");
   });
 });
 

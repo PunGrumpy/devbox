@@ -16,7 +16,9 @@ const SSH_REPO =
   /^git@[A-Za-z0-9][A-Za-z0-9.-]{0,252}:[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}(?:\/[A-Za-z0-9_~][A-Za-z0-9._~-]{0,99}){0,7}$/u;
 
 const BRANCH =
-  /^(?!.*(?:\.\.|\/\/|\.lock$|[./]$))[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}$/u;
+  /^(?!@$|.*(?:\.\.|\/\/|\.lock$|[./]$))[A-Za-z0-9_#@+][A-Za-z0-9._/#@+-]{0,99}$/u;
+
+const GIT_TAKES = /^(?!HEAD$|(?:.*\/)?\.|.*\.lock\/)/u;
 
 const IMAGE = /^[a-z0-9][A-Za-z0-9._:/@-]{0,299}$/u;
 const HEALTH = /^\/[A-Za-z0-9._~/-]{0,199}$/u;
@@ -109,6 +111,15 @@ export const ProjectSpec = Schema.Struct({
 });
 
 export type ProjectSpec = typeof ProjectSpec.Type;
+
+const AskedSpec = ProjectSpec.check(
+  Schema.makeFilter(
+    ({ source }) =>
+      source.kind !== "repo" ||
+      GIT_TAKES.test(source.branch) ||
+      "expected a branch git takes"
+  )
+);
 
 /** A release's id: the first is 1, and each one after counts on from it. */
 export const ReleaseId = text(RELEASE, "a release is a number, such as 3");
@@ -224,13 +235,26 @@ export const ProjectData = Schema.Struct({
 export type ProjectData = typeof ProjectData.Type;
 
 /**
+ * The lines of a project's env file its machine cannot read, which every deploy fails on until they
+ * are right. `first` are the first few by number, each with what is wrong with it in words that
+ * follow "line 3", and `more` is how many come after those. Neither says anything a line holds.
+ */
+export const UnreadLines = Schema.Struct({
+  first: Schema.Array(Schema.Struct({ line: Schema.Int, why: Schema.String })),
+  more: Schema.Int,
+});
+
+export type UnreadLines = typeof UnreadLines.Type;
+
+/**
  * A project, as the machine it runs on reports it. Its source, port, health and domains are the live
  * release's, or the newest one's before the first is live. `spec` is the newest release's, live or
  * not, which is what the next deploy uses and what a change starts from. `deployment` names the release visitors
  * get, the one before it, which stays on the machine for a rollback, and the one on its way.
  * `running` is whether the live release's container runs. `secrets` are the names in the project's
  * env file on the machine, never a value, and `sealTo` is the key `seal` in seal.ts seals a new value
- * to. `deployKey` is the public half of the ssh key the machine reads a private repo with, one line
+ * to. `unreadLines` is there only while that file has a line the machine cannot read, and `secrets`
+ * may then leave names out. A daemon from before it sends no name and no word of it. `deployKey` is the public half of the ssh key the machine reads a private repo with, one line
  * for the git host, and null for a public one. `data` are the volumes the
  * machine holds of its folders, those no release uses any more among them. `watch` is null until the live release was first checked, and `backup`
  * while the machine has no backups set up. `releases` are the newest first. The source's `kind` is
@@ -250,6 +274,7 @@ export const Project = Schema.Struct({
   }),
   running: Schema.Boolean,
   secrets: Schema.Array(Schema.String),
+  unreadLines: Schema.optionalKey(UnreadLines),
   sealTo: Schema.String,
   deployKey: Schema.NullOr(Schema.String),
   data: Schema.Array(ProjectData),
@@ -419,14 +444,14 @@ const releaseIn = (sent: string | undefined) =>
     ? Result.succeed<string | null>(null)
     : read(ReleaseId, sent, RELEASE_REFUSED);
 
-/** What a request to set up or change a project asks for, or why it is refused. */
+/**
+ * What a request to set up or change a project asks for, or why it is refused. It takes no branch
+ * that git refuses, such as `HEAD` or `a/.b`. `ProjectSpec` takes those two, since a machine may have
+ * one written down from before and still has to read that project.
+ */
 export const projectAskOf = (fields: Fields) =>
   Result.all({
-    spec: read(
-      Schema.fromJsonString(ProjectSpec),
-      fields.spec,
-      PROJECT_REFUSED
-    ),
+    spec: read(Schema.fromJsonString(AskedSpec), fields.spec, PROJECT_REFUSED),
     by: read(AskedBy, fields.by, PROJECT_REFUSED),
   }) satisfies Result.Result<ProjectAsk, string>;
 
