@@ -31,7 +31,7 @@ Choose what the machine is for. One machine can be both.
 
 ### A machine you code on
 
-Run this on Linux, as the user your agents will run as:
+Run this on Linux or a Mac, as the user your agents will run as. [A Mac gets less](./docs/machine.md#what-a-mac-does-not-have).
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up --apps t3

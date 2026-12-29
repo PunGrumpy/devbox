@@ -4,7 +4,7 @@
 
 ## Install the daemon as root
 
-The server needs Linux with systemd, on x86_64 or aarch64.
+The server needs Linux with systemd, on x86_64 or aarch64. A Mac [joins without `devboxd`](machine.md#what-a-mac-does-not-have).
 
 1. On the hub, open **New machine** and pick **A server I have**.
 2. Type its name and select **Make the command**.
