@@ -438,23 +438,6 @@ const stopsOf = (row: Row, may: ReturnType<typeof useMay>) => [
   ...(hasMenu(row, may) ? [`${row.name} more`] : []),
 ];
 
-const TAIL = 5;
-const LEAST_CUT = 20;
-
-const WholeName = ({ children }: { children: string }) =>
-  children.length < LEAST_CUT ? (
-    <Clipped>{children}</Clipped>
-  ) : (
-    <Clipped>
-      <span className="flex min-w-0">
-        <span className="truncate" data-part>
-          {children.slice(0, -TAIL)}
-        </span>
-        <span className="shrink-0 whitespace-pre">{children.slice(-TAIL)}</span>
-      </span>
-    </Clipped>
-  );
-
 const MachineRow = ({
   trust,
   line,
@@ -516,7 +499,7 @@ const MachineRow = ({
             className="font-heading block w-fit max-w-full text-sm hover:underline"
             href={hrefOf({ name, kind: "machine", tab: "overview" })}
           >
-            <WholeName>{name}</WholeName>
+            <Clipped>{name}</Clipped>
           </PageLink>
         )}
         <p className="text-muted flex min-w-0 items-start gap-2 text-xs">
