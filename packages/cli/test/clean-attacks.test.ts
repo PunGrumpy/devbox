@@ -25,12 +25,14 @@ import {
   commit,
   endSleep,
   git,
+  lockedIn,
   lookIn,
   makeHome,
   makeRepo,
   recordIn,
   sh,
   sleepIn,
+  tidyRepo,
 } from "./support/clean.ts";
 import type { CleanHome } from "./support/clean.ts";
 import { write } from "./support/files.ts";
@@ -247,6 +249,15 @@ const ATTACKS: readonly Attack[] = [
     },
   },
   {
+    name: "a-lock-is-put",
+    comes: "moving",
+    does: ({ tree }) => {
+      git(tree, "worktree", "lock", tree);
+    },
+    why: "locked",
+    leaves: isAsItWas,
+  },
+  {
     name: "it-becomes-a-link",
     comes: "moving",
     does: ({ tree, victim }) => {
@@ -288,6 +299,15 @@ const ATTACKS: readonly Attack[] = [
       expect(isRepoAt(path.join(above, "tree"))).toBe(true);
       expect(asideIn(above)).toEqual([]);
     },
+  },
+  {
+    name: "git-forgets-what-it-does-not-find",
+    comes: "clearing",
+    does: ({ of }) => {
+      tidyRepo(path.join(of.home, "code", "app"));
+    },
+    why: null,
+    leaves: isGone,
   },
   {
     name: "its-old-name-is-taken",
@@ -371,6 +391,13 @@ describe.skipIf(!canLook)("a worktree that is cleared", () => {
     expect(left).toHaveLength(1);
   });
 
+  test("leaves a lock on what could not go back, and on what a person locked", () => {
+    expect(lockedIn(of.repo).toSorted()).toEqual([
+      "a-lock-is-put",
+      "its-old-name-is-taken",
+    ]);
+  });
+
   test("does not even move what the second look keeps", () => {
     const moved = recordIn(of.own).flatMap(({ name, step }) =>
       step === "moving" ? [name] : []
@@ -392,12 +419,13 @@ describe.skipIf(!canLook)("a worktree that is cleared", () => {
 
   test("sums up what went and what stayed", () => {
     const { last, summary } = ran;
+    const { length: went } = ATTACKS.filter(({ why }) => why === null);
     expect(last.went).toEqual([
-      { back: last.back, count: 3, kind: "worktrees" },
+      { back: last.back, count: went, kind: "worktrees" },
     ]);
     expect(last.back).toBeGreaterThan(0);
     expect(last.stayed).toHaveLength(5);
-    expect(last.stayedCount).toBe(ATTACKS.length - 3);
+    expect(last.stayedCount).toBe(ATTACKS.length - went);
     expect(summary).toMatchObject({ last, back: 0, goes: [], state: "ready" });
   });
 
@@ -421,12 +449,14 @@ describe.skipIf(!canLook)("a worktree that is cleared", () => {
   test("goes back under its name with the next run, once the name is free", async () => {
     const { tree } = placeOf("its-old-name-is-taken");
     rmSync(tree, { recursive: true });
+    tidyRepo(of.repo.main);
     const { code, err } = await cleanCli(of.own, ["--list"]);
 
     expect(err).toContain("its-old-name-is-taken is back in its place");
     expect(code).toBe(0);
     expect(asideIn(path.dirname(tree))).toEqual([]);
     expect(statusOf(tree)).toBe("");
+    expect(lockedIn(of.repo)).toEqual(["a-lock-is-put"]);
   });
 });
 

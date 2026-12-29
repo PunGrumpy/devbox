@@ -130,6 +130,27 @@ export const threadsAtWork = (now: number) =>
     ],
   }) satisfies FakeWork;
 
+/** Threads at rest, each in a pull request that is open or a draft. */
+export const threadsInReview = (now: number) =>
+  [
+    ["Show the balance in euro", 221, "open"],
+    ["Say why a card was refused", 218, "open"],
+    ["Keep the cart for a week", 209, "draft"],
+  ].map(([title, number, state], index) =>
+    thread(
+      now,
+      `thread-${51 + index}`,
+      String(title),
+      "idle",
+      70 + index * 90,
+      {
+        account: "claudeAgent_4",
+        project: "shop",
+        pullRequest: { number: Number(number), state: String(state) },
+      }
+    )
+  );
+
 /** Two threads that are done for now. */
 export const quietThreads = (now: number) =>
   ({

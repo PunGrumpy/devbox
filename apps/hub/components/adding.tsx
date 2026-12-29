@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -10,7 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { PropsWithChildren, RefObject } from "react";
+import type { PropsWithChildren } from "react";
 
 import { PRIMARY } from "@/components/frame";
 import { CloseIcon, TickMark } from "@/components/icons";
@@ -19,6 +18,7 @@ import { Skeleton, Word } from "@/components/skeleton-parts";
 import { addingStore } from "@/lib/adding";
 import type { Adding, AddPhase } from "@/lib/adding";
 import { AroundContext } from "@/lib/around";
+import { settled, usePressBeside } from "@/lib/dialog";
 import type { Snapshot } from "@/lib/machines";
 import { addTitle } from "@/lib/market-ids";
 import type { EntryId } from "@/lib/market-ids";
@@ -102,42 +102,6 @@ const Done = ({ onClose, said }: { onClose: () => void; said: string }) => {
       </div>
     </div>
   );
-};
-
-const settled = async (dialog: HTMLDialogElement) => {
-  await Promise.allSettled(
-    dialog.getAnimations().map(async ({ finished }) => await finished)
-  );
-};
-
-const usePressBeside = (
-  dialog: RefObject<HTMLDialogElement | null>,
-  onPress: () => void
-) => {
-  const from = useRef<EventTarget | null>(null);
-  const tell = useEffectEvent(onPress);
-
-  useEffect(() => {
-    const panel = dialog.current;
-
-    const onDown = ({ target }: Event) => {
-      from.current = target;
-    };
-
-    const onClick = ({ target }: Event) => {
-      if (target === panel && from.current === panel) {
-        tell();
-      }
-    };
-
-    panel?.addEventListener("pointerdown", onDown);
-    panel?.addEventListener("click", onClick);
-
-    return () => {
-      panel?.removeEventListener("pointerdown", onDown);
-      panel?.removeEventListener("click", onClick);
-    };
-  }, [dialog]);
 };
 
 type FormPart = ReturnType<typeof useForm>;
