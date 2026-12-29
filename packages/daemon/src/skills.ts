@@ -1,3 +1,4 @@
+import type { Output } from "@devbox/machine/output.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
 import type { Effect, FileSystem } from "effect";
 
@@ -9,7 +10,7 @@ import type { Effect, FileSystem } from "effect";
 export interface SkillsReader {
   readonly now: (
     home: string
-  ) => Effect.Effect<SkillsHere, never, FileSystem.FileSystem>;
+  ) => Effect.Effect<SkillsHere, never, FileSystem.FileSystem | Output>;
 }
 
 /** The most bytes of a report that say which skills there are. */

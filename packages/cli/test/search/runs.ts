@@ -22,7 +22,6 @@ import type { FileSystem } from "effect";
 
 import { cleanReader } from "../../src/clean/reader.ts";
 import { runCli } from "../../src/cli.ts";
-import { newSkillsReader } from "../../src/machine/skills-here.ts";
 import { recordFile } from "../support/files.ts";
 import { makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
@@ -464,7 +463,6 @@ const world = async () => {
       actions: await Effect.runPromise(
         actionsHere({
           cleanReader,
-          skillsReader: newSkillsReader(),
           home: m.home,
           who: "spoke",
           untrust: (key) => {

@@ -10,7 +10,6 @@ import { agentLine } from "@devbox/machine/workspace.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { cleanReader } from "../src/clean/reader.ts";
-import { newSkillsReader } from "../src/machine/skills-here.ts";
 import { seeded } from "./search/search.ts";
 import type { Random } from "./search/search.ts";
 import { crowdedMachine } from "./support/crowd.ts";
