@@ -205,6 +205,7 @@ const MachineRowView = ({
                 }}
                 item={doing}
                 machine={machine}
+                now={now}
               />
             )}
             {last === null ? null : (

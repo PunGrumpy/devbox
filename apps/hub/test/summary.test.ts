@@ -272,8 +272,8 @@ describe("storageOf", () => {
         meter.percent,
       ])
     ).toEqual([
-      ["/", "29 of 160 GiB", "18%"],
-      ["/data", "0.0 of 340 GiB", "0%"],
+      ["/", "31.1 of 172 GB", "18%"],
+      ["/data", "0 of 365 GB", "0%"],
     ]);
     expect(storage?.swap?.percent).toBe("50%");
   });
@@ -283,7 +283,7 @@ describe("storageOf", () => {
 
     expect(
       storage?.disks.map(({ label, meter }) => [label, meter.value])
-    ).toEqual([["Home directory", "410 of 500 GiB"]]);
+    ).toEqual([["Home directory", "440 of 537 GB"]]);
     expect(storage?.swap).toBeUndefined();
     expect(storageOf(machine())).toBeNull();
   });

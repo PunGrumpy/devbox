@@ -43,6 +43,7 @@ const LEAST = {
   "change-notice-place": owner,
   "change-role": owner,
   "change-setup": owner,
+  clean: owner,
   "code-for-dotfiles": owner,
   "connect-cloudflare": owner,
   connections: owner,

@@ -17,6 +17,7 @@ import { CliConfig, CliOutput, Command, GlobalFlag } from "effect/cli";
 import packageJson from "../package.json" with { type: "json" };
 import { backup } from "./backup/command.ts";
 import { clean } from "./clean/command.ts";
+import { cleanReader } from "./clean/reader.ts";
 import { hub } from "./hub/hub.ts";
 import { HubStore } from "./hub/store.ts";
 import { copy } from "./machine/copy.ts";
@@ -31,6 +32,8 @@ import { doctor } from "./migrate/doctor.ts";
 import { moveThreads } from "./migrate/move-threads.ts";
 import { renameRoot } from "./migrate/rename-root.ts";
 import { provision } from "./provision/command.ts";
+
+const readers = { cleanReader, t3Reader };
 
 export const devbox = Command.make("devbox").pipe(
   Command.withDescription(
@@ -49,8 +52,8 @@ export const devbox = Command.make("devbox").pipe(
     link,
     machines,
     hub,
-    spoke(packageJson.version, t3Reader),
-    workspace(packageJson.version, t3Reader),
+    spoke(packageJson.version, readers),
+    workspace(packageJson.version, readers),
     leave,
     migrateRoot.pipe(
       Command.withSubcommands([doctor, moveThreads, renameRoot])

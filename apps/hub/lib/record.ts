@@ -3,6 +3,7 @@ import { z } from "zod";
 import { picksText } from "@/lib/activity";
 import { listed } from "@/lib/count";
 import { databasesOn } from "@/lib/databases";
+import { roomText } from "@/lib/disk-size";
 import { countWords } from "@/lib/host";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -10,6 +11,7 @@ import { isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import type { Route } from "@/lib/route";
 import type { SignInFailure } from "@/lib/sign-in-ask";
+import { upper, wentName } from "@/lib/storage-brief";
 
 const OUTCOMES = [
   "done",
@@ -169,6 +171,7 @@ const WHAT = new Map<string, (about: About) => string>([
     (about) =>
       `Come in as ${roleIn(about)}, with ${allowedIn(about)} on the allow list`,
   ],
+  ["clean", () => "Clear space"],
   ["connect-cloudflare", () => "Connect Cloudflare"],
   ["copy", () => "Add what another machine has"],
   ["database", onDatabase],
@@ -315,10 +318,38 @@ const NOT_SIGNED_IN = new Map<string, string>([
   ["wrong-link", "The agent’s link led somewhere else"],
 ] satisfies [SignInFailure, string][]);
 
+const countIn = (text = "") => (/^\d{1,15}$/u.test(text) ? Number(text) : 0);
+
+const clearedText = ({ back, stayed, went = "" }: About) => {
+  if (back === undefined) {
+    return null;
+  }
+
+  const kinds = went.split(",").flatMap((each) => {
+    const [kind = "", count] = each.split(":");
+
+    return countIn(count) === 0 ? [] : [wentName(kind, countIn(count))];
+  });
+
+  const came = roomText(countIn(back));
+  const left = countIn(stayed);
+
+  const gone =
+    kinds.length === 0
+      ? "Nothing went."
+      : `${upper(came)} came back from ${listed(kinds)}.`;
+
+  return left === 0 ? gone : `${gone} ${left} stayed.`;
+};
+
 /** What a change was for beyond its title, or how it ended, or null when the title says it all. */
 export const changeDetail = ({ about, action }: Change) => {
   if (action === "sign-in") {
     return NOT_SIGNED_IN.get(about.why ?? "") ?? null;
+  }
+
+  if (action === "clean") {
+    return clearedText(about);
   }
 
   if (action === "apply" || action === "copy") {
@@ -407,6 +438,7 @@ const HUB_PAGES = new Map<string, Route>([
 
 const RUNS: ReadonlySet<string> = new Set([
   "apply",
+  "clean",
   "copy",
   "install",
   "tunnel",

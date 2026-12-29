@@ -21,6 +21,7 @@
     "./browser-libraries.ts": "./src/browser-libraries.ts",
     "./capy.ts": "./src/capy.ts",
     "./choice.ts": "./src/choice.ts",
+    "./clean-ask.ts": "./src/clean-ask.ts",
     "./config.ts": "./src/config.ts",
     "./connections.ts": "./src/connections.ts",
     "./daemon-config.ts": "./src/daemon-config.ts",

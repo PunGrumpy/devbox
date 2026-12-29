@@ -80,6 +80,7 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   leave: owner,
   reboot: owner,
   updates: owner,
+  clean: owner,
   project: owner,
   "remove-project": owner,
   "project-secret": owner,

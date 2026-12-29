@@ -219,6 +219,7 @@ const MachineLook = ({
           }}
           item={item}
           machine={machine}
+          now={now}
         />
       }
       look={look}

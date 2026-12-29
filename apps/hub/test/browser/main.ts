@@ -8,9 +8,11 @@ import type { Browser } from "playwright-core";
 import { seeded, shrink } from "../../../../packages/cli/test/search/search";
 import { play } from "./bot";
 import { nextStep, opening } from "./steps";
+import type { Opening } from "./steps";
 
 const { values } = parseArgs({
   options: {
+    at: { type: "string" },
     browsers: { default: "3", type: "string" },
     from: { default: "1", type: "string" },
     out: { default: ".next/bots", type: "string" },
@@ -51,9 +53,14 @@ const isKnown = (why: string) => {
   return times !== undefined;
 };
 
+const startOf = (start: Opening) =>
+  values.at === undefined
+    ? start
+    : ({ ...start, at: values.at, isDeploying: false } satisfies Opening);
+
 const playSeed = async (browser: Browser, seed: number) => {
   const random = seeded(seed);
-  const start = opening(random);
+  const start = startOf(opening(random));
 
   const { played, why } = await play(
     browser,

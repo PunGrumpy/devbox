@@ -236,6 +236,7 @@ export type Route =
       state?: ReleaseFilter;
     }
   | { kind: "settings"; section: SettingsSection }
+  | { kind: "storage" }
   | {
       kind: "topology";
       /** The one thing the map is about, or the whole of it when it is left out. */
@@ -288,6 +289,7 @@ const DOTFILES_SET = `${DOTFILES}/`;
 const RELEASES = "releases";
 const SETTINGS = "settings";
 const SETTINGS_PART = `${SETTINGS}/`;
+const STORAGE = "storage";
 const TOPOLOGY = "topology";
 const TOPOLOGY_PICK = `${TOPOLOGY}/`;
 
@@ -668,6 +670,7 @@ const PLAIN = new Map<string, Route>([
   ["domains", { kind: "domains" }],
   ["look", { kind: "look" }],
   [MACHINES, { kind: "machines", state: null }],
+  [STORAGE, { kind: "storage" }],
   [`${ACTIVITY}/record`, { kind: "activity", show: "all" }],
 ]);
 
@@ -907,6 +910,7 @@ const PLAIN_PATH = {
   domains: "domains",
   look: "look",
   overview: "",
+  storage: STORAGE,
 } satisfies Partial<Record<Route["kind"], string>>;
 
 const topologyPath = ({ pick }: Extract<Route, { kind: "topology" }>) => {

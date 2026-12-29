@@ -5,6 +5,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { askT3, linksOf, tailnet } from "@devbox/machine/machines.ts";
 import { rexHere } from "@devbox/machine/rex-client.ts";
 import type { Seen } from "@devbox/machine/snapshot.ts";
+import type { Storage } from "@devbox/machine/storage.ts";
 import { osHere } from "@devbox/machine/system.ts";
 import type {
   BackupSetup,
@@ -30,6 +31,8 @@ import { fitAgents, otherAgentsHere } from "./agents/here.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { backupSetupHere, briefly } from "./backup-here.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
+import { fitStorage, STORAGE_BYTES } from "./clean.ts";
+import type { CleanReader } from "./clean.ts";
 import { runsHere } from "./runs.ts";
 import { fitT3, roomToName, t3Said } from "./t3-reader.ts";
 import type { T3Reader, T3Said } from "./t3-reader.ts";
@@ -49,6 +52,7 @@ export interface ReportOptions {
   /** The `t3` that lists this machine's links, or none to find one. */
   readonly t3: Option.Option<string>;
   readonly t3Reader: T3Reader;
+  readonly cleanReader: CleanReader;
   /** What `t3os doctor` last found, as `doctorHere` keeps it. */
   readonly doctor: () => Option.Option<Doctor>;
 }
@@ -120,6 +124,7 @@ interface Found {
   readonly dotfiles: DotfilesHere | null | undefined;
   readonly otherAgents: OtherAgents | undefined;
   readonly runs: readonly Run[];
+  readonly storage: Option.Option<Storage>;
   readonly t3Seen: T3Said;
   readonly users: Users | null;
 }
@@ -133,6 +138,7 @@ type Fitted = Pick<
   | "dotfiles"
   | "otherAgents"
   | "runs"
+  | "storage"
   | "t3Work"
   | "users"
 >;
@@ -154,7 +160,16 @@ const inShort = (dotfiles: DotfilesHere) =>
   }) satisfies DotfilesHere;
 
 const fitting = (
-  { backupSetup, doctor, dotfiles, otherAgents, runs, t3Seen, users }: Found,
+  {
+    backupSetup,
+    doctor,
+    dotfiles,
+    otherAgents,
+    runs,
+    storage,
+    t3Seen,
+    users,
+  }: Found,
   { agents, sizeOf, t3AfterRuns, t3BeforeRuns, users: usersBytes }: Room,
   fits: (some: Fitted) => boolean
 ) => {
@@ -180,7 +195,15 @@ const fitting = (
     .map((each) => ({ ...checked, dotfiles: each }))
     .find((some) => hasRoom(some));
 
-  const told = said ?? checked;
+  const withDotfiles = said ?? checked;
+
+  const told =
+    Option.toArray(storage)
+      .map((each) => ({
+        ...withDotfiles,
+        storage: fitStorage(each, STORAGE_BYTES, sizeOf),
+      }))
+      .find((some) => hasRoom(some)) ?? withDotfiles;
 
   const withUsers =
     sharesOf(usersBytes)
@@ -258,12 +281,19 @@ export const rosterOf = (seen: readonly Seen[]) => {
 /** What the workspace half is read with: the devbox that sends it, and where T3 Code answers. */
 export type HalfOptions = Pick<
   ReportOptions,
-  "devbox" | "doctor" | "home" | "t3Host" | "t3Port" | "t3" | "t3Reader"
+  | "cleanReader"
+  | "devbox"
+  | "doctor"
+  | "home"
+  | "t3Host"
+  | "t3Port"
+  | "t3"
+  | "t3Reader"
 >;
 
 const workspaceRead = (options: HalfOptions) =>
   Effect.gen(function* () {
-    const { home, t3Reader } = options;
+    const { cleanReader, home, t3Reader } = options;
     const askRex = yield* Effect.cached(rexHere(home));
 
     const [
@@ -283,6 +313,7 @@ const workspaceRead = (options: HalfOptions) =>
       backupSetup,
       dotfiles,
       otherAgents,
+      cleaning,
     ] = yield* Effect.all(
       [
         tailnet,
@@ -301,8 +332,9 @@ const workspaceRead = (options: HalfOptions) =>
         backupSetupHere(options.home),
         dotfilesHere(options.home),
         otherAgentsHere({ home, t3Reader, rex: askRex }),
+        cleanReader.now(home),
       ],
-      { concurrency: 16 }
+      { concurrency: 17 }
     );
 
     const rex = rexSeen?.rex ?? null;
@@ -341,6 +373,7 @@ const workspaceRead = (options: HalfOptions) =>
       backupSetup,
       dotfiles,
       otherAgents,
+      storage: Option.map(cleaning, (now) => now.storage),
       half: os === null ? backedUp : { ...backedUp, os },
       doctor: options.doctor(),
     };
@@ -398,7 +431,7 @@ const encodeHalf = (workspace: WorkspaceHalf) =>
 /**
  * The workspace's half as the line the agent sends devboxd, or none when it does not fit
  * `MAX_AGENT_LINE_BYTES` even without its runs, T3 Code's threads, its users, its dotfiles, what
- * `t3os doctor` found and how its backups are set up.
+ * can be cleared, what `t3os doctor` found and how its backups are set up.
  */
 export const halfHere = (options: HalfOptions) =>
   Effect.map(workspaceRead(options), ({ half, ...seen }) => {

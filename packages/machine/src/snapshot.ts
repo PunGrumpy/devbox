@@ -2,6 +2,7 @@ import { Schema } from "effect";
 
 import { withoutTags } from "./same-accounts.ts";
 import type { AccountShown, CopyingShown } from "./same-accounts.ts";
+import type { Storage } from "./storage.ts";
 import { dnsKey, rexDevice } from "./vitals.ts";
 import type {
   AppStatus,
@@ -154,6 +155,8 @@ export interface Machine {
   readonly accounts?: readonly AccountShown[];
   /** What a copy of a setup to or from it has to know. Absent when its spoke is too old to take one. */
   readonly copying?: CopyingShown;
+  /** What it can clear, as it last looked. Absent when its spoke is too old to look. */
+  readonly storage?: Storage;
   /** The dotfiles it has from a hub, null for none. Absent when its spoke did not say. */
   readonly dotfiles?: DotfilesHere | null;
 }
@@ -192,6 +195,8 @@ export interface Seen {
   /** What devboxd says of itself and the workspace it keeps, from a machine on devboxd. */
   readonly daemon?: Daemon;
   readonly workspace?: WorkspaceStatus;
+  /** What the machine can clear, which its agent tells beside `spoke`. */
+  readonly storage?: Storage;
   /** The kind a machine the hub remembers last reported, and when the hub last heard from it. */
   readonly remembered?: {
     readonly kind: SpokeAnswer["kind"] | "windows";
@@ -447,6 +452,7 @@ export const merge = (
           lastHeard: d.remembered?.lastHeard ?? null,
           daemon: d.daemon,
           workspace: d.workspace,
+          storage: d.storage,
         }) satisfies Machine
     )
     .toSorted(

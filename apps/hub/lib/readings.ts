@@ -4,14 +4,9 @@ import { fullestDisk, storageOf } from "@/lib/disks";
 import { cpuText } from "@/lib/gauge";
 import { formatMemory, sortPorts } from "@/lib/host";
 import type { latencyBands, latencyPercentiles } from "@/lib/latency";
-import {
-  formatRate,
-  latencyOf,
-  NO_HISTORY,
-  usageText,
-  vitalsMeters,
-} from "@/lib/machines";
+import { formatRate, latencyOf, NO_HISTORY, usageText } from "@/lib/machines";
 import type { Level, Machine, VitalKey } from "@/lib/machines";
+import { vitalsMeters } from "@/lib/meters";
 import type { MonthAnswer } from "@/lib/month";
 import { clockTime, dayTime } from "@/lib/readout";
 import type { Readout } from "@/lib/readout";

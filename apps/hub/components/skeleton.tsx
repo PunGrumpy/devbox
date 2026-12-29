@@ -54,6 +54,7 @@ import {
   NameWords,
   ReleasesSkeleton,
 } from "@/components/skeleton-projects";
+import { StorageSkeleton } from "@/components/skeleton-storage";
 import { ProjectMark, SubjectMark } from "@/components/subject-mark";
 import { FIND_LABEL, MapBar } from "@/components/topology-frame";
 import { loadTopology } from "@/components/use-topology-page";
@@ -509,6 +510,7 @@ const PLAIN = {
   domains: DomainsSkeleton,
   look: Looks,
   overview: Home,
+  storage: StorageSkeleton,
   topology: TopologySkeleton,
 } satisfies Partial<Record<Route["kind"], ComponentType>>;
 

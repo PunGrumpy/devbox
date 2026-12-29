@@ -15,6 +15,14 @@ import {
 } from "@devbox/machine/backup-settings.ts";
 import type { BackupAct } from "@devbox/machine/backup-settings.ts";
 import type { BoardRead } from "@devbox/machine/board-read.ts";
+import {
+  CLEAN_BUSY,
+  CLEAN_LIST_OLD,
+  CLEAN_NO_LINE,
+  CLEAN_NOT_LOOKED,
+  CLEAN_REFUSED,
+  cleanAskOf,
+} from "@devbox/machine/clean-ask.ts";
 import { lastSetUp } from "@devbox/machine/config.ts";
 import { logReadOf } from "@devbox/machine/fields.ts";
 import { Host } from "@devbox/machine/host.ts";
@@ -29,6 +37,7 @@ import {
   PAIR_MS,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
+import type { CleanPage, Storage } from "@devbox/machine/storage.ts";
 import { userManagerEnv } from "@devbox/machine/systemd.ts";
 import {
   isTunnelToken,
@@ -68,6 +77,8 @@ import {
   stopBackupsHere,
 } from "./backup-here.ts";
 import { readBoard } from "./board.ts";
+import { clearInput, namedIn } from "./clean.ts";
+import type { CleanReader, ClearAsk, Unfit } from "./clean.ts";
 import { copyAskOf, copyInput } from "./copy.ts";
 import { writeSecret } from "./dial.ts";
 import { installingOf, installOf, scriptOf, sshArgv } from "./install.ts";
@@ -75,6 +86,7 @@ import type { Install } from "./install.ts";
 import { forgetHub } from "./leave.ts";
 import { readLog } from "./log.ts";
 import type { LogChunk } from "./log.ts";
+import { looksHere } from "./looks.ts";
 import { anyRunning, beginRun, dataOf, runsDir } from "./runs.ts";
 import type { RunFiles } from "./runs.ts";
 
@@ -89,6 +101,9 @@ export type ReplyBody =
   | { readonly url: string }
   | { readonly nonce: string }
   | { readonly signIn: SignInState }
+  | { readonly looking: true }
+  | { readonly looked: string }
+  | CleanPage
   | {
       readonly kind: SelfKind;
       readonly vitals: Vitals;
@@ -115,6 +130,8 @@ export type ReplyBody =
       readonly dotfiles: DotfilesHere | null | undefined;
       /** Left out of the answer where devbox cannot see the machine's processes. */
       readonly otherAgents: OtherAgents | undefined;
+      /** Left out of the answer where devbox cannot look at what fills the machine, as on a Mac. */
+      readonly storage: Storage | undefined;
     };
 
 /** A status and the body that goes with it. */
@@ -135,6 +152,8 @@ export const NOT_DONE = "this spoke does not do that";
 /** What an action takes from a request whose signature was checked. */
 export interface Asked {
   readonly fields: Fields;
+  /** Whether it also sent a field this build does not know, which is not in `fields`. */
+  readonly hasMore: boolean;
   /** The trusted hub key that signed it. */
   readonly key: string;
   readonly via: "http" | "socket";
@@ -153,6 +172,7 @@ export interface ActionsOptions {
   readonly who: string;
   /** Stops trusting `key` here, once a leave it signed forgot its hub. */
   readonly untrust: (key: string) => void;
+  readonly cleanReader: CleanReader;
 }
 
 const saveToken = (home: string, token: string) =>
@@ -188,14 +208,27 @@ const singleFlight = <A>(whileRunning: A) => {
     });
 };
 
+const UNFIT = {
+  malformed: refuse(400, CLEAN_REFUSED),
+  "not-looked": refuse(409, CLEAN_NOT_LOOKED),
+  old: refuse(409, CLEAN_LIST_OLD),
+  "no-such-line": refuse(409, CLEAN_NO_LINE),
+} as const satisfies Record<Unfit, Reply>;
+
 /**
  * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
  * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
- * add what another machine has, read a run's log or the Board, back up what agents remember, and
- * leave. One run at a time: a second while one goes is refused. One that was taken goes to its end,
- * though the socket it came over drops.
+ * add what another machine has, read a run's log or the Board, back up what agents remember, look at
+ * what can be cleared, list it and clear what of it a person picked, and leave. One run at a time: a
+ * second while one goes is refused. One that was taken goes to its end, though the socket it came over
+ * drops. For as long as the scope lasts, the machine also looks by itself, as `looksHere` says.
  */
-export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
+export const actionsHere = ({
+  cleanReader,
+  home,
+  who,
+  untrust,
+}: ActionsOptions) =>
   Effect.gen(function* () {
     const out = yield* Output;
     const computer = yield* Host;
@@ -584,6 +617,80 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
           ),
       });
 
+    const looks = yield* looksHere({ cleanReader, home, who });
+
+    const beginLook = Effect.gen(function* () {
+      if (yield* anyRunning(runsDir(yield* dataOf(home)))) {
+        return busy;
+      }
+
+      yield* looks.begin;
+
+      return reply(202, { looking: true });
+    });
+
+    const look = Effect.gen(function* () {
+      const may = yield* looks.mayLook;
+
+      if (may.kind === "busy") {
+        return refuse(409, CLEAN_BUSY);
+      }
+
+      if (may.kind === "rests") {
+        return reply(200, { looked: may.looked });
+      }
+
+      yield* out.log(`${who}: the hub asked for a look at what can be cleared`);
+
+      return yield* beginLook;
+    });
+
+    const cleanPage = (from: number) =>
+      Effect.flatMap(
+        cleanReader.page(home, from),
+        Option.match({
+          onNone: () => Effect.succeed(refuse(409, CLEAN_NOT_LOOKED)),
+          onSome: (page) => Effect.as(looks.wasRead, reply(200, page)),
+        })
+      );
+
+    const clear = (asked: ClearAsk) =>
+      Effect.gen(function* () {
+        if (yield* looks.isBusy) {
+          return refuse(409, CLEAN_BUSY);
+        }
+
+        const unfit = yield* cleanReader.unfit(home, namedIn(asked));
+
+        return Option.isSome(unfit)
+          ? UNFIT[unfit.value]
+          : yield* start(
+              "clean",
+              "the hub asked to clear what a person picked from the list, running devbox clean listed",
+              (_, run) => ["clean", "listed", run.id],
+              nothingFirst,
+              clearInput(asked)
+            );
+      });
+
+    const clean = ({ fields, hasMore }: Asked) =>
+      Result.match(hasMore ? Result.fail(CLEAN_REFUSED) : cleanAskOf(fields), {
+        onFailure: (why) => Effect.succeed(refuse(400, why)),
+        onSuccess: (asked) => {
+          if (asked.act === "list") {
+            return cleanPage(asked.from);
+          }
+
+          return oneRunAtATime(asked.act === "look" ? look : clear(asked));
+        },
+      });
+
+    const canLook = computer.platform === "linux";
+
+    if (canLook) {
+      yield* looks.byItself(oneRunAtATime(beginLook));
+    }
+
     const log = ({ fields }: Asked) =>
       Result.match(logReadOf(fields), {
         onFailure: (why) => Effect.succeed(refuse(400, why)),
@@ -676,5 +783,6 @@ export const actionsHere = ({ home, who, untrust }: ActionsOptions) =>
       ["leave", leave],
       ["backup-memory", backupMemory],
       ["copy", copy],
+      ...(canLook ? ([["clean", clean]] as const) : []),
     ]) satisfies ReadonlyMap<string, Action>;
   });

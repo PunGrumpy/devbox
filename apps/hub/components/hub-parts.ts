@@ -1,12 +1,17 @@
 import { Accounts } from "@/components/accounts";
+import { Ask, FocusNext } from "@/components/actions";
 import { HostMark } from "@/components/agent-place";
 import { IconTile } from "@/components/brand";
 import { SignInFirst } from "@/components/factory-sign-in";
 import {
+  ACTION,
+  EmptyCard,
   PRIMARY,
   QUIET_LINK,
+  Section,
   SMALL_ACTION,
   SMALL_ACTION_LINK,
+  UNDERLINED_LINK,
 } from "@/components/frame";
 import {
   ChevronIcon,
@@ -14,32 +19,53 @@ import {
   LinkOutIcon,
   PullRequestIcon,
   TerminalIcon,
+  TickMark,
 } from "@/components/icons";
 import { NoneShown, TabRow, TEXT_LINK, ToolSearch } from "@/components/list";
 import { Logo } from "@/components/logo";
-import { AgentMark } from "@/components/mark";
+import { AgentMark, Refusal, RunMark, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
+import { RoleText } from "@/components/role";
+import { Word } from "@/components/skeleton-parts";
+import { Away } from "@/components/standing";
 import { Tip } from "@/components/tip";
+import { UpdateAction } from "@/components/update-action";
+import { newestRun } from "@/lib/activity";
+import { askOnce } from "@/lib/ask-once";
 import { boardSilence, requestBoard } from "@/lib/board";
 import { isTakenElsewhere, keyOf } from "@/lib/chords";
 import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
+import { followRun } from "@/lib/follow-run";
+import { DOCS } from "@/lib/integrations";
+import { RoleContext } from "@/lib/my-role";
+import { jsonIn, opPath, settle } from "@/lib/ops";
 import { goneFocus } from "@/lib/page-focus";
+import { may } from "@/lib/roles";
 import { hrefOf, router } from "@/lib/route";
-import { markSignedOut } from "@/lib/store";
+import { markSignedOut, until } from "@/lib/store";
+import { WAIT_MS } from "@/lib/wait";
 
 /**
- * What the Factory page uses of the hub's components, addresses and stores, handed to its code once
- * that has loaded. The page imports none of these itself. The build folds the files every page loads
- * into one another, and it cannot do that to a file which later code imports as well, so each such
- * file makes every other page bigger. A plain file such as `lib/agents.ts` costs little and is
- * imported as usual. `test/factory-code.test.ts` has the list.
+ * What a page with code of its own uses of the hub's components, addresses and stores, handed to that
+ * code once it has loaded. Such a page imports none of these itself. The build folds the files every
+ * page loads into one another, and it cannot do that to a file which later code imports as well, so
+ * each such file makes every other page bigger. A plain file such as `lib/count.ts` costs little and
+ * is imported as usual. `test/factory-code.test.ts` and `test/storage-code.test.ts` have the lists.
  */
 export const HUB_PARTS = {
+  ACTION,
   Accounts,
   AgentMark,
+  Ask,
+  Away,
   ChevronIcon,
+  Clipped,
   CloseIcon,
+  DOCS,
+  EmptyCard,
   FACTORY_KEYS,
+  FocusNext,
   HostMark,
   IconTile,
   LinkOutIcon,
@@ -49,23 +75,42 @@ export const HUB_PARTS = {
   PageLink,
   PullRequestIcon,
   QUIET_LINK,
+  Refusal,
+  RoleContext,
+  RoleText,
+  RunMark,
   SMALL_ACTION,
   SMALL_ACTION_LINK,
+  Section,
+  SeverityMark,
   SignInFirst,
   TEXT_LINK,
   TabRow,
   TerminalIcon,
+  TickMark,
   Tip,
   ToolSearch,
+  UNDERLINED_LINK,
+  UpdateAction,
+  WAIT_MS,
+  Word,
+  askOnce,
   boardSilence,
   floorPreference,
+  followRun,
   goneFocus,
   hrefOf,
   isTakenElsewhere,
+  jsonIn,
   keyOf,
   markSignedOut,
+  may,
+  newestRun,
+  opPath,
   requestBoard,
   router,
+  settle,
+  until,
 };
 
 export type HubParts = typeof HUB_PARTS;

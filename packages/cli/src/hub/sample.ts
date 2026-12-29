@@ -272,6 +272,10 @@ export const passOverHalf = (kv: Kv, name: string, why: string) => {
   }
 };
 
+/** What the machine `name` can clear, as the latest half the hub kept of it says. */
+export const storageOf = (kv: Kv, name: string) =>
+  Option.getOrUndefined(halfOf(kv, name))?.half.storage;
+
 const halvesIn = (kv: Kv) => {
   const read = new Map<string, ReturnType<typeof halfOf>>();
 

@@ -5,13 +5,16 @@ import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import type { MachineDisk } from "@/lib/disks";
 import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
 import { allowedOps, mayReadJournal, countWords, glanceOf } from "@/lib/host";
-import { lastSeenAt, span, vitalsMeters, workedAt } from "@/lib/machines";
+import { lastSeenAt, span, workedAt } from "@/lib/machines";
 import type { Level, Machine, Snapshot } from "@/lib/machines";
+import { vitalsMeters } from "@/lib/meters";
 import { whyText } from "@/lib/projects";
 import { hrefOf } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { remember } from "@/lib/same";
 import { canApply, reportOf, setupStart } from "@/lib/setup";
+import { roomOn } from "@/lib/storage-brief";
+import type { Room } from "@/lib/storage-brief";
 import { diskForecast } from "@/lib/usage";
 import { compareVersions, needsUpdate } from "@/lib/version";
 
@@ -39,6 +42,8 @@ type Fact =
       /** Where the disk is mounted, on a machine that has more than one. Null otherwise. */
       readonly mount: string | null;
       readonly percent: string;
+      /** What the hub can clear on that disk, or null where that is nothing to speak of. */
+      readonly room: Room | null;
       readonly size: string;
       readonly usage: "disk" | "memory";
     }
@@ -50,6 +55,8 @@ type Fact =
       readonly mount: string | null;
       readonly now: number;
       readonly perDay: number;
+      /** As `usage` has it. */
+      readonly room: Room | null;
     }
   | {
       readonly kind: "missing";
@@ -285,6 +292,7 @@ const vitals = (machine: Machine) => {
               kind: "usage",
               mount: null,
               percent,
+              room: null,
               size: value,
               usage: key,
             } satisfies Item,
@@ -293,7 +301,11 @@ const vitals = (machine: Machine) => {
   );
 };
 
-const diskReadings = (machine: Machine, disks: readonly MachineDisk[]) =>
+const diskReadings = (
+  machine: Machine,
+  disks: readonly MachineDisk[],
+  now: number
+) =>
   disks.flatMap((disk) => {
     const { level, percent, value } = disk.meter;
 
@@ -307,6 +319,7 @@ const diskReadings = (machine: Machine, disks: readonly MachineDisk[]) =>
               kind: "usage",
               mount: mountNamed(disks, disk),
               percent,
+              room: roomOn(machine, disk, now),
               size: value,
               usage: "disk",
             } satisfies Item,
@@ -327,7 +340,7 @@ const forecastOf = remember(
 const filling = (
   machine: Machine,
   { day, sampleSeconds }: Pick<Heard, "day" | "sampleSeconds">,
-  mount: string | null
+  { mount, room }: Pick<Of<"filling">, "mount" | "room">
 ) => {
   const forecast = day === undefined ? null : forecastOf(day, sampleSeconds);
 
@@ -338,6 +351,7 @@ const filling = (
   return [
     {
       mount,
+      room,
       at: null,
       kind: "filling",
       machine: machine.name,
@@ -427,7 +441,7 @@ const itemsOf = remember(
 
     const disks = storageOf(machine)?.disks ?? [];
     const fullest = fullestDisk(disks);
-    const drawn = diskReadings(machine, disks);
+    const drawn = diskReadings(machine, disks, now);
 
     const urgent = drawn.some(
       ({ disk, item }) => disk === fullest && item.severity === "urgent"
@@ -436,7 +450,14 @@ const itemsOf = remember(
     const forecast =
       fullest === null || urgent
         ? []
-        : filling(machine, { day, sampleSeconds }, mountNamed(disks, fullest));
+        : filling(
+            machine,
+            { day, sampleSeconds },
+            {
+              mount: mountNamed(disks, fullest),
+              room: roomOn(machine, fullest, now),
+            }
+          );
 
     const readings = [
       ...vitals(machine),
@@ -576,6 +597,7 @@ export const SEVERITY_LABEL = {
 
 const FAILED = new Map([
   ["apply", "Could not change its agents, apps, tools and skills."],
+  ["clean", "Could not clear space."],
   ["copy", "Could not add everything the other machine has."],
   ["leave", "Could not leave the hub."],
   ["tunnel", "Could not go public."],
@@ -584,6 +606,7 @@ const FAILED = new Map([
 ]);
 
 type ItemAction =
+  | { readonly kind: "clear" }
   | { readonly href: string; readonly kind: "link"; readonly label: string }
   | { readonly kind: "retry" }
   | { readonly kind: "update" };
@@ -653,6 +676,9 @@ const backupNext = ({ isAskable, machine, why }: Of<"backup">) => {
 const backupSays = ({ trouble, worked }: Of<"backup">) =>
   trouble === "failed" ? "Its last backup failed." : staleText(worked);
 
+const spaceAction = ({ machine, room }: Of<"filling" | "usage">) =>
+  room === null ? link(machine) : ({ kind: "clear" } satisfies ItemAction);
+
 type Sayings = { readonly [K in ItemKind]: (item: Of<K>) => Said };
 
 const SAID: Sayings = {
@@ -693,8 +719,13 @@ const SAID: Sayings = {
     const points = Math.round(item.perDay);
 
     return {
-      action: link(item.machine),
-      detail: `Now ${item.now}%, rising about ${points} ${points === 1 ? "point" : "points"} a day.`,
+      action: spaceAction(item),
+      detail: [
+        `Now ${item.now}%, rising about ${points} ${points === 1 ? "point" : "points"} a day.`,
+        item.room?.offer ?? null,
+      ]
+        .filter((part) => part !== null)
+        .join(" "),
       sentence: `${diskNamed(item.mount)} will be full in about ${days} ${days === 1 ? "day" : "days"}.`,
     };
   },
@@ -749,8 +780,8 @@ const SAID: Sayings = {
     sentence: `T3 Code ${item.latest} is out.`,
   }),
   usage: (item) => ({
-    action: link(item.machine),
-    detail: `${item.size}.`,
+    action: spaceAction(item),
+    detail: item.room?.offer ?? `${item.size}.`,
     sentence:
       item.usage === "disk"
         ? `${diskNamed(item.mount)} is ${item.percent} full.`

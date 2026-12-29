@@ -14,6 +14,7 @@ import { snapshotFlags } from "@devbox/machine/machines.ts";
 import { logNews, Output } from "@devbox/machine/output.ts";
 import { exists } from "@devbox/machine/paths.ts";
 import {
+  hasUnknownField,
   isRootOp,
   moment,
   notDone,
@@ -57,6 +58,7 @@ import { constVoid } from "effect/Function";
 
 import { actionsHere, NOT_DONE, refuse } from "./actions.ts";
 import type { Action, Reply } from "./actions.ts";
+import { storageWatch } from "./clean.ts";
 import { hubJoinFile, tradedFile, writeSecret } from "./dial.ts";
 import { doctorHere } from "./doctor.ts";
 import { flagValue, sameOrigin, withoutHub } from "./leave.ts";
@@ -65,10 +67,16 @@ import type { HalfOptions } from "./report.ts";
 import { anyRunning, runsDir } from "./runs.ts";
 import { signInsHere } from "./sign-in.ts";
 import { devboxHere } from "./spoke.ts";
-import type { T3Reader } from "./t3-reader.ts";
+import type { Readers } from "./spoke.ts";
 
 /** How often the agent sends devboxd its half. */
 export const HALF_MS = 60_000;
+
+/**
+ * How soon after a half the next one goes when what can be cleared changed. devboxd closes a connection
+ * with two halves less than 30 s apart, and one of them may be 10 s late.
+ */
+export const SOONEST_HALF_MS = 40_000;
 
 /** The longest the agent waits before it dials devboxd again. */
 export const MOST_WAIT_MS = 15_000;
@@ -221,6 +229,7 @@ const answerOf = (
         ? refusalOf(request)
         : yield* action.value({
             fields: request.value.fields,
+            hasMore: hasUnknownField(asked.body),
             key: asked.key,
             via: "socket",
             hubUrl: Option.some(asked.hubUrl),
@@ -272,9 +281,10 @@ export interface AgentOptions extends Omit<HalfOptions, "doctor"> {
 
 /**
  * Holds one connection to devboxd for as long as it runs: its hello first, then its half at once
- * and each minute after, and an answer to each request devboxd forwards, which keeps going when the
- * connection drops before it is sent. A connection that cannot be made or drops is made again after
- * 1 s, then 2, 4, 8 and at most 15, and after 1 s again once one lasted a minute.
+ * and each minute after, or sooner when a look or a clear begins or ends, and an answer to each request
+ * devboxd forwards, which keeps going when the connection drops before it is sent. A connection that
+ * cannot be made or drops is made again after 1 s, then 2, 4, 8 and at most 15, and after 1 s again once
+ * one lasted a minute.
  *
  * devboxd gives its socket to whoever connects last, so one that `WORKSPACE_UNIT` did not start
  * stops with `WorkspaceFailed` when `/proc/net/unix` shows that another holds it. The unit's own
@@ -286,6 +296,7 @@ export const agent = (options: AgentOptions) =>
     const doctor = yield* doctorHere;
 
     const all = yield* actionsHere({
+      cleanReader: options.cleanReader,
       home: options.home,
       who: "workspace",
       untrust: constVoid,
@@ -334,9 +345,19 @@ export const agent = (options: AgentOptions) =>
       const openedAt = (yield* moment).steady;
       line.send(HELLO);
       yield* say(`workspace: connected to devboxd at ${options.socket}`);
+
+      const { changed, told } = yield* storageWatch(
+        options.cleanReader,
+        options.home,
+        SOONEST_HALF_MS
+      );
+
       yield* Effect.forkScoped(
         Effect.forever(
-          sendHalf(line).pipe(Effect.andThen(Effect.sleep(HALF_MS)))
+          told.pipe(
+            Effect.andThen(sendHalf(line)),
+            Effect.andThen(Effect.raceFirst(Effect.sleep(HALF_MS), changed))
+          )
         )
       );
 
@@ -928,7 +949,7 @@ const release = Command.make("release", {}, () =>
 );
 
 /** `devbox workspace`, which reports `version` as the devbox it runs. */
-export const workspace = (version: string, t3Reader: T3Reader) =>
+export const workspace = (version: string, readers: Readers) =>
   Command.make(
     "workspace",
     {
@@ -960,7 +981,7 @@ export const workspace = (version: string, t3Reader: T3Reader) =>
           t3,
           t3Port,
           t3Host,
-          t3Reader,
+          ...readers,
         });
       })
   ).pipe(

@@ -115,7 +115,10 @@ const troubledOf = (candidates: readonly Candidate[], { items }: Measured) =>
         ];
   });
 
-const filesOf = ({ own }: Places) => ({
+/** devbox's own folder, which is all that what a look or a clear kept is read from. */
+type Kept = Pick<Places, "own">;
+
+const filesOf = ({ own }: Kept) => ({
   list: path.join(own, "list.json"),
   summary: path.join(own, "summary.json"),
   lock: path.join(own, "lock"),
@@ -148,8 +151,15 @@ export const save = (places: Places, list: List, summary: Storage) =>
     yield* saveSummary(places, summary);
   });
 
+/** Says how the newest clear ended, before a look has found what is left. */
+export const saveLast = (places: Places) =>
+  saveSummary(places, {
+    ...savedSummary(places),
+    last: lastIn(stepsIn(places)),
+  });
+
 /** The newest list, or null before the first look. */
-export const savedList = (places: Places) =>
+export const savedList = (places: Kept) =>
   Option.getOrNull(
     Schema.decodeUnknownOption(ListText)(
       orNull(() => readFileSync(filesOf(places).list, "utf-8"))
@@ -168,7 +178,7 @@ const NOT_YET: Storage = {
 };
 
 /** What was last known of this machine's storage. */
-export const savedSummary = (places: Places) =>
+export const savedSummary = (places: Kept) =>
   Option.getOrElse(
     Schema.decodeUnknownOption(SummaryText)(
       orNull(() => readFileSync(filesOf(places).summary, "utf-8"))
@@ -178,7 +188,7 @@ export const savedSummary = (places: Places) =>
 
 /**
  * Runs `task` while no other look or clear goes on, and fails at once with `held` when one does. The
- * summary says in the meantime what is going on.
+ * summary says in the meantime what is going on, and a task that fails has done nothing.
  */
 export const alone = <A, E, R>(
   places: Places,
@@ -193,7 +203,9 @@ export const alone = <A, E, R>(
       () =>
         Effect.andThen(
           saveSummary(places, { ...savedSummary(places), state }),
-          task
+          Effect.tapError(task, () =>
+            saveSummary(places, { ...savedSummary(places), state: "ready" })
+          )
         ),
       (lock) =>
         Effect.sync(() => {
@@ -202,25 +214,32 @@ export const alone = <A, E, R>(
     );
   });
 
-/** What a machine tells a hub about its storage: the summary of its newest list, and what goes on now. */
-export const storageNow = (places: Places) =>
+const isHeld = (places: Kept) =>
+  Effect.match(lockFile(filesOf(places).lock), {
+    onFailure: ({ held }: LockFailed) => held,
+    onSuccess: (lock) => {
+      lock.close();
+
+      return false;
+    },
+  });
+
+/**
+ * What a machine tells a hub about its storage: the summary of its newest list, and what goes on now.
+ * `isCut` says that a look or a clear was stopped before its end, and that nothing goes on since.
+ */
+export const storageNow = (places: Kept) =>
   Effect.gen(function* () {
     const summary = savedSummary(places);
+    const isAtRest = summary.state === "ready";
+    const isCut = !isAtRest && !(yield* isHeld(places));
 
-    if (summary.state === "ready") {
-      return summary;
-    }
-
-    const isBusy = yield* Effect.match(lockFile(filesOf(places).lock), {
-      onFailure: ({ held }: LockFailed) => held,
-      onSuccess: (lock) => {
-        lock.close();
-
-        return false;
-      },
-    });
-
-    return { ...summary, state: isBusy ? summary.state : "ready" };
+    return {
+      isCut,
+      storage: isCut
+        ? ({ ...summary, state: "ready" } satisfies Storage)
+        : summary,
+    };
   });
 
 /**
