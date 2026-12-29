@@ -2,9 +2,10 @@ import { seedOf } from "@/world/engine/motion";
 import type { Account, Vec2, Vec3 } from "@/world/engine/types";
 import { FONTS } from "@/world/market/fonts";
 import type { MarketKit } from "@/world/market/kit";
-import { breathes, chases, isByDay, spins, wags } from "@/world/market/motions";
+import { chases, isByDay, spins } from "@/world/market/motions";
 import { drinkInk, MARKET } from "@/world/market/palette";
 import type { Tarp } from "@/world/market/palette";
+import { buildCat } from "@/world/market/pets";
 import { FLOOR } from "@/world/market/site";
 import { WORDS } from "@/world/market/words";
 import { appInk } from "@/world/town/apps";
@@ -124,6 +125,39 @@ const floorOf = (
       shade(tarp.floor, 0.93 + chance(index + seed) * 0.14)
     );
   }
+};
+
+const shutterOf = (
+  { halo, m, tube }: MarketKit,
+  { w, x }: Covered,
+  front: number,
+  ink: number
+) => {
+  const middle = x + w / 2;
+  const slats = 5;
+
+  for (let index = 0; index < slats; index += 1) {
+    m.box([w - 0.12, 0.11, 0.05], index % 2 === 0 ? 0x4a_55_80 : 0x3a_44_6a, {
+      at: [middle, FRONT - 0.08 - index * 0.115, front + 0.02],
+    });
+  }
+
+  tube([x + 0.08, 2, front + 0.06], [x + w - 0.08, 2, front + 0.06], ink);
+  tube(
+    [x - 0.14, FRONT + 0.04, front + 0.32],
+    [x + w + 0.14, FRONT + 0.04, front + 0.32],
+    ink
+  );
+
+  for (const side of [x - 0.14, x + w + 0.14]) {
+    tube(
+      [side, FRONT + 0.04, front + 0.32],
+      [side, BACK + 0.12, front - 1.4],
+      ink
+    );
+  }
+
+  halo([middle, FRONT, front + 0.4], w * 1.1, ink, 0.3);
 };
 
 const roofOf = (
@@ -647,6 +681,11 @@ const buildRoof = (kit: MarketKit, lot: Covered) => {
   const back = z + 0.12;
 
   roofOf(kit, lot, { back, front });
+
+  if (lot.tarp.tube !== undefined) {
+    shutterOf(kit, lot, front, lot.tarp.tube);
+  }
+
   counterOf(kit, lot, front);
   wallOf(kit, lot, back);
   fanOf(kit, [x + w - 0.32, FLOOR, front + 0.45], -0.6);
@@ -694,65 +733,6 @@ const buildFront = (kit: MarketKit, lot: Lot) => {
     [x + w / 2 + 0.3, 0.012, z + d + 0.42],
     0.6,
     MARKET.line
-  );
-};
-
-/** The cat of the market, asleep, with a tail that is not. */
-export const buildCat = ({ m, mover }: MarketKit, at: Vec3, turn: number) => {
-  const fur = 0xf2_f0_ea;
-  const dark = 0x3a_35_40;
-
-  mover(breathes(turn), at, () => {
-    m.ball(1, fur, {
-      at: [0, 0.13, 0],
-      paint: (up, round) =>
-        round > 0.55 && round < 0.85 && up > 0.4 ? dark : fur,
-      scale: [0.36, 0.16, 0.23],
-      sides: 14,
-    });
-    m.group({ at: [0.27, 0.17, 0.12] }, () => {
-      m.ball(1, fur, {
-        paint: (_, round) => (round > 0.4 && round < 0.8 ? dark : fur),
-        rings: 7,
-        scale: [0.15, 0.13, 0.14],
-        sides: 10,
-      });
-
-      for (const side of [-1, 1]) {
-        m.lathe(
-          [
-            [0.05, 0],
-            [0, 0.09],
-          ],
-          4,
-          side > 0 ? dark : fur,
-          { at: [side * 0.08, 0.09, 0], isFlat: true, isOpen: true }
-        );
-        m.box([0.05, 0.012, 0.012], MARKET.dark, {
-          at: [side * 0.055, 0.015, 0.137],
-        });
-      }
-
-      m.ball(0.016, 0xc9_8d_5a, {
-        at: [0, -0.02, 0.143],
-        rings: 3,
-        sides: 4,
-      });
-    });
-  });
-
-  mover(
-    wags(turn),
-    [
-      at[0] - 0.34 * Math.cos(turn) + 0.05 * Math.sin(turn),
-      at[1] + 0.07,
-      at[2] + 0.34 * Math.sin(turn) + 0.05 * Math.cos(turn),
-    ],
-    () => {
-      m.bar([0, 0, 0], [0.16, 0.02, 0.05], 0.036, dark, { sides: 6 });
-      m.bar([0.16, 0.02, 0.05], [0.28, 0.03, 0.13], 0.032, dark, { sides: 6 });
-      m.ball(0.034, fur, { at: [0.29, 0.03, 0.14], rings: 4, sides: 6 });
-    }
   );
 };
 

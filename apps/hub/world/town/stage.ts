@@ -316,6 +316,7 @@ export const openTown = (
     solidNow = atlas.fitting(() =>
       buildPieces(atlas, [...pieces, ...leaving], {
         isCoarse: isCrowded(town.lots.length),
+        line: dressed.line,
         toned: dressed.toned,
       })
     );

@@ -3,7 +3,6 @@ import { coloursFor } from "@/world/colours";
 import type { Room } from "@/world/engine/types";
 import {
   buildBoard,
-  buildDog,
   buildFree,
   buildScale,
   buildShelves,
@@ -12,18 +11,31 @@ import {
   street,
 } from "@/world/market/commons";
 import type { MarketKit } from "@/world/market/kit";
+import { shuttered, TUBES } from "@/world/market/neon";
 import { TARP_IDS, TARPS } from "@/world/market/palette";
+import { buildPet } from "@/world/market/pets";
+import type { PetId } from "@/world/market/pets";
 import { petAt } from "@/world/market/site";
 import { lotPieces } from "@/world/market/stall";
 import { under } from "@/world/town/blocks";
 import type { Piece } from "@/world/town/kit";
-import type { Ground } from "@/world/town/plan";
+import type { Ground, Lot } from "@/world/town/plan";
+
+/** A piece of the market with the colour of the tubes that light it, where it has any. */
+export interface Stood extends Piece<MarketKit> {
+  readonly neon?: number;
+}
+
+interface Wants extends Pick<Choices, "paint" | "sign"> {
+  readonly isNeon: boolean;
+  readonly pet: PetId;
+}
 
 /** All that stands still in `town`, with the machines as they are in `rooms`, as a person has it. */
 export const piecesOf = (
   town: Ground,
   rooms: readonly Room[],
-  { paint, sign }: Pick<Choices, "paint" | "sign">
+  { isNeon, paint, pet, sign }: Wants
 ) => {
   const colours = coloursFor(
     rooms.map(({ name }) => name),
@@ -34,18 +46,22 @@ export const piecesOf = (
   const byName = new Map(rooms.map((room) => [room.name, room]));
   const { board, d, lots, scale, shelves, slips, w } = town;
 
-  const dog = petAt(town);
+  const lies = petAt(town);
+
+  const lotOf = (lot: Lot) => {
+    const colour = colours.get(lot.room.name) ?? "blue";
+    const room = byName.get(lot.room.name) ?? lot.room;
+    const tarp = isNeon ? shuttered(colour) : TARPS[colour];
+
+    return lotPieces({ ...lot, room, tarp }).map(
+      (piece) => ({ ...piece, neon: TUBES[colour] }) satisfies Stood
+    );
+  };
 
   return [
     ...street(town),
     ...overhead(w, sign),
-    ...lots.flatMap((lot) =>
-      lotPieces({
-        ...lot,
-        room: byName.get(lot.room.name) ?? lot.room,
-        tarp: TARPS[colours.get(lot.room.name) ?? "blue"],
-      })
-    ),
+    ...lots.flatMap(lotOf),
     ...(lots.length > 0
       ? []
       : [
@@ -88,11 +104,15 @@ export const piecesOf = (
         buildSlips(kit, slips);
       },
     },
-    {
-      ...under("dog", dog),
-      build: (kit) => {
-        buildDog(kit, [dog.x, 0, dog.z]);
-      },
-    },
-  ] satisfies readonly Piece<MarketKit>[];
+    ...(pet === "none"
+      ? []
+      : [
+          {
+            ...under(`pet:${pet}`, lies),
+            build: (kit) => {
+              buildPet[pet](kit, [lies.x, 0, lies.z]);
+            },
+          } satisfies Piece<MarketKit>,
+        ]),
+  ] satisfies readonly Stood[];
 };

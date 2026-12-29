@@ -102,6 +102,8 @@ export interface Dress {
     (pen: Pen, isNight: boolean) => void,
   ];
   readonly light: { readonly day: Light; readonly night: Light };
+  /** The colour of every cut edge, where it is all drawn. */
+  readonly line?: number;
   readonly piecesOf: (town: Town, rooms: readonly Room[]) => readonly Piece[];
   /** The name of its tone. What stands on the ground is painted again only for another. */
   readonly tone: string;

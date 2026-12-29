@@ -34,3 +34,12 @@ export const wags = (turn: number) =>
 
     return { turn: [0, turn + Math.PI * 0.78 + by, 0] };
   }) satisfies Motion;
+
+/** The head of a hen that looks up, and now and then pecks. */
+export const pecks = (turn: number) =>
+  (({ idle }) => {
+    const part = idle % 5.2;
+    const down = part < 1.5 ? Math.max(0, Math.sin(part * 12.6)) : 0;
+
+    return { turn: [0, turn + Math.sin(idle * 0.6) * 0.3, -down * 1.1] };
+  }) satisfies Motion;

@@ -1,18 +1,20 @@
 import type { Choices } from "@/lib/factory-look";
+import { pickedOf } from "@/world/choices";
 import { createMarketAtlas } from "@/world/market/atlas";
 import { piecesOf } from "@/world/market/build";
+import type { Stood } from "@/world/market/build";
+import { fruitOf, FRUITS, PETS } from "@/world/market/choices";
+import type { Fruit } from "@/world/market/choices";
 import { SLIP } from "@/world/market/commons";
 import {
   armGeometry,
   BUILDS,
   fruitGeometry,
-  fruitOf,
   legGeometry,
 } from "@/world/market/figures";
-import type { Fruit } from "@/world/market/figures";
 import { pavingOf, roadOf } from "@/world/market/ground";
 import { createMarketKit } from "@/world/market/kit";
-import type { MarketKit } from "@/world/market/kit";
+import { inRain, NEON_LIGHT, STREET, WET } from "@/world/market/neon";
 import { LIGHT, MARKET, SUN } from "@/world/market/palette";
 import {
   askGeometry,
@@ -39,22 +41,36 @@ export const marketTrade = () => {
       isPale: fruit === "mangosteen",
     }) satisfies Character;
 
-  const outfitted = (piece: Piece<MarketKit>) =>
-    ({
-      ...piece,
-      build: (kit) => {
-        piece.build(createMarketKit(kit, atlas));
-      },
-    }) satisfies Piece;
+  const dress = ({ cast, paint, pet, sign, tone }: Choices) => {
+    const isNeon = tone === "neon";
 
-  const dress = (choices: Choices) =>
-    ({
-      castOf: (app) => characterOf(fruitOf(app)),
-      grounds: [pavingOf(MARKET.pavers), roadOf(MARKET.road)],
-      light: LIGHT,
-      piecesOf: (town, rooms) => piecesOf(town, rooms, choices).map(outfitted),
-      tone: "",
-    }) satisfies Dress;
+    const outfitted = ({ neon, ...piece }: Stood, index: number) =>
+      ({
+        ...piece,
+        build: (kit) => {
+          const own = neon ?? STREET[index % STREET.length] ?? STREET[0];
+
+          piece.build(createMarketKit(kit, atlas, isNeon ? own : null));
+        },
+      }) satisfies Piece;
+
+    const { pavers, road } = isNeon ? WET : MARKET;
+
+    return {
+      castOf: (app) => characterOf(pickedOf(FRUITS, cast[app], fruitOf(app))),
+      grounds: [pavingOf(pavers), roadOf(road)],
+      light: isNeon ? NEON_LIGHT : LIGHT,
+      piecesOf: (town, rooms) =>
+        piecesOf(town, rooms, {
+          isNeon,
+          paint,
+          sign,
+          pet: pickedOf(PETS, pet, "dog"),
+        }).map(outfitted),
+      tone: isNeon ? "neon" : "",
+      toned: isNeon ? inRain : undefined,
+    } satisfies Dress;
+  };
 
   return {
     atlas,

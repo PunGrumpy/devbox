@@ -1,9 +1,10 @@
 import type { Vec2, Vec3 } from "@/world/engine/types";
 import type { MarketKit } from "@/world/market/kit";
-import { breathes, weighs } from "@/world/market/motions";
+import { weighs } from "@/world/market/motions";
+import { STREET } from "@/world/market/neon";
 import { MARKET, TARPS } from "@/world/market/palette";
+import { buildCat } from "@/world/market/pets";
 import { DEEP, gateOf, ROAD, TIERS } from "@/world/market/site";
-import { buildCat } from "@/world/market/stall";
 import { WORDS } from "@/world/market/words";
 import { under } from "@/world/town/blocks";
 import { mix, shade } from "@/world/town/ink";
@@ -318,7 +319,7 @@ const buildPole = (kit: MarketKit, w: number) => {
 };
 
 const buildGate = (kit: MarketKit, w: number, sign: string | null) => {
-  const { atlas, halo, m } = kit;
+  const { atlas, frame, halo, m, neon } = kit;
   const { high, wide, x, y, z } = gateOf(w);
   const print = atlas.gate(sign ?? WORDS.market, sign === null);
 
@@ -344,7 +345,16 @@ const buildGate = (kit: MarketKit, w: number, sign: string | null) => {
     const count = Math.round(wide / 0.33);
 
     m.box([wide + 0.22, high + 0.22, 0.16], MARKET.yellow, { bevel: 0.05 });
-    m.sign(wide, high, print, { at: [0, 0, 0.086], shine: 0.4 });
+    m.sign(wide, high, print, {
+      at: [0, 0, 0.086],
+      shine: neon === null ? 0.4 : 0.95,
+    });
+
+    if (neon !== null) {
+      frame(wide + 0.1, high + 0.1, 0.11, neon);
+
+      return;
+    }
 
     for (const side of [-1, 1]) {
       for (let index = 0; index <= count; index += 1) {
@@ -566,6 +576,14 @@ const buildRoad = (kit: MarketKit, { d, road, w }: Ground) => {
   for (let x = 0.4; x < w - 0.9; x += 1.5) {
     stripe(kit, [x, d + road.d - 0.3], [0.85, LINE], MARKET.crossing);
   }
+
+  if (kit.neon !== null) {
+    for (const [index, ink] of STREET.entries()) {
+      for (let x = 2 + index * 3; x < w; x += 6) {
+        kit.pool([x, road.z + 0.2], 3.2, ink, 0.8);
+      }
+    }
+  }
 };
 
 const buildRamp = ({ m }: MarketKit, from: number, way: -1 | 1, z: number) => {
@@ -727,87 +745,6 @@ export const street = (town: Ground) => {
         ]
       : []),
   ] satisfies readonly Piece<MarketKit>[];
-};
-
-/** Someone always sleeps in the way. */
-export const buildDog = ({ blot, m, mover }: MarketKit, at: Vec3) => {
-  const tan = 0xc9_8d_52;
-  const shirt = 0x2f_a0_7f;
-
-  blot([at[0], at[2]], [1, 0.7], 0.6);
-  mover(breathes(-0.5), at, () => {
-    m.ball(1, tan, {
-      at: [-0.02, 0.17, 0],
-      scale: [0.5, 0.18, 0.24],
-      sides: 14,
-    });
-    m.lathe(
-      [
-        [0.2, -0.2],
-        [0.262, -0.1],
-        [0.27, 0.06],
-        [0.23, 0.2],
-      ],
-      12,
-      shirt,
-      {
-        at: [0.06, 0.175, 0],
-        isOpen: true,
-        paint: (up) => (Math.floor(up * 7) % 2 === 0 ? 0xf0_ea_d9 : shirt),
-        scale: [0.78, 1, 1],
-        turn: [0, 0, -PI / 2],
-      }
-    );
-    m.group({ at: [0.52, 0.13, 0.1], turn: [0, -0.35, 0] }, () => {
-      m.ball(1, tan, { rings: 7, scale: [0.18, 0.13, 0.15], sides: 10 });
-      m.ball(1, 0xe2_b9_8a, {
-        at: [0.15, -0.03, 0.02],
-        rings: 5,
-        scale: [0.11, 0.065, 0.075],
-        sides: 8,
-      });
-      m.ball(0.03, MARKET.dark, {
-        at: [0.255, -0.005, 0.02],
-        rings: 4,
-        sides: 6,
-      });
-
-      for (const side of [-1, 1]) {
-        m.lathe(
-          [
-            [0.055, 0],
-            [0, 0.12],
-          ],
-          4,
-          0x8a_5a_30,
-          {
-            at: [-0.05, 0.08, side * 0.1],
-            isFlat: true,
-            isOpen: true,
-            turn: [side * 0.5, 0, 0.3],
-          }
-        );
-      }
-
-      m.box([0.05, 0.012, 0.012], MARKET.dark, {
-        at: [0.09, 0.045, 0.133],
-        turn: [0, 0.4, 0],
-      });
-    });
-
-    for (const [x, z] of [
-      [0.36, 0.26],
-      [0.26, 0.31],
-      [-0.34, 0.27],
-      [-0.26, 0.33],
-    ] as const) {
-      m.bar([x, 0.07, z * 0.55], [x + 0.14, 0.045, z + 0.12], 0.045, tan, {
-        sides: 6,
-      });
-    }
-
-    m.bar([-0.46, 0.13, 0], [-0.68, 0.07, 0.12], 0.04, tan, { sides: 6 });
-  });
 };
 
 /** Three lots that wait for a machine, the middle one lit, for a market nobody has a stall in yet. */

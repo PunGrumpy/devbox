@@ -2,9 +2,10 @@ import type { Choices } from "@/lib/factory-look";
 import { openWorld } from "@/world/engine/open";
 import type { Start, Told } from "@/world/engine/open";
 import type { Scene, Skin } from "@/world/engine/types";
-import { loadFonts } from "@/world/market/fonts";
+import { FILES } from "@/world/market/fonts";
 import { SITE } from "@/world/market/site";
 import { marketTrade } from "@/world/market/trade";
+import { loadFonts } from "@/world/town/fonts";
 import { planOf } from "@/world/town/plan";
 import type { Town } from "@/world/town/plan";
 import { bodyOf } from "@/world/town/poses";
@@ -22,7 +23,7 @@ export const nightMarket: Skin<Town> = {
     openTown(marketTrade(), SITE.heights, choices, crowd),
   plan: planOf(SITE),
   ready: async ({ rooms }: Scene, { sign }: Choices) => {
-    await loadFonts([...rooms.map(({ name }) => name), sign ?? ""]);
+    await loadFonts(FILES, [...rooms.map(({ name }) => name), sign ?? ""]);
   },
   ride: { away: 8.2, boards: 2 },
 };

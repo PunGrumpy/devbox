@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from "three";
 
 import type { Vec2, Vec3 } from "@/world/engine/types";
+import type { Fruit } from "@/world/market/choices";
 import { MARKET } from "@/world/market/palette";
 import type { Atlas } from "@/world/town/atlas";
 import type { Build } from "@/world/town/figures";
@@ -10,30 +11,6 @@ import type { Mesher } from "@/world/town/mesher";
 
 const { PI } = Math;
 const UP = new Vector3(0, 1, 0);
-
-/** Who keeps a stall: a fruit for each agent. */
-export type Fruit =
-  | "coconut"
-  | "durian"
-  | "mango"
-  | "mangosteen"
-  | "melon"
-  | "orange"
-  | "pineapple";
-
-const FRUITS = new Map<string, Fruit>(
-  Object.entries({
-    agy: "pineapple",
-    claude: "orange",
-    codex: "mangosteen",
-    devin: "melon",
-    grok: "mango",
-    opencode: "durian",
-  } as const)
-);
-
-/** The fruit of an agent. One the hub has no name for is a young coconut. */
-export const fruitOf = (app: string) => FRUITS.get(app) ?? "coconut";
 
 export const BUILDS = {
   coconut: {
