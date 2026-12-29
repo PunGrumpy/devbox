@@ -10,7 +10,11 @@ import {
   restartWords,
 } from "@/lib/setups-lines";
 
-import { item, setupOf } from "../../../packages/cli/test/support/setups";
+import {
+  item,
+  setupOf,
+  unsaid,
+} from "../../../packages/cli/test/support/setups";
 import { standingsOf } from "../../../packages/machine/src/setup";
 import type { SetupItem } from "../../../packages/machine/src/setup";
 import { account, setUp } from "./support/copying";
@@ -129,6 +133,23 @@ describe("the line of a machine", () => {
       "Needs a newer devbox. 1 behind",
       false,
     ]);
+  });
+
+  test.each([
+    ["Has not said all of what it has", [item("app", "t3"), WORK]],
+    ["1 thing behind", [GO, WORK]],
+    ["Has it all", [item("app", "t3")]],
+  ] as const)(
+    "says %p while T3 Code there has not said its accounts",
+    (words, things) => {
+      expect(saidOf(unsaid(mini()), things)[0]).toBe(words);
+    }
+  );
+
+  test("says that a machine does not say what it has", () => {
+    expect(
+      saidOf(unsaid(mini({ ...OFF, state: "online", t3: null })), [GO])
+    ).toEqual(["Does not say what it has", false]);
   });
 
   test("says that the hub lists the machine no more", () => {

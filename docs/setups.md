@@ -41,6 +41,7 @@ Each machine has one line and at most one button.
 | 3 things behind | **Update** gives it what it lacks |
 | 2 accounts to sign in | **Sign in** goes through them, one after the other |
 | Has another Work | That account is not the one the other machines have. **See** gives the command that signs it out |
+| Has not said all of what it has | T3 Code there has not named its accounts. It does so once it runs |
 | Offline | Turn it on. The page then says what it lacks |
 | Takes nothing from this hub | **See how** gives the command that lets the hub in |
 | Needs a newer devbox | Update devbox there |

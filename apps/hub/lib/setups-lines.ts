@@ -15,13 +15,13 @@ import type {
 
 type NotBlocked = "busy" | "offline" | "role";
 
-type Plain = "all" | "gone" | "offline" | "reporting" | "silent";
+type Plain = "all" | "gone" | "offline" | "reporting";
 
 /**
  * How a machine stands with its setup, which is one line on the page and at most one button. `held`
  * was tried and did not end well: `waits` says that it stopped before it would have ended the agent
  * sessions open there, for a person to say yes. `reporting` has it all, and the machine has not said
- * so yet.
+ * so yet. `silent` lacks nothing that anybody can tell: it said some of what it has, or none of it.
  */
 export type MachineLine =
   | { readonly kind: Plain }
@@ -42,7 +42,8 @@ export type MachineLine =
   | {
       readonly accounts: readonly Thing[];
       readonly kind: "another" | "sign-in";
-    };
+    }
+  | { readonly kind: "silent"; readonly saidSome: boolean };
 
 const heldBy = (copying: Copying | null) => {
   if (copying?.phase === "refused") {
@@ -116,13 +117,13 @@ export const lineOf = ({ copying, machine, standings }: Asked) => {
     return { accounts: others, kind: "another" } satisfies MachineLine;
   }
 
-  const says = standings.standings.some(({ stand }) => stand !== null);
+  const said = standings.standings.filter(({ stand }) => stand !== null);
 
-  if (standings.standings.length > 0 && !says) {
-    return { kind: "silent" } satisfies MachineLine;
-  }
-
-  return { kind: "all" } satisfies MachineLine;
+  return (
+    said.length === standings.standings.length
+      ? { kind: "all" }
+      : { kind: "silent", saidSome: said.length > 0 }
+  ) satisfies MachineLine;
 };
 
 /** Whether one press brings the machine what it lacks. */
@@ -206,7 +207,9 @@ export const lineWords = (line: MachineLine, seen: string | null) => {
     }
 
     case "silent": {
-      return "Does not say what it has";
+      return line.saidSome
+        ? "Has not said all of what it has"
+        : "Does not say what it has";
     }
 
     default: {
