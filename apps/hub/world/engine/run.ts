@@ -33,7 +33,7 @@ const PACES = { calm: 0.5, lively: 1 } satisfies Record<
 const FADES = 0.7;
 const OTHER = 0.35;
 const ARRIVED = 0.03;
-const MARGIN = { bottom: 22, left: 22, right: 22, top: 30 };
+const MARGIN = { bottom: 18, left: 12, right: 22, top: 20 };
 const AROUND = { back: 1.5, front: 1.8, side: 2.3, tall: 3 };
 
 type Changing = { -readonly [Part in keyof Now]: Now[Part] };
