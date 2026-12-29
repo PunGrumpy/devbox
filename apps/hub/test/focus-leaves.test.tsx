@@ -106,3 +106,30 @@ test("the page takes the keyboard from a menu that stood outside it", async () =
 
   expect(await focusedId()).toBe("content");
 });
+
+test("an open dialog takes the keyboard from a row of it that leaves, since the page under it cannot", async () => {
+  await show("#/");
+
+  const dialog = document.createElement("dialog");
+  const row = document.createElement("button");
+
+  dialog.tabIndex = -1;
+  row.textContent = "edge-9";
+  dialog.append(row);
+  document.body.append(dialog);
+  dialog.showModal();
+  await focusOn("dialog button", "edge-9");
+  await settledStep(() => {
+    row.remove();
+  });
+  await focusedId();
+
+  const isHeld = document.activeElement === dialog;
+
+  dialog.remove();
+
+  expect(isHeld).toBe(true);
+  expect(
+    document.querySelector("dialog.search")?.getAttribute("tabindex")
+  ).toBe("-1");
+});

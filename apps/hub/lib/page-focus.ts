@@ -1,8 +1,15 @@
-/** Gives focus to the page itself, where what had it is gone and nothing better can take it. */
+/**
+ * Gives focus to the page itself, where what had it is gone and nothing better can take it, or to
+ * the dialog that is open over it, since nothing under that can have focus.
+ */
 export const focusPage = () => {
-  document
-    .querySelector<HTMLElement>("#content")
-    ?.focus({ preventScroll: true });
+  const over = [...document.querySelectorAll<HTMLElement>("dialog[open]")].at(
+    -1
+  );
+
+  const place = over ?? document.querySelector<HTMLElement>("#content");
+
+  place?.focus({ preventScroll: true });
 };
 
 /** Whether the browser dropped focus to nothing, as it does when what has it goes or is disabled. */

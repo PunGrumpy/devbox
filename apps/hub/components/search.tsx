@@ -486,7 +486,7 @@ export const Search = ({
       </Tip>
       <dialog
         aria-label="Search the hub"
-        className="search bg-surface text-fg rounded-panel right-auto bottom-auto m-0 w-[min(28rem,calc(100vw-2rem))] overflow-hidden font-sans"
+        className="search bg-surface text-fg rounded-panel right-auto bottom-auto m-0 w-[min(28rem,calc(100vw-2rem))] overflow-hidden font-sans outline-none"
         onCancel={(event) => {
           event.preventDefault();
           close(false);
@@ -508,6 +508,7 @@ export const Search = ({
           }
         }}
         ref={dialog}
+        tabIndex={-1}
       >
         <div className="flex flex-col">
           <div className="flex items-center gap-2 px-4">
