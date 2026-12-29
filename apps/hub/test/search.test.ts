@@ -181,7 +181,8 @@ describe("search", () => {
     expect(names("profile")).toEqual(["Settings"]);
     expect(names("sign out")).toEqual(["Settings"]);
     expect(names("topo")).toEqual(["Topology"]);
-    expect(names("dotf")).toEqual(["Dotfiles"]);
+    expect(names("setup")).toEqual(["Setups", "Files of a setup"]);
+    expect(names("dotf")).toEqual(["Files of a setup"]);
   });
 
   test("finds a page by a plain word for what it holds, not only by its name", () => {
@@ -200,9 +201,9 @@ describe("search", () => {
     expect(names("overview")).toEqual(["Home"]);
     expect(names("network")).toEqual(["Topology"]);
     expect(names("map")).toEqual(["Topology"]);
-    expect(names("starship")).toEqual(["Dotfiles"]);
-    expect(names("zsh")).toEqual(["Dotfiles"]);
-    expect(names("aliases")).toEqual(["Dotfiles"]);
+    expect(names("starship")).toEqual(["Files of a setup"]);
+    expect(names("zsh")).toEqual(["Files of a setup"]);
+    expect(names("aliases")).toEqual(["Files of a setup"]);
   });
 
   test("a machine's hit goes to the machine", () => {
@@ -255,7 +256,7 @@ describe("search", () => {
   test("groups hits by system and numbers them in the order shown", () => {
     const { count, groups } = search({ machines: fleet }, "e", NOW);
 
-    expect(count).toBe(17);
+    expect(count).toBe(18);
     expect(groups.map(({ label }) => label)).toEqual([
       "Linux",
       "macOS",
@@ -274,15 +275,16 @@ describe("search", () => {
       "5:#/machines",
       "6:#/machines?state=online",
       "7:#/machines?state=offline",
-      "8:#/dotfiles",
-      "9:#/storage",
-      "10:#/marketplace",
-      "11:#/settings",
-      "12:#/settings/appearance",
-      "13:#/settings/general",
-      "14:#/settings/people",
-      "15:#/settings/agents",
-      "16:#/settings/notices",
+      "8:#/setups",
+      "9:#/dotfiles",
+      "10:#/storage",
+      "11:#/marketplace",
+      "12:#/settings",
+      "13:#/settings/appearance",
+      "14:#/settings/general",
+      "15:#/settings/people",
+      "16:#/settings/agents",
+      "17:#/settings/notices",
     ]);
   });
 
@@ -326,6 +328,7 @@ describe("what search offers before anything is typed", () => {
       "#/",
       "#/look",
       "#/machines",
+      "#/setups",
       "#/backups",
       "#/dotfiles",
       "#/storage",
@@ -335,7 +338,7 @@ describe("what search offers before anything is typed", () => {
       "#/marketplace",
       "#/settings",
     ]);
-    expect(count).toBe(14);
+    expect(count).toBe(15);
   });
 
   test("with no machine is the pages alone", () => {
@@ -357,10 +360,10 @@ describe("what a hub offers", () => {
   test("is everything to an owner, and to a person whose role the hub does not say", () => {
     const everything = [
       "backup-setup",
-      "copy-setup",
       "new-database",
       "new-machine",
       "new-project",
+      "new-setup",
       "projects",
     ];
 
@@ -382,7 +385,7 @@ describe("what a hub offers", () => {
     expect([...offersOf({ deploys: false }, "owner")]).toEqual([
       "new-machine",
       "backup-setup",
-      "copy-setup",
+      "new-setup",
     ]);
   });
 });

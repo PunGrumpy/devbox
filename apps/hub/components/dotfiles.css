@@ -37,18 +37,9 @@
   line-height: 1.25rem;
   font-variant-ligatures: none;
 
-  &[data-size="card"] {
-    height: 100%;
-    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-  }
-
   @container (width >= 34rem) {
-    font-size: 0.75rem;
-
-    &[data-size="full"] {
-      font-size: 0.8125rem;
-      line-height: 1.375rem;
-    }
+    font-size: 0.8125rem;
+    line-height: 1.375rem;
   }
 }
 
@@ -101,21 +92,12 @@
     overflow: hidden;
     white-space: pre;
   }
-
-  [data-size="card"] & {
-    overflow: hidden;
-    white-space: pre;
-  }
 }
 
 .dot-said {
   color: #928b80;
   font-family: var(--font-geist-sans), sans-serif;
   white-space: normal;
-
-  [data-size="card"] & {
-    white-space: normal;
-  }
 }
 
 .dot-quiet {
@@ -248,12 +230,13 @@
   }
 }
 
-/* A dialog of these pages: its head and its foot stand still, and what is between them scrolls. */
+/* What a dialog holds between its edges, no higher than the window and clear of a phone's own bar. */
 .dot-dialog-body {
   max-height: calc(100dvh - 4rem);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* A dialog that a page of text stands in. */
 .dot-wide {
   width: min(57.5rem, 100vw - 2rem);
 

@@ -18,7 +18,7 @@ const HOME = [
   "#/look",
   "#/activity",
   "#/machines",
-  "#/dotfiles",
+  "#/setups",
   "#/agents",
   "#/backups",
   "#/storage",
@@ -99,6 +99,24 @@ describe("an area that a person took out of the sidebar", () => {
     expect(listed()).toEqual(without("#/topology"));
   });
 
+  test.each([
+    "#/setups/new",
+    "#/setups/4a1f0c9e27b3",
+    "#/setups/4a1f0c9e27b3/changes",
+    "#/copy?from=desk-1&to=laptop",
+    "#/dotfiles",
+  ])("Setups is listed at %s", async (at) => {
+    hide("#/setups", "#/topology");
+
+    await go(at);
+    await show(at);
+    expect(listed()).toEqual(without("#/topology"));
+
+    await go("#/");
+    await show("#/");
+    expect(listed()).toEqual(without("#/setups", "#/topology"));
+  });
+
   test("stays in the list that Settings takes the place of, so no row moves as that leaves or comes back", async () => {
     hide("#/topology");
 
@@ -113,7 +131,7 @@ describe("an area that a person took out of the sidebar", () => {
   test("takes the title of its group with it when it was the last one there", async () => {
     hide(
       "#/machines",
-      "#/dotfiles",
+      "#/setups",
       "#/agents",
       "#/backups",
       "#/storage",

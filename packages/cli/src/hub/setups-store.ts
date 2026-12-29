@@ -120,6 +120,9 @@ const What = Schema.fromJsonString(
     ),
     join: Schema.optionalKey(Schema.Array(Schema.String)),
     leave: Schema.optionalKey(Schema.Array(Schema.String)),
+    renamed: Schema.optionalKey(
+      Schema.Struct({ from: Schema.String, to: Schema.String })
+    ),
   })
 );
 
@@ -211,6 +214,14 @@ export interface Setups {
    * its lists, since a machine that takes them again would else lose what came with them.
    */
   readonly stop: (id: string, said: Said) => boolean;
+  /** Takes a machine that the hub forgets out of the setup it shares, if it shares one. */
+  readonly leave: (machine: string, said: Said) => void;
+  /**
+   * Has the machine that the hub knew as `from` share what it shares as `to`, with what it keeps for
+   * itself. It leaves instead where the hub has a machine of the name `to` in a setup already, and that
+   * setup says too whose name it is now.
+   */
+  readonly rename: (from: string, to: string, said: Said) => void;
   /** The newest changes of a setup, from the ones before `before` when that names one. */
   readonly changes: (
     id: string,
@@ -408,8 +419,35 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
     }
   };
 
+  const edit = (id: string, asked: NamedEdit, said: Said) =>
+    atomically(() => {
+      const others = all();
+      const held = others.find((setup) => setup.id === id);
+
+      if (held === undefined) {
+        return null;
+      }
+
+      return Result.map(did(held, asked, others), (does) => {
+        if (!isNothing(does)) {
+          written(id, does, said);
+          note(id, whatOf(does), machinesOf(does), said);
+        }
+
+        return does;
+      });
+    });
+
+  const sharedBy = (machine: string) =>
+    all().flatMap(({ id, machines }) =>
+      machines.flatMap(({ name }) =>
+        isMachine(name, machine) ? [{ id, name }] : []
+      )
+    );
+
   const setups = {
     all,
+    edit,
     make: (id: string, name: string, first: NamedEdit, said: Said) =>
       atomically(() => {
         const others = all();
@@ -449,24 +487,47 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
           return does;
         });
       }),
-    edit: (id: string, edit: NamedEdit, said: Said) =>
+    leave: (machine: string, said: Said) => {
+      for (const { id, name } of sharedBy(machine)) {
+        edit(id, { leave: [name] }, said);
+      }
+    },
+    rename: (from: string, to: string, said: Said) => {
       atomically(() => {
-        const others = all();
-        const held = others.find((setup) => setup.id === id);
+        const takers = sharedBy(to);
+        const isSharing = takers.length > 0;
+        const left = sharedBy(from);
 
-        if (held === undefined) {
-          return null;
-        }
-
-        return Result.map(did(held, edit, others), (does) => {
-          if (!isNothing(does)) {
-            written(id, does, said);
-            note(id, whatOf(does), machinesOf(does), said);
+        for (const { id, name } of left) {
+          for (const table of ["machine", "keep"]) {
+            if (isSharing) {
+              sql(`DELETE FROM setup_${table} WHERE machine = ?`, name);
+            } else {
+              sql(
+                `UPDATE setup_${table} SET machine = ? WHERE machine = ?`,
+                to,
+                name
+              );
+            }
           }
 
-          return does;
-        });
-      }),
+          const renamed = { from: name, to };
+
+          note(
+            id,
+            isSharing ? { renamed, leave: [name] } : { renamed },
+            [name, to],
+            said
+          );
+        }
+
+        for (const { id, name } of takers) {
+          if (!left.some((each) => each.id === id)) {
+            note(id, { renamed: { from, to: name } }, [name], said);
+          }
+        }
+      });
+    },
     stop: (id: string, said: Said) =>
       atomically(() => {
         const held = all().find((setup) => setup.id === id);

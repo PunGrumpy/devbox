@@ -4,7 +4,12 @@ import { useState } from "react";
 
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
 import { SavedBy } from "@/components/dotfiles-head";
-import { Section, SMALL_ACTION, WHOLE_LINK } from "@/components/frame";
+import {
+  Section,
+  SMALL_ACTION,
+  SMALL_ACTION_LINK,
+  WHOLE_LINK,
+} from "@/components/frame";
 import { TEXT_LINK } from "@/components/list";
 import { Refusal, SeverityMark, StateMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -12,11 +17,14 @@ import { requestSave, requestVersion } from "@/lib/dotfiles";
 import type { SetRow, Shelf, VersionRow } from "@/lib/dotfiles";
 import { contentOf } from "@/lib/dotfiles-draft";
 import { firstOf, homePath, whatOf } from "@/lib/dotfiles-files";
+import { refreshFiles } from "@/lib/dotfiles-refresh";
 import { isBehind, standingsOf, standingText } from "@/lib/dotfiles-standing";
 import type { Standing } from "@/lib/dotfiles-standing";
 import { saves, shelfStore, versions } from "@/lib/dotfiles-store";
+import { useTab } from "@/lib/files-tab";
 import type { Machine } from "@/lib/machines";
-import { lastSeen } from "@/lib/machines";
+import { lastSeen, machineNamed } from "@/lib/machines";
+import { useMay } from "@/lib/my-role";
 import { hrefOf, router } from "@/lib/route";
 import { markSignedOut } from "@/lib/store";
 
@@ -86,6 +94,33 @@ const MachineRow = ({ now, standing }: { now: number; standing: Standing }) => {
   );
 };
 
+const Without = ({ id, name }: { id: string; name: string }) => {
+  const may = useMay()("read-dotfiles");
+
+  return (
+    <li className="flex min-w-0 items-center gap-3 py-3">
+      <span className="min-w-0 flex-1">
+        <PageLink
+          className="font-heading block w-fit max-w-full truncate hover:underline"
+          href={hrefOf({ name, kind: "machine", tab: "overview" })}
+        >
+          {name}
+        </PageLink>
+        <span className="text-muted block text-xs">Does not have them</span>
+      </span>
+      {may ? (
+        <PageLink
+          aria-label={`See how to put the files on ${name}`}
+          className={SMALL_ACTION_LINK}
+          href={hrefOf({ kind: "dotfiles", part: "use", set: id })}
+        >
+          See how
+        </PageLink>
+      ) : null}
+    </li>
+  );
+};
+
 interface SetMachinesProps {
   machines: readonly Machine[];
   now: number;
@@ -93,7 +128,26 @@ interface SetMachinesProps {
   shelf: Shelf;
 }
 
-/** The machines that have a set, and how each stands to its newest version. */
+const useWithout = (
+  standings: readonly Standing[],
+  machines: readonly Machine[]
+) => {
+  const tab = useTab();
+  const has = new Set(standings.map(({ name }) => name.toLowerCase()));
+
+  return (tab?.machines ?? []).flatMap(({ name }) => {
+    const machine = machineNamed(machines, name);
+
+    return machine === null || has.has(name.toLowerCase())
+      ? []
+      : [machine.name];
+  });
+};
+
+/**
+ * The machines that have the files of a set, and how each stands to its newest version. Under the tabs
+ * of a setup, the ones that share it and have none of them come after.
+ */
 export const SetMachines = ({
   machines,
   now,
@@ -102,24 +156,28 @@ export const SetMachines = ({
 }: SetMachinesProps) => {
   const [isWhole, setIsWhole] = useState(false);
   const standings = standingsOf(row, shelf, machines);
-  const first = firstOf(standings.length, FIRST);
+  const without = useWithout(standings, machines);
+  const count = standings.length + without.length;
+  const first = isWhole ? count : firstOf(count, FIRST);
 
   return (
-    <Section
-      count={standings.length === 0 ? undefined : standings.length}
-      title="Machines"
-    >
-      {standings.length === 0 ? (
+    <Section count={count === 0 ? undefined : count} title="Machines">
+      {count === 0 ? (
         <p className="text-muted text-sm">None uses it yet.</p>
       ) : (
         <ul className={LIST}>
-          {(isWhole ? standings : standings.slice(0, first)).map((standing) => (
+          {standings.slice(0, first).map((standing) => (
             <MachineRow key={standing.name} now={now} standing={standing} />
           ))}
+          {without
+            .slice(0, Math.max(0, first - standings.length))
+            .map((name) => (
+              <Without id={row.id} key={name} name={name} />
+            ))}
         </ul>
       )}
       <ShowAll
-        count={standings.length}
+        count={count}
         isWhole={isWhole}
         onPress={() => {
           setIsWhole(!isWhole);
@@ -175,7 +233,7 @@ export const GoBack = ({ onSaved, row, shelf, to }: GoBackProps) => {
       set,
       from: { id: row.id, n: newest.n },
       had: set.files,
-      name: row.name,
+      name: null,
       notSecret: [],
       what: `Back to version ${to.n}`,
     });
@@ -207,7 +265,7 @@ export const GoBack = ({ onSaved, row, shelf, to }: GoBackProps) => {
       onSaved(id, version.n);
     }
 
-    void shelfStore.refresh();
+    void refreshFiles();
   };
 
   return (

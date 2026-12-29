@@ -7,12 +7,12 @@ import {
 } from "@/components/actions";
 import { eligibleActions } from "@/lib/actions";
 import type { MachineAction } from "@/lib/actions";
-import { copyChoices } from "@/lib/copy-menu";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import type { LatencyDay } from "@/lib/readings";
 import { may } from "@/lib/roles";
 import { router } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
+import { shareChoices } from "@/lib/share-menu";
 import type { Uptime } from "@/lib/uptime";
 
 export interface MachineDetailProps {
@@ -104,7 +104,7 @@ export const MachineRowMenu = ({
                 },
               ]
         ),
-        ...copyChoices(machine),
+        ...shareChoices(machine),
       ]}
       tabIndex={tabIndex}
     />

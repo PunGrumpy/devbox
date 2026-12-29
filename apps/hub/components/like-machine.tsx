@@ -218,7 +218,7 @@ interface AccountsFollowProps {
 /**
  * Once the new machine has joined, asks it to add the accounts it was to get, and says how that goes.
  * It asks once, as soon as the machine can take them: the person asked for them when they picked the
- * machine. What stops them is for Copy a setup to say, and to ask for again.
+ * machine. What stops them is for the page of the setup they share to say, and to ask for again.
  */
 export const AccountsFollow = ({ from, sheet, to }: AccountsFollowProps) => {
   const copyings = useSyncExternalStore(

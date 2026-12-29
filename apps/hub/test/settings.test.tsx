@@ -225,7 +225,7 @@ describe("which pages the sidebar lists", () => {
     expect(switches(page).map(nameOf)).toEqual([
       "Activity",
       "Machines",
-      "Dotfiles",
+      "Setups",
       "Factory",
       "Backups",
       "Storage",

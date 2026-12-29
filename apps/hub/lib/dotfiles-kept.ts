@@ -9,12 +9,16 @@ import { secretsIn } from "../../../packages/machine/src/dotfiles";
 /** What a person changed of a set and did not save, and the version they started from. */
 export interface Draft {
   readonly edits: Edits;
-  /** Null for a set the hub does not have yet. */
+  /** Null for a set the hub does not have yet, and 0 for the first files of a setup it has. */
   readonly from: number | null;
 }
 
 /** The id a set has here before the hub has given it one. */
 export const NEW_SET = "new";
+
+/** Whether what starts from `from` is the first version there is. */
+export const isFirstVersion = (from: number | null) =>
+  from === null || from === 0;
 
 const listSchema = z.array(z.string()).nullable();
 
@@ -27,7 +31,7 @@ const draftSchema = z.object({
     ])
   ),
   fine: z.array(z.tuple([z.string(), z.array(z.string())])),
-  from: z.number().int().positive().nullable(),
+  from: z.number().int().nonnegative().nullable(),
   name: z.string().nullable(),
   skills: listSchema,
   tools: listSchema,
@@ -234,7 +238,7 @@ export const createDrafts = ({
   const set = (id: string, draft: Draft | null) => {
     const isWorth =
       draft !== null &&
-      (draft.from === null ||
+      (isFirstVersion(draft.from) ||
         isEdited(draft.edits) ||
         draft.edits.what !== null);
 

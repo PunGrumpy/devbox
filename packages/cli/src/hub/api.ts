@@ -154,7 +154,8 @@ export interface Tunneling {
 
 /**
  * What a request comes to. `accept` names the machine whose socket to accept. `joined` answers a
- * machine that joined under a new name, and `leaves` is the name it left, for the hub to forget.
+ * machine that joined under the new name `joinsAs`, and `leaves` is the one it left, for the hub to
+ * forget.
  */
 export type Routed =
   | Reply
@@ -163,7 +164,11 @@ export type Routed =
   | { readonly cloudflare: CloudflareAsk }
   | { readonly tunnel: Tunneling }
   | { readonly forget: string }
-  | { readonly joined: Reply; readonly leaves: string }
+  | {
+      readonly joined: Reply;
+      readonly joinsAs: string;
+      readonly leaves: string;
+    }
   | { readonly enrolled: () => Reply; readonly name: string }
   | { readonly people: PeopleChange }
   | { readonly agentTokens: AgentTokenChange }
@@ -254,7 +259,8 @@ const taking = (request: HubRequest, hub: EdgeHub) => {
 
             return Option.match(left, {
               onNone: () => reply,
-              onSome: (leaves) => ({ joined: reply, leaves }) satisfies Routed,
+              onSome: (leaves) =>
+                ({ leaves, joined: reply, joinsAs: name }) satisfies Routed,
             });
           },
         }),
@@ -515,8 +521,12 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
   return lookingUp(request, pathname);
 };
 
+const TAKE_CODE_PATH = "/api/enroll/take";
+
+const pathOf = ({ url }: HubRequest) => new URL(url, "http://hub").pathname;
+
 const routeOf = (request: HubRequest, hub: EdgeHub) => {
-  const { pathname } = new URL(request.url, "http://hub");
+  const pathname = pathOf(request);
 
   if (crossSite(request)) {
     return refuse(403, "This request came from a page on another site.");
@@ -526,7 +536,7 @@ const routeOf = (request: HubRequest, hub: EdgeHub) => {
     return loginRoute(request);
   }
 
-  if (pathname === "/api/enroll/take") {
+  if (pathname === TAKE_CODE_PATH) {
     return request.method === "POST" ? taking(request, hub) : onlyPost;
   }
 
@@ -629,11 +639,15 @@ const tunnelling = (tunneling: Tunneling, edge: Edge) => {
   );
 };
 
-const forgetHere = (edge: Edge, name: string) => {
-  edge.atomically(() => {
-    forget(edge.kv, name);
+const forgetHere = (edge: Edge, name: string, by: Option.Option<Asker>) => {
+  const { atomically, close, dotfiles, kv, now } = edge;
+
+  dotfiles.ready();
+  atomically(() => {
+    dotfiles.setups.leave(name, { at: now(), by: loginOf(by) });
+    forget(kv, name);
   });
-  edge.close(name);
+  close(name);
 };
 
 const mcpReaches = (edge: Edge, asking: () => Option.Option<AskingAgent>) => {
@@ -740,7 +754,7 @@ export const joining = (relayed: Relayed, kv: Kv, now: number) => {
     : relayed;
 };
 
-const relaying = (relayed: Relayed, edge: Edge) =>
+const relaying = (relayed: Relayed, edge: Edge, by: Option.Option<Asker>) =>
   Effect.map(
     Effect.promise(
       async () =>
@@ -753,7 +767,7 @@ const relaying = (relayed: Relayed, edge: Edge) =>
     ),
     (reply) => {
       if (relayed.action === "leave" && reply.status === 200) {
-        forgetHere(edge, relayed.name);
+        forgetHere(edge, relayed.name, by);
       }
 
       return reply;
@@ -767,7 +781,7 @@ const askingOf = (
 
 const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   if ("relay" in asked) {
-    return relaying(asked.relay, edge);
+    return relaying(asked.relay, edge, by);
   }
 
   if ("tunnel" in asked) {
@@ -801,7 +815,7 @@ const doing = (asked: Doing, edge: Edge, by: Option.Option<Asker>) => {
   }
 
   return Effect.sync(() => {
-    forgetHere(edge, asked.forget);
+    forgetHere(edge, asked.forget, by);
 
     return {
       status: 204,
@@ -844,6 +858,11 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
     }
 
     const saved = yield* savedNow;
+    const by = askerOf(request.caller);
+
+    if (pathOf(request) === TAKE_CODE_PATH) {
+      edge.dotfiles.ready();
+    }
 
     const routed = edge.atomically(() => {
       const wanted = route(request, {
@@ -857,13 +876,15 @@ export const answerRequest = (request: HubRequest, edge: Edge) =>
       });
 
       if ("leaves" in wanted) {
+        edge.dotfiles.setups.rename(wanted.leaves, wanted.joinsAs, {
+          at: edge.now(),
+          by: loginOf(by),
+        });
         forget(edge.kv, wanted.leaves);
       }
 
       return wanted;
     });
-
-    const by = askerOf(request.caller);
 
     if (isDoing(routed)) {
       return yield* recorded(

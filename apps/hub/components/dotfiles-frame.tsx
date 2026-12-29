@@ -1,15 +1,13 @@
 import type { ReactNode } from "react";
 
+import { DotColumn } from "@/components/dotfiles-tab";
 import { PANEL } from "@/components/frame";
 import { NoSuch } from "@/components/no-such";
-import { Skeleton, Word } from "@/components/skeleton-parts";
+import { Word } from "@/components/skeleton-parts";
+import { useTab } from "@/lib/files-tab";
 import type { Route } from "@/lib/route";
 import { hrefOf } from "@/lib/route";
 import { fadeAt } from "@/lib/skeleton";
-
-/** The column of the dotfiles pages, a size container for all that is in it. */
-export const DOT_COLUMN =
-  "@container mx-auto flex w-full max-w-256 flex-col gap-8 side:pt-2";
 
 /** The picture of a prompt with what changes it beside it, or under it on a phone. */
 export const STAGE =
@@ -22,22 +20,12 @@ export const STAGE =
 export const BESIDE =
   "dot-beside grid min-w-0 items-start gap-x-12 gap-y-8 @3xl:grid-cols-[minmax(0,1fr)_16.5rem]";
 
-export const SETS = "grid gap-4 @2xl:grid-cols-2";
-
 export const SET_CARD =
   "edge rounded-frame relative flex min-w-0 flex-col overflow-hidden";
-
-/** The picture on a set's card, as high whatever it shows. */
-export const SET_PICTURE = "h-62 overflow-hidden";
-
-/** What a card says of its set, under the picture. */
-export const SET_FOOT =
-  "border-line flex min-h-17 grow flex-wrap content-center items-center gap-x-4 gap-y-2 border-t px-4 py-3";
 
 /** The room of one control of a prompt. */
 export const PART_ROW = "flex h-9 pointer-coarse:h-11 items-center gap-3";
 
-const CARDS = [12, 9];
 const PARTS = [12, 6, 6, 7, 19, 14, 9, 15];
 const LINES = [28, 9, 24, 12, 15, 27, 13];
 const ROWS = [8, 11, 7];
@@ -48,28 +36,6 @@ const TerminalWords = () => (
       <Word key={letters} letters={letters} />
     ))}
   </span>
-);
-
-const Cards = ({ hasPictures }: { hasPictures: boolean }) => (
-  <div className={SETS}>
-    {CARDS.map((letters, index) => (
-      <div
-        className={SET_CARD}
-        key={letters}
-        style={fadeAt(index, CARDS.length)}
-      >
-        {hasPictures ? (
-          <Skeleton className={`w-full rounded-none ${SET_PICTURE}`} />
-        ) : null}
-        <div className={SET_FOOT}>
-          <span className="flex flex-col text-sm">
-            <Word letters={letters} />
-            <Word letters={18} />
-          </span>
-        </div>
-      </div>
-    ))}
-  </div>
 );
 
 const Stage = () => (
@@ -102,63 +68,56 @@ const RowWords = ({ names }: { names: readonly number[] }) => (
   </div>
 );
 
-interface DotfilesSkeletonProps extends Omit<
-  Extract<Route, { kind: "dotfiles" }>,
-  "kind"
-> {
+interface DotfilesSkeletonProps {
   /** The head of the page, where that is known before the rest. */
   head?: ReactNode;
   /** Whether whoever reads the page reads files, and so sees pictures of them. */
   isOwner?: boolean;
+  part?: Extract<Route, { kind: "dotfiles" }>["part"];
 }
 
-/** The dotfiles pages before the hub said what it keeps. */
+const HeadWords = () =>
+  useTab() === null ? (
+    <div className="flex min-h-12 flex-col">
+      <span className="font-heading text-lg">
+        <Word letters={8} />
+      </span>
+      <span className="text-sm">
+        <Word letters={20} />
+      </span>
+    </div>
+  ) : (
+    <div className="flex min-h-9 items-center text-sm">
+      <Word letters={20} />
+    </div>
+  );
+
+/** A page about files before the hub said what it keeps. */
 export const DotfilesSkeleton = ({
   head,
   isOwner = true,
   part,
-  set,
-}: DotfilesSkeletonProps) => {
-  if (set === undefined) {
-    return (
-      <div className={DOT_COLUMN}>
-        <h1 className="font-heading text-lg">Dotfiles</h1>
-        <Cards hasPictures={isOwner} />
-      </div>
-    );
-  }
-
-  return (
-    <div className={DOT_COLUMN}>
-      {head ?? (
-        <div className="flex min-h-12 flex-col">
-          <span className="font-heading text-lg">
-            <Word letters={8} />
-          </span>
-          <span className="text-sm">
-            <Word letters={20} />
-          </span>
-        </div>
-      )}
-      {isOwner && part === undefined ? <Stage /> : null}
-      <div className={BESIDE}>
-        <RowWords names={ROWS} />
-        <RowWords names={ROWS.slice(1)} />
-      </div>
+}: DotfilesSkeletonProps) => (
+  <DotColumn>
+    {head ?? <HeadWords />}
+    {isOwner && part === undefined ? <Stage /> : null}
+    <div className={BESIDE}>
+      <RowWords names={ROWS} />
+      <RowWords names={ROWS.slice(1)} />
     </div>
-  );
-};
+  </DotColumn>
+);
 
-/** What an address that names no set of this hub shows, or one that a person did not start. */
+/** What an address that names no files of this hub shows, or ones that a person did not start. */
 export const NoSuchSet = ({ isNew = false }: { isNew?: boolean }) => (
-  <div className={DOT_COLUMN}>
+  <DotColumn>
     <NoSuch
-      list={{ href: hrefOf({ kind: "dotfiles" }), label: "See all dotfiles" }}
-      title={isNew ? "New dotfiles" : "No such dotfiles"}
+      list={{ href: hrefOf({ kind: "setups" }), label: "See all setups" }}
+      title={isNew ? "New files" : "No such files"}
     >
       {isNew
         ? "There is nothing here that is not saved."
-        : "This hub keeps no dotfiles at this address."}
+        : "This hub keeps no files at this address."}
     </NoSuch>
-  </div>
+  </DotColumn>
 );

@@ -13,9 +13,7 @@ import type { ReactNode, RefObject } from "react";
 import { AddDialogs } from "@/components/adding";
 import { BackupSetup } from "@/components/backup-setup";
 import { FleetBackups } from "@/components/backups";
-import { CopySetup } from "@/components/copy-setup";
 import { Databases } from "@/components/databases";
-import { Dotfiles } from "@/components/dotfiles";
 import { Factory } from "@/components/factory";
 import { QUIET_LINK, SHEET } from "@/components/frame";
 import { useChords, useHeldKey } from "@/components/go-keys";
@@ -45,6 +43,7 @@ import { ProjectActions } from "@/components/project";
 import { Projects } from "@/components/projects";
 import type { ProjectsRoute } from "@/components/projects";
 import { Settings } from "@/components/settings";
+import { Setups } from "@/components/setups";
 import { Shell, SideEdge, SideOpener } from "@/components/side-fold";
 import { Sidebar, Wordmark } from "@/components/sidebar";
 import { HubSkeleton } from "@/components/skeleton";
@@ -102,9 +101,16 @@ import {
   hrefOf,
   isBackups,
   isDatabases,
+  isSetups,
   router,
+  setupPageOf,
 } from "@/lib/route";
-import type { BackupsRoute, DatabasesRoute, Route } from "@/lib/route";
+import type {
+  BackupsRoute,
+  DatabasesRoute,
+  Route,
+  SetupsRoute,
+} from "@/lib/route";
 import { remember } from "@/lib/same";
 import { anchorOf, offersOf } from "@/lib/search";
 import { fleetSkills } from "@/lib/setup";
@@ -320,8 +326,8 @@ const isSamePage = (left: Route, route: Route) => {
     return true;
   }
 
-  if (left.kind === "dotfiles" && route.kind === "dotfiles") {
-    return left.set === route.set && left.part === route.part;
+  if (isSetups(left) && isSetups(route)) {
+    return setupPageOf(left) === setupPageOf(route);
   }
 
   return (
@@ -528,33 +534,36 @@ const useTitle = (route: Route, viewing: Machine | null) => {
 
 interface SetUpProps {
   now: number;
-  route: Extract<Route, { kind: "copy-setup" | "provision" }>;
+  route: Extract<Route, { kind: "provision" }> | SetupsRoute;
   snapshot: Snapshot;
 }
 
-const SetUp = ({ now, route, snapshot }: SetUpProps) =>
+const SetUp = ({
+  now,
+  route,
+  snapshot: { enroll, key: hubKey, machines },
+}: SetUpProps) =>
   route.kind === "provision" ? (
     <NewMachine
       box={route.box}
-      enroll={snapshot.enroll}
-      hubKey={snapshot.key}
-      machines={snapshot.machines}
+      enroll={enroll}
+      hubKey={hubKey}
+      machines={machines}
       way={route.way}
     />
   ) : (
-    <CopySetup
-      from={route.from}
-      hubKey={snapshot.key}
-      machines={snapshot.machines}
+    <Setups
+      machines={machines}
       now={now}
-      to={route.to}
+      route={route}
+      trust={{ hubKey, hub: daemonHubOf(enroll, hubKey) }}
     />
   );
 
 const needsMachines = (route: Route) =>
   isBackups(route) ||
   isDatabases(route) ||
-  ["agents", "copy-setup", "look", "storage", "topology"].includes(route.kind);
+  ["agents", "look", "storage", "topology"].includes(route.kind);
 
 const useRows = (snapshot: Snapshot) =>
   useMemo(
@@ -705,8 +714,8 @@ export const HubPage = ({
       );
     }
 
-    if (route.kind === "dotfiles") {
-      return <Dotfiles machines={machines} now={now} route={route} />;
+    if (isSetups(route) || route.kind === "provision") {
+      return <SetUp now={now} route={route} snapshot={snapshot} />;
     }
 
     if (isDatabases(route) || isProjects(route)) {
@@ -729,10 +738,6 @@ export const HubPage = ({
           snapshot={snapshot}
         />
       );
-    }
-
-    if (route.kind === "copy-setup" || route.kind === "provision") {
-      return <SetUp now={now} route={route} snapshot={snapshot} />;
     }
 
     if (route.kind === "topology") {

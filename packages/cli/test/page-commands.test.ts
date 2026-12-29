@@ -70,6 +70,7 @@ const NOT_OURS = new Set([
   "isForCommand",
   "mcpCommand",
   "signInCommand",
+  "signOutCommand",
   "STORE_KEY_COMMAND",
   "volumeCommand",
 ]);

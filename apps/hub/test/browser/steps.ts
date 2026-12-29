@@ -18,6 +18,8 @@ import {
   PLAIN_WORDS,
   REMOVABLE,
   SETS,
+  SETUP_TURNS,
+  SETUPS,
   WIDTHS,
 } from "./words";
 
@@ -63,7 +65,8 @@ export type Touch =
 
 /**
  * A step on the hub behind the page, which the page has yet to notice. A deploy is of shop, a clear of
- * the first machine that has something to clear, and a save of dotfiles, all by somebody else.
+ * the first machine that has something to clear, and a save of dotfiles or a change of a setup, all by
+ * somebody else.
  */
 export type Turn =
   | { readonly do: "clear" }
@@ -72,7 +75,8 @@ export type Turn =
   | { readonly do: "fate"; readonly fate: Fate; readonly way: "read" | "write" }
   | { readonly do: "remove"; readonly what: string }
   | { readonly do: "role"; readonly role: Scene["role"] }
-  | { readonly do: "session-ends" };
+  | { readonly do: "session-ends" }
+  | { readonly do: "setup"; readonly turn: (typeof SETUP_TURNS)[number] };
 
 /** A step on the browser around the page. */
 export type Move =
@@ -96,6 +100,7 @@ const TURNS: ReadonlySet<string> = new Set([
   "remove",
   "role",
   "session-ends",
+  "setup",
 ] satisfies Turn["do"][]);
 
 export const isTurn = (step: Step): step is Turn => TURNS.has(step.do);
@@ -104,7 +109,7 @@ const HIDDEN = [
   "",
   "",
   "#/topology #/agents",
-  "#/machines #/dotfiles #/agents #/backups #/storage #/topology",
+  "#/machines #/setups #/agents #/backups #/storage #/topology",
 ] as const;
 
 const LONG_THINGS = new Map([
@@ -122,18 +127,34 @@ export const addressIn = (dataset: Dataset, address: string) =>
     return called === word ? word : encodeURIComponent(called);
   });
 
-/** Where a run opens the hub, as whom and on what screen. */
-export const opening = (random: Random) => {
-  const isDeploying = random.chance(0.15);
+type Place = Pick<Opening, "at" | "data">;
+
+const placing = (random: Random, isDeploying: boolean, isSetups: boolean) => {
+  if (isSetups) {
+    return random.pick<Place>(SETUPS);
+  }
 
   return {
-    isDeploying,
     at: isDeploying ? random.pick(SHOP) : random.pick(ADDRESSES),
-    calm: random.chance(0.2),
-    dark: random.chance(0.3),
     data: isDeploying
       ? "demo"
       : random.pick(["demo", "demo", "demo", ...DATASETS]),
+  } satisfies Place;
+};
+
+/**
+ * Where a run opens the hub, as whom and on what screen. `isSetups` has every run open at the setups,
+ * and one in six does without it.
+ */
+export const opening = (random: Random, isSetups = false) => {
+  const isDeploying = !isSetups && random.chance(0.15);
+  const isThere = isSetups || (!isDeploying && random.chance(0.17));
+
+  return {
+    ...placing(random, isDeploying, isThere),
+    isDeploying,
+    calm: random.chance(0.2),
+    dark: random.chance(0.3),
     docker: isDeploying
       ? "there"
       : random.pick(["there", "there", "late", "none"]),
@@ -257,6 +278,7 @@ const trouble = (random: Random) =>
     () => ({ do: "remove", what: random.pick(REMOVABLE) }),
     () => ({ do: "role", role: random.pick(ROLES_PLAYED) }),
     () => ({ do: "session-ends" }),
+    () => ({ do: "setup", turn: random.pick(SETUP_TURNS) }),
   ])();
 
 /** Whether the page shows no part of the hub, such as while nobody is signed in. */

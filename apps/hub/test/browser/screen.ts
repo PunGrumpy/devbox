@@ -41,6 +41,7 @@ const FIELDS = "input:not([type=hidden]), select, textarea";
 const TYPED = "input:not([type=checkbox], [type=radio], [type=file]), textarea";
 
 const POPUPS = "[role=dialog], [role=menu], [role=listbox], dialog";
+const QUESTIONS = "[role=dialog], dialog";
 const MAIN = ".bg-fg";
 const BUSY = "[aria-busy=true]";
 const UNREAD = "script, style, template, noscript";
@@ -310,6 +311,16 @@ const covered = () =>
       )
     : [];
 
+const offScreen = () =>
+  [...document.querySelectorAll(QUESTIONS)].flatMap((element) => {
+    const { bottom, top } = element.getBoundingClientRect();
+    const isAll = top >= -1 && bottom <= window.innerHeight + 1;
+
+    return isAll || !isShown(element)
+      ? []
+      : [`off the screen: ${aboutOf(element)}`];
+  });
+
 const WIDE_LIST_PX = 1100;
 
 const STANDINGS = new Set(["Certificate", "Outcome", "State"]);
@@ -369,6 +380,7 @@ export const look = () => {
       ...endless(),
       ...unreadable(),
       ...covered(),
+      ...offScreen(),
       ...standingsOutOfView(),
       ...lostIn(focus),
       ...unasked(),

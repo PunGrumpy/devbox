@@ -17,7 +17,7 @@ const HTTP_BAD_REQUEST = 400;
 
 const COLORS = ["#2563eb", "#16a34a", "#db2777", "#d97706", "#7c3aed"];
 
-type Lists = NonNullable<FakeMachine["chosen"]>;
+export type Lists = NonNullable<FakeMachine["chosen"]>;
 
 const nothing = {
   agents: [],
@@ -56,7 +56,7 @@ const colored = () =>
     home: "account" as const,
   }));
 
-const T3OS = {
+export const T3OS = {
   id: "ubuntu",
   name: "Ubuntu",
   t3os: "0.0.8",
@@ -78,7 +78,7 @@ const runOf = (what: string, status: string, tail: readonly string[] = []) => {
   };
 };
 
-const machine = (
+export const machine = (
   name: string,
   { agents, apps, skillRefs, tools }: Lists,
   over: Partial<FakeMachine> = {}
@@ -168,7 +168,7 @@ const DISK_FULL = [
   "> free some room under /home, then run this again",
 ];
 
-const lacking = (
+export const lacking = (
   from: FakeMachine,
   ...keys: readonly ("accounts" | "copying" | "os")[]
 ) => {
@@ -296,6 +296,8 @@ const given = new Map<string, readonly Given[]>();
 
 interface CopyOp {
   readonly machine: FakeMachine;
+  /** The machine's name with its dataset's, since two datasets may have one of the same name. */
+  readonly place: string;
   readonly startRun: (run: {
     readonly code?: number;
     readonly lines: readonly string[];
@@ -327,7 +329,8 @@ export const copyOp = async (request: Request, op: CopyOp) => {
   }
 
   const { name } = op.machine;
-  const before = given.get(name) ?? [];
+  const { place } = op;
+  const before = given.get(place) ?? [];
   const stops = name === "full-1" && before.length === 0;
 
   const asked: Asked = stops
@@ -341,7 +344,7 @@ export const copyOp = async (request: Request, op: CopyOp) => {
       : linesOf(asked),
   });
 
-  given.set(name, [...before, { at: Date.now() + takesMs, asked }]);
+  given.set(place, [...before, { at: Date.now() + takesMs, asked }]);
 
   return Response.json({ asked: true, run: id }, { status: HTTP_ACCEPTED });
 };
@@ -354,7 +357,7 @@ export const applyOp = async (request: Request, op: CopyOp) => {
     return refuse(HTTP_BAD_REQUEST, "Send the agents, apps and tools to have.");
   }
 
-  const { name } = op.machine;
+  const { place } = op;
   const { agents, apps, tools } = body.data;
 
   const { id, takesMs } = op.startRun({
@@ -365,8 +368,8 @@ export const applyOp = async (request: Request, op: CopyOp) => {
     ],
   });
 
-  given.set(name, [
-    ...(given.get(name) ?? []),
+  given.set(place, [
+    ...(given.get(place) ?? []),
     { at: Date.now() + takesMs, lists: body.data },
   ]);
 
@@ -479,7 +482,13 @@ const withGiven = (
 export const withCopies = (
   request: Request,
   shown: Snapshot,
-  runsOf: (name: string) => NonNullable<FakeMachine["runs"]>
+  {
+    placeOf,
+    runsOf,
+  }: {
+    readonly placeOf: (name: string) => string;
+    readonly runsOf: (name: string) => NonNullable<FakeMachine["runs"]>;
+  }
 ) => {
   const at = Date.now();
   const signsIn = SIGNS_IN.test(request.headers.get("cookie") ?? "");
@@ -487,7 +496,10 @@ export const withCopies = (
   return {
     ...shown,
     machines: shown.machines.map((each) => {
-      const done = (given.get(each.name) ?? []).filter((one) => one.at <= at);
+      const done = (given.get(placeOf(each.name)) ?? []).filter(
+        (one) => one.at <= at
+      );
+
       const ran = runsOf(each.name);
       const canCopy = each.spoke === "trusted" && each.chosen !== null;
 

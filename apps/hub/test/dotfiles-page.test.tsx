@@ -1,4 +1,5 @@
 import "@/components/dotfiles-page";
+import "@/components/setups-page";
 import { describe, expect, test } from "bun:test";
 
 import { dotfilesPage, refusal, SERVERS, WORK } from "./support/dotfiles-page";
@@ -7,6 +8,10 @@ import { change } from "./support/record";
 const page = dotfilesPage();
 
 const PROMPT = ".config/starship.toml";
+const DEVBOX = "#/setups/devbox/files";
+const NEW = "#/setups/new/files";
+
+const filesOf = (id: string) => `#/setups/${id}/files`;
 
 const titles = () =>
   [...(page.main()?.querySelectorAll("h2") ?? [])].map(
@@ -31,71 +36,85 @@ const codeIn = () =>
 
 const saveButton = () => page.find("Save").at(0);
 
-describe("the list of dotfiles", () => {
-  test("has every set the hub keeps and devbox's own, with how each machine stands", async () => {
+describe("the files of a hub", () => {
+  test("have their former address lead to the setups, with a way to the ones every machine starts with", async () => {
     await page.open("#/dotfiles");
-
-    expect(titles()).toEqual(["Work", "Servers", "devbox", "Start another"]);
-    expect(page.said()).toContain("cloud-24 behind");
-  });
-
-  test("starts from what every machine has on a hub that keeps none", async () => {
-    page.hubHas("devbox-data=empty");
-    await page.open("#/dotfiles");
-
-    expect(page.said()).toContain("What every machine starts with");
-    await page.press("Make it yours");
-    expect(location.hash).toBe("#/dotfiles/new");
+    expect(location.hash).toBe("#/setups");
 
     await page.follow();
-    expect(page.main()?.querySelector("h1")?.textContent).toBe("New dotfiles");
+    expect(page.said()).toContain("Work");
+    expect(page.said()).toContain("Servers");
+    expect(
+      page
+        .find("See the files every machine starts with")
+        .map((link) => link.getAttribute("href"))
+    ).toEqual(["#/setups/devbox/files"]);
+  });
+
+  test("start from what every machine has on a hub that keeps none", async () => {
+    page.hubHas("devbox-data=empty");
+    await page.open(DEVBOX);
+    await page.press("Make it yours");
+    expect(location.hash).toBe(NEW);
+
+    await page.follow();
+    expect(page.main()?.querySelector("h1")?.textContent).toBe("New files");
     expect(page.said()).toContain("My dotfiles. Not saved yet");
     expect(await page.kept(WORK)).toBeUndefined();
   });
 
-  test("offers no start on a hub that has nothing to seal files with, and says why", async () => {
+  test("have no start on a hub that has nothing to seal files with, which says why", async () => {
     page.hubHas("devbox-data=empty; devbox-store-key=none");
-    await page.open("#/dotfiles");
+    await page.open(DEVBOX);
 
     expect(page.find("Make it yours")).toEqual([]);
     expect(page.said()).toContain("HUB_STORE_KEY");
   });
 
-  test("asks before a new set takes the place of one that is not saved", async () => {
-    await page.open("#/dotfiles");
-    await page.press("Copy devbox'szsh with a Starship prompt");
-    await page.open("#/dotfiles");
-    await page.press("From nothingAdd what you want in them");
+  test("ask before new ones take the place of those that are not saved", async () => {
+    await page.open(DEVBOX);
+    await page.press("Make it yours");
+    await page.open(`${NEW}?file=.vimrc`);
+    await page.write("set number\n");
+    await page.press("Close");
+    await page.follow();
+    expect(page.said()).toContain("~/.vimrc");
+
+    await page.open(DEVBOX);
+    await page.press("Make it yours");
     expect(page.said()).toContain("This takes their place.");
 
     await page.press("Start again");
     await page.follow();
-    expect(page.said()).toContain("None yet.");
+    expect(page.main()?.querySelector("h1")?.textContent).toBe("New files");
+    expect(page.said()).not.toContain("~/.vimrc");
   });
 
-  test("says why the hub did not answer, and asks it again", async () => {
+  test("say why the hub did not answer, and ask it again", async () => {
     page.instead(() => refusal(503, "The hub is starting."));
-    await page.open("#/dotfiles");
+    await page.open(filesOf(WORK));
     expect(page.said()).toContain("The hub is starting.");
 
     page.instead(null);
     await page.press("Try again");
-    expect(titles()).toContain("Work");
+    expect(titles()).toContain("Short commands");
   });
 });
 
 describe.each(["member", "viewer"] as const)("a %s", (role) => {
-  test("sees every set, and no way to start one", async () => {
-    await page.open("#/dotfiles", role);
+  test("sees every setup, and no way to start one", async () => {
+    await page.open("#/setups", role);
 
-    expect(titles()).toEqual(["Work", "Servers", "devbox"]);
+    expect(page.said()).toContain("Work");
+    expect(page.said()).toContain("Servers");
+    expect(page.find("New setup")).toEqual([]);
   });
 
   test.each([
-    `#/dotfiles/${WORK}`,
-    `#/dotfiles/${WORK}?file=.zshrc`,
-    `#/dotfiles/${WORK}/use`,
-    `#/dotfiles/${WORK}/changes`,
+    filesOf(WORK),
+    `#/setups/${WORK}/files?file=.zshrc`,
+    `#/setups/${WORK}/files/use`,
+    `#/setups/${WORK}/files/changes`,
   ])(
     "sees versions and machines at %s, is told who can do more, and asks for no file",
     async (address) => {
@@ -114,13 +133,14 @@ describe.each(["member", "viewer"] as const)("a %s", (role) => {
 });
 
 test.each([
-  "#/dotfiles",
-  "#/dotfiles/new",
-  `#/dotfiles/${WORK}`,
-  `#/dotfiles/${WORK}/use`,
-  `#/dotfiles/${WORK}/changes`,
-  `#/dotfiles/${WORK}/changes?version=11`,
-  `#/dotfiles/${WORK}/changes?version=2`,
+  "#/setups",
+  "#/setups/devbox/files",
+  "#/setups/new/files",
+  filesOf(WORK),
+  `#/setups/${WORK}/files/use`,
+  `#/setups/${WORK}/files/changes`,
+  `#/setups/${WORK}/files/changes?version=11`,
+  `#/setups/${WORK}/files/changes?version=2`,
 ])("the page at %s has one title for whoever opens it", async (address) => {
   await page.open(address);
   const title = page.main()?.querySelector("h1")?.textContent;
@@ -133,7 +153,7 @@ test.each([
 describe("one set", () => {
   test("changes its file by a press on a color, and saves that file alone", async () => {
     const was = await newestOf(WORK);
-    await page.open(`#/dotfiles/${WORK}`);
+    await page.open(filesOf(WORK));
     expect(saveButton()).toBeUndefined();
 
     await page.press("Branch", 0);
@@ -165,7 +185,7 @@ describe("one set", () => {
   });
 
   test("closes with the way back, and the keyboard is where it was", async () => {
-    const at = `#/dotfiles/${SERVERS}`;
+    const at = filesOf(SERVERS);
     await page.open(at);
     page.main()?.querySelector<HTMLElement>('a[href$="file=.zshrc"]')?.focus();
 
@@ -180,7 +200,7 @@ describe("one set", () => {
   });
 
   test("gives the keyboard to the page when the address opened the file and nothing had it before", async () => {
-    await page.open(`#/dotfiles/${SERVERS}?file=.zshrc`);
+    await page.open(`#/setups/${SERVERS}/files?file=.zshrc`);
     await page.press("Close");
     await page.follow();
 
@@ -190,7 +210,7 @@ describe("one set", () => {
 
   test("keeps what was changed when the hub does not take it, and takes it then", async () => {
     const was = await newestOf(SERVERS);
-    await page.open(`#/dotfiles/${SERVERS}?file=.vimrc`);
+    await page.open(`#/setups/${SERVERS}/files?file=.vimrc`);
     await page.write("set number\n");
     await page.press("Save");
     await page.follow();
@@ -209,7 +229,7 @@ describe("one set", () => {
 
   test("names the file and the line where the hub finds something wrong", async () => {
     const was = await newestOf(SERVERS);
-    await page.open(`#/dotfiles/${SERVERS}?file=.tmux.conf`);
+    await page.open(`#/setups/${SERVERS}/files?file=.tmux.conf`);
     await page.write("a\nb\n");
     await page.press("Save");
     await page.follow();
@@ -229,14 +249,14 @@ describe("one set", () => {
 
     expect(page.said()).toContain("~/.tmux.conf, line 2: it is odd.");
     expect(page.find("Open it").at(-1)?.getAttribute("href")).toBe(
-      `#/dotfiles/${SERVERS}?file=.tmux.conf`
+      `#/setups/${SERVERS}/files?file=.tmux.conf`
     );
   });
 
   test("asks about a line that looks like a secret, and saves once the person says it is none", async () => {
     const was = await newestOf(SERVERS);
     const line = "export API_TOKEN=made-up-words";
-    await page.open(`#/dotfiles/${SERVERS}?file=.vimrc`);
+    await page.open(`#/setups/${SERVERS}/files?file=.vimrc`);
     await page.write(`true\n${line}\n`);
     await page.press("Save");
     await page.follow();
@@ -254,7 +274,7 @@ describe("one set", () => {
 
   test("keeps what both people changed when somebody else saved first", async () => {
     const was = await newestOf(SERVERS);
-    await page.open(`#/dotfiles/${SERVERS}?file=.vimrc`);
+    await page.open(`#/setups/${SERVERS}/files?file=.vimrc`);
     await page.write("mine\n");
     await page.press("Save");
     await page.follow();
@@ -276,7 +296,7 @@ describe("one set", () => {
 
   test("asks whose stays where both changed the same file", async () => {
     const was = await newestOf(SERVERS);
-    await page.open(`#/dotfiles/${SERVERS}?file=.vimrc`);
+    await page.open(`#/setups/${SERVERS}/files?file=.vimrc`);
     await page.write("mine again\n");
     await page.press("Close");
     await page.follow();
@@ -292,7 +312,7 @@ describe("one set", () => {
   });
 
   test("throws nothing away before the person says so", async () => {
-    await page.open(`#/dotfiles/${WORK}?file=.vimrc`);
+    await page.open(`#/setups/${WORK}/files?file=.vimrc`);
     await page.write("set number\n");
     await page.press("Close");
     await page.follow();
@@ -305,31 +325,46 @@ describe("one set", () => {
     expect(page.find("Use on a machine")).toHaveLength(1);
   });
 
-  test("tells of one the hub removed while it was being changed, with a way to keep it", async () => {
-    await page.open(`#/dotfiles/${WORK}?file=.vimrc`);
-    await page.write("set number\n");
-    await page.press("Close");
-    await page.follow();
-    page.instead(({ url }) =>
-      new URL(url).pathname === "/api/dotfiles"
-        ? {
-            body: JSON.stringify({ canSave: true, machines: [], sets: [] }),
-            status: 200,
-          }
-        : null
-    );
-    await page.press("Refresh");
-    expect(page.said()).toContain("What you changed is still here.");
+  test.each([
+    ["of a setup that stays", ["/api/dotfiles"], filesOf(WORK)],
+    ["of a setup that went too", ["/api/dotfiles", "/api/setups"], NEW],
+  ])(
+    "tells of files %s and that the hub removed while they were being changed, with a way to keep them",
+    async (_, empty, keptAt) => {
+      await page.open(`${filesOf(WORK)}?file=.vimrc`);
+      await page.write("set number\n");
+      await page.press("Close");
+      await page.follow();
+      page.instead(({ url }) =>
+        empty.includes(new URL(url).pathname)
+          ? {
+              body: JSON.stringify({
+                canSave: true,
+                machines: [],
+                sets: [],
+                setups: [],
+              }),
+              status: 200,
+            }
+          : null
+      );
+      await page.press("Refresh");
+      expect(page.said()).toContain("What you changed is still here.");
 
-    await page.press("Keep as new dotfiles");
-    expect(location.hash).toBe("#/dotfiles/new");
-  });
+      await page.press("Keep as new files");
+      expect(location.hash).toBe(keptAt);
+
+      await page.follow();
+      expect(page.said()).toContain("Not saved yet");
+      expect(page.said()).toContain("~/.vimrc");
+    }
+  );
 
   test("says why it cannot be drawn when devbox's own cannot be read, and asks again", async () => {
     page.instead(({ url }) =>
       url.includes("/devbox/") ? refusal(500, "The hub is busy.") : null
     );
-    await page.open(`#/dotfiles/${WORK}`);
+    await page.open(filesOf(WORK));
     expect(page.said()).toContain("The hub is busy.");
 
     page.instead(null);
@@ -350,12 +385,11 @@ describe("a file that would take over the page", () => {
   ].join("\n");
 
   test.each([
-    ["#/dotfiles", "<img src=x"],
-    [`#/dotfiles/${SERVERS}`, "<img src=x"],
-    [`#/dotfiles/${SERVERS}?file=.zshrc`, "alias x="],
-    [`#/dotfiles/${SERVERS}/changes`, "<img src=x"],
-    [`#/dotfiles/${SERVERS}/changes?since=2`, "<img src=x"],
-    [`#/dotfiles/${SERVERS}/use`, "Servers, version"],
+    [filesOf(SERVERS), "<img src=x"],
+    [`#/setups/${SERVERS}/files?file=.zshrc`, "alias x="],
+    [`#/setups/${SERVERS}/files/changes`, "<img src=x"],
+    [`#/setups/${SERVERS}/files/changes?since=2`, "<img src=x"],
+    [`#/setups/${SERVERS}/files/use`, "Servers, version"],
   ])("is only words at %s", async (address, words) => {
     const { n } = await newestOf(SERVERS);
     const zshrc = (await page.text(SERVERS, n, ".zshrc")) ?? "";
@@ -384,7 +418,7 @@ describe("a file that would take over the page", () => {
 
 describe("the line for a machine", () => {
   test("is made by a press and no sooner, and says so once a machine has it", async () => {
-    await page.open(`#/dotfiles/${WORK}/use`);
+    await page.open(`#/setups/${WORK}/files/use`);
     expect(page.asked().every(({ method }) => method === "GET")).toBe(true);
     expect(codeIn()).toBe("");
 
@@ -403,7 +437,7 @@ describe("the line for a machine", () => {
 
   test("says that a machine took the code, before it has the files", async () => {
     const { n } = await newestOf(WORK);
-    await page.open(`#/dotfiles/${WORK}/use`);
+    await page.open(`#/setups/${WORK}/files/use`);
     await page.press("Make the line");
 
     page.wrote([
@@ -420,7 +454,7 @@ describe("the line for a machine", () => {
 
   test("stays the line of its own version when another is saved", async () => {
     const { n } = await newestOf(WORK);
-    await page.open(`#/dotfiles/${WORK}/use`);
+    await page.open(`#/setups/${WORK}/files/use`);
     await page.press("Make the line");
     const code = codeIn();
 
@@ -431,14 +465,14 @@ describe("the line for a machine", () => {
     expect(page.said()).toContain(`Version ${n + 1} is the newest.`);
 
     await page.press("Use that one");
-    expect(location.hash).toBe(`#/dotfiles/${WORK}/use?version=${n + 1}`);
+    expect(location.hash).toBe(`#/setups/${WORK}/files/use?version=${n + 1}`);
     await page.follow();
     expect(codeIn()).toBe("");
     expect(page.said()).toContain(`Work, version ${n + 1}`);
   });
 
   test("says why the hub gives no code", async () => {
-    await page.open(`#/dotfiles/${WORK}/use`);
+    await page.open(`#/setups/${WORK}/files/use`);
     page.instead(({ method }) =>
       method === "POST" ? refusal(429, "Too many codes. Wait a minute.") : null
     );
@@ -449,17 +483,15 @@ describe("the line for a machine", () => {
   });
 
   test("goes nowhere for a set that is not saved", async () => {
-    await page.open("#/dotfiles/new/use");
+    await page.open("#/setups/new/files/use");
 
-    expect(page.main()?.querySelector("h1")?.textContent).toBe(
-      "No such dotfiles"
-    );
+    expect(page.main()?.querySelector("h1")?.textContent).toBe("No such files");
   });
 });
 
 describe("the versions of a set", () => {
   test("open to what each changed, line by line", async () => {
-    await page.open(`#/dotfiles/${WORK}/changes?version=12`);
+    await page.open(`#/setups/${WORK}/files/changes?version=12`);
 
     expect(page.said()).toContain("What changed since version 11");
     expect(page.said()).toContain('style = "bright-black"');
@@ -469,7 +501,7 @@ describe("the versions of a set", () => {
 
   test("go back by a new version, which has what the old one had", async () => {
     const was = await newestOf(WORK);
-    await page.open(`#/dotfiles/${WORK}/changes?version=11`);
+    await page.open(`#/setups/${WORK}/files/changes?version=11`);
     await page.press("Go back to version 11");
     expect(page.said()).toContain(`as version ${was.n + 1}?`);
     expect(await countOf(WORK)).toBe(was.n);
@@ -482,11 +514,11 @@ describe("the versions of a set", () => {
     expect(await page.text(WORK, was.n + 1, PROMPT)).toBe(
       await page.text(WORK, 11, PROMPT)
     );
-    expect(location.hash).toBe(`#/dotfiles/${WORK}`);
+    expect(location.hash).toBe(filesOf(WORK));
   });
 
   test("say so where the hub has no such version", async () => {
-    await page.open(`#/dotfiles/${WORK}/changes?version=2`);
+    await page.open(`#/setups/${WORK}/files/changes?version=2`);
 
     expect(page.main()?.querySelector("h1")?.textContent).toBe(
       "No such version"
@@ -495,13 +527,13 @@ describe("the versions of a set", () => {
   });
 
   test.each([
-    ["#/dotfiles/new", "New dotfiles"],
-    ["#/dotfiles/0000deadbeef", "No such dotfiles"],
+    ["#/setups/new/files", "New files"],
+    ["#/setups/0000deadbeef/files", "No such files"],
   ])("have a title at %s, where there is nothing", async (at, title) => {
     await page.open(at);
 
     expect(page.main()?.querySelector("h1")?.textContent).toBe(title);
-    expect(page.said()).toContain("See all dotfiles");
+    expect(page.said()).toContain("See all setups");
   });
 });
 
@@ -515,7 +547,7 @@ describe("what a set adds to a machine", () => {
       true,
     ]);
 
-    await page.open(`#/dotfiles/${WORK}?file=.vimrc`);
+    await page.open(`#/setups/${WORK}/files?file=.vimrc`);
     await page.write("set number\n");
     await page.press("Save");
     await page.follow();
@@ -530,7 +562,7 @@ describe("what a set adds to a machine", () => {
   test("is a short command, on a line of its own in .zshrc", async () => {
     const was = await newestOf(SERVERS);
     const zshrc = await page.text(SERVERS, was.n, ".zshrc");
-    await page.open(`#/dotfiles/${SERVERS}`);
+    await page.open(filesOf(SERVERS));
     await page.press("Add", 0);
     await page.type("You type", "gc", -1);
     await page.type("It runs", "git commit");

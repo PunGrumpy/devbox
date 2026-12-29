@@ -166,11 +166,12 @@ export const requestVersion = async (
 
 /** A save, and what it starts from. */
 export interface Saving {
-  /** The set and the version it started from, or null for a set the hub does not have yet. */
+  /** The set and the version it started from, 0 for its first, or null for a set the hub does not have yet. */
   readonly from: { readonly id: string; readonly n: number } | null;
   /** The files of the version it started from, which the hub has already. */
   readonly had: readonly DotFile[];
-  readonly name: string;
+  /** The name it gets, or null where it keeps the one it has. */
+  readonly name: string | null;
   /** The lines a person said are no secret. */
   readonly notSecret: readonly {
     readonly line: number;
@@ -246,13 +247,13 @@ const save = async (
   request: FetchLike
 ) => {
   const body = JSON.stringify({
-    name,
     what,
     agents: set.agents,
     files: await filesOf(set, had, isShort),
     skills: set.skills,
     tools: set.tools,
     from: from?.n,
+    name: name ?? undefined,
     notSecret: notSecret.length === 0 ? undefined : notSecret,
   });
 

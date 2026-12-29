@@ -404,6 +404,8 @@ const NOTICES_PAGE = { kind: "marketplace", show: "notices" } as const;
 
 const DOTFILES_PAGE = { kind: "dotfiles" } as const;
 
+const SETUPS_PAGE = { kind: "setups" } as const;
+
 const HUB_PAGES = new Map<string, Route>([
   ["accept-request", PEOPLE_PAGE],
   ["add-agent-token", { kind: "settings", section: "agents" }],
@@ -412,11 +414,13 @@ const HUB_PAGES = new Map<string, Route>([
   ["add-invite", PEOPLE_PAGE],
   ["add-notice-place", NOTICES_PAGE],
   ["add-person", PEOPLE_PAGE],
+  ["add-setup", SETUPS_PAGE],
   ["ask-to-join", PEOPLE_PAGE],
   ["change-agent-token", { kind: "settings", section: "agents" }],
   ["change-notice-place", NOTICES_PAGE],
   ["change-door", PEOPLE_PAGE],
   ["change-role", PEOPLE_PAGE],
+  ["change-setup", SETUPS_PAGE],
   ["code-for-dotfiles", DOTFILES_PAGE],
   ["come-in", PEOPLE_PAGE],
   ["connect-cloudflare", CLOUDFLARE_PAGE],
@@ -429,6 +433,7 @@ const HUB_PAGES = new Map<string, Route>([
   ["remove-invite", PEOPLE_PAGE],
   ["remove-notice-place", NOTICES_PAGE],
   ["remove-person", PEOPLE_PAGE],
+  ["remove-setup", SETUPS_PAGE],
   ["replace-agent-token", { kind: "settings", section: "agents" }],
   ["save-dotfiles", DOTFILES_PAGE],
   ["take-dotfiles", DOTFILES_PAGE],
