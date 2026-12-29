@@ -221,6 +221,8 @@ export const useVisibleTab = (current: string) => {
 };
 
 interface TabRowProps {
+  /** Set where the row stands in a column under its title, with no rule under it. */
+  bare?: boolean;
   /** The key of the tab that shows. */
   current: string;
   /** What the row is called for assistive tech, such as `State` or the machine's name. */
@@ -235,7 +237,13 @@ interface TabRowProps {
 }
 
 /** A scrollable row of panel tabs or filter links. */
-export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
+export const TabRow = ({
+  bare = false,
+  current,
+  label,
+  onKeyDown,
+  tabs,
+}: TabRowProps) => {
   const list = useVisibleTab(current);
   const panels = onKeyDown !== undefined;
 
@@ -283,7 +291,7 @@ export const TabRow = ({ current, label, onKeyDown, tabs }: TabRowProps) => {
   );
 
   return (
-    <div className={TAB_RULE}>
+    <div className={bare ? "-mx-(--page-x)" : TAB_RULE}>
       {panels ? row : <nav aria-label={label}>{row}</nav>}
     </div>
   );

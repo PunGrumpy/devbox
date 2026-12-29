@@ -26,7 +26,7 @@ const DRAWS_MS = 30_000;
 setDefaultTimeout(DRAWS_MS);
 
 const PEOPLE = go("#/settings/people");
-const SLACK = go("#/integrations/slack");
+const SLACK = go("#/marketplace/slack");
 const ADDRESS = "https://hooks.slack.com/services/T0/B0/made-up";
 const SLOW = hubIs("slow");
 const QUICK = hubIs("quick");

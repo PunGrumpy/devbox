@@ -92,7 +92,7 @@ export const AREA_GROUPS: readonly AreaGroup[] = [
   },
   {
     areas: [
-      { icon: "plugs", label: "Integrations", to: { kind: "integrations" } },
+      { icon: "store", label: "Marketplace", to: { kind: "marketplace" } },
       {
         icon: "settings",
         label: "Settings",
@@ -153,7 +153,7 @@ const HELD_BY = new Map<Route["kind"], Route["kind"]>([
 ]);
 
 const isPart = (route: Route) =>
-  route.kind === "integrations" && route.integration !== undefined;
+  route.kind === "marketplace" && route.entry !== undefined;
 
 /** What `aria-current` says of an area at `to` while `route` shows: the page itself, or that the page is part of it. */
 export const currentOf = (route: Route, to: Route) => {

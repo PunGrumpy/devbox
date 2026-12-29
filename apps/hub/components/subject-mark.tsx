@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { useSyncExternalStore } from "react";
 
-import { BrandMark, IntegrationMark, SystemMark } from "@/components/brand";
+import { BrandMark, EntryMark, SystemMark } from "@/components/brand";
 import { serviceBrand } from "@/lib/brands";
 import { monogramOf } from "@/lib/marks";
 import {
@@ -14,6 +14,7 @@ import {
 import type { SitedProject } from "@/lib/site-icon";
 import type { Subject } from "@/lib/subject";
 
+const MARK = 16;
 const PICTURE = 32;
 
 interface ProjectMarkProps {
@@ -94,9 +95,13 @@ export const SubjectMark = ({
       );
     }
 
-    case "integration": {
+    case "entry": {
       return (
-        <IntegrationMark className={`shrink-0 ${className}`} id={subject.id} />
+        <span
+          className={`grid shrink-0 place-items-center *:size-full! ${className}`}
+        >
+          <EntryMark id={subject.id} size={MARK} />
+        </span>
       );
     }
 

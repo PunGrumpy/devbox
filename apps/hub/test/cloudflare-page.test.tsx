@@ -6,7 +6,6 @@ import type { Cloudflare } from "@/lib/machines";
 
 import {
   buttonNamed,
-  buttonsNamed,
   heldHub,
   inQuestion,
   outsideQuestion,
@@ -27,7 +26,8 @@ const { answer, replies, sent } = heldHub();
 let root: Root | null = null;
 
 const { createRoot } = await import("react-dom/client");
-const { IntegrationPage } = await import("@/components/integrations");
+const { EntryAdded } = await import("@/components/market-added");
+const { NO_FLEET } = await import("./support/market");
 const { refresh } = await import("@/lib/store");
 
 afterEach(async () => {
@@ -40,19 +40,24 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-const shown = async (cloudflare: Cloudflare | null) => {
+const connected = async () => {
   const host = document.createElement("div");
 
   document.body.append(host);
   root = createRoot(host);
 
   await step(() => {
-    root?.render(<IntegrationPage cloudflare={cloudflare} id="cloudflare" />);
+    root?.render(
+      <EntryAdded
+        canSave
+        id="cloudflare"
+        looks={[]}
+        places={[]}
+        settings={null}
+        snapshot={{ ...NO_FLEET, cloudflare: CLOUDFLARE }}
+      />
+    );
   });
-};
-
-const connected = async () => {
-  await shown(CLOUDFLARE);
 };
 
 const takesBack = async (
@@ -132,33 +137,6 @@ describe("Disconnect on Cloudflare's page", () => {
       answer(200);
     });
     await older;
-  });
-
-  test("keeps focus in the Cloudflare card once the hub is disconnected and the button is gone", async () => {
-    await connected();
-    await press(buttonNamed("Disconnect"));
-    await press(inQuestion("Disconnect"));
-    await step(() => {
-      root?.render(<IntegrationPage cloudflare={null} id="cloudflare" />);
-    });
-
-    expect(buttonsNamed("Disconnect")).toEqual([]);
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement?.querySelector("input")).not.toBeNull();
-  });
-
-  test("keeps focus in the Cloudflare card once the hub is connected and the form is gone", async () => {
-    await shown(null);
-    document.querySelector("input")?.focus();
-    await step(() => {
-      root?.render(<IntegrationPage cloudflare={CLOUDFLARE} id="cloudflare" />);
-    });
-
-    expect(document.querySelector("input")).toBeNull();
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement?.contains(buttonNamed("Disconnect"))).toBe(
-      true
-    );
   });
 
   test("takes the question back on Cancel, Escape and a press on itself, and sends nothing", async () => {

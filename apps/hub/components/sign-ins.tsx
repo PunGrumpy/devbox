@@ -63,7 +63,8 @@ interface SignInRowProps {
   signingIns: SigningIns;
 }
 
-const SignInRow = ({
+/** One account that waits, or waited, for a person to sign in to it. */
+export const SignInRow = ({
   account,
   isDone,
   machine,

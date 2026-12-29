@@ -164,9 +164,9 @@ describe("search", () => {
     expect(groups[0]?.hits.map(({ key, to }) => [key, to])).toEqual([
       ["#/activity", { kind: "activity", show: "all" }],
     ]);
-    expect(names("api")).toEqual(["Integrations", "Agent access"]);
+    expect(names("api")).toEqual(["Marketplace", "Agent access"]);
     expect(names("agents")).toEqual(["Agents"]);
-    expect(names("integr")).toEqual(["Integrations"]);
+    expect(names("market")).toEqual(["Marketplace"]);
     expect(names("settings")).toEqual([
       "Settings",
       "Appearance",
@@ -189,12 +189,12 @@ describe("search", () => {
     expect(names("who asked")).toEqual(["Activity"]);
     expect(names("audit")).toEqual(["Activity"]);
     expect(names("failed run")).toEqual(["Activity"]);
-    expect(names("slack")).toEqual(["Integrations"]);
-    expect(names("ntfy")).toEqual(["Integrations"]);
+    expect(names("slack")).toEqual(["Marketplace"]);
+    expect(names("ntfy")).toEqual(["Marketplace"]);
     expect(names("signed")).toEqual(["Notices"]);
     expect(names("waiting")).toEqual(["Agents"]);
     expect(names("rex")).toEqual(["Agents"]);
-    expect(names("cloudflare")).toEqual(["Integrations"]);
+    expect(names("cloudflare")).toEqual(["Marketplace"]);
     expect(names("home")).toEqual(["Home"]);
     expect(names("overview")).toEqual(["Home"]);
     expect(names("network")).toEqual(["Topology"]);
@@ -271,7 +271,7 @@ describe("search", () => {
       "6:#/machines?state=online",
       "7:#/machines?state=offline",
       "8:#/agents",
-      "9:#/integrations",
+      "9:#/marketplace",
       "10:#/settings",
       "11:#/settings/appearance",
       "12:#/settings/general",
@@ -325,7 +325,7 @@ describe("what search offers before anything is typed", () => {
       "#/agents",
       "#/activity",
       "#/topology",
-      "#/integrations",
+      "#/marketplace",
       "#/settings",
     ]);
     expect(count).toBe(12);

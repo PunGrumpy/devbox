@@ -253,7 +253,7 @@ describe("how the hub is set up", () => {
     expect(page.querySelector("[role=alert]")).not.toBeNull();
   });
 
-  test("Notices names the host they go to, and leads to Integrations to add more", async () => {
+  test("Notices names the host they go to, and leads to the Marketplace to add more", async () => {
     expect(rows(await opened("notices"))[0]).toEndWith("hooks.example.com");
 
     settings = { ...SETTINGS, notices: null };
@@ -261,9 +261,9 @@ describe("how the hub is set up", () => {
     const page = await opened("notices");
 
     expect(page.textContent).toContain("The hub’s settings name no webhook.");
-    expect(page.querySelector('a[href="#/integrations"]')?.textContent).toBe(
-      "Integrations"
-    );
+    expect(
+      page.querySelector('a[href="#/marketplace/notices"]')?.textContent
+    ).toBe("Marketplace");
   });
 
   test("says where to change a setting by where the hub runs", async () => {

@@ -3,12 +3,14 @@ import type { PropsWithChildren } from "react";
 
 import { HubLogo, Solid, UnitIcon } from "@/components/icons";
 import type { SolidName } from "@/components/icons";
+import type { IconName } from "@/lib/brand-icons";
 import { drawnMark, serviceBrand, systemBrand } from "@/lib/brands";
 import type { Brand } from "@/lib/brands";
 import { iconsNow, subscribeIcons } from "@/lib/icon-store";
-import { INTEGRATIONS } from "@/lib/integrations";
-import type { IntegrationId } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
+import { entryName, hasForm } from "@/lib/market-ids";
+import type { EntryId, FormEntryId } from "@/lib/market-ids";
+import { boxOf, markOf } from "@/lib/marks";
 
 const useIcons = () => useSyncExternalStore(subscribeIcons, iconsNow, iconsNow);
 
@@ -16,12 +18,19 @@ interface MarkProps {
   brand: Brand | null;
   className: string;
   fallback: SolidName | undefined;
+  /** Set where what is around the mark gives it its colour, and its brand's own does not. */
+  plain?: boolean;
 }
 
 /**
  * Keep the fallback visible while the optional icon chunk loads, or if it never arrives.
  */
-export const BrandMark = ({ brand, className, fallback }: MarkProps) => {
+export const BrandMark = ({
+  brand,
+  className,
+  fallback,
+  plain = false,
+}: MarkProps) => {
   const loaded = useIcons();
 
   if (brand?.logo === "devbox") {
@@ -43,7 +52,7 @@ export const BrandMark = ({ brand, className, fallback }: MarkProps) => {
       aria-hidden="true"
       className={`shrink-0 ${className}`}
       fill="currentColor"
-      style={{ color: mark.color }}
+      style={plain ? undefined : { color: mark.color }}
       viewBox={mark.viewBox}
     >
       <path d={mark.path} fillRule={mark.fillRule} transform={mark.transform} />
@@ -51,22 +60,70 @@ export const BrandMark = ({ brand, className, fallback }: MarkProps) => {
   );
 };
 
-/** The mark of something the hub works with, beside its name. */
-export const IntegrationMark = ({
-  className,
-  id,
-}: {
-  className: string;
-  id: IntegrationId;
-}) => {
-  const { glyph, icon, name } = INTEGRATIONS[id];
+const FORM_MARKS: Readonly<
+  Record<
+    FormEntryId,
+    { readonly glyph: SolidName; readonly icon?: IconName | undefined }
+  >
+> = {
+  b2: { glyph: "disk", icon: "backblaze" },
+  cloudflare: { glyph: "network", icon: "cloudflare" },
+  discord: { glyph: "bell", icon: "discord" },
+  mcp: { glyph: "agents", icon: "modelcontextprotocol" },
+  ntfy: { glyph: "bell", icon: "ntfy" },
+  postgres: { glyph: "storage", icon: "postgresql" },
+  r2: { glyph: "disk", icon: "cloudflare" },
+  s3: { glyph: "disk", icon: "minio" },
+  slack: { glyph: "chat" },
+  webhook: { glyph: "webhook" },
+};
 
-  return (
-    <BrandMark
-      brand={{ icon, name, kind: null, mark: null }}
-      className={className}
-      fallback={glyph}
-    />
+interface EntryMarkProps {
+  className?: string;
+  id: EntryId;
+  /** Set on a tile of the brand's own colour, which gives the mark the one that reads there. */
+  plain?: boolean;
+  /** How many pixels square the box is that the mark is drawn in. */
+  size: number;
+}
+
+/** The mark of something the Marketplace has, beside its name. */
+export const EntryMark = ({
+  className = "",
+  id,
+  plain = false,
+  size,
+}: EntryMarkProps) => {
+  if (hasForm(id)) {
+    const { glyph, icon } = FORM_MARKS[id];
+
+    return (
+      <span
+        className={`grid shrink-0 *:size-full ${className}`}
+        style={{ height: size, width: size }}
+      >
+        <BrandMark
+          brand={{ icon, kind: null, mark: null, name: entryName(id) }}
+          className=""
+          fallback={glyph}
+          plain={plain}
+        />
+      </span>
+    );
+  }
+
+  const mark = markOf(id);
+
+  return mark === null ? null : (
+    <svg
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+      fill="currentColor"
+      style={boxOf(mark.viewBox, size)}
+      viewBox={mark.viewBox}
+    >
+      <path d={mark.path} fillRule={mark.fillRule} transform={mark.transform} />
+    </svg>
   );
 };
 

@@ -171,7 +171,7 @@ describe("the Domains page", () => {
       "edge-7.example.comT3 CodeAt Cloudflareedge-7",
     ]);
     expect(hrefs(html)).toEqual([
-      "#/integrations/cloudflare",
+      "#/marketplace/cloudflare",
       "https://gone-1.example.com",
       "#/machines/edge-7",
       "https://edge-7.example.com",

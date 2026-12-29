@@ -1,7 +1,7 @@
 import { databaseNamed } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
-import type { IntegrationId } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
+import type { EntryId } from "@/lib/market-ids";
 import { isProject } from "@/lib/projects";
 import type { Project, ProjectName } from "@/lib/projects";
 import type { SitedProject } from "@/lib/site-icon";
@@ -12,7 +12,7 @@ export type Subject =
       readonly database: Pick<FleetDatabase, "engine"> | null;
       readonly kind: "database";
     }
-  | { readonly id: IntegrationId; readonly kind: "integration" }
+  | { readonly id: EntryId; readonly kind: "entry" }
   | {
       readonly kind: "machine";
       readonly machine: Pick<Machine, "host" | "kind" | "tailscale"> | null;

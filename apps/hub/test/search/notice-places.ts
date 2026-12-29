@@ -18,8 +18,8 @@ import {
   wait,
 } from "./page/steps";
 
-const SLACK = "#/integrations/slack";
-const NTFY = "#/integrations/ntfy";
+const SLACK = "#/marketplace/slack";
+const NTFY = "#/marketplace/ntfy";
 const ADDRESS = "https://hooks.slack.com/services/T0/B0/made-up";
 
 const changeFirst =
