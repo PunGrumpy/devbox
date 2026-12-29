@@ -28,7 +28,7 @@ const shell = () => find(".shell");
 const opener = () => find("main button[aria-keyshortcuts]");
 const toggle = () => find(".side button[aria-keyshortcuts]");
 
-const row = (href: string) => find(`.side a[href="${href}"]`);
+const row = (href: string) => find(`.side-list:not([inert]) a[href="${href}"]`);
 
 const pressKey = async (key: string) => {
   await step(() => {
@@ -259,6 +259,84 @@ describe("a folded sidebar that a mouse asks for", () => {
     await wait(LEAVE_MS);
 
     expect(standing()).toEqual(["folded", "open"]);
+  });
+});
+
+const lists = () =>
+  [...document.querySelectorAll<HTMLElement>(".side-list")].map(
+    ({ dataset, inert }) => `${dataset.level}${inert ? " away" : ""}`
+  );
+
+const isCrossingStill = () => find(".side-lists").dataset.still !== undefined;
+
+const markedIn = (level: string) =>
+  find(`[data-level="${level}"] [aria-current]`).getAttribute("href");
+
+describe("the way into Settings", () => {
+  test("crosses the two lists for a mouse, and only the new one takes a press or a key", async () => {
+    await show("#/");
+
+    expect(lists()).toEqual(["areas", "settings away"]);
+
+    await pressWithMouse(row("#/settings"));
+    await show("#/settings");
+
+    expect(lists()).toEqual(["areas away", "settings"]);
+    expect(isCrossingStill()).toBe(false);
+  });
+
+  test("leaves the row that was pressed or open marked in the list that goes", async () => {
+    await show("#/");
+    await show("#/settings");
+
+    expect(markedIn("areas")).toBe("#/settings");
+
+    await show("#/settings/appearance");
+    await show("#/");
+
+    expect(markedIn("settings")).toBe("#/settings/appearance");
+  });
+
+  test("turns round halfway with the same list it left", async () => {
+    await show("#/");
+    await pressWithMouse(row("#/settings"));
+
+    const areas = find('[data-level="areas"]');
+
+    await show("#/settings");
+    await show("#/");
+
+    expect(lists()).toEqual(["areas", "settings away"]);
+    expect(find('[data-level="areas"]')).toBe(areas);
+  });
+
+  test("moves nothing after a key", async () => {
+    await show("#/");
+    await pressKey("g");
+    await pressKey("s");
+    await show("#/settings");
+
+    expect(isCrossingStill()).toBe(true);
+  });
+
+  test("takes focus to Back on the way in and to the row it came from on the way out", async () => {
+    await show("#/");
+    await focusOn(row("#/settings"));
+    await show("#/settings");
+
+    expect(document.activeElement?.textContent).toBe("Back");
+
+    await show("#/");
+
+    expect(document.activeElement).toBe(row("#/settings"));
+  });
+
+  test("leaves focus where it is on the page", async () => {
+    await show("#/");
+    await focusOn(opener());
+    await show("#/settings");
+
+    expect(document.activeElement).toBe(opener());
   });
 });
 

@@ -234,7 +234,7 @@
  */
 @utility scroll-fade-y {
   mask:
-    linear-gradient(black, black) right / 1rem 100% no-repeat,
+    linear-gradient(black, black) right / var(--fade-bar, 1rem) 100% no-repeat,
     linear-gradient(
       to bottom,
       transparent,
@@ -623,6 +623,35 @@
       transform var(--speed-side) var(--ease-drawer);
   }
 
+  /* The two lists stand in one place, so one can cross into the other. */
+  .side-lists {
+    display: grid;
+    overflow: clip;
+  }
+
+  .side-list {
+    --aside: 0.5rem;
+    --fade-bar: 0px;
+
+    grid-area: 1 / 1;
+    min-height: 0;
+    scroll-padding-block: 3rem;
+    transition: var(--speed-enter) var(--ease-out);
+    transition-property: opacity, translate;
+
+    &[data-level="areas"] {
+      --aside: -0.5rem;
+    }
+
+    &[inert] {
+      visibility: hidden;
+      opacity: 0;
+      translate: var(--aside);
+      transition-duration: var(--speed-quick), var(--speed-enter);
+      transition-property: opacity, translate, visibility;
+    }
+  }
+
   .sheet {
     transition: margin-left var(--speed-side) var(--ease-drawer);
   }
@@ -716,7 +745,8 @@
 
   .shell[data-still],
   .shell[data-still] > :is(.side, .sheet),
-  .shell[data-still] > .side-edge::before {
+  .shell[data-still] > .side-edge::before,
+  .side-lists[data-still] > .side-list {
     transition: none;
   }
 
@@ -724,7 +754,8 @@
     .shell,
     .side,
     .sheet,
-    .side-edge::before {
+    .side-edge::before,
+    .side-lists > .side-list {
       transition: none;
     }
   }

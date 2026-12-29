@@ -10,14 +10,15 @@ import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Search } from "@/components/search";
 import { SideToggle } from "@/components/side-fold";
+import { SideLists } from "@/components/side-lists";
 import { Tip } from "@/components/tip";
 import { needCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
 import { chordTo } from "@/lib/chords";
 import { DOCS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
-import { areasFor, currentOf, SETTINGS_GROUPS } from "@/lib/nav";
-import type { Area } from "@/lib/nav";
+import { areasFor, currentOf, navLevelOf, SETTINGS_GROUPS } from "@/lib/nav";
+import type { Area, NavLevel } from "@/lib/nav";
 import type { Project } from "@/lib/projects";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -175,6 +176,11 @@ const Back = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
   );
 };
 
+interface NavListProps extends NavProps {
+  /** Which list to show: the one the page belongs to when left out. */
+  level?: NavLevel;
+}
+
 /**
  * The hub's areas, which the desktop's sidebar and the phone's menu both list. The rows are the same
  * whatever the machines and projects do, so a person learns once where each one is, and the arrow
@@ -182,17 +188,18 @@ const Back = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
  * way back to the page it was opened from.
  */
 export const Nav = ({
+  level,
   looks = 0,
   machines,
   offers = NO_OFFERS,
   onNavigate,
   route,
   urgent = 0,
-}: NavProps) => {
+}: NavListProps) => {
   const list = useRowKeys();
   const id = useId();
   const counts = { looks, agents: needCount({ machines }) };
-  const inSettings = route.kind === "settings";
+  const inSettings = (level ?? navLevelOf(route)) === "settings";
 
   return (
     <nav
@@ -453,8 +460,8 @@ export const Sidebar = ({
       />
       <SideToggle />
     </div>
-    <div className="min-h-0 flex-1 scroll-pt-3 scroll-pb-12 [scrollbar-width:none] overflow-y-auto mask-[linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-3rem),transparent)] px-3 pt-2 pb-12">
-      <Nav {...nav} />
-    </div>
+    <SideLists route={nav.route}>
+      {(route, level) => <Nav {...nav} level={level} route={route} />}
+    </SideLists>
   </aside>
 );
