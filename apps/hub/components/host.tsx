@@ -19,15 +19,15 @@ import { Clipped } from "@/components/popover";
 import { FrameTable, Notice, TabSection } from "@/components/tab-parts";
 import { exactTime } from "@/lib/activity";
 import { serviceBrand } from "@/lib/brands";
+import { ENROLL_CAVEAT, enrollCommand } from "@/lib/commands";
+import type { DaemonHub } from "@/lib/commands";
 import { countText } from "@/lib/count";
 import { cpuGauge } from "@/lib/gauge";
 import {
   allowedOps,
   BUSIEST,
   countWords,
-  ENROLL_CAVEAT,
   enrollAgain,
-  enrollCommand,
   isUnread,
   formatMemory,
   nextProcessSort,
@@ -44,7 +44,7 @@ import {
   withheldOf,
   withheldSentence,
 } from "@/lib/host";
-import type { DaemonHub, ProcessSort, RootOp } from "@/lib/host";
+import type { ProcessSort, RootOp } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
 import { listedSockets } from "@/lib/services";
@@ -131,8 +131,7 @@ export const OpsNote = ({
   const wanted = opsWith(machine, ops);
   const again = enrollAgain(machine.name, withheld, wanted);
 
-  const command =
-    again === null ? null : enrollCommand(hub, machine.name, wanted);
+  const command = again === null ? null : enrollCommand(hub, machine, wanted);
 
   if (command !== null) {
     return (

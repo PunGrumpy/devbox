@@ -202,17 +202,6 @@ interface ActionSpec {
 export const tunnelHostname = (name: string, zone: string) =>
   `t3-${name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "-")}.${zone}`;
 
-export const trustCommand = (key: string) => `devbox up --spoke --trust=${key}`;
-
-/**
- * What a machine runs to stop trusting this hub by itself. A hub on Cloudflare (`hubUrl`) also
- * gave it a join token and an address to report to, which go too.
- */
-export const leaveCommand = (key: string, hubUrl: string | null) =>
-  hubUrl === null
-    ? `devbox leave --trust=${key}`
-    : `devbox leave --trust=${key} --hub-url ${hubUrl}`;
-
 /**
  * How a machine can come off this hub: it leaves when its spoke trusts the hub and it is not
  * public, which it must stop being first. A machine whose spoke does not take the hub's requests

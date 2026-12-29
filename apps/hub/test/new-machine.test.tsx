@@ -34,7 +34,7 @@ const KEY = "k".repeat(43);
 const CODE = "made-up-code";
 
 const APT =
-  "sudo apt-get update && sudo apt-get install -y docker.io docker-buildx";
+  "sudo apt-get update && sudo apt-get install -y docker.io docker-buildx git";
 
 const DOCKER_PAGES = "https://docs.docker.com/engine/install/";
 

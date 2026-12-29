@@ -40,9 +40,9 @@ import {
 import { StandingText } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
 import { exactTime } from "@/lib/activity";
+import type { DaemonHub } from "@/lib/commands";
 import { useFilled } from "@/lib/filled";
 import { allowedOps } from "@/lib/host";
-import type { DaemonHub } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import { ago } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";

@@ -13,11 +13,11 @@ import {
   requestApply,
   requestConnect,
   requestEnroll,
-  trustCommand,
   tunnelHostname,
   withoutSpoke,
 } from "@/lib/actions";
 import type { FetchLike } from "@/lib/auth";
+import { trustCommand } from "@/lib/commands";
 import type { Cloudflare, Machine } from "@/lib/machines";
 import { refsOf } from "@/lib/skills";
 import { needsUpdate } from "@/lib/version";

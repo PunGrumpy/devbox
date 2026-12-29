@@ -380,10 +380,3 @@ export const problemsOf = (draft: Draft, hub: JoinedHub) => {
 
   return problems satisfies Problems;
 };
-
-/**
- * The line that makes the machine. `read` takes the code without drawing it or keeping it in the
- * shell's history. It is one line, since `read` would take a second pasted line as the code.
- */
-export const applyCommand = (file: string) =>
-  `read -rs DEVBOX_JOIN && export DEVBOX_JOIN && devbox provision apply ${file}; unset DEVBOX_JOIN`;
