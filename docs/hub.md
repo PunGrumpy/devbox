@@ -60,7 +60,7 @@ To sign everyone out, select **Generate a new client secret** on the OAuth app, 
 
 ## See how the hub is set up
 
-**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address and where notices go. You change those where the hub runs, so the page only reads them. Under **Integrations**, an owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. An owner also lets [people](#let-other-people-in) in there, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: of the webhook it names the host.
+**Settings** on the page holds what is yours, such as the theme, and shows how the hub is set up: its address and where notices go. You change those where the hub runs, so the page only reads them. In the **Marketplace**, an owner can [send notices to more places](notices.md#send-notices-to-more-places) without a change there. In **Settings** an owner also lets [people](#let-other-people-in) in, and gives [agents tokens of their own](#give-an-agent-a-token-of-its-own). It asks `GET /api/settings`, which needs a sign-in and never holds a secret: of the webhook it names the host.
 
 ```json
 {
@@ -222,7 +222,7 @@ The hub shows the last 90 days, keeps 10,000 rows at most, and has no request th
 A coding agent on any machine can ask the hub about the others over [MCP](https://modelcontextprotocol.io): which machines there are, how each is, what a service logged, and which projects run where.
 
 1. Make the agent [a token of its own](#give-an-agent-a-token-of-its-own) on the page. Until the hub has a token, `/mcp` answers 404.
-2. Put the token in `DEVBOX_HUB_TOKEN` in the environment the agent starts with, and add the hub to the agent. **Integrations**, **MCP** on the hub page gives this command with the hub's own address:
+2. Put the token in `DEVBOX_HUB_TOKEN` in the environment the agent starts with, and add the hub to the agent. **Marketplace**, **This hub, for your agents** gives this command with the hub's own address:
 
 ```sh
 claude mcp add --scope user --transport http devbox https://hub.example.com/mcp --header 'Authorization: Bearer ${DEVBOX_HUB_TOKEN}'
@@ -263,7 +263,7 @@ An agent cannot set up, change or remove a project, or write a secret or read it
 
 An owner makes it on the page, and it works at once.
 
-1. Open **Settings**, **Agent access** and choose **New token**.
+1. Open **Settings**, **Agent access** and choose **New token**, or make it in the **Marketplace** under **This hub, for your agents**.
 2. Name the agent, and choose when its token ends: in 30 days, 90 days or a year, or never. It is 90 days unless you pick another.
 3. Choose the machines it reads: all, with those that join later, or up to 50 by name.
 4. Choose the projects it may deploy on them, 50 at most. With none it only reads.

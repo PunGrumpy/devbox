@@ -50,6 +50,9 @@ Use the part before you draw one.
 | Text that may not fit | `Clipped` | `popover.tsx` |
 | What a person can set, and what it is set to | `Setting` in a `SettingCard` | `setting.tsx` |
 | Nothing to show, and what would be here | `EmptyCard` | `frame.tsx` |
+| A way to add what a page lacks, such as Board on Activity | `AddLink`, or `addingStore.open` from a menu | `adding.tsx` |
+| A form that may be in the add dialog | `useAddPhase`, so a closed dialog keeps its answer | `around.ts` |
+| An entry of the Marketplace on its brand's own colour | `EntryTile`, in the Marketplace and its dialog alone | `market-tile.tsx` |
 
 A card has at most one `PRIMARY`. A row has none, since a list of filled buttons says that everything comes first.
 
@@ -57,7 +60,10 @@ A card has at most one `PRIMARY`. A row has none, since a list of filled buttons
 
 Five colours draw the page: `page`, `surface`, `line`, `fg` and `muted`. Two say a state and nothing else: `destructive` for what failed or needs the person now, and `severity-warning` for what wants a look. A colour never says a state alone. A word or a mark says it too.
 
-Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. Nothing has a gradient or a shadow under it, and no part has a colour of its own.
+Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. Nothing has a gradient or a shadow under it, and no part has a colour of its own. The Marketplace has two exceptions, and nothing else on its pages has one:
+
+- A tile keeps its brand's own colour, so that a person finds an entry by the look they know. A hairline around it keeps a black tile apart from a dark page, and a white one from a light page.
+- A picture may show a window with a shadow under it, on a tint of the entry's colour, since it is a picture of a page and not a part of one. It is drawn with the page's own marks and says nothing to a screen reader.
 
 ## Type and space
 
@@ -69,14 +75,14 @@ Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. N
 
 ## Motion
 
-| What                      | How long                     |
-| ------------------------- | ---------------------------- |
-| Hover                     | At once, and 100 ms to leave |
-| A menu or a question      | 120 ms to come, 100 to go    |
-| A chevron                 | 150 ms                       |
-| Something new on the page | 200 ms                       |
-| The phone's menu          | 320 ms                       |
-| The sidebar               | 360 ms                       |
+| What | How long |
+| --- | --- |
+| Hover | At once, and 100 ms to leave |
+| A menu or a question | 120 ms to come, 100 to go |
+| A chevron | 150 ms |
+| Something new on the page | 200 ms |
+| The phone's menu, a dialog from the bottom edge | 320 ms |
+| The sidebar | 360 ms |
 
 Things fade. Only what comes from an edge of the window slides, and a chevron turns. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
 
