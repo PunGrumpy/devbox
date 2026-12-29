@@ -55,7 +55,7 @@ To sign in to a Preview, give Previews secrets of their own with `npx wrangler p
 DEVBOX_JOIN=<code> devbox up --spoke --trust=<hub key> --hub-url https://hub.example.com --ops project,deploy,journal,workspace
 ```
 
-`devbox up` [asks whether to install `devboxd`](machine.md#what-runs-as-root), which runs as root and lets the hub see and run the whole machine. T3 Code and the agents run as you either way. On a no, or where devboxd cannot run, [`devbox spoke`](manage-machines.md#vitals-updates-and-pairing) reports to the hub instead, as you.
+`devbox up` [asks whether to install `devboxd`](machine.md#what-runs-as-root), which runs as root and lets the hub see and run the whole machine. T3 Code and the agents run as you either way. On a no, or where devboxd cannot run, such as [on a Mac](machine.md#what-a-mac-does-not-have), [`devbox spoke`](manage-machines.md#vitals-updates-and-pairing) reports to the hub instead, as you.
 
 The code is traded for a join token, which devboxd keeps in `/var/lib/devbox/hub-join` and the spoke in `~/.config/devbox/hub-join`. The machine then holds a WebSocket to the Worker and reports each minute, so nothing on your tailnet has to be reachable from outside. A new code for the same name stops the token the machine held before.
 

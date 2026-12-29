@@ -43,7 +43,16 @@ export const Start = () => (
         <h3 className="font-heading text-lg">Set up a machine for agents</h3>
         <CopyCommand command={INSTALL} />
         <p className="text-muted text-base">
-          Run it on Linux. You get Claude Code, Codex, Go and Rust unless you{" "}
+          Run it on Linux or a Mac, which{" "}
+          <a
+            className={LINK}
+            href={doc("machine.md#what-a-mac-does-not-have")}
+            rel="noreferrer"
+            target="_blank"
+          >
+            gets less
+          </a>
+          . You get Claude Code, Codex, Go and Rust unless you{" "}
           <a
             className={LINK}
             href={doc("machine.md")}
@@ -58,8 +67,8 @@ export const Start = () => (
       </Card>
     </ul>
     <p className="text-muted mt-6 text-base">
-      Any Linux machine with systemd will do: a VPS, or the computer under your
-      desk. There are start scripts for{" "}
+      Any Linux machine with systemd will do for your projects: a VPS, or the
+      computer under your desk. There are start scripts for{" "}
       {BOXES.map(({ name, script }, index) => (
         <span key={name}>
           {index === 0 ? "" : " and "}
