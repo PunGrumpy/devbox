@@ -201,6 +201,15 @@ export const flightMs = (way: Way) =>
     Math.min(LONGEST_MS, Math.max(SHORTEST_MS, lengthOf(way) * MS_PER_PIXEL))
   );
 
+const SAME_SITTING_MS = 60_000;
+
+/**
+ * Whether a report comes so long after the one before it that nobody saw that, so that what changed
+ * between them is drawn as it is now and nothing flies.
+ */
+export const isLongAfter = (before: string, now: string) =>
+  Date.parse(now) - Date.parse(before) > SAME_SITTING_MS;
+
 /** The most pieces that fly at the same time. When more change at once, none does. */
 export const MOST_FLIGHTS = 4;
 
@@ -209,7 +218,10 @@ export const MOST_FLIGHTS = 4;
  * stands at another station now. A piece that is new, or that only stands elsewhere at the same
  * station, is not among them.
  */
-export const movedOn = (before: readonly Spot[], now: readonly Spot[]) => {
+export const movedOn = <Stood extends Pick<Spot, "key" | "place">>(
+  before: readonly Stood[],
+  now: readonly Stood[]
+) => {
   const was = new Map(before.map((spot) => [spot.key, spot]));
 
   return now.flatMap((to) => {

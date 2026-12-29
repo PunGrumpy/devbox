@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 
 import {
   flightMs,
+  isLongAfter,
   marksOf,
   MOST_FLIGHTS,
   movedOn,
@@ -14,7 +15,6 @@ import { SHEET } from "@/lib/floor";
 import type { Floor, Spot } from "@/lib/floor";
 
 const EASING = "cubic-bezier(0.45, 0, 0.1, 1)";
-const SAME_SITTING_MS = 60_000;
 
 interface Drawn {
   readonly floor: Floor;
@@ -31,9 +31,6 @@ interface Flying {
 }
 
 const wantsStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const isLater = (was: Drawn, now: Drawn) =>
-  Date.parse(now.readAt) - Date.parse(was.readAt) > SAME_SITTING_MS;
 
 const isElsewhere = (one: Spot, other: Spot) =>
   one.place !== other.place || one.x !== other.x || one.y !== other.y;
@@ -160,7 +157,7 @@ export const useFlights = (
     if (
       was.k !== k ||
       was.floor.w !== floor.w ||
-      isLater(was, now) ||
+      isLongAfter(was.readAt, readAt) ||
       wantsStill()
     ) {
       land(inAir);

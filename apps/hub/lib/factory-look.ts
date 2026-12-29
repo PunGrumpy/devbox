@@ -150,7 +150,6 @@ export const createLook = (
 
       return read.look;
     },
-    getServer: () => FIRST,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
 
