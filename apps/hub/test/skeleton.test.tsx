@@ -198,6 +198,7 @@ describe("the page before the hub has answered", () => {
     ["#/marketplace/agents", "Anthropic’s agent, with every account you have."],
     ["#/marketplace/installed", "Installed"],
     ["#/marketplace/slack", "Slack"],
+    ["#/storage", "Goes"],
     ["#/topology", "Find on the map"],
     ["#/machines/edge-7", "Usage"],
     ["#/new", opsSaid(SERVER_START.draft.ops)],

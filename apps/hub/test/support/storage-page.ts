@@ -36,20 +36,25 @@ const said = (status: number, body: z.core.util.JSONType) => ({
 const storageHub = () => {
   const cleared: { ask: z.infer<typeof askSchema>; name: string }[] = [];
   const ends = new Set<string>();
+  const fails = new Set<string>();
+  const looked: string[] = [];
   const refuses = new Set<string>();
 
   const logOf = (name: string) => {
-    const isOver = ends.has(name);
+    const hasFailed = fails.has(name);
+    const isOver = ends.has(name) || hasFailed;
+    const code = hasFailed ? 1 : 0;
+    const status = hasFailed ? "failed" : "ok";
 
     return {
-      code: isOver ? 0 : null,
+      code: isOver ? code : null,
       endedAt: isOver ? "2026-12-29T10:01:00Z" : null,
       from: 0,
       lines: ["clean: worktrees 2 of 3"],
       live: null,
       more: false,
       next: 24,
-      status: isOver ? "ok" : "running",
+      status: isOver ? status : "running",
     };
   };
 
@@ -79,6 +84,8 @@ const storageHub = () => {
     }
 
     if (ask.act === "look") {
+      looked.push(name);
+
       return said(HTTP_ACCEPTED, { looking: true });
     }
 
@@ -92,10 +99,12 @@ const storageHub = () => {
   const forget = () => {
     cleared.length = 0;
     ends.clear();
+    fails.clear();
+    looked.length = 0;
     refuses.clear();
   };
 
-  return { answers, cleared, ends, forget, refuses };
+  return { answers, cleared, ends, fails, forget, looked, refuses };
 };
 
 const main = () => document.querySelector("main");
@@ -117,8 +126,8 @@ const press = async (target: HTMLElement | undefined) => {
 
 /**
  * The whole page in a wide window, on a hub whose machines say what they can clear and take a clear:
- * each in `cleared`. One in `refuses` takes nothing, and a clear is over for one in `ends` and goes on
- * for any other.
+ * each in `cleared`, and each look in `looked`. One in `refuses` takes nothing. A clear is over for
+ * one in `ends`, stopped for one in `fails`, and goes on for any other.
  */
 export const storagePage = () => {
   const hub = storageHub();

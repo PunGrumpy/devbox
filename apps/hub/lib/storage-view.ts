@@ -281,10 +281,14 @@ export const hasGoes = ({ machine: { storage }, view }: Seen) =>
   storage !== undefined &&
   groupsOf(storage.goes).length > 0;
 
+/** Whether a clear ended in a way that leaves nobody sure what went: it stopped, or its machine never said. */
+export const isLost = (view: View) =>
+  view.kind === "ended" && (view.isLate || !view.ok);
+
 /** Whether a machine is at something the page waits for: a look, a clear, or what it says of one. */
 export const isBusy = ({ view }: Seen) => {
   if (view.kind === "ended") {
-    return view.ok && !view.isLate;
+    return !isLost(view);
   }
 
   return view.kind === "ready"

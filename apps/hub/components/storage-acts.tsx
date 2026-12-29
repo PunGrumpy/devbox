@@ -25,7 +25,7 @@ import { hrefOf } from "@/lib/route";
 import { groupBack, groupsOf, roomText } from "@/lib/storage";
 import { heroOf } from "@/lib/storage-hero";
 import { getServerStandings, storageStore, wholeOf } from "@/lib/storage-store";
-import { hasGoes, seenOf } from "@/lib/storage-view";
+import { hasGoes, isLost, seenOf } from "@/lib/storage-view";
 import type { Seen } from "@/lib/storage-view";
 import {
   endedWords,
@@ -144,7 +144,7 @@ const troubleOf = ({ machine: { name }, standing, view }: Seen) => {
     return standing.clearing.message;
   }
 
-  return view.kind === "ended" && (view.isLate || !view.ok)
+  return view.kind === "ended" && isLost(view)
     ? endedWords(name, view.ok)
     : null;
 };

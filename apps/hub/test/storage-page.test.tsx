@@ -11,7 +11,9 @@ const {
   buttons,
   cleared,
   ends,
+  fails,
   forget,
+  looked,
   main,
   named,
   open,
@@ -167,6 +169,25 @@ describe("the page of what can come back", () => {
     expect(text()).toContain("Adding up what came back");
     expect(text()).toContain("3 finished worktrees");
     expect(text()).toContain("6 GB");
+  });
+
+  test("does not say it clears once the clear stopped, and has the machine look again", async () => {
+    const each = fresh();
+
+    fails.add(each.name);
+    await open([each]);
+    await press(named("Clear 10 GB"));
+
+    expect(text()).toContain("What went is not known");
+    expect(text()).toContain(
+      `The clear on ${each.name} stopped before its end.`
+    );
+    expect(text()).not.toContain("Clearing");
+
+    await press(named("Look again"));
+
+    expect(looked).toEqual([each.name]);
+    expect(text()).toContain("10 GB can come back");
   });
 
   test("shows a clear another person started after a reload, and does not start one", async () => {

@@ -2,7 +2,7 @@ import { listed } from "@/lib/count";
 import type { Machine } from "@/lib/machines";
 import { span } from "@/lib/machines";
 import { roomText, WORKTREES } from "@/lib/storage";
-import { hasGoes, restLeft } from "@/lib/storage-view";
+import { hasGoes, isLost, restLeft } from "@/lib/storage-view";
 import type { Seen } from "@/lib/storage-view";
 import { FIRST_LOOK, some } from "@/lib/storage-words";
 
@@ -43,7 +43,7 @@ const namesOf = (seens: readonly Seen[]) => {
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const isGoing = ({ view }: Seen) =>
-  view.kind === "clearing" || (view.kind === "ended" && !view.isLate);
+  view.kind === "clearing" || (view.kind === "ended" && !isLost(view));
 
 const goingHero = (going: readonly Seen[]) => {
   let back = 0;
@@ -157,6 +157,7 @@ const nothingOn = (seens: readonly Seen[]) => {
 };
 
 const emptyHero = (seens: readonly Seen[]) => {
+  const lost = seens.filter(({ view }) => isLost(view));
   const ready = seens.filter(({ view }) => view.kind === "ready");
 
   if (
@@ -170,6 +171,15 @@ const emptyHero = (seens: readonly Seen[]) => {
       big: "Looking",
       canLook: false,
       sub: FIRST_LOOK,
+    } satisfies Hero;
+  }
+
+  if (lost.length > 0) {
+    return {
+      act: { kind: "look", label: "Look again" },
+      big: "What went is not known",
+      canLook: false,
+      sub: `${namesOf(lost)} ${lost.length === 1 ? "has" : "have"} not said. Look again, or read the log.`,
     } satisfies Hero;
   }
 
@@ -282,11 +292,12 @@ const LOOKS_AGAIN: ReadonlySet<Seen["view"]["kind"]> = new Set([
   "unlooked",
 ]);
 
+const looksAgain = ({ view }: Seen) =>
+  LOOKS_AGAIN.has(view.kind) || isLost(view);
+
 /** The machines a press on Look again asks. */
 export const canLookAgain = (seens: readonly Seen[]) =>
-  seens.flatMap(({ machine, view }) =>
-    LOOKS_AGAIN.has(view.kind) ? [machine] : []
-  );
+  seens.flatMap((seen) => (looksAgain(seen) ? [seen.machine] : []));
 
 /** What stands in place of Look again. `said` is it without the time, which would be read out as it runs down. */
 export interface Looks {
@@ -300,7 +311,7 @@ export interface Looks {
  * a time ago. Null where a press would have one look.
  */
 export const lookState = (seens: readonly Seen[], now: number) => {
-  const could = seens.filter(({ view }) => LOOKS_AGAIN.has(view.kind));
+  const could = seens.filter(looksAgain);
 
   if (
     could.some(

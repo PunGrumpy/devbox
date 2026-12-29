@@ -32,7 +32,7 @@ import { hrefOf } from "@/lib/route";
 import { groupsOf, roomText, tickedOf } from "@/lib/storage";
 import type { Without } from "@/lib/storage";
 import { storageStore } from "@/lib/storage-store";
-import { hasGoes, isBusy } from "@/lib/storage-view";
+import { hasGoes, isBusy, isLost } from "@/lib/storage-view";
 import type { Seen } from "@/lib/storage-view";
 import {
   endedWords,
@@ -203,8 +203,6 @@ const Trouble = ({ seen: { machine, standing, view } }: { seen: Seen }) => {
     view.kind === "clearing" ? (view.going?.trouble ?? null) : null,
   ].filter((each) => each !== null);
 
-  const isLost = view.kind === "ended" && (view.isLate || !view.ok);
-
   return (
     <>
       {messages.map((message) => (
@@ -212,7 +210,7 @@ const Trouble = ({ seen: { machine, standing, view } }: { seen: Seen }) => {
           <Refusal>{message}</Refusal>
         </p>
       ))}
-      {isLost ? (
+      {view.kind === "ended" && isLost(view) ? (
         <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <Refusal>{endedWords(machine.name, view.ok)}</Refusal>
           <PageLink
