@@ -9,6 +9,7 @@ import {
   Radios,
   Segments,
 } from "@/components/look-parts";
+import { ANY_OTHER, nameIn, NOBODY, PACES } from "@/components/look-words";
 import { useLook } from "@/components/use-look";
 import { useMedia } from "@/components/use-media";
 import type { Piece } from "@/lib/factory";
@@ -30,9 +31,6 @@ import type { Target } from "@/world/engine/sight";
 
 const SIGN: Target = { id: "sign", kind: "place" };
 const PET: Target = { id: "pet", kind: "place" };
-
-const nameIn = (options: readonly Option[], id: string) =>
-  options.find((option) => option.id === id)?.name;
 
 interface OfWorld {
   /** The look that is kept, whatever a mouse is on now. */
@@ -148,8 +146,6 @@ interface Kind extends Option {
   readonly key: string | null;
 }
 
-const NOBODY = "";
-
 const KNOWN: readonly Kind[] = AGENTS.map(({ id, name }) => ({
   id,
   name,
@@ -167,7 +163,7 @@ const kindsIn = (pieces: readonly Piece[]) => {
   )) {
     if (piece.kind === "agent") {
       const id = piece.agent.app ?? NOBODY;
-      const name = id === NOBODY ? "Any other agent" : piece.agent.name;
+      const name = id === NOBODY ? ANY_OTHER : piece.agent.name;
       const key = piece.at === "agent" ? piece.key : null;
 
       kinds.set(id, { id, name, key: kinds.get(id)?.key ?? key });
@@ -434,11 +430,6 @@ export const PetPart = ({ kept, of: { pets } }: OfWorld) => {
     </Part>
   );
 };
-
-const PACES = [
-  { id: "lively", name: "Lively" },
-  { id: "calm", name: "Calm" },
-] as const;
 
 /** How much the world moves by itself. */
 export const PacePart = ({ kept }: Pick<OfWorld, "kept">) => {

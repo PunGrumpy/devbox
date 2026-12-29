@@ -57,6 +57,8 @@ interface RadiosProps<Each extends Option> {
   children: (option: Each) => ReactNode;
   className: string;
   label: string;
+  /** What an option is called where a person does not see it, if more than its name shows. */
+  nameOf?: (option: Each) => string;
   onPick: (option: Each) => void;
   /** A mouse has been on the option for a moment. */
   onTry?: (option: Each) => void;
@@ -74,6 +76,7 @@ export const Radios = <Each extends Option>({
   children,
   className,
   label,
+  nameOf,
   onPick,
   onTry,
   options,
@@ -118,7 +121,7 @@ export const Radios = <Each extends Option>({
           }}
         >
           <input
-            aria-label={option.name}
+            aria-label={nameOf?.(option) ?? option.name}
             checked={option.id === picked}
             name={group}
             onChange={() => {

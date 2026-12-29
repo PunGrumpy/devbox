@@ -107,6 +107,13 @@ const subjectOf = (part: "cast" | "machines") =>
 
 const subjects = () => [subjectOf("cast"), subjectOf("machines")];
 
+const presetNames = () =>
+  [
+    ...document.querySelectorAll(
+      '[role="radiogroup"][aria-label="Presets"] input'
+    ),
+  ].map((input) => input.getAttribute("aria-label"));
+
 const field = () => find('.look input[type="text"]');
 
 const types = async (text: string) => {
@@ -383,6 +390,63 @@ describe("the Look of the Factory", () => {
     await key("z", { ctrlKey: true });
     await key("z", { ctrlKey: true });
     expect(factoryLook.kept()).toEqual(MARKET);
+  });
+
+  test("says with each Undo what is back, also when that is the same as the last time", async () => {
+    await openLook();
+    await pick("Presets", "box-works");
+    await pick("Light", "night");
+    await pick("Presets", "night-market");
+    await pick("Claude Code is", "coconut");
+    await pick("Pet", "hen");
+    await pick("Claude Code is", "durian");
+    await pick("edge-1 is", "sky");
+    await pick("Light", "day");
+    await pick("Pace", "calm");
+    await types("My stall");
+    await press("Reset");
+
+    const says = await Array.fromAsync({ length: 11 }, async () => {
+      await press("Undo");
+
+      return said(".look output");
+    });
+
+    expect(says).toEqual([
+      "Night market is back as you had it.",
+      "The sign is back to ตลาดนัดเดฟบ็อกซ์.",
+      "Pace is back to Lively.",
+      "Light is back to As the page.",
+      "edge-1 is back to its own colour.",
+      "Claude Code is back to Young coconut.",
+      "Pet is back to Dog in a shirt.",
+      "Claude Code is back to Orange.",
+      "Box works is back as you had it.",
+      "Light is back to As the page.",
+      "Night market is back.",
+    ]);
+    await pick("Pet", "hen");
+    await press("Undo");
+
+    const first = find(".look output")?.firstElementChild;
+
+    await pick("Pet", "cat");
+    await press("Undo");
+    expect(said(".look output")).toBe("Pet is back to Dog in a shirt.");
+    expect(find(".look output")?.firstElementChild).not.toBe(first ?? null);
+  });
+
+  test("names the preset that a person changed as it says there: Yours", async () => {
+    await openLook();
+
+    const own = ["Night market", "Neon market", "Box works", "Blueprint"];
+
+    expect(presetNames()).toEqual(own);
+    await pick("Pet", "hen");
+    expect(presetNames()).toEqual(["Night market, yours", ...own.slice(1)]);
+    expect(said(".look-presets")).toBe(
+      "Night marketYoursNeon marketBox worksBlueprint"
+    );
   });
 
   test("takes what is pressed in the world for what to change, and stays at its address", async () => {
