@@ -10,6 +10,8 @@ import { withParts } from "@/world/town/mesher";
  * lean back by `slope`.
  */
 export interface Build {
+  /** Where its arms and its mark are, for one whose head stands on a body and is not all of it. */
+  readonly chest?: { readonly middle: number; readonly reach: Vec3 };
   readonly isFlat?: boolean;
   readonly limb: number;
   readonly middle: number;

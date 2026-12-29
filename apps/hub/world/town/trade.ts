@@ -8,6 +8,7 @@ import type { Piece } from "@/world/town/kit";
 import type { Toned } from "@/world/town/mesher";
 import type { Pen } from "@/world/town/pen";
 import type { Town } from "@/world/town/plan";
+import type { Acts } from "@/world/town/poses";
 
 /** How a town is lit at one time of the day. */
 export interface Light {
@@ -32,6 +33,8 @@ export interface Character {
   readonly id: string;
   /** Whether it is so dark that its face is on a pale ground. */
   readonly isPale?: boolean;
+  /** What of `atlas` is drawn under its face, such as a nose. */
+  readonly mask?: string;
 }
 
 /** The solids of what people carry, hold up and stand on, and of their arms and legs. */
@@ -41,6 +44,8 @@ export interface Things {
   readonly broke: () => BufferGeometry;
   readonly crate: () => BufferGeometry;
   readonly leg: (isFine: boolean) => BufferGeometry;
+  /** What else the people of a world have about them, by the name their poses put it down under. */
+  readonly more?: Readonly<Record<string, () => BufferGeometry>>;
   readonly parcel: () => BufferGeometry;
   readonly torn: () => BufferGeometry;
 }
@@ -73,7 +78,7 @@ export interface Ridden extends Put {
 }
 
 /** What takes merged work away. */
-export interface Ride {
+export interface Ride<Own extends Town = Town> {
   /** How long it is away with it, and how long it waits for more before. */
   readonly away: number;
   readonly boards: number;
@@ -83,19 +88,20 @@ export interface Ride {
   /** How many parts of it move. */
   readonly parts: number;
   /** Where it is `since` seconds after somebody put the first piece in it. */
-  readonly ridden: (since: number, town: Town, now: Now) => Ridden;
+  readonly ridden: (since: number, town: Own, now: Now) => Ridden;
 }
 
 /** Where the slips of merged work hang, once it is away. */
-export interface Slips {
-  readonly at: (town: Town, index: number) => Vec3;
+export interface Slips<Own extends Town = Town> {
+  readonly at: (town: Own, index: number) => Vec3;
   readonly most: number;
   readonly size: number;
 }
 
 /** A town as a person has it: its tone, its characters, its colours and its words. */
-export interface Dress {
-  readonly castOf: (app: string) => Character;
+export interface Dress<Own extends Town = Town> {
+  /** Who an agent is, by its app and by a number from 0 to 1 that is its own. */
+  readonly castOf: (app: string, seed: number) => Character;
   /** What the lots and the road are paved with. */
   readonly grounds: readonly [
     (pen: Pen, isNight: boolean) => void,
@@ -104,20 +110,22 @@ export interface Dress {
   readonly light: { readonly day: Light; readonly night: Light };
   /** The colour of every cut edge, where it is all drawn. */
   readonly line?: number;
-  readonly piecesOf: (town: Town, rooms: readonly Room[]) => readonly Piece[];
+  readonly piecesOf: (town: Own, rooms: readonly Room[]) => readonly Piece[];
   /** The name of its tone. What stands on the ground is painted again only for another. */
   readonly tone: string;
   readonly toned?: Toned;
 }
 
 /** All that one world brings to a town, from its people to what takes merged work away. */
-export interface Trade {
+export interface Trade<Own extends Town = Town> {
+  /** How its people do what the people of every town do, where they have their own way. */
+  readonly acts?: (town: Own) => Acts;
   readonly atlas: Atlas;
-  readonly dish: (town: Town) => Vec3;
-  readonly dress: (choices: Choices) => Dress;
-  readonly ride: Ride;
+  readonly dish: (town: Own) => Vec3;
+  readonly dress: (choices: Choices) => Dress<Own>;
+  readonly ride: Ride<Own>;
   readonly things: Things;
-  readonly slips: Slips;
+  readonly slips: Slips<Own>;
   /** From where the one light with a shadow comes. */
   readonly sun: Vec3;
 }
