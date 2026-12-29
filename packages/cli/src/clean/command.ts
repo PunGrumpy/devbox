@@ -13,12 +13,16 @@ import { clear, lookNow } from "./clear.ts";
 import type { Mended } from "./clear.ts";
 import { cutTo, freedBy, lossOf, publicLine } from "./list.ts";
 import type { Line, Stay } from "./list.ts";
+import { listed } from "./listed.ts";
 import type { Look } from "./look.ts";
 import { placesHere } from "./places.ts";
 import type { Places } from "./places.ts";
 import {
   CACHE_NAMES,
+  calledOf,
+  MENDED,
   MERGED_AS,
+  named,
   reasonsInWords,
   stayInWords,
   WHY,
@@ -59,16 +63,16 @@ const has = ({ kinds }: Group, { kind }: Pick<Line, "kind">) =>
 const KEEPS = [...CLEARED, "caches"];
 
 const keptKinds = (words: readonly string[]) => {
-  const named = words.flatMap((word) => word.split(","));
-  const wrong = named.find((word) => !KEEPS.includes(word));
+  const kept = words.flatMap((word) => word.split(","));
+  const wrong = kept.find((word) => !KEEPS.includes(word));
 
   return wrong === undefined
     ? Effect.succeed(
         new Set(
           CLEARED.filter(
             (kind) =>
-              named.includes(kind) ||
-              (named.includes("caches") && kind !== "worktrees")
+              kept.includes(kind) ||
+              (kept.includes("caches") && kind !== "worktrees")
           )
         )
       )
@@ -83,21 +87,6 @@ const keptKinds = (words: readonly string[]) => {
 const SIZE = 10;
 
 const NAME = 26;
-
-const named = ({
-  name,
-  repo,
-}: {
-  readonly name: string;
-  readonly repo: string | null;
-}) =>
-  [repo ?? "", name]
-    .map((part) => cutTo(part))
-    .join(" ")
-    .trim();
-
-const calledOf = (line: Line) =>
-  line.kind === "worktrees" ? named(line) : CACHE_NAMES[line.kind];
 
 const wayOf = ({ merged, pull, thread }: Line) =>
   [
@@ -222,12 +211,6 @@ const printLook = (chosen: Chosen, places: Places, isLong: boolean) =>
 
     yield* line();
   });
-
-const MENDED = {
-  stayed: "is back in its place",
-  cleared: "is cleared now",
-  left: "could not be put back or cleared, and the next run tries again",
-} as const satisfies Record<Mended["now"], string>;
 
 const sayMended = (mended: readonly Mended[]) =>
   Effect.gen(function* () {
@@ -455,5 +438,6 @@ export const clean = Command.make(
 ).pipe(
   Command.withDescription(
     "Show what can be cleared from this machine and what stays, then clear it after one question: worktrees whose work is in the default branch, and package caches"
-  )
+  ),
+  Command.withSubcommands([listed])
 );

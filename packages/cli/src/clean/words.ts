@@ -1,7 +1,9 @@
 import { inWords, plural } from "@devbox/machine/output.ts";
 import type { Cleared, Merged, Reason } from "@devbox/machine/storage.ts";
 
-import type { Stay } from "./list.ts";
+import type { Mended } from "./clear.ts";
+import { cutTo } from "./list.ts";
+import type { Line, Stay } from "./list.ts";
 
 /** One sentence for each reason to stay, about one thing. */
 export const WHY = {
@@ -76,6 +78,30 @@ export const CACHE_NAMES = {
   pip: "pip's cache",
   go: "Go's builds",
 } as const satisfies Record<Exclude<Cleared, "worktrees">, string>;
+
+/** A thing by its repo and its own name, which is a branch or a folder and never a path. */
+export const named = ({
+  name,
+  repo,
+}: {
+  readonly name: string;
+  readonly repo: string | null;
+}) =>
+  [repo ?? "", name]
+    .map((part) => cutTo(part))
+    .join(" ")
+    .trim();
+
+/** What a line of the list is called: a worktree by its repo and branch, a cache by its owner. */
+export const calledOf = (line: Line) =>
+  line.kind === "worktrees" ? named(line) : CACHE_NAMES[line.kind];
+
+/** What became of a thing that a run which was stopped had begun with. */
+export const MENDED = {
+  stayed: "is back in its place",
+  cleared: "is cleared now",
+  left: "could not be put back or cleared, and the next run tries again",
+} as const satisfies Record<Mended["now"], string>;
 
 const counted = (stays: readonly Stay[]) => {
   const counts = new Map<Reason, number>();
