@@ -41,7 +41,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(48);
+    expect(RECORDED).toHaveLength(49);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -111,6 +111,7 @@ describe("what a change says it was", () => {
       "Take the invite for f…@example.com, as a member",
     ],
     ["sign-in", { account: "claudeAgent_2" }, "Sign in to claudeAgent_2"],
+    ["clean", { run: "20261229T100000000Z-new000" }, "Clear space"],
     ["add-dotfiles", { dotfiles: "Everyday" }, "Make dotfiles Everyday"],
     ["add-dotfiles", {}, "Make dotfiles with no name"],
     [

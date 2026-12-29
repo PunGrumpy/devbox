@@ -165,6 +165,7 @@ const WHAT = new Map<string, (about: About) => string>([
     (about) =>
       `Come in as ${roleIn(about)}, with ${allowedIn(about)} on the allow list`,
   ],
+  ["clean", () => "Clear space"],
   ["connect-cloudflare", () => "Connect Cloudflare"],
   ["copy", () => "Add what another machine has"],
   ["database", onDatabase],
