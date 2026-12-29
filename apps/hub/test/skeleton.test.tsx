@@ -3,7 +3,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
 import { BACKUP_HEADS } from "@/lib/backups";
@@ -16,7 +16,7 @@ GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
 
 let root: Root | null = null;
 
@@ -132,6 +132,32 @@ describe("the page before the hub has answered", () => {
     expect(renderToStaticMarkup(<HubSkeleton />)).not.toContain("data-side");
   });
 
+  test("draws Settings' list new and not from the rows of the HTML's guess, so none of them moves", async () => {
+    window.location.hash = "#/settings/people";
+
+    const host = document.createElement("div");
+
+    host.append(
+      ...new DOMParser().parseFromString(
+        renderToString(<HubSkeleton />),
+        "text/html"
+      ).body.childNodes
+    );
+    document.body.append(host);
+
+    const drawn = new Set(host.querySelectorAll(".side > div:last-child *"));
+
+    await act(async () => {
+      root = hydrateRoot(host, <HubSkeleton />);
+      await Promise.resolve();
+    });
+
+    const now = [...host.querySelectorAll(".side > div:last-child *")];
+
+    expect(now.map(({ textContent }) => textContent)).toContain("People");
+    expect(now.filter((element) => drawn.has(element))).toEqual([]);
+  });
+
   test("marks the HTML as a guess at the address until the browser has read it", async () => {
     expect(renderToStaticMarkup(<HubSkeleton />)).toContain("data-guess");
 
@@ -192,14 +218,14 @@ describe("the page before the hub has answered", () => {
     ["#/", "Fullest memory"],
     ["#/agents", "Needs you"],
     ["#/backups/setup", "Where they go"],
-    ["#/copy?from=edge-7&to=edge-9", "edge-9"],
     ["#/marketplace", "Coding agents"],
     ["#/marketplace/agents", "Anthropic’s agent, with every account you have."],
     ["#/marketplace/installed", "Installed"],
     ["#/marketplace/slack", "Slack"],
     ["#/storage", "Goes"],
     ["#/topology", "Find on the map"],
-    ["#/dotfiles", "Dotfiles"],
+    ["#/setups/new", "Which machines share it"],
+    ["#/setups/4a1f0c9e27b3", "Overview"],
     ["#/machines/edge-7", "Usage"],
     ["#/new", opsSaid(SERVER_START.draft.ops)],
     ["#/new/provider", SUMMARY],
@@ -224,10 +250,15 @@ describe("the page before the hub has answered", () => {
     "#/activity",
     "#/projects",
     "#/topology",
-    "#/dotfiles",
-    "#/dotfiles/devbox",
-    "#/dotfiles/devbox/use",
-    "#/dotfiles/devbox/changes",
+    "#/setups",
+    "#/setups/new",
+    "#/setups/4a1f0c9e27b3",
+    "#/setups/4a1f0c9e27b3/changes",
+    "#/setups/4a1f0c9e27b3/files",
+    "#/setups/4a1f0c9e27b3/files/use",
+    "#/setups/4a1f0c9e27b3/sign-in",
+    "#/setups/devbox/files",
+    "#/setups/devbox/files/changes",
     "#/marketplace",
     "#/marketplace/installed",
     "#/marketplace/claude",

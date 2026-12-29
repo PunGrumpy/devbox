@@ -4,6 +4,8 @@ import { calledIn, DATASETS } from "../../dev/datasets";
 import type { Dataset } from "../../dev/datasets";
 import { LONG_PROJECT } from "../../dev/projects";
 import type { Look } from "./screen";
+import { SPOTS } from "./side";
+import type { Spot } from "./side";
 import { FATES, ROLES_PLAYED } from "./stage";
 import type { Fate, Scene } from "./stage";
 import {
@@ -16,11 +18,14 @@ import {
   PLAIN_WORDS,
   REMOVABLE,
   SETS,
+  SETUP_TURNS,
+  SETUPS,
   WIDTHS,
 } from "./words";
 
 const DEPLOY_MS = 25_000;
 const LONG_CHANCE = 0.002;
+const MOST_STOPS = 14;
 
 const SHOP = [
   "projects/edge-7/shop",
@@ -32,9 +37,13 @@ const SHOP = [
 /** How a run starts. */
 export interface Opening {
   readonly at: string;
+  /** Whether the person asked for less motion. */
+  readonly calm: boolean;
   readonly dark: boolean;
   readonly data: Dataset;
   readonly docker: Scene["docker"];
+  /** The pages the person took out of the sidebar before, as the browser keeps them. */
+  readonly hidden: string;
   /** Whether somebody else's deploy of shop is on its way by then. */
   readonly isDeploying: boolean;
   readonly role: Scene["role"];
@@ -43,8 +52,16 @@ export interface Opening {
 
 /** A step on what is on the screen. */
 export type Touch =
+  | { readonly do: "hold"; readonly on: string }
   | { readonly do: "click" | "double"; readonly on: string }
   | { readonly do: "key"; readonly key: string }
+  | { readonly do: "point"; readonly at: Spot }
+  | {
+      readonly do: "walk";
+      readonly key: "Shift+Tab" | "Tab";
+      /** How many times the key is pressed, with a look at where that is each time. */
+      readonly times: number;
+    }
   | {
       readonly do: "paste" | "type";
       readonly on: string;
@@ -55,7 +72,8 @@ export type Touch =
 
 /**
  * A step on the hub behind the page, which the page has yet to notice. A deploy is of shop, a clear of
- * the first machine that has something to clear, and a save of dotfiles, all by somebody else.
+ * the first machine that has something to clear, and a save of dotfiles or a change of a setup, all by
+ * somebody else.
  */
 export type Turn =
   | { readonly do: "clear" }
@@ -64,7 +82,8 @@ export type Turn =
   | { readonly do: "fate"; readonly fate: Fate; readonly way: "read" | "write" }
   | { readonly do: "remove"; readonly what: string }
   | { readonly do: "role"; readonly role: Scene["role"] }
-  | { readonly do: "session-ends" };
+  | { readonly do: "session-ends" }
+  | { readonly do: "setup"; readonly turn: (typeof SETUP_TURNS)[number] };
 
 /** A step on the browser around the page. */
 export type Move =
@@ -88,9 +107,17 @@ const TURNS: ReadonlySet<string> = new Set([
   "remove",
   "role",
   "session-ends",
+  "setup",
 ] satisfies Turn["do"][]);
 
 export const isTurn = (step: Step): step is Turn => TURNS.has(step.do);
+
+const HIDDEN = [
+  "",
+  "",
+  "#/topology #/agents",
+  "#/machines #/setups #/agents #/backups #/storage #/topology",
+] as const;
 
 const LONG_THINGS = new Map([
   ["shop", LONG_PROJECT],
@@ -107,22 +134,40 @@ export const addressIn = (dataset: Dataset, address: string) =>
     return called === word ? word : encodeURIComponent(called);
   });
 
-/** Where a run opens the hub, as whom and on what screen. */
-export const opening = (random: Random) => {
-  const isDeploying = random.chance(0.15);
+type Place = Pick<Opening, "at" | "data">;
+
+const placing = (random: Random, isDeploying: boolean, isSetups: boolean) => {
+  if (isSetups) {
+    return random.pick<Place>(SETUPS);
+  }
 
   return {
-    isDeploying,
     at: isDeploying ? random.pick(SHOP) : random.pick(ADDRESSES),
-    dark: random.chance(0.3),
     data: isDeploying
       ? "demo"
       : random.pick(["demo", "demo", "demo", ...DATASETS]),
+  } satisfies Place;
+};
+
+/**
+ * Where a run opens the hub, as whom and on what screen. `isSetups` has every run open at the setups,
+ * and one in six does without it.
+ */
+export const opening = (random: Random, isSetups = false) => {
+  const isDeploying = !isSetups && random.chance(0.15);
+  const isThere = isSetups || (!isDeploying && random.chance(0.17));
+
+  return {
+    ...placing(random, isDeploying, isThere),
+    isDeploying,
+    calm: random.chance(0.2),
+    dark: random.chance(0.3),
     docker: isDeploying
       ? "there"
       : random.pick(["there", "there", "late", "none"]),
     role: random.chance(0.8) ? "owner" : random.pick(ROLES_PLAYED),
     width: random.pick(WIDTHS),
+    hidden: random.pick(HIDDEN),
   } satisfies Opening;
 };
 
@@ -174,21 +219,72 @@ const pressing = (random: Random, { targets }: Look) => {
     : clicking(random, target.key, 0.2);
 };
 
+const pointing = (random: Random) => () => ({
+  at: random.pick(SPOTS),
+  do: "point" as const,
+});
+
+const crossing = ({ targets }: Look) => {
+  const way = targets.find(
+    ({ isNear, key }) => !isNear && /^a (?:Back|Settings)/u.test(key)
+  );
+
+  return way === undefined
+    ? ({ do: "key", key: "[" } satisfies Touch)
+    : ({ do: "click", on: way.key } satisfies Touch);
+};
+
+const holding = (random: Random, { targets }: Look) => {
+  const rows = targets.filter(({ isRow }) => isRow);
+  const row = rows[random.int(rows.length)];
+
+  return row === undefined
+    ? ({ do: "key", key: "Tab" } satisfies Touch)
+    : ({ do: "hold", on: row.key } satisfies Touch);
+};
+
 const keying = (random: Random) => () => ({
   do: "key" as const,
   key: random.pick(KEYS),
 });
+
+const walking = (random: Random) => () =>
+  ({
+    do: "walk",
+    key: random.pick(["Shift+Tab", "Tab"]),
+    times: 1 + random.int(MOST_STOPS),
+  }) satisfies Touch;
 
 const waiting = (random: Random) => () => ({
   do: "wait" as const,
   ms: random.pick([300, 900, 2500]),
 });
 
-const around = (random: Random) =>
+const LOOK = "button Look";
+const DONE = "button Done";
+
+const looking = (random: Random, { targets }: Look) => {
+  if (targets.some(({ key }) => key === DONE)) {
+    return random.chance(0.25) ? walking(random)() : null;
+  }
+
+  return targets.some(({ key }) => key === LOOK) && random.chance(0.1)
+    ? ({ do: "click", on: LOOK } satisfies Touch)
+    : null;
+};
+
+const around = (random: Random, look: Look) =>
   random.pick<() => Step>([
+    () => crossing(look),
+    () => holding(random, look),
+    pointing(random),
+    pointing(random),
+    pointing(random),
     keying(random),
     keying(random),
     keying(random),
+    walking(random),
+    walking(random),
     () => ({ do: "back" }),
     () => ({ do: "back" }),
     () => ({ do: "forward" }),
@@ -211,6 +307,7 @@ const trouble = (random: Random) =>
     () => ({ do: "remove", what: random.pick(REMOVABLE) }),
     () => ({ do: "role", role: random.pick(ROLES_PLAYED) }),
     () => ({ do: "session-ends" }),
+    () => ({ do: "setup", turn: random.pick(SETUP_TURNS) }),
   ])();
 
 /** Whether the page shows no part of the hub, such as while nobody is signed in. */
@@ -232,5 +329,8 @@ export const nextStep = (random: Random, look: Look, watches: boolean) => {
     return trouble(random);
   }
 
-  return random.chance(0.28) ? around(random) : pressing(random, look);
+  return (
+    looking(random, look) ??
+    (random.chance(0.34) ? around(random, look) : pressing(random, look))
+  );
 };

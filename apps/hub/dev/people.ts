@@ -19,15 +19,20 @@ const LOOK_UP_MS = 900;
 const COOKIE = /(?:^|;\s*)devbox-role=(?<role>[a-z]+)/u;
 
 const YOU = {
+  alone: ["4242", "made-up-user"],
+  apart: ["4242", "made-up-user"],
   busy: ["4242", "made-up-user"],
   copies: ["4242", "made-up-user"],
   crowd: ["4242", "made-up-user"],
   demo: ["4242", "made-up-user"],
+  dozen: ["4242", "made-up-user"],
   empty: ["4242", "made-up-user"],
   few: ["4242", "made-up-user"],
   many: ["4242", "made-up-user"],
+  odd: ["4242", "made-up-user"],
   one: ["7", "jo"],
   quiet: ["4242", "made-up-user"],
+  together: ["4242", "made-up-user"],
   worst: ["4242", "aleksandra-wisniewska-kowalczyk-dev-ops"],
   yours: ["4242", "made-up-user"],
 } as const satisfies Record<Dataset, readonly [id: string, login: string]>;
@@ -281,6 +286,12 @@ const DOTFILES_ASKS = new Map<string, Ask>([
   ["PUT", "save-dotfiles"],
 ]);
 
+const SETUPS_ASKS = new Map<string, Ask>([
+  ["DELETE", "remove-setup"],
+  ["POST", "add-setup"],
+  ["PUT", "change-setup"],
+]);
+
 const dotfilesAsk = (method: string, id: string, version: string) => {
   if (method === "GET") {
     return version === "" ? undefined : "read-dotfiles";
@@ -291,6 +302,14 @@ const dotfilesAsk = (method: string, id: string, version: string) => {
   }
 
   return DOTFILES_ASKS.get(method);
+};
+
+const setupsAsk = (method: string, part: string) => {
+  if (method === "GET") {
+    return part === "changes" ? "setup-changes" : "setups";
+  }
+
+  return SETUPS_ASKS.get(method);
 };
 
 const HUB_ASKS = new Map<string, Ask>([
@@ -363,6 +382,10 @@ const askIn = (
 
   if (head === "dotfiles") {
     return dotfilesAsk(method, name, what);
+  }
+
+  if (head === "setups") {
+    return setupsAsk(method, what);
   }
 
   return head === "machines"

@@ -124,6 +124,11 @@ export const DOTFILES_PARTS = ["use", "changes"] as const;
 
 export type DotfilesPart = (typeof DOTFILES_PARTS)[number];
 
+/** What the page of a setup shows in place of what it holds, or over it. */
+export const SETUP_PARTS = ["changes", "join", "sign-in"] as const;
+
+export type SetupPart = (typeof SETUP_PARTS)[number];
+
 /** A restore as an address holds it, each part left out where the person says it. */
 export interface RestoreDraft {
   /** The dump's id, or `latest`. */
@@ -153,13 +158,6 @@ export type Route =
       machine?: string;
     }
   | { kind: "backups" }
-  | {
-      /** The machine to start from, or none yet when it is left out. */
-      from?: string;
-      kind: "copy-setup";
-      /** The machine to change, or none yet when it is left out. */
-      to?: string;
-    }
   | { kind: "database"; machine: string; name: string; tab: DatabaseTab }
   | {
       kind: "database-form";
@@ -177,7 +175,10 @@ export type Route =
       file?: string;
       kind: "dotfiles";
       part?: DotfilesPart;
-      /** The set the page is about, or the list of them when it is left out. `new` is one the hub does not have yet. */
+      /**
+       * The setup whose files the page shows, or the only one when it is left out. `new` is one the hub
+       * does not have yet, and `devbox` holds the files that come with devbox.
+       */
       set?: string;
       /** The version `changes` compares with, or the one before when it is left out. */
       since?: number;
@@ -236,6 +237,19 @@ export type Route =
       state?: ReleaseFilter;
     }
   | { kind: "settings"; section: SettingsSection }
+  | {
+      id: string;
+      kind: "setup";
+      /** The machine to add with `join`, or whose accounts to sign in first with `sign-in`. */
+      machine?: string;
+      part?: SetupPart;
+    }
+  | {
+      kind: "setup-form";
+      /** The machines it opens with, or the ones that can share a setup when it is left out. */
+      machines?: readonly string[];
+    }
+  | { kind: "setups" }
   | { kind: "storage" }
   | {
       kind: "topology";
@@ -262,6 +276,36 @@ export const isDatabases = (route: Route): route is DatabasesRoute =>
   route.kind === "database-form" ||
   route.kind === "databases";
 
+const SETUPS_KINDS = ["dotfiles", "setup", "setup-form", "setups"] as const;
+
+/** A page about setups, or about the files of one. */
+export type SetupsRoute = Extract<
+  Route,
+  { kind: (typeof SETUPS_KINDS)[number] }
+>;
+
+/** Whether `route` is a page about setups. */
+export const isSetups = (route: Route): route is SetupsRoute =>
+  SETUPS_KINDS.some((kind) => kind === route.kind);
+
+/**
+ * What page of the setups `route` is about, so that a tab or a dialog of one setup keeps the place
+ * where a person was, and another page starts at its top.
+ */
+export const setupPageOf = (route: SetupsRoute) => {
+  if (route.kind === "dotfiles") {
+    return route.part === undefined
+      ? `${route.set}`
+      : `${route.set}/files/${route.part}`;
+  }
+
+  if (route.kind === "setup") {
+    return route.part === "sign-in" ? `${route.id}/sign-in` : route.id;
+  }
+
+  return `/${route.kind}`;
+};
+
 const OVERVIEW: Route = { kind: "overview" };
 const MACHINES = "machines";
 const MACHINE = `${MACHINES}/`;
@@ -285,10 +329,13 @@ const CHANGE = "change";
 const DATABASES = "databases";
 const DATABASE = `${DATABASES}/`;
 const DOTFILES = "dotfiles";
-const DOTFILES_SET = `${DOTFILES}/`;
+const FORMER_DOTFILES = `${DOTFILES}/`;
 const RELEASES = "releases";
 const SETTINGS = "settings";
 const SETTINGS_PART = `${SETTINGS}/`;
+const SETUPS = "setups";
+const SETUP = `${SETUPS}/`;
+const FILES = "files";
 const STORAGE = "storage";
 const TOPOLOGY = "topology";
 const TOPOLOGY_PICK = `${TOPOLOGY}/`;
@@ -389,21 +436,20 @@ const agentsOf = (query: string) => {
   return route;
 };
 
-const copySetupOf = (query: string) => {
+const setupFormOf = (named: readonly string[]) => {
+  const machines = [...new Set(named.filter((name) => name !== ""))];
+
+  return (
+    machines.length === 0
+      ? { kind: "setup-form" }
+      : { kind: "setup-form", machines }
+  ) satisfies Route;
+};
+
+const formerCopyOf = (query: string) => {
   const params = new URLSearchParams(query);
-  const from = params.get("from") ?? "";
-  const to = params.get("to") ?? "";
-  const route: Extract<Route, { kind: "copy-setup" }> = { kind: "copy-setup" };
 
-  if (from !== "") {
-    route.from = from;
-  }
-
-  if (to !== "" && to !== from) {
-    route.to = to;
-  }
-
-  return route;
+  return setupFormOf([params.get("from") ?? "", params.get("to") ?? ""]);
 };
 
 const backupSetupOf = (query: string) => {
@@ -589,16 +635,16 @@ const versionIn = (params: URLSearchParams, key: string) => {
   return /^[1-9]\d{0,6}$/u.test(said) ? Number(said) : undefined;
 };
 
-const dotfilesOf = (text: string) => {
+const askedIn = (text: string) => {
   const ask = text.indexOf("?");
-  const path = ask === -1 ? text : text.slice(0, ask);
-  const params = new URLSearchParams(ask === -1 ? "" : text.slice(ask + 1));
-  const [set = "", after = ""] = path.split("/").map(decoded);
 
-  if (set === "") {
-    return { kind: "dotfiles" } satisfies Route;
-  }
+  return {
+    params: new URLSearchParams(ask === -1 ? "" : text.slice(ask + 1)),
+    parts: (ask === -1 ? text : text.slice(0, ask)).split("/").map(decoded),
+  };
+};
 
+const filesOf = (set: string, after: string, params: URLSearchParams) => {
   const route: Extract<Route, { kind: "dotfiles" }> = { kind: "dotfiles", set };
   const part = DOTFILES_PARTS.find((each) => each === after);
   const file = params.get("file") ?? "";
@@ -617,6 +663,48 @@ const dotfilesOf = (text: string) => {
 
   if (part === "changes" && since !== undefined && since !== version) {
     route.since = since;
+  }
+
+  return route;
+};
+
+const formerDotfilesOf = (text: string) => {
+  const { params, parts } = askedIn(text);
+  const [set = "", after = ""] = parts;
+
+  return set === ""
+    ? ({ kind: "dotfiles" } satisfies Route)
+    : filesOf(set, after, params);
+};
+
+const setupsOf = (text: string) => {
+  const { params, parts } = askedIn(text);
+  const [id = "", after = "", below = ""] = parts;
+
+  if (id === "") {
+    return { kind: "setups" } satisfies Route;
+  }
+
+  if (after === FILES) {
+    return filesOf(id, below, params);
+  }
+
+  if (id === PROVISION) {
+    return setupFormOf(params.getAll("machine"));
+  }
+
+  const part = SETUP_PARTS.find((each) => each === after);
+  const machine = params.get("machine") ?? "";
+  const route: Extract<Route, { kind: "setup" }> = { id, kind: "setup" };
+
+  if (part === undefined) {
+    return route;
+  }
+
+  route.part = part;
+
+  if (part !== "changes" && machine !== "") {
+    route.machine = machine;
   }
 
   return route;
@@ -691,7 +779,7 @@ const parsePath = (path: string) => {
   }
 
   if (isUnder(path, COPY, `${COPY}?`)) {
-    return copySetupOf(path.slice(COPY.length));
+    return formerCopyOf(path.slice(COPY.length));
   }
 
   if (isUnder(path, MARKETPLACE, MARKET_PART)) {
@@ -714,8 +802,12 @@ const parsePath = (path: string) => {
     return databaseOf(path.slice(DATABASE.length));
   }
 
-  if (isUnder(path, DOTFILES, DOTFILES_SET)) {
-    return dotfilesOf(path.slice(DOTFILES_SET.length));
+  if (isUnder(path, DOTFILES, FORMER_DOTFILES)) {
+    return formerDotfilesOf(path.slice(FORMER_DOTFILES.length));
+  }
+
+  if (isUnder(path, SETUPS, SETUP)) {
+    return setupsOf(path.slice(SETUP.length));
   }
 
   if (path.startsWith(PROJECTS_STATE)) {
@@ -786,21 +878,27 @@ const backupSetupPath = ({
     ? BACKUP_SETUP
     : `${BACKUP_SETUP}?${new URLSearchParams({ machine }).toString()}`;
 
-const copySetupPath = ({
-  from,
-  to,
-}: Extract<Route, { kind: "copy-setup" }>) => {
-  const params = new URLSearchParams();
+const setupFormPath = ({
+  machines = [],
+}: Extract<Route, { kind: "setup-form" }>) => {
+  const form = `${SETUP}${PROVISION}`;
+  const params = new URLSearchParams(machines.map((name) => ["machine", name]));
 
-  if (from !== undefined) {
-    params.set("from", from);
-  }
+  return params.size === 0 ? form : `${form}?${params.toString()}`;
+};
 
-  if (to !== undefined) {
-    params.set("to", to);
-  }
+const setupPath = ({
+  id,
+  machine,
+  part,
+}: Extract<Route, { kind: "setup" }>) => {
+  const page = [`${SETUP}${encodeURIComponent(id)}`, part]
+    .filter((each) => each !== undefined)
+    .join("/");
 
-  return params.size === 0 ? COPY : `${COPY}?${params.toString()}`;
+  return machine === undefined
+    ? page
+    : `${page}?${new URLSearchParams({ machine }).toString()}`;
 };
 
 const marketplacePath = ({
@@ -863,7 +961,7 @@ const dotfilesPath = ({
     }
   }
 
-  const page = [`${DOTFILES_SET}${encodeURIComponent(set)}`, part]
+  const page = [`${SETUP}${encodeURIComponent(set)}/${FILES}`, part]
     .filter((each) => each !== undefined)
     .join("/");
 
@@ -951,7 +1049,35 @@ const databasesPath = (route: DatabasesRoute) => {
     : databaseFormPath(route);
 };
 
+const setupsPath = (route: SetupsRoute) => {
+  switch (route.kind) {
+    case "dotfiles": {
+      return dotfilesPath(route);
+    }
+
+    case "setup": {
+      return setupPath(route);
+    }
+
+    case "setup-form": {
+      return setupFormPath(route);
+    }
+
+    case "setups": {
+      return SETUPS;
+    }
+
+    default: {
+      return route satisfies never;
+    }
+  }
+};
+
 const pathOf = (route: Route) => {
+  if (isSetups(route)) {
+    return setupsPath(route);
+  }
+
   if (isDatabases(route)) {
     return databasesPath(route);
   }
@@ -973,14 +1099,6 @@ const pathOf = (route: Route) => {
 
     case "backup-setup": {
       return backupSetupPath(route);
-    }
-
-    case "copy-setup": {
-      return copySetupPath(route);
-    }
-
-    case "dotfiles": {
-      return dotfilesPath(route);
     }
 
     case "machine": {

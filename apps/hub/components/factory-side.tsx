@@ -212,11 +212,10 @@ export const FloorPart = memo(
     const heading = useId();
     const drawing = useId();
     const height = heightFor({ isBeside, isLooking, isPhone, tall, width });
-    const whole = height + HEADER + STICKY_TOP;
 
     return (
       <section aria-labelledby={heading} className="factory-side">
-        <div style={{ top: `min(${STICKY_TOP}px, calc(100dvh - ${whole}px))` }}>
+        <div>
           <FloorHead
             drawing={drawing}
             heading={heading}
@@ -231,7 +230,9 @@ export const FloorPart = memo(
           {isShown && trouble === null ? (
             <div id={drawing}>
               <WorldPlace {...world} height={height} machines={rooms} />
-              <Under left={left} line={line} now={world.now} />
+              {isLooking && !isBeside ? null : (
+                <Under left={left} line={line} now={world.now} />
+              )}
             </div>
           ) : null}
         </div>

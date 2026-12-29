@@ -2,6 +2,10 @@ import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import { refsOf } from "@/lib/skills";
 
+import {
+  NEVER_RAN,
+  unsaid,
+} from "../../../../packages/cli/test/support/setups";
 import { machine } from "./machine";
 
 type Account = NonNullable<Machine["accounts"]>[number];
@@ -36,13 +40,17 @@ const t3 = {
   version: "0.0.50",
 } satisfies Machine["t3"];
 
-/** A machine whose devbox can copy, that chose `lists` and has them all, changed by `over`. */
+/**
+ * A machine whose devbox can copy, that chose `lists` and has them all, changed by `over`. One without
+ * T3 Code never had it.
+ */
 export const setUp = (
   name: string,
   { agents = [], apps = [], skills = [], tools = [] }: Partial<Lists> = {},
   over: Partial<Machine> = {}
-) =>
-  machine(name, {
+) => {
+  const made = machine(name, {
+    ...NEVER_RAN,
     accounts: [],
     apps: apps.flatMap((id) =>
       id === "t3" ? [] : [{ id, running: true, version: null }]
@@ -53,12 +61,19 @@ export const setUp = (
       skills: refsOf(skills),
       tools: [...tools],
     },
-    copying: { off: [], unlisted: 0 },
     installed: { agents: [...agents], tools: [...tools] },
     runs: [],
     t3: apps.includes("t3") ? t3 : null,
     ...over,
   });
+
+  const isNew =
+    made.t3 === null && !apps.includes("t3") && over.accounts === undefined;
+
+  const said: Machine = isNew ? unsaid(made) : made;
+
+  return said;
+};
 
 /** The machine most copies here start from: two agents, two apps, two tools, two skills, three accounts. */
 export const edge = (over: Partial<Machine> = {}) =>

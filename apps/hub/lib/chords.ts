@@ -17,8 +17,12 @@ const PAGES = {
   r: { kind: "releases" },
   s: { kind: "settings", section: "profile" },
   t: { kind: "topology" },
+  u: { kind: "setups" },
   v: { kind: "activity", show: "all" },
 } satisfies Record<string, Route>;
+
+/** The key that folds the sidebar away and brings it back, on its own. */
+export const FOLD_KEY = "[";
 
 const LEAD = "g";
 
@@ -27,7 +31,7 @@ const WAIT_MS = 1500;
 const NOT_LATIN = /^[^\p{ASCII}\p{Script=Latin}]$/u;
 
 const MARKS = new Map([
-  ["BracketLeft", "["],
+  ["BracketLeft", FOLD_KEY],
   ["Slash", "/"],
 ]);
 
@@ -90,7 +94,8 @@ const isModified = (event: KeyboardEvent) =>
 const OVER =
   'dialog[open], :is([role="dialog"], [role="listbox"], [role="menu"])';
 
-const isOver = () =>
+/** Whether something is open over the page, which takes a key before the page does. */
+export const isOver = () =>
   [...document.querySelectorAll(OVER)].some(
     (each) => each.closest("[hidden]") === null
   );

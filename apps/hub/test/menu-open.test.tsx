@@ -5,6 +5,14 @@ import { act } from "react";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
+import type { Stop } from "@/lib/one-stop";
+
+import {
+  item,
+  setupOf,
+  thing,
+} from "../../../packages/cli/test/support/setups";
+
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -15,6 +23,9 @@ const { MoreMenu } = await import("@/components/more-menu");
 const { SortMenu } = await import("@/components/list");
 const { useSearchKey } = await import("@/components/search");
 const { Select } = await import("@/components/select");
+const { FirstMenu } = await import("@/components/setup-add");
+const { RowMenu } = await import("@/components/setup-rows");
+const { HubFoot, Sidebar } = await import("@/components/sidebar");
 
 const idle = mock<() => void>();
 let root: Root | null = null;
@@ -44,6 +55,26 @@ const SORT = (
   />
 );
 
+const FIRST = (
+  <FirstMenu first={null} names={["laptop", "desk-1"]} onChoose={idle} />
+);
+
+const CODEX = thing("agent", "codex");
+
+const STOP = {
+  "data-stop": "codex",
+  onFocus: idle,
+  tabIndex: 0,
+} as const satisfies Stop;
+
+const FOOT = {
+  failing: false,
+  onRefresh: idle,
+  onSignOut: idle,
+  signedInAs: null,
+  status: "Checked 2s ago",
+};
+
 const MENUS = [
   [
     "New",
@@ -62,6 +93,31 @@ const MENUS = [
     />,
   ],
   ["Sort", SORT],
+  ["Which machine is first", FIRST],
+  [
+    "Where a thing is",
+    <RowMenu
+      key="row"
+      machines={[]}
+      row={{ key: "codex", places: [], thing: CODEX }}
+      setup={setupOf(["laptop", "desk-1"], [item("agent", "codex")])}
+      stop={STOP}
+    />,
+  ],
+  ["The foot of the phone's menu", <HubFoot key="foot" {...FOOT} />],
+  [
+    "The sidebar's account",
+    <Sidebar
+      key="account"
+      {...FOOT}
+      machines={[]}
+      now={0}
+      offers={new Set()}
+      onJump={idle}
+      route={{ kind: "overview" }}
+      shortcut="Ctrl K"
+    />,
+  ],
 ] as const satisfies readonly (readonly [string, ReactNode])[];
 
 const trigger = () => {
@@ -168,6 +224,24 @@ test.each(MENUS)(
     });
 
     expect(document.activeElement?.id).toBe("search");
+  }
+);
+
+test.each(MENUS)(
+  "%s gives focus to the page when its button goes while the press beside it is held",
+  async (_, menu) => {
+    const page = document.createElement("main");
+
+    page.id = "content";
+    page.tabIndex = -1;
+    document.body.append(page);
+
+    await showOpen(menu);
+    await pressBeside(() => {
+      root?.render(<p>Nothing to press</p>);
+    });
+
+    expect(document.activeElement).toBe(page);
   }
 );
 

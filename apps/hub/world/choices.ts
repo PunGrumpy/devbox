@@ -24,9 +24,6 @@ export interface WorldChoices {
   readonly sign: string;
 }
 
-/** The id of having no pet. */
-export const NO_PET = "none";
-
 /** What a person picked of `options`, or what the world has itself where it does not know that. */
 export const pickedOf = <Id extends string>(
   options: readonly { readonly id: Id }[],

@@ -2,10 +2,12 @@ import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
 
 import type { Target } from "@/world/engine/sight";
 
+import { seeded } from "../../../packages/cli/test/search/search";
 import { button, press } from "./support/buttons";
 import {
   cards,
   find,
+  giveCard,
   isWorldOpen,
   key,
   leave,
@@ -15,8 +17,10 @@ import {
   until,
 } from "./support/factory-page";
 import { lookOf } from "./support/looks";
+import { machine } from "./support/machine";
 import { settledStep } from "./support/step";
 import { typeIn } from "./support/type-in";
+import { atWork, other } from "./support/work";
 
 const market = await import("@/world/market");
 const { factoryLook } = await import("@/lib/factory-look");
@@ -84,6 +88,32 @@ const paintOf = (look = factoryLook.get()) => look.of.market?.paint;
 const castOf = (look = factoryLook.get()) => look.of.market?.cast;
 const signOf = (look = factoryLook.get()) => look.of.market?.sign;
 
+const APPS = ["claude", "codex", "opencode"];
+
+const withAgents = (name: string, apps: readonly string[]) =>
+  atWork(
+    name,
+    [],
+    apps.map((agent) => other(`${name}-${agent}`, { agent }))
+  );
+
+const said = (selector: string) =>
+  find(selector)?.textContent.replaceAll(/\s+/gu, " ").trim();
+
+const subjectOf = (part: "cast" | "machines") =>
+  find(
+    `[data-of="${part}"] [role="radiogroup"][aria-label$=" is"]`
+  )?.getAttribute("aria-label");
+
+const subjects = () => [subjectOf("cast"), subjectOf("machines")];
+
+const presetNames = () =>
+  [
+    ...document.querySelectorAll(
+      '[role="radiogroup"][aria-label="Presets"] input'
+    ),
+  ].map((input) => input.getAttribute("aria-label"));
+
 const field = () => find('.look input[type="text"]');
 
 const types = async (text: string) => {
@@ -143,6 +173,38 @@ describe("the Look of the Factory", () => {
       [false, "Look", 4],
     ]);
   });
+
+  test.each([
+    ["the search", "<dialog open></dialog>"],
+    ["a menu", '<div role="menu"></div>'],
+    ["a list of options", '<div role="listbox"></div>'],
+  ])(
+    "leaves Escape and Undo to %s that is open over it, and closes with the next Escape",
+    async (_, html) => {
+      await openLook();
+      await pick("Claude Code is", "mango");
+      document.body.insertAdjacentHTML("beforeend", html);
+
+      const own = factoryLook.kept();
+      const over = document.body.lastElementChild;
+      const taken: boolean[] = [];
+
+      const see = (event: Event) => {
+        taken.push(event.defaultPrevented);
+      };
+
+      window.addEventListener("keydown", see);
+      await key("Escape");
+      await key("z", { ctrlKey: true });
+      window.removeEventListener("keydown", see);
+      over?.remove();
+      expect(taken).toEqual([false, false]);
+      expect(isLooking()).toBe(true);
+      expect(factoryLook.kept()).toEqual(own);
+      await key("Escape");
+      expect(isLooking()).toBe(false);
+    }
+  );
 
   test("closes at the place the page was at when it opened, however far a person went in it", async () => {
     await show();
@@ -330,6 +392,69 @@ describe("the Look of the Factory", () => {
     expect(factoryLook.kept()).toEqual(MARKET);
   });
 
+  test("says with each Undo what is back, also when that is the same as the last time", async () => {
+    await openLook();
+    await pick("Presets", "box-works");
+    await pick("Light", "night");
+    await pick("Presets", "night-market");
+    await pick("Claude Code is", "coconut");
+    await pick("Pet", "hen");
+    await pick("Claude Code is", "durian");
+    await pick("edge-1 is", "sky");
+    await pick("Light", "day");
+    await pick("Pace", "calm");
+    await types("My stall");
+    await press("Reset");
+
+    const says = await Array.fromAsync({ length: 11 }, async () => {
+      await press("Undo");
+
+      return said(".look output");
+    });
+
+    expect(says).toEqual([
+      "Night market is back as you had it.",
+      "The sign is back to ตลาดนัดเดฟบ็อกซ์.",
+      "Pace is back to Lively.",
+      "Light is back to As the page.",
+      "edge-1 is back to its own colour.",
+      "Claude Code is back to Young coconut.",
+      "Pet is back to Dog in a shirt.",
+      "Claude Code is back to Orange.",
+      "Box works is back as you had it.",
+      "Light is back to As the page.",
+      "Night market is back.",
+    ]);
+    await pick("Pet", "hen");
+    await press("Undo");
+
+    const first = find(".look output")?.firstElementChild;
+
+    await pick("Pet", "cat");
+    await press("Undo");
+    expect(said(".look output")).toBe("Pet is back to Dog in a shirt.");
+    expect(find(".look output")?.firstElementChild).not.toBe(first ?? null);
+  });
+
+  test("names the preset that a person changed as it says there: Yours", async () => {
+    await openLook();
+
+    const own = [
+      "Night market",
+      "Headquarters",
+      "Neon market",
+      "Box works",
+      "Blueprint",
+    ];
+
+    expect(presetNames()).toEqual(own);
+    await pick("Pet", "hen");
+    expect(presetNames()).toEqual(["Night market, yours", ...own.slice(1)]);
+    expect(said(".look-presets")).toBe(
+      "Night marketYoursHeadquartersNeon marketBox worksBlueprint"
+    );
+  });
+
   test("takes what is pressed in the world for what to change, and stays at its address", async () => {
     await openLook();
 
@@ -346,6 +471,100 @@ describe("the Look of the Factory", () => {
     });
     await pick("ห้องทดลอง is", "lime");
     expect(paintOf()).toEqual({ ห้องทดลอง: "lime" });
+  });
+
+  test("is about who it was about, though others come before them", async () => {
+    await show([withAgents("edge-2", ["codex"])]);
+    await until(isWorldOpen);
+    await press("Look");
+    await pick("Codex is", "mango");
+    await show([
+      withAgents("edge-1", ["claude"]),
+      withAgents("edge-2", ["codex"]),
+    ]);
+    expect(document.activeElement).toBe(option("Codex is", "mango"));
+    expect(subjects()).toEqual(["Codex is", "edge-2 is"]);
+  });
+
+  test("changes nothing once who it is about is gone, keeps the keyboard, and is about them again when they are back", async () => {
+    const both = [
+      withAgents("edge-1", ["claude"]),
+      withAgents("edge-2", ["codex"]),
+    ];
+
+    await show(both);
+    await until(isWorldOpen);
+    await press("Look");
+    await pick("Machine", "edge-2");
+    await pick("edge-2 is", "violet");
+
+    const own = factoryLook.kept();
+
+    await show(both.slice(0, 1));
+    expect(subjects()).toEqual(["Claude Code is", undefined]);
+    expect(document.activeElement).toBe(find('[data-of="machines"]'));
+    expect(said('[data-of="machines"]')).toBe(
+      "Machinesedge-1edge-2 is not here now. Pick another."
+    );
+    await show(both);
+    expect(subjects()).toEqual(["Claude Code is", "edge-2 is"]);
+    expect(factoryLook.kept()).toEqual(own);
+  });
+
+  test("keeps its subject and the keyboard whatever machines and agents come and go", async () => {
+    const { chance, int } = seeded(7);
+
+    const some = () =>
+      ["edge-1", "edge-2", "edge-3"].flatMap((name) =>
+        chance(0.6)
+          ? [
+              withAgents(
+                name,
+                APPS.filter(() => chance(0.4))
+              ),
+            ]
+          : []
+      );
+
+    await show([withAgents("edge-2", ["codex"])]);
+    await until(isWorldOpen);
+    await press("Look");
+    giveCard(false);
+    await pick("Presets", "box-works");
+    await until(() => button("Try again") !== undefined);
+
+    let about = subjects();
+
+    const wrong = await Array.fromAsync({ length: 50 }, async () => {
+      const inputs = [
+        ...document.querySelectorAll<HTMLElement>(".look [data-of] input"),
+      ];
+
+      await settledStep(() => {
+        const input = inputs[int(inputs.length)];
+
+        input?.focus();
+        input?.click();
+      });
+
+      about = subjects().map((each, at) => each ?? about[at]);
+
+      const own = factoryLook.kept();
+
+      await show([...some(), machine("edge-4")]);
+
+      const isHeld = find(".look")?.contains(document.activeElement) === true;
+
+      const isSame = subjects().every(
+        (each, at) => each === undefined || each === about[at]
+      );
+
+      return isSame && isHeld && factoryLook.kept() === own
+        ? []
+        : [{ about, isHeld, now: subjects() }];
+    });
+
+    expect(wrong.flat()).toEqual([]);
   });
 
   test("writes at most 24 letters on the sign, and shows them as text", async () => {

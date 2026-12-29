@@ -59,8 +59,8 @@ const current = (html: string) =>
     .filter(({ attributes }) => attributes.get("aria-current") === "page")
     .map(({ attributes }) => attributes.get("href"));
 
-const links = (html: string) =>
-  elementsOf(html, "a").map(({ attributes }) => attributes.get("href"));
+const links = (html: string, selector = "a") =>
+  elementsOf(html, selector).map(({ attributes }) => attributes.get("href"));
 
 const countedLook = (looks: number) =>
   elementsOf(
@@ -84,7 +84,7 @@ describe("the sidebar", () => {
       "Needs a look",
       "Activity",
       "Machines",
-      "Dotfiles",
+      "Setups",
       "Factory",
       "Backups",
       "Storage",
@@ -117,7 +117,7 @@ describe("the sidebar", () => {
       "#/releases",
       "#/domains",
       "#/machines",
-      "#/dotfiles",
+      "#/setups",
       "#/agents",
       "#/backups",
       "#/storage",
@@ -193,7 +193,7 @@ describe("the sidebar", () => {
       <Sidebar {...shell} shortcut="Ctrl K" />
     );
 
-    expect(links(menu)).toEqual(links(sidebar));
+    expect(links(menu)).toEqual(links(sidebar, ".side-list:not([inert]) a"));
     expect(links(menu)).toEqual(links(nav({ kind: "overview" })));
     expect(menu).toContain("Checked 2s ago");
   });

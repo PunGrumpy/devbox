@@ -9,6 +9,12 @@ import type { Role } from "@/lib/roles";
 
 import { createModelHub } from "./search/page/model-hub";
 
+const sharedSchema = z.object({
+  setups: z.array(
+    z.object({ machines: z.array(z.object({ name: z.string() })) })
+  ),
+});
+
 interface Ask {
   readonly body?: unknown;
   readonly method: string;
@@ -32,6 +38,7 @@ const READS = [
   "projects",
   "record",
   "settings",
+  "setups",
 ].map((name) => ({ method: "GET", path: `/api/${name}` }));
 
 const PLACE = {
@@ -59,6 +66,13 @@ const FOR_OWNERS = [
     path: "/api/dotfiles/0123456789ab",
   },
   { method: "DELETE", path: "/api/dotfiles/0123456789ab" },
+  {
+    body: { keeps: [], machines: [], name: "made here too", things: [] },
+    method: "POST",
+    path: "/api/setups",
+  },
+  { body: {}, method: "PUT", path: "/api/setups/0123456789ab" },
+  { method: "DELETE", path: "/api/setups/0123456789ab" },
   { body: { name: "edge-20" }, method: "POST", path: "/api/enroll" },
   {
     body: { login: "octocat", role: "viewer" },
@@ -108,7 +122,9 @@ const FOR_OWNERS = [
 
 const SEARCHED = new Set([
   ...READS.flatMap(({ path: at }) =>
-    at === "/api/month" || at === "/api/dotfiles" ? [] : [`GET ${at}`]
+    ["/api/dotfiles", "/api/month", "/api/setups"].includes(at)
+      ? []
+      : [`GET ${at}`]
   ),
   ...[
     "backup-database",
@@ -370,6 +386,81 @@ describe("the hub the page is made against", () => {
       );
 
     expect(troubles).toEqual([["too-long"]]);
+  });
+
+  test.each([
+    "alone",
+    "busy",
+    "crowd",
+    "dozen",
+    "many",
+    "quiet",
+    "together",
+    "worst",
+    "yours",
+  ])(
+    "keeps every other machine of its %s data when one is removed",
+    async (data) => {
+      const headers = { cookie: `devbox-data=${data}` };
+
+      const names = async () => {
+        const response = await fetch(`${fake?.at}/api/machines`, { headers });
+        const { machines } = snapshotSchema.parse(await response.json());
+
+        return machines.map(({ name }) => name);
+      };
+
+      const remove = async (name: string) =>
+        await fetch(`${fake?.at}/api/machines/${encodeURIComponent(name)}`, {
+          headers,
+          method: "DELETE",
+        });
+
+      const before = await names();
+      const [first = ""] = before;
+
+      await remove(first);
+
+      expect(first).not.toBe("");
+      expect(await names()).toEqual(before.slice(1));
+
+      await remove("edge-7");
+
+      expect(await names()).toEqual(
+        before.slice(1).filter((name) => name !== "edge-7")
+      );
+    }
+  );
+
+  test("takes a machine that is removed out of its setup, and out of no other data's", async () => {
+    const shared = async (data: string) => {
+      const response = await fetch(`${fake?.at}/api/setups`, {
+        headers: { cookie: `devbox-data=${data}` },
+      });
+
+      const { setups } = sharedSchema.parse(await response.json());
+
+      return setups.map(({ machines }) => machines.map(({ name }) => name));
+    };
+
+    const [others, untouched] = [await shared("demo"), await shared("odd")];
+    const before = await shared("together");
+
+    const response = await fetch(`${fake?.at}/api/machines/laptop`, {
+      headers: { cookie: "devbox-data=together" },
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(204);
+
+    expect(before.flat()).toContain("laptop");
+    expect(await shared("together")).toEqual(
+      before.map((names) => names.filter((name) => name !== "laptop"))
+    );
+    expect([await shared("demo"), await shared("odd")]).toEqual([
+      others,
+      untouched,
+    ]);
   });
 
   test("answers with the status and the fields the real one answers with", async () => {

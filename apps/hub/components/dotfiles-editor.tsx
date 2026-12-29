@@ -12,7 +12,7 @@ import { saidFine } from "@/lib/dotfiles-draft";
 import { changeFile, changeSet, fileAt } from "@/lib/dotfiles-editing";
 import type { Editing } from "@/lib/dotfiles-editing";
 import { homePath, saysOf } from "@/lib/dotfiles-files";
-import { NEW_SET } from "@/lib/dotfiles-kept";
+import { isFirstVersion } from "@/lib/dotfiles-kept";
 import { drafts } from "@/lib/dotfiles-store";
 
 import { pathTrouble, visible } from "../../../packages/machine/src/dotfiles";
@@ -101,7 +101,7 @@ interface EditorProps {
  * after the last key, and at once when the editor or the page goes away.
  */
 export const Editor = ({ editing, onClose, onSave, path }: EditorProps) => {
-  const { base, canChange, content, devbox, edits, id } = editing;
+  const { base, canChange, content, devbox, edits, from } = editing;
   const own = fileAt(content.files, path);
   const was = fileAt(base.files, path)?.text;
   const start = own?.text ?? fileAt(devbox, path)?.text ?? "";
@@ -168,8 +168,10 @@ export const Editor = ({ editing, onClose, onSave, path }: EditorProps) => {
 
   const lines = useMemo(
     () =>
-      was === undefined || id === NEW_SET ? null : new Set(was.split("\n")),
-    [id, was]
+      was === undefined || isFirstVersion(from)
+        ? null
+        : new Set(was.split("\n")),
+    [from, was]
   );
 
   const bad = useMemo(
@@ -192,7 +194,7 @@ export const Editor = ({ editing, onClose, onSave, path }: EditorProps) => {
         title="No such file"
       >
         <p className="p-4 pt-2 text-sm wrap-anywhere">
-          {`${visible(homePath(path))} cannot be in a set: ${trouble}.`}
+          {`${visible(homePath(path))} cannot be in a setup: ${trouble}.`}
         </p>
       </DotDialog>
     );
@@ -204,14 +206,14 @@ export const Editor = ({ editing, onClose, onSave, path }: EditorProps) => {
     }
 
     return start === ""
-      ? "These dotfiles have no such file yet. Type, and they do."
+      ? "This setup has no such file yet. Type, and it does."
       : "This is devbox's own. What you change here is yours.";
   };
 
   return (
     <DotDialog
       beside={
-        isChanged && id !== NEW_SET ? (
+        isChanged && !isFirstVersion(from) ? (
           <span className="text-muted shrink-0 text-xs">Changed</span>
         ) : null
       }

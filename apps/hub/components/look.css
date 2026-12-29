@@ -9,7 +9,7 @@
 
   .look-head {
     position: sticky;
-    top: 0;
+    top: var(--bar);
     z-index: 1;
     display: flex;
     flex-shrink: 0;
@@ -24,7 +24,7 @@
     flex-direction: column;
     gap: 0.5rem;
     min-width: 0;
-    scroll-margin-block: 4rem 1rem;
+    scroll-margin-block: 1rem;
   }
 
   .look-title {
@@ -351,6 +351,15 @@
     }
   }
 
+  /* What the keyboard goes to stops under the head of the panel, and not behind. */
+  html:has(.factory[data-looking][data-beside]) {
+    scroll-padding-top: 3rem;
+
+    @media (width < 60rem) {
+      scroll-padding-top: 6.5rem;
+    }
+  }
+
   /* Over the panel the world stays in view as a person goes down it. */
   .factory[data-looking]:not([data-beside]) > .factory-side {
     position: sticky;
@@ -361,30 +370,67 @@
     background: var(--page);
   }
 
+  /* The bar of a narrow page covers the head of the floor, until the keyboard goes to that. */
+  @media (width < 60rem) {
+    .factory[data-looking]:not([data-beside])
+      > .factory-side:has(.factory-head :focus-visible) {
+      top: var(--bar);
+    }
+  }
+
+  /* Here it stops under both of them. */
   @media (width >= 40rem) {
-    .factory[data-looking]:not([data-beside]) .look-head {
-      top: 50vh;
+    html:has(.factory[data-looking]:not([data-beside])) {
+      scroll-padding-top: calc(50vh + 3rem);
+    }
+
+    .factory[data-looking]:not([data-beside]) {
+      .look-head {
+        top: 50vh;
+      }
+
+      .look-part {
+        scroll-margin-block: 0;
+      }
     }
   }
 
   /* On a phone the panel is a sheet over the lower half, and stands on the keyboard while that is up. */
   @media (width < 40rem) {
+    /* The floor and the sheet fill the page, so the floor goes once the keyboard is past both. */
+    html:has(.factory[data-looking]) {
+      scroll-padding-bottom: 50svh;
+    }
+
+    .factory[data-looking] {
+      padding-bottom: 50svh;
+
+      &:has(> :not(.factory-side, .look) :focus-visible) > .factory-side {
+        position: static;
+      }
+    }
+
     .look {
       position: fixed;
       inset: auto 0 var(--under, 0);
       z-index: 20;
       max-height: calc(var(--view, 100svh) / 2);
       padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
+      scroll-padding-block: 3.75rem 1rem;
       overflow-y: auto;
       overscroll-behavior: contain;
       background: var(--surface);
       border-top: 1px solid var(--line);
       border-top-left-radius: var(--radius-card);
       border-top-right-radius: var(--radius-card);
-      animation: look-rises var(--speed-drawer) var(--ease-drawer);
+
+      @media (prefers-reduced-motion: no-preference) {
+        animation: look-rises var(--speed-drawer) var(--ease-drawer);
+      }
     }
 
     .look-head {
+      top: 0;
       height: 3rem;
       padding-inline: 1rem;
       margin: 0 -1rem -1rem;

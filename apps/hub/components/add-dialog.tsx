@@ -9,7 +9,7 @@ import { AddToken } from "@/components/agent-tokens";
 import { BackupSetup } from "@/components/backup-setup";
 import { SystemMark } from "@/components/brand";
 import { ConnectCloudflare } from "@/components/cloudflare";
-import { Progress, useCopying } from "@/components/copy-setup";
+import { Progress, useCopying } from "@/components/copy-progress";
 import { DatabaseForm } from "@/components/database-form";
 import { ACTION, CardFoot, PRIMARY, SMALL_ACTION } from "@/components/frame";
 import { TEXT_LINK, ToolSearch } from "@/components/list";

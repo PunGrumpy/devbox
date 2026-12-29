@@ -18,7 +18,7 @@ import {
   sizeText,
 } from "@/lib/dotfiles-files";
 import type { FileRow } from "@/lib/dotfiles-files";
-import { NEW_SET } from "@/lib/dotfiles-kept";
+import { isFirstVersion } from "@/lib/dotfiles-kept";
 import { readDropped } from "@/lib/dotfiles-start";
 import type { Dropped } from "@/lib/dotfiles-start";
 import { hrefOf, router } from "@/lib/route";
@@ -48,7 +48,7 @@ const Row = ({
   },
 }: RowProps) => {
   const says = saysOf(path);
-  const mark = editing.id === NEW_SET ? null : MARKS[standing];
+  const mark = isFirstVersion(editing.from) ? null : MARKS[standing];
   const isGone = standing === "gone";
 
   const name = (

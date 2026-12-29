@@ -5,6 +5,7 @@ import type { Target } from "@/world/engine/sight";
 
 import { namedAccounts } from "../dev/t3-work";
 import { button, press } from "./support/buttons";
+import { errorsIn } from "./support/errors";
 import {
   cards,
   find,
@@ -158,6 +159,25 @@ describe("the world on the Factory page", () => {
     await press("Done");
     expect(document.activeElement).toBe(button("Try again") ?? null);
     expect(document.querySelectorAll("[data-row]")).toHaveLength(4);
+  });
+
+  test("goes away with the same line when it breaks while it is drawn, and comes back on Try again", async () => {
+    await show();
+    await until(isWorldOpen);
+
+    const errors = await errorsIn(async () => {
+      cards.at(-1)?.breaks();
+      await until(() => button("Try again") !== undefined);
+    });
+
+    expect(errors).toHaveLength(1);
+    expect(said(".factory-side")).toBe(
+      "FloorThis browser cannot draw it now.Try againHide floor"
+    );
+    expect(document.querySelectorAll("[data-row]")).toHaveLength(4);
+    await press("Try again");
+    await until(isWorldOpen);
+    expect(button("Try again")).toBeUndefined();
   });
 
   test("leaves nothing on the graphics card, however often a person opens the page", async () => {

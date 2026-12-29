@@ -5,6 +5,7 @@ import { addMachine } from "./search/add-machine";
 import { command } from "./search/command";
 import { log } from "./search/log";
 import { setup } from "./search/setup";
+import { sidebar } from "./search/sidebar";
 import { store } from "./search/store";
 import { views } from "./search/views";
 import { worldOf } from "./search/world";
@@ -25,6 +26,10 @@ describe("whatever order things happen in", () => {
 
   test("a run's log shows each line once, in order", async () => {
     expect(await foundBy(log, seedsFrom(30))).toEqual([]);
+  });
+
+  test("the sidebar stands where it was put, and comes over the page only for a mouse that rests", async () => {
+    expect(await foundBy(sidebar, seedsFrom(300))).toEqual([]);
   });
 
   test("the command to paste holds only the words the page means", async () => {

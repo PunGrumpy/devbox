@@ -11,7 +11,7 @@ import { createWatch } from "@/world/engine/watch";
 
 /** What a world tells the page it is on. */
 export interface Told {
-  /** The world cannot be drawn, or the graphics card is gone and did not come back. */
+  /** The world cannot be drawn any more: it broke, or the graphics card is gone and did not come back. */
   readonly onFail: () => void;
   readonly onOver: (target: Target | null) => void;
   readonly onPick: (target: Target | null) => void;
@@ -34,6 +34,8 @@ const LONGEST = 0.1;
 const COMES_BACK_MS = 8000;
 const SHARPEST = 2;
 
+const NOBODY = { walks: new Set<string>() } satisfies Change;
+
 const both = (one: Change, other: Change) =>
   one === "cut" || other === "cut"
     ? "cut"
@@ -48,16 +50,26 @@ const painted = async () => {
   await promise;
 };
 
-/** What a world opens with. */
-export interface Start {
+interface Picture {
   readonly choices: Choices;
-  readonly lit: Lit;
   readonly scene: Scene;
+}
+
+/** What a world opens with. */
+export interface Start extends Picture {
+  readonly lit: Lit;
+}
+
+interface Asked extends Picture {
+  readonly change: Change;
 }
 
 /**
  * Opens the world of `skin` in `holder`, under the names the page has there. It draws only while it is
  * in view, in a `page` that is not hidden. It throws where the browser has no graphics to draw with.
+ *
+ * What was asked for last and what is drawn are two values, and each picture starts by making the second
+ * the first. So a change is not lost at any moment, also while the fonts or the shaders are on their way.
  */
 export const openWorld = <Own extends Layout>(
   skin: Skin<Own>,
@@ -77,7 +89,10 @@ export const openWorld = <Own extends Layout>(
 
   const closing = new AbortController();
   const { signal } = closing;
-  let { choices, lit } = start;
+  let { lit } = start;
+  let asked: Asked = { ...start, change: "cut" };
+  let ready = asked;
+  let drawn: Asked | null = null;
   let isLost = false;
   let isOpen = false;
   let isSeen = true;
@@ -90,7 +105,6 @@ export const openWorld = <Own extends Layout>(
   let sharpness = 1;
   let size = { high: 0, wide: 0 };
   let waited = 0;
-  let wanted: { change: Change; scene: Scene } | null = null;
 
   const run = createRun(skin, holder, start, (target) => {
     canvas.style.cursor = target === null ? "" : "pointer";
@@ -115,9 +129,28 @@ export const openWorld = <Own extends Layout>(
     }
   });
 
+  const catchUp = () => {
+    if (drawn === null || drawn === ready) {
+      return;
+    }
+
+    const { choices, scene } = drawn;
+
+    drawn = ready;
+
+    if (ready.scene !== scene) {
+      run.show(ready.scene, ready.change);
+    }
+
+    if (ready.choices !== choices) {
+      run.dress(ready.choices);
+    }
+  };
+
   const draw = (dt: number) => {
     const begun = performance.now();
 
+    catchUp();
     run.draw(dt);
 
     const own = performance.now() - begun;
@@ -145,9 +178,7 @@ export const openWorld = <Own extends Layout>(
     wake();
   };
 
-  const frame = (at: number) => {
-    raf = 0;
-
+  const goOn = (at: number) => {
     if (!canDraw()) {
       last = null;
 
@@ -185,16 +216,47 @@ export const openWorld = <Own extends Layout>(
     }
   };
 
-  const apply = () => {
-    if (signal.aborted || wanted === null || !isOpen) {
-      return;
+  const trying = async (work: () => Promise<void> | void) => {
+    try {
+      await work();
+    } catch (error) {
+      if (!signal.aborted) {
+        isOpen = false;
+        reportError(error);
+        fail();
+      }
+    }
+  };
+
+  const frame = (at: number) => {
+    raf = 0;
+    void trying(() => {
+      goOn(at);
+    });
+  };
+
+  const since = (change: Change) => {
+    if (!isOpen) {
+      return "cut";
     }
 
-    const { change, scene } = wanted;
+    return asked === drawn ? change : both(asked.change, change);
+  };
 
-    wanted = null;
-    run.show(scene, change);
-    touch();
+  const ask = async (
+    next: Partial<Picture>,
+    change: Change,
+    ...others: readonly Promise<void>[]
+  ) => {
+    const own = { ...asked, ...next, change: since(change) };
+
+    asked = own;
+    await Promise.all([skin.ready(own.scene, own.choices), ...others]);
+
+    if (!signal.aborted && asked === own) {
+      ready = own;
+      touch();
+    }
   };
 
   const measure = () => {
@@ -216,17 +278,15 @@ export const openWorld = <Own extends Layout>(
   };
 
   const begin = async () => {
-    await skin.ready(start.scene, choices);
+    await skin.ready(start.scene, start.choices);
 
     if (signal.aborted) {
       return;
     }
 
-    const { scene } = wanted ?? start;
-
-    wanted = null;
     measure();
-    run.open(scene, choices);
+    drawn = ready;
+    run.open(ready.scene, ready.choices);
     run.draw(0);
     await renderer.compileAsync(run.root, run.camera);
 
@@ -238,18 +298,9 @@ export const openWorld = <Own extends Layout>(
     }
   };
 
-  const tryBegin = async () => {
-    try {
-      await begin();
-    } catch (error) {
-      if (!signal.aborted) {
-        reportError(error);
-        fail();
-      }
-    }
-  };
-
-  const sizes = new ResizeObserver(measure);
+  const sizes = new ResizeObserver(() => {
+    void trying(measure);
+  });
 
   const views = new IntersectionObserver((entries) => {
     isSeen = entries.at(-1)?.isIntersecting ?? true;
@@ -334,21 +385,13 @@ export const openWorld = <Own extends Layout>(
 
   sizes.observe(holder);
   views.observe(holder);
-  void tryBegin();
+  void trying(begin);
 
   return {
     close,
     dress: async (next: Choices) => {
-      if (next === choices) {
-        return;
-      }
-
-      choices = next;
-      await Promise.all([skin.ready((wanted ?? start).scene, next), painted()]);
-
-      if (!signal.aborted && choices === next) {
-        run.dress(next);
-        touch();
+      if (next !== asked.choices) {
+        await ask({ choices: next }, NOBODY, painted());
       }
     },
     light: (next: Lit) => {
@@ -370,12 +413,7 @@ export const openWorld = <Own extends Layout>(
       touch();
     },
     show: async (scene: Scene, change: Change) => {
-      wanted = {
-        change: wanted === null ? change : both(wanted.change, change),
-        scene,
-      };
-      await skin.ready(scene, choices);
-      apply();
+      await ask({ scene }, change);
     },
   };
 };

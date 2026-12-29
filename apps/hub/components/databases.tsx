@@ -79,7 +79,7 @@ interface RowProps {
 
 const RowView = ({ database, machine, now }: RowProps) => (
   <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
-    <td>
+    <td data-narrow="name">
       <RowName
         href={hrefOf({
           kind: "database",
@@ -91,10 +91,10 @@ const RowView = ({ database, machine, now }: RowProps) => (
         name={database.name}
       />
     </td>
-    <td>
+    <td data-narrow="state">
       <DatabaseStandingText database={database} />
     </td>
-    <td>
+    <td className="@max-[40rem]:pl-7" data-narrow="about">
       <Clipped className="max-w-40">{engineText(database)}</Clipped>
     </td>
     <td>
@@ -103,7 +103,7 @@ const RowView = ({ database, machine, now }: RowProps) => (
     <td>
       <Projects projects={database.projects} />
     </td>
-    <td className="w-full">
+    <td className="@min-[40rem]:w-full" data-narrow="fact">
       <span className="flex items-center gap-2">
         {machine === null ? null : <SystemMark machine={machine} />}
         <Clipped className="max-w-[max(7rem,min(12rem,14cqw))]">

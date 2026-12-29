@@ -117,10 +117,10 @@ export const anchorOf = (name: string) => `machine-${name}`;
 /** A page only some hubs have, or something only some roles make. */
 export type Offer =
   | "backup-setup"
-  | "copy-setup"
   | "new-database"
   | "new-machine"
   | "new-project"
+  | "new-setup"
   | "projects";
 
 export type Offers = ReadonlySet<Offer>;
@@ -154,8 +154,8 @@ export const offersOf = (
     has.add("backup-setup");
   }
 
-  if (may(role, "copy")) {
-    has.add("copy-setup");
+  if (may(role, "add-setup")) {
+    has.add("new-setup");
   }
 
   return has satisfies Offers;
@@ -235,20 +235,18 @@ const PAGES: readonly Page[] = [
     to: { kind: "provision" },
   },
   {
-    excerpt: "Give one machine the agents, apps, tools and skills of another.",
-    keywords: [
-      "sync",
-      "clone",
-      "same",
-      "mirror",
-      "move",
-      "accounts",
-      "sign in",
-      "like",
-    ],
-    offer: "copy-setup",
-    title: "Copy a setup",
-    to: { kind: "copy-setup" },
+    excerpt:
+      "What your machines share: accounts, skills, apps, tools and files.",
+    keywords: ["share", "link", "sync", "same", "mirror", "copy"],
+    title: "Setups",
+    to: { kind: "setups" },
+  },
+  {
+    excerpt: "Pick which machines share one setup, and what each gets.",
+    keywords: ["copy", "clone", "link", "share", "sync", "move", "like"],
+    offer: "new-setup",
+    title: "New setup",
+    to: { kind: "setup-form" },
   },
   {
     excerpt: "What you deploy, where it runs and what visitors get.",
@@ -300,8 +298,17 @@ const PAGES: readonly Page[] = [
   },
   {
     excerpt: "Your shell, prompt and Git files, and which machine has them.",
-    keywords: ["aliases", "git", "prompt", "shell", "starship", "tmux", "zsh"],
-    title: "Dotfiles",
+    keywords: [
+      "aliases",
+      "dotfiles",
+      "git",
+      "prompt",
+      "shell",
+      "starship",
+      "tmux",
+      "zsh",
+    ],
+    title: "Files of a setup",
     to: { kind: "dotfiles" },
   },
   {
@@ -414,8 +421,8 @@ const PAGES: readonly Page[] = [
     to: { kind: "settings", section: "profile" },
   },
   {
-    excerpt: "Light, dark or as your system has it.",
-    keywords: ["settings", "theme", "dark", "light", "mode", "sidebar"],
+    excerpt: "Light or dark, and which pages the sidebar lists.",
+    keywords: ["settings", "theme", "dark", "light", "mode", "sidebar", "hide"],
     title: "Appearance",
     to: { kind: "settings", section: "appearance" },
   },

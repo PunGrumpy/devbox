@@ -1,10 +1,11 @@
 import "./look.css";
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useReducer, useRef } from "react";
 import type { RefObject } from "react";
 
 import { hub } from "@/components/factory-hub";
 import { HandsProvider, useHandsOn } from "@/components/look-hands";
 import { Choices, Part, Segments } from "@/components/look-parts";
+import { cameBack, LIGHTS } from "@/components/look-words";
 import {
   CastPart,
   MachinesPart,
@@ -47,16 +48,6 @@ const Card = ({ isOwn, now, preset: { id, look, name } }: CardProps) => {
     </>
   );
 };
-
-const LIGHTS = [
-  { id: "page", name: "As the page" },
-  { id: "clock", name: "By the clock" },
-  { id: "day", name: "Day" },
-  { id: "night", name: "Night" },
-] as const satisfies readonly {
-  readonly id: FactoryLook["light"];
-  readonly name: string;
-}[];
 
 interface PanelProps {
   /** What a person pressed in the world last. */
@@ -104,7 +95,7 @@ const isUndo = ({ ctrlKey, key, metaKey, shiftKey, target }: KeyboardEvent) =>
 
 const usePanelKeys = (onDone: () => void, onUndo: () => void) => {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing) {
+    if (event.defaultPrevented || event.isComposing || hub().isOver()) {
       return;
     }
 
@@ -177,6 +168,11 @@ const useKeyboardRoom = (panel: RefObject<HTMLElement | null>) => {
   }, [panel]);
 };
 
+interface Said {
+  readonly at: number;
+  readonly words: string;
+}
+
 interface LookPanelProps extends PanelProps {
   camera: Camera;
   /** The id by which the button that opens this names it. */
@@ -200,7 +196,12 @@ export const LookPanel = ({
   const { SMALL_ACTION } = hub();
   const heading = useId();
   const panel = useRef<HTMLElement>(null);
-  const [said, setSaid] = useState("");
+
+  const [said, say] = useReducer(
+    ({ at }: Said, words: string) => ({ at: at + 1, words }),
+    { at: 0, words: "" }
+  );
+
   const { canUndo, kept } = useKeptLook();
   const { hands, on } = useHandsOn(camera);
   const base = baseOf(kept);
@@ -208,9 +209,11 @@ export const LookPanel = ({
 
   const onUndo = () => {
     if (canUndo) {
+      const was = factoryLook.kept();
+
       factoryLook.undo();
       camera.go(null);
-      setSaid("The last change is taken back.");
+      say(cameBack(was, factoryLook.kept()));
     }
   };
 
@@ -218,7 +221,7 @@ export const LookPanel = ({
     if (isOwn) {
       factoryLook.choose(base.look);
       camera.go(null);
-      setSaid(`Back to ${base.name}. Undo takes that back.`);
+      say(`Back to ${base.name}. Undo takes that back.`);
     }
   };
 
@@ -276,13 +279,18 @@ export const LookPanel = ({
             Done
           </button>
         </span>
-        <output className="sr-only">{said}</output>
+        <output className="sr-only">
+          <span key={said.at}>{said.words}</span>
+        </output>
       </header>
       <HandsProvider value={hands}>
         <Choices
           className="look-presets"
           label="Presets"
           lookWith={(_look, { look }) => look}
+          nameOf={({ id: preset, name }) =>
+            isOwn && preset === base.id ? `${name}, yours` : name
+          }
           options={PRESETS}
           picked={base.id}
           step="preset"

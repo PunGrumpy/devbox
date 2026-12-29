@@ -26,26 +26,38 @@ export const freeName = (
   return names.find((name) => !isTaken(name)) ?? first;
 };
 
-/** Starts a set the hub does not have yet, with `content` in it. */
+const someOf = (words: readonly string[]) =>
+  words.length === 0 ? null : words;
+
+/**
+ * Starts the files of the setup `id` with what `content` holds, or a set the hub does not have yet. A
+ * setup has its name and its lists already, so it takes the files alone.
+ */
 export const startSet = (
   drafts: Drafts,
-  { agents, files, name, skills, tools }: Content,
-  what: string | null
+  id: string,
+  { agents, files, name, skills, tools }: Content
 ) => {
-  drafts.set(NEW_SET, {
-    from: null,
-    edits: {
-      ...NO_EDITS,
-      name,
-      what,
-      agents: agents.length === 0 ? null : agents,
-      files: new Map(
-        files.map(({ path, runs, text }) => [path, { runs, text }])
-      ),
-      skills: skills.length === 0 ? null : skills,
-      tools: tools.length === 0 ? null : tools,
-    },
-  });
+  const own = new Map(
+    files.map(({ path, runs, text }) => [path, { runs, text }])
+  );
+
+  drafts.set(
+    id,
+    id === NEW_SET
+      ? {
+          edits: {
+            ...NO_EDITS,
+            name,
+            agents: someOf(agents),
+            files: own,
+            skills: someOf(skills),
+            tools: someOf(tools),
+          },
+          from: null,
+        }
+      : { edits: { ...NO_EDITS, files: own }, from: 0 }
+  );
 };
 
 const PLACES: ReadonlyMap<string, string> = new Map([

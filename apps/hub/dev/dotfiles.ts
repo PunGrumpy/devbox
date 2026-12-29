@@ -23,12 +23,14 @@ import type {
   DotSet,
   Trouble,
 } from "../../../packages/machine/src/dotfiles";
-import { DATASETS, datasetOf } from "./datasets";
+import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
-import { DEVBOX_SET, shelfOf, versionOf } from "./dotfiles-sets";
-import type { Has, Named, Shelf, Version } from "./dotfiles-sets";
+import { DEVBOX_SET, versionOf } from "./dotfiles-sets";
+import type { Has, Version } from "./dotfiles-sets";
 import type { FakeMachine, Snapshot } from "./fake-hub";
 import { refuse } from "./refuse";
+import { isShared, listsIn, noted, putShelf, rowsOf, shelfIn } from "./shelves";
+import type { Kept, Shelved } from "./shelves";
 import { hasStoreKey, NO_STORE_KEY } from "./store-key";
 
 const HTTP_CREATED = 201;
@@ -42,10 +44,6 @@ const HTTP_UNAVAILABLE = 503;
 
 const HUB_KEY = "made-up-key-of-the-hub-0000000000000000000A";
 const CODE_MS = 10 * 60 * 1000;
-
-const shelves = new Map<Dataset, Shelf>(
-  DATASETS.map((dataset) => [dataset, shelfOf(dataset)])
-);
 
 interface Coded {
   readonly dataset: Dataset;
@@ -132,7 +130,7 @@ const bodyOf = async (request: Request) => {
   }
 };
 
-const versionIn = (sets: readonly Named[], id: string, n: string) => {
+const versionIn = (sets: readonly Kept[], id: string, n: string) => {
   const held = [...sets, DEVBOX_SET].find((set) => set.id === id);
 
   if (held === undefined) {
@@ -148,18 +146,15 @@ const versionIn = (sets: readonly Named[], id: string, n: string) => {
 
 const NO_LISTS = { agents: [], skills: [], tools: [] } satisfies DotLists;
 
-const listsOf = ({ lists, versions }: Named) =>
-  lists ?? versions[0]?.set ?? NO_LISTS;
-
-const givenOf = (named: Named, { set }: Version) => {
-  const { agents, skills, tools } = listsOf(named);
-
-  return { agents, skills, tools, files: set.files } satisfies DotSet;
-};
+const givenOf = (
+  named: Kept,
+  { set }: Version,
+  machine: string | null = null
+) => ({ ...listsIn(named, machine), files: set.files }) satisfies DotSet;
 
 const wholeOf = async (
   { files, ...body }: Adding | Changing,
-  sets: readonly Named[]
+  sets: readonly Kept[]
 ) => {
   const {
     agents = [],
@@ -238,7 +233,7 @@ const secretsAsked = (
     )
   );
 
-const notFit = (set: DotSet, body: Adding | Changing, was: Named | null) => {
+const notFit = (set: DotSet, body: Adding | Changing, was: Kept | null) => {
   const name = body.name ?? was?.name ?? "";
   const troubles = troublesIn(set, name, body.what);
   const [trouble] = troubles;
@@ -268,7 +263,7 @@ const notFit = (set: DotSet, body: Adding | Changing, was: Named | null) => {
   );
 };
 
-const bytesOf = (sets: readonly Named[]) =>
+const bytesOf = (sets: readonly Kept[]) =>
   new Set(
     sets.flatMap(({ versions }) =>
       versions.flatMap(({ set }) => set.files.map(({ text }) => text))
@@ -277,7 +272,7 @@ const bytesOf = (sets: readonly Named[]) =>
     .values()
     .reduce((sum, text) => sum + Buffer.byteLength(text), 0);
 
-const noRoom = (sets: readonly Named[], saved: Named, isNew: boolean) => {
+const noRoom = (sets: readonly Kept[], saved: Kept, isNew: boolean) => {
   if (isNew && sets.length >= MAX_SETS) {
     return `This hub keeps ${MAX_SETS} sets of dotfiles at most. Remove one first.`;
   }
@@ -301,9 +296,9 @@ const hashOfFiles = async ({ files }: DotSet) =>
   await hashOf(await manifestOf({ ...NO_LISTS, files }));
 
 const withVersion = async (
-  was: Named | null,
+  was: Kept | null,
   version: Version,
-  { machines }: Shelf
+  { machines }: Shelved
 ) => {
   const versions = was?.versions ?? [];
   const [newest] = versions;
@@ -325,7 +320,7 @@ const withVersion = async (
   ];
 };
 
-const sentIn = async (request: Request, was: Named | null) => {
+const sentIn = async (request: Request, was: Kept | null) => {
   const sent = await bodyOf(request);
 
   const body =
@@ -344,7 +339,7 @@ const sentIn = async (request: Request, was: Named | null) => {
   );
 };
 
-const mayNot = (request: Request, was: Named | null) => {
+const mayNot = (request: Request, was: Kept | null) => {
   if (!hasStoreKey(request)) {
     return refuse(HTTP_UNAVAILABLE, NO_STORE_KEY);
   }
@@ -352,9 +347,13 @@ const mayNot = (request: Request, was: Named | null) => {
   return was?.id === DEVBOX_SET.id ? refuse(HTTP_CONFLICT, READ_ONLY) : null;
 };
 
-const newerThan = (body: Adding | Changing, newest: Version | undefined) =>
-  newest === undefined || !("from" in body) || body.from === newest.n
-    ? null
+const newerThan = (body: Adding | Changing, newest: Version | undefined) => {
+  if (!("from" in body) || body.from === (newest?.n ?? 0)) {
+    return null;
+  }
+
+  return newest === undefined
+    ? refuse(HTTP_NOT_FOUND, NO_SET)
     : Response.json(
         {
           error: `Nothing was saved. ${newest.by ?? "Somebody"} saved version ${newest.n} since you started.`,
@@ -362,12 +361,13 @@ const newerThan = (body: Adding | Changing, newest: Version | undefined) =>
         },
         { status: HTTP_CONFLICT }
       );
+};
 
 const saved = async (
   set: DotSet,
   body: Adding | Changing,
-  was: Named | null,
-  shelf: Shelf
+  was: Kept | null,
+  shelf: Shelved
 ) => {
   const { files, ...lists } = set;
 
@@ -381,22 +381,34 @@ const saved = async (
     }
   );
 
+  const name = body.name ?? was?.name ?? "";
+  const versions = await withVersion(was, version, shelf);
+
+  if (was === null) {
+    return { lists, name, versions, id: newId() } satisfies Kept;
+  }
+
+  const rows = rowsOf(was);
+
   return {
-    id: was?.id ?? newId(),
-    lists: was === null ? lists : listsOf(was),
-    name: body.name ?? was?.name ?? "",
-    versions: await withVersion(was, version, shelf),
-  } satisfies Named;
+    name,
+    versions,
+    id: was.id,
+    setup:
+      name === was.name
+        ? rows
+        : noted(rows, { by: "made-up-user", machines: [], what: { name } }),
+  } satisfies Kept;
 };
 
-const kept = (request: Request, shelf: Shelf, made: Named, isNew: boolean) => {
+const kept = (request: Request, shelf: Shelved, made: Kept, isNew: boolean) => {
   const why = noRoom(shelf.sets, made, isNew);
 
   if (why !== null) {
     return refuse(HTTP_CONFLICT, why);
   }
 
-  shelves.set(datasetOf(request), {
+  putShelf(datasetOf(request), {
     ...shelf,
     sets: isNew
       ? [...shelf.sets, made]
@@ -411,7 +423,7 @@ const kept = (request: Request, shelf: Shelf, made: Named, isNew: boolean) => {
   );
 };
 
-const save = async (request: Request, shelf: Shelf, was: Named | null) => {
+const save = async (request: Request, shelf: Shelved, was: Kept | null) => {
   const body = await sentIn(request, was);
 
   if (body instanceof Response) {
@@ -437,7 +449,7 @@ const save = async (request: Request, shelf: Shelf, was: Named | null) => {
   );
 };
 
-const listing = (request: Request, { machines, sets }: Shelf) =>
+const listing = (request: Request, { machines, sets }: Shelved) =>
   Response.json({
     canSave: hasStoreKey(request),
     machines: [...machines]
@@ -450,12 +462,11 @@ const listing = (request: Request, { machines, sets }: Shelf) =>
       }))
       .toSorted((a, b) => (a.name < b.name ? -1 : 1)),
     sets: [
-      ...sets.map(({ id, name, versions }) => ({
-        id,
-        name,
-        kind: "own",
-        versions: versions.map(shownVersion),
-      })),
+      ...sets.flatMap(({ id, name, versions }) =>
+        versions.length === 0
+          ? []
+          : [{ id, name, kind: "own", versions: versions.map(shownVersion) }]
+      ),
       {
         id: DEVBOX_SET.id,
         kind: "devbox",
@@ -467,7 +478,7 @@ const listing = (request: Request, { machines, sets }: Shelf) =>
 
 const oneVersion = (
   request: Request,
-  { sets }: Shelf,
+  { sets }: Shelved,
   [id = "", n = "", what]: readonly string[]
 ) => {
   const wanted = what === undefined ? "GET" : "POST";
@@ -507,7 +518,7 @@ const oneVersion = (
   );
 };
 
-const oneSet = async (request: Request, shelf: Shelf, id: string) => {
+const oneSet = async (request: Request, shelf: Shelved, id: string) => {
   const { method } = request;
 
   if (method !== "PUT" && method !== "DELETE") {
@@ -528,9 +539,19 @@ const oneSet = async (request: Request, shelf: Shelf, id: string) => {
     return refuse(HTTP_CONFLICT, READ_ONLY);
   }
 
-  shelves.set(datasetOf(request), {
+  if (was.versions.length === 0) {
+    return refuse(HTTP_NOT_FOUND, NO_SET);
+  }
+
+  putShelf(datasetOf(request), {
     ...shelf,
-    sets: shelf.sets.filter((set) => set !== was),
+    sets: shelf.sets.flatMap((set) => {
+      if (set !== was) {
+        return [set];
+      }
+
+      return isShared(was) ? [{ ...was, versions: [] }] : [];
+    }),
   });
 
   for (const [code, coded] of codes) {
@@ -547,7 +568,7 @@ const oneSet = async (request: Request, shelf: Shelf, id: string) => {
  * in memory, so a save lasts until the fake hub stops.
  */
 export const dotfilesRoute = async (request: Request, ...path: string[]) => {
-  const shelf = shelves.get(datasetOf(request)) ?? shelfOf("empty");
+  const shelf = shelfIn(datasetOf(request));
   const [id, n] = path;
 
   if (id === undefined) {
@@ -604,7 +625,7 @@ export const takeDotfiles = async (request: Request) => {
   }
 
   const { dataset, id, n } = coded;
-  const shelf = shelves.get(dataset) ?? shelfOf("empty");
+  const shelf = shelfIn(dataset);
   const found = versionIn(shelf.sets, id, String(n));
 
   if (found instanceof Response) {
@@ -612,11 +633,11 @@ export const takeDotfiles = async (request: Request) => {
   }
 
   const { held, version } = found;
-  const set = givenOf(held, version);
+  const set = givenOf(held, version, machine ?? null);
   const hash = await hashOf(await manifestOf(set));
 
   if (machine !== undefined) {
-    shelves.set(dataset, {
+    putShelf(dataset, {
       ...shelf,
       machines: new Map(shelf.machines).set(machine, hadBy(id, version, hash)),
     });
@@ -647,7 +668,7 @@ const isTold = ({ host, state }: FakeMachine) =>
 export const withDotfiles = (dataset: Dataset, shown: Snapshot) => ({
   ...shown,
   machines: shown.machines.map((machine) => {
-    const has = shelves.get(dataset)?.machines.get(machine.name);
+    const has = shelfIn(dataset).machines.get(machine.name);
 
     return isTold(machine)
       ? { ...machine, dotfiles: has === undefined ? null : saysOf(has) }

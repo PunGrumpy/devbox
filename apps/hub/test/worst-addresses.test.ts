@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { DATASETS } from "../dev/datasets";
 import { addressIn } from "./browser/steps";
-import { ADDRESSES } from "./browser/words";
+import { ADDRESSES, SETUPS } from "./browser/words";
 
 const LONG_MACHINE =
   "ci-runner-prod-eu-west-1-arm64-graviton4-ultra-large-0001.corp";
@@ -32,6 +32,13 @@ describe("the address a bot opens", () => {
       for (const address of ADDRESSES) {
         expect(addressIn(dataset, address)).toBe(address);
       }
+    }
+  );
+
+  test.each(SETUPS)(
+    "of a setup is that of its own data: $at in $data",
+    ({ at, data }) => {
+      expect(addressIn(data, at)).toBe(at);
     }
   );
 });

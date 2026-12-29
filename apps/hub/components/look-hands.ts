@@ -1,4 +1,4 @@
-import { createContext, use, useMemo, useRef } from "react";
+import { createContext, use, useEffect, useMemo, useRef } from "react";
 import type { FocusEvent, PointerEvent } from "react";
 
 import type { Camera } from "@/components/use-looking";
@@ -34,15 +34,32 @@ export const useHands = () => {
   return hands;
 };
 
-/** What a thing in the panel needs on it, for the camera to go back once a person is done there. */
-export const useLeaving = () => {
+/**
+ * What a part of the panel needs on it, for the camera to go back once a person is done there. The part
+ * takes the keyboard itself where what had that is gone, so that the next key changes nothing.
+ */
+export const usePart = () => {
   const { leave } = useHands();
+  const hasKeys = useRef(false);
+  const ref = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (hasKeys.current && document.activeElement === document.body) {
+      ref.current?.focus({ preventScroll: true });
+    }
+  });
 
   return {
+    ref,
+    tabIndex: -1,
     onBlur: ({ currentTarget, relatedTarget }: FocusEvent<HTMLElement>) => {
       if (!currentTarget.contains(relatedTarget)) {
+        hasKeys.current = false;
         leave();
       }
+    },
+    onFocus: () => {
+      hasKeys.current = true;
     },
     onPointerLeave: ({ pointerType }: PointerEvent<HTMLElement>) => {
       if (pointerType === "mouse") {

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 
 const SOURCES = ["../app/", "../components/"].flatMap((folder) => {
@@ -46,4 +46,32 @@ test("a finger's press paints what the pointer's hover does", () => {
   expect(hover.slice(0, hover.indexOf("\n}"))).toMatch(
     /\(pointer: coarse\) \{\s*&:active \{\s*@slot;/u
   );
+});
+
+const utility = (name: string) => {
+  const css = SOURCES.find((each) => each.name === "globals.css")?.text ?? "";
+  const from = css.slice(css.indexOf(`@utility ${name} `));
+
+  return from.slice(0, from.indexOf("\n}"));
+};
+
+describe("a row of the sidebar that is held", () => {
+  const sidebar =
+    SOURCES.find(({ name }) => name === "sidebar.tsx")?.text ?? "";
+
+  test("looks like the current one, which looks like the others for as long", () => {
+    expect(sidebar).toContain("hover:bg-fg/4 lit ");
+    expect(utility("lit")).toMatch(
+      /\(pointer: fine\) \{\s*&:is\(:active:hover, nav:not\(:has\(a:active:hover\)\) \[aria-current\]\)/u
+    );
+    expect(utility("lit")).toMatch(
+      /not \(pointer: fine\) \{\s*&:is\(:active, nav:not\(:has\(a:active\)\) \[aria-current\]\)/u
+    );
+  });
+
+  test("goes with no picture of its link under a mouse that slides off it", () => {
+    expect(sidebar.match(/<PageLink/gu)?.length).toBe(
+      sidebar.match(/draggable=\{false\}/gu)?.length ?? 0
+    );
+  });
 });

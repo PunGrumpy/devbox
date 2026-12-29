@@ -11,8 +11,9 @@ import type { Lit } from "@/world/engine/run";
 import { nightMarket } from "@/world/market";
 import { sceneOf, walksOf } from "@/world/scene";
 
+import { errorsIn } from "./support/errors";
 import { crowdOn, factsOf, taskOn } from "./support/facts";
-import { graphicsCard } from "./support/graphics-card";
+import { BROKE, graphicsCard } from "./support/graphics-card";
 import { atWork, thread } from "./support/work";
 import { SKINS, TOWNS } from "./support/worlds";
 
@@ -165,6 +166,37 @@ describe.each(SKINS)("%s on a graphics card that is shared", (_, skin) => {
     expect(taken).toEqual(taken.map(() => [0, true, ...empty]));
   });
 
+  test("lets go of the card itself, and takes no more of it if that comes back", async () => {
+    const { world } = await openIn({ scene: sceneWith(2, 8) }, skin);
+    const card = cards.at(-1);
+
+    expect(card?.isLost()).toBe(false);
+    world.close();
+    expect(card?.isLost()).toBe(true);
+
+    const kept = keptNow();
+
+    card?.comesBack();
+    expect(keptNow()).toEqual(kept);
+  });
+
+  test("says so and reports why when it breaks before its first picture", async () => {
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+
+    const errors = await errorsIn(async () => {
+      const world = openWorld(skin, holderOf(), START, {
+        ...SILENT,
+        onFail: resolve,
+      });
+
+      cards.at(-1)?.breaks();
+      await promise;
+      world.close();
+    });
+
+    expect(errors).toEqual([new Error(BROKE)]);
+  });
+
   test("keeps no more as machines and agents come and go", async () => {
     const [small, large] = [sceneWith(2, 12), sceneWith(3, 30)];
     const { world } = await openIn({ scene: small }, skin);
@@ -254,6 +286,7 @@ describe("a world on a graphics card", () => {
       drawn.push(built.length);
     });
     await Promise.all(signs.map(world.dress));
+    await turn();
     expect(drawn).toEqual([0]);
     expect(built).toEqual([{ ...OWN_CHOICES, sign: "Nig" }]);
   });

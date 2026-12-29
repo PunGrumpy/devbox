@@ -1,11 +1,18 @@
 /* The Factory page. The world on its floor places the names over it, so no rule here does. */
 @layer components {
   .factory {
+    /* How much of the top the bar of a narrow page takes from what sticks. */
+    --bar: 0px;
+
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
     min-width: 0;
+
+    @media (width < 60rem) {
+      --bar: 3.5rem;
+    }
 
     > * {
       min-width: 0;
@@ -25,6 +32,9 @@
 
         > div {
           position: sticky;
+
+          /* In a low window the foot of the floor stays in view: it is 26rem with its head at the least. */
+          top: min(var(--bar) + 1rem, 100dvh - 26rem);
         }
       }
 
@@ -408,6 +418,10 @@
     }
   }
 
+  .factory-place {
+    position: relative;
+  }
+
   /* The world has no frame: it stands on the page, and its own ground is its edge. */
   .factory-world {
     position: relative;
@@ -417,7 +431,7 @@
 
     /* Beside the list it takes the gap to it and the edge of the page as well, where nothing stands. */
     [data-beside] & {
-      margin-inline: -1.5rem;
+      margin-inline: -1.5rem calc(-1 * var(--page-x));
     }
 
     /* The camera comes near for what a person changes, and fills this up to its edge. */
@@ -443,7 +457,9 @@
       opacity: 1;
     }
 
+    /* A name has its place once the world has its first picture, and is no stop of the keyboard before. */
     &:not([data-ready]) :is(.factory-name, .factory-strings) {
+      visibility: hidden;
       opacity: 0;
     }
   }
@@ -583,7 +599,7 @@
     }
   }
 
-  /* It says so only where the world takes longer than a glance. */
+  /* It says so only where the world takes longer than a glance, its code and its first picture as one. */
   .factory-opening {
     position: absolute;
     inset: 0;

@@ -1,3 +1,4 @@
+import { wrongWithSide } from "./side";
 import { followFocus, unasked } from "./unasked";
 
 /** Something on the screen to press or type in, and the name that finds it again. */
@@ -6,6 +7,8 @@ export interface Target {
   readonly isMain: boolean;
   /** Whether it is on the page itself, and not in the sidebar or the top bar. */
   readonly isNear: boolean;
+  /** Whether it is a row of the sidebar's list. */
+  readonly isRow: boolean;
   readonly key: string;
   readonly kind: "field" | "press";
 }
@@ -38,6 +41,7 @@ const FIELDS = "input:not([type=hidden]), select, textarea";
 const TYPED = "input:not([type=checkbox], [type=radio], [type=file]), textarea";
 
 const POPUPS = "[role=dialog], [role=menu], [role=listbox], dialog";
+const QUESTIONS = "[role=dialog], dialog";
 const MAIN = ".bg-fg";
 const BUSY = "[aria-busy=true]";
 const UNREAD = "script, style, template, noscript";
@@ -159,6 +163,62 @@ const sideways = () => {
   ];
 };
 
+const PHONE_LIST_PX = 640;
+const NAME_PX = 48;
+
+const isShownAtAll = (cell: Element) => {
+  const said = document.createRange();
+
+  said.selectNodeContents(cell);
+
+  return said.getBoundingClientRect().width > 0;
+};
+
+const isSqueezed = (cell: Element) =>
+  [...cell.querySelectorAll(":not([data-part])")].some(
+    (part) =>
+      part.clientWidth > 0 &&
+      part.clientWidth < NAME_PX &&
+      part.scrollWidth > part.clientWidth &&
+      getComputedStyle(part).textOverflow === "ellipsis"
+  );
+
+const cutRows = () =>
+  [...document.querySelectorAll("table.flush-table")].flatMap((table) => {
+    const box = table.parentElement;
+
+    if (
+      box === null ||
+      box.clientWidth === 0 ||
+      box.clientWidth >= PHONE_LIST_PX
+    ) {
+      return [];
+    }
+
+    const about = plain(table.getAttribute("aria-label") ?? "");
+
+    const isCut = [...table.querySelectorAll("tr:has(> [data-narrow])")].some(
+      (row) =>
+        row.checkVisibility() &&
+        ["name", "state", "fact"].some((place) => {
+          const cell = row.querySelector(`[data-narrow=${place}]`);
+
+          return (
+            cell === null ||
+            !isShownAtAll(cell) ||
+            (place === "name" && isSqueezed(cell))
+          );
+        })
+    );
+
+    return [
+      ...(box.scrollWidth > box.clientWidth + 1
+        ? [`a list scrolls sideways on a phone: ${about}`]
+        : []),
+      ...(isCut ? [`a row hides its name, state or fact: ${about}`] : []),
+    ];
+  });
+
 const spilled = () =>
   [...document.querySelectorAll("[popover][data-open]")].flatMap((popup) =>
     popup.scrollWidth > popup.clientWidth + 1 &&
@@ -251,6 +311,16 @@ const covered = () =>
       )
     : [];
 
+const offScreen = () =>
+  [...document.querySelectorAll(QUESTIONS)].flatMap((element) => {
+    const { bottom, top } = element.getBoundingClientRect();
+    const isAll = top >= -1 && bottom <= window.innerHeight + 1;
+
+    return isAll || !isShown(element)
+      ? []
+      : [`off the screen: ${aboutOf(element)}`];
+  });
+
 const WIDE_LIST_PX = 1100;
 
 const STANDINGS = new Set(["Certificate", "Outcome", "State"]);
@@ -288,6 +358,40 @@ const lostIn = (element: Element | null) =>
     ? [`focus on what is not shown: ${aboutOf(element)}`]
     : [];
 
+const CORNERS = [
+  [0.5, 0.5],
+  [0.15, 0.2],
+  [0.85, 0.2],
+  [0.15, 0.8],
+  [0.85, 0.8],
+] as const;
+
+/** What the keyboard is at and a person cannot see any of, since something else is over it. */
+export const hiddenFocus = () => {
+  const element = focused();
+
+  if (
+    element?.matches(":focus-visible") !== true ||
+    getComputedStyle(element).pointerEvents === "none"
+  ) {
+    return null;
+  }
+
+  const drawn = element.closest("label") ?? element;
+  const { height, left, top, width } = drawn.getBoundingClientRect();
+
+  const isHidden = CORNERS.every(([across, down]) => {
+    const at = document.elementFromPoint(
+      left + width * across,
+      top + height * down
+    );
+
+    return at === null || !(drawn.contains(at) || at.contains(drawn));
+  });
+
+  return isHidden ? `focus under something: ${aboutOf(element)}` : null;
+};
+
 /**
  * Looks at the page. The same words name the same fault in two runs, so numbers are left out of
  * them.
@@ -305,13 +409,16 @@ export const look = () => {
     faults: [
       ...nameless(),
       ...sideways(),
+      ...cutRows(),
       ...spilled(),
       ...endless(),
       ...unreadable(),
       ...covered(),
+      ...offScreen(),
       ...standingsOutOfView(),
       ...lostIn(focus),
       ...unasked(),
+      ...wrongWithSide(),
     ],
     focus: focus === null ? null : aboutOf(focus),
     isOver: focus !== null && focus.closest(POPUPS) !== null,
@@ -324,6 +431,7 @@ export const look = () => {
               key,
               isMain: element.matches(MAIN),
               isNear: element.closest(`main, ${POPUPS}`) !== null,
+              isRow: element.matches(".side-list a"),
               kind: element.matches(TYPED) ? "field" : "press",
             } satisfies Target,
           ]
@@ -358,6 +466,17 @@ export const pointAt = (key: string) => {
 
   return isOpen(element) ? middleOf(element) : null;
 };
+
+const CLEAR = "rgba(0, 0, 0, 0)";
+
+/** The rows of the sidebar's list that are drawn with a fill. */
+export const litRows = () =>
+  shown.flatMap(({ element, key }) =>
+    element.matches(".side-list:not([inert]) a") &&
+    getComputedStyle(element).backgroundColor !== CLEAR
+      ? [key]
+      : []
+  );
 
 /** Pastes as a browser does, and says whether the page left the text for the field to take. */
 export const paste = (text: string) => {

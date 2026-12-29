@@ -1,5 +1,6 @@
 "use client";
 
+import "./dotfiles.css";
 import { useId, useLayoutEffect, useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
@@ -24,8 +25,9 @@ interface DotDialogProps extends PropsWithChildren {
 }
 
 /**
- * A dialog over the page, open for as long as it is there. What carries `data-first` in it has the
- * keyboard at the start. What had it before gets it back, or the page where that is gone.
+ * A dialog over the page, open for as long as it is there: its head and its foot stand still, and what
+ * is between them scrolls. What carries `data-first` in it has the keyboard at the start. What had it
+ * before gets it back, or the page where that is gone.
  */
 export const DotDialog = ({
   beside,

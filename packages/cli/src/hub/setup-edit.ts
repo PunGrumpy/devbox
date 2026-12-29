@@ -15,6 +15,9 @@ import type {
 } from "@devbox/machine/setup.ts";
 import { Result } from "effect";
 
+/** Why a hub keeps no more of what single machines have for themselves. */
+export const TOO_MANY_KEEPS = `A setup keeps ${MAX_SETUP_KEEPS} things for single machines at most.`;
+
 /** What a setup holds that an edit changes. */
 export type Held = Pick<Setup, "keeps" | "machines" | "name" | "things">;
 
@@ -73,9 +76,7 @@ const tooMuch = (
     return `${MAX_SETUP_MACHINES} machines share a setup at most.`;
   }
 
-  return keep.length > 0 && keeps > MAX_SETUP_KEEPS
-    ? `A setup keeps ${MAX_SETUP_KEEPS} things for single machines at most.`
-    : null;
+  return keep.length > 0 && keeps > MAX_SETUP_KEEPS ? TOO_MANY_KEEPS : null;
 };
 
 const thingsChanged = (held: Held, { add = [], drop = [] }: NamedEdit) => {

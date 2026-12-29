@@ -9,6 +9,7 @@ import {
   Radios,
   Segments,
 } from "@/components/look-parts";
+import { ANY_OTHER, nameIn, NOBODY, PACES } from "@/components/look-words";
 import { useLook } from "@/components/use-look";
 import { useMedia } from "@/components/use-media";
 import type { Piece } from "@/lib/factory";
@@ -30,9 +31,6 @@ import type { Target } from "@/world/engine/sight";
 
 const SIGN: Target = { id: "sign", kind: "place" };
 const PET: Target = { id: "pet", kind: "place" };
-
-const nameIn = (options: readonly Option[], id: string) =>
-  options.find((option) => option.id === id)?.name;
 
 interface OfWorld {
   /** The look that is kept, whatever a mouse is on now. */
@@ -105,11 +103,48 @@ export const SignPart = ({ kept, of }: OfWorld) => {
   );
 };
 
+const useSubject = <Each extends Option>(
+  options: readonly Each[],
+  asked: Target | null,
+  isAt: (option: Each, target: Target) => boolean
+) => {
+  const [first = null] = options;
+  const [subject, setSubject] = useState<Option | null>(first);
+  const [last, setLast] = useState(asked);
+  const [pressed, setPressed] = useState<Target | null>(null);
+
+  if (subject === null && first !== null) {
+    setSubject(first);
+  }
+
+  if (asked !== last) {
+    const wanted =
+      asked === null ? null : options.find((option) => isAt(option, asked));
+
+    setLast(asked);
+
+    if (wanted) {
+      setSubject(wanted);
+      setPressed(asked);
+    }
+  }
+
+  const here = options.find(({ id }) => id === subject?.id) ?? null;
+
+  return {
+    here,
+    pressed,
+    gone: here === null ? (subject?.name ?? null) : null,
+    pick: (option: Each) => {
+      setSubject(option);
+      setPressed(null);
+    },
+  };
+};
+
 interface Kind extends Option {
   readonly key: string | null;
 }
-
-const NOBODY = "";
 
 const KNOWN: readonly Kind[] = AGENTS.map(({ id, name }) => ({
   id,
@@ -128,7 +163,7 @@ const kindsIn = (pieces: readonly Piece[]) => {
   )) {
     if (piece.kind === "agent") {
       const id = piece.agent.app ?? NOBODY;
-      const name = id === NOBODY ? "Any other agent" : piece.agent.name;
+      const name = id === NOBODY ? ANY_OTHER : piece.agent.name;
       const key = piece.at === "agent" ? piece.key : null;
 
       kinds.set(id, { id, name, key: kinds.get(id)?.key ?? key });
@@ -171,58 +206,41 @@ interface CastPartProps extends OfWorld {
 /** Which character each kind of agent is. */
 export const CastPart = ({ asked, kept, of, pieces }: CastPartProps) => {
   const { Logo } = hub();
-  const [app, setApp] = useState<string | null>(null);
-  const [last, setLast] = useState(asked);
-  const [pressed, setPressed] = useState<string | null>(null);
   const look = useLook();
   const kinds = useMemo(() => kindsIn(pieces), [pieces]);
 
-  if (asked !== last) {
-    const key = asked?.kind === "folk" ? asked.key : null;
-    const piece = pieces.find((each) => each.key === key);
+  const isOf = ({ id }: Kind, target: Target) =>
+    target.kind === "folk" &&
+    pieces.some(
+      (piece) =>
+        piece.kind === "agent" &&
+        piece.key === target.key &&
+        (piece.agent.app ?? NOBODY) === id
+    );
 
-    setLast(asked);
-
-    if (piece?.kind === "agent") {
-      setApp(piece.agent.app ?? NOBODY);
-      setPressed(key);
-    }
-  }
-
+  const { gone, here: kind, pick, pressed } = useSubject(kinds, asked, isOf);
   const { castOf, characters } = of;
-  const kind = kinds.find(({ id }) => id === app) ?? kinds[0];
-
-  if (kind === undefined) {
-    return null;
-  }
 
   const characterIn = (drawn: FactoryLook, id: string) =>
     pickedOf(characters, choicesOf(drawn).cast[id], castOf(id));
 
-  const own = castOf(kind.id);
-
-  const isPressed = pieces.some(
-    (piece) =>
-      piece.key === pressed &&
-      piece.kind === "agent" &&
-      (piece.agent.app ?? NOBODY) === kind.id
-  );
-
   return (
     <Part
+      gone={gone}
       of="cast"
-      says={`${kind.name}: ${nameIn(characters, characterIn(look, kind.id))}`}
+      says={
+        kind === null
+          ? undefined
+          : `${kind.name}: ${nameIn(characters, characterIn(look, kind.id))}`
+      }
       title="Who is who"
     >
       <Radios
         className="look-subjects"
         label="Kind of agent"
-        onPick={({ id }) => {
-          setApp(id);
-          setPressed(null);
-        }}
+        onPick={pick}
         options={kinds}
-        picked={kind.id}
+        picked={kind?.id ?? null}
         targetOf={({ key }) => folkAt(key)}
       >
         {({ id, name }) => (
@@ -239,25 +257,33 @@ export const CastPart = ({ asked, kept, of, pieces }: CastPartProps) => {
           </>
         )}
       </Radios>
-      <Choices
-        className="look-drawings"
-        label={`${kind.name} is`}
-        lookWith={(drawn, { id }) =>
-          castWith(drawn, { own, app: kind.id, character: id })
-        }
-        options={characters}
-        picked={characterIn(kept, kind.id)}
-        step={`cast ${kind.id}`}
-        target={folkAt(isPressed ? pressed : kind.key)}
-      >
-        {({ id }) => (
-          <Drawing
-            at={characters.findIndex((character) => character.id === id)}
-            count={characters.length}
-            sheet={`${kept.world}-cast`}
-          />
-        )}
-      </Choices>
+      {kind === null ? null : (
+        <Choices
+          className="look-drawings"
+          label={`${kind.name} is`}
+          lookWith={(drawn, { id }) =>
+            castWith(drawn, {
+              app: kind.id,
+              character: id,
+              own: castOf(kind.id),
+            })
+          }
+          options={characters}
+          picked={characterIn(kept, kind.id)}
+          step={`cast ${kind.id}`}
+          target={
+            pressed !== null && isOf(kind, pressed) ? pressed : folkAt(kind.key)
+          }
+        >
+          {({ id }) => (
+            <Drawing
+              at={characters.findIndex((character) => character.id === id)}
+              count={characters.length}
+              sheet={`${kept.world}-cast`}
+            />
+          )}
+        </Choices>
+      )}
     </Part>
   );
 };
@@ -278,8 +304,6 @@ export const MachinesPart = ({
   machines,
   of: { colours, machine },
 }: MachinesPartProps) => {
-  const [name, setName] = useState<string | null>(null);
-  const [last, setLast] = useState(asked);
   const look = useLook();
 
   const options = useMemo(
@@ -287,17 +311,19 @@ export const MachinesPart = ({
     [machines]
   );
 
-  if (asked !== last) {
-    const id = asked?.kind === "place" ? asked.id : null;
+  const {
+    gone,
+    here: picked,
+    pick,
+  } = useSubject(
+    options,
+    asked,
+    ({ id }, target) => target.kind === "place" && target.id === placeOf(id).id
+  );
 
-    setLast(asked);
-    setName(options.find((each) => placeOf(each.id).id === id)?.id ?? name);
-  }
-
-  const picked = options.find(({ id }) => id === name) ?? options[0];
   const [first, ...rest] = colours;
 
-  if (picked === undefined || first === undefined) {
+  if ((picked === null && gone === null) || first === undefined) {
     return null;
   }
 
@@ -315,18 +341,21 @@ export const MachinesPart = ({
 
   return (
     <Part
+      gone={gone}
       of="machines"
-      says={`${picked.name}: ${nameIn(colours, shown.get(picked.id) ?? "")}`}
+      says={
+        picked === null
+          ? undefined
+          : `${picked.name}: ${nameIn(colours, shown.get(picked.id) ?? "")}`
+      }
       title="Machines"
     >
       <Radios
         className="look-subjects look-machines"
         label="Machine"
-        onPick={({ id }) => {
-          setName(id);
-        }}
+        onPick={pick}
         options={options}
-        picked={picked.id}
+        picked={picked?.id ?? null}
         targetOf={({ id }) => placeOf(id)}
       >
         {(option) => (
@@ -341,28 +370,30 @@ export const MachinesPart = ({
           </>
         )}
       </Radios>
-      <Choices
-        className="look-colours"
-        label={`${picked.name} is`}
-        lookWith={(drawn, { id }) =>
-          withChoices(drawn, {
-            paint: { ...choicesOf(drawn).paint, [picked.id]: id },
-          })
-        }
-        options={colours}
-        picked={coloursIn(kept).get(picked.id) ?? null}
-        step={`paint ${picked.id}`}
-        target={placeOf(picked.id)}
-      >
-        {({ css }) => (
-          <span
-            aria-hidden="true"
-            className="look-colour"
-            data-machine={machine}
-            style={{ color: css }}
-          />
-        )}
-      </Choices>
+      {picked === null ? null : (
+        <Choices
+          className="look-colours"
+          label={`${picked.name} is`}
+          lookWith={(drawn, { id }) =>
+            withChoices(drawn, {
+              paint: { ...choicesOf(drawn).paint, [picked.id]: id },
+            })
+          }
+          options={colours}
+          picked={coloursIn(kept).get(picked.id) ?? null}
+          step={`paint ${picked.id}`}
+          target={placeOf(picked.id)}
+        >
+          {({ css }) => (
+            <span
+              aria-hidden="true"
+              className="look-colour"
+              data-machine={machine}
+              style={{ color: css }}
+            />
+          )}
+        </Choices>
+      )}
     </Part>
   );
 };
@@ -399,11 +430,6 @@ export const PetPart = ({ kept, of: { pets } }: OfWorld) => {
     </Part>
   );
 };
-
-const PACES = [
-  { id: "lively", name: "Lively" },
-  { id: "calm", name: "Calm" },
-] as const;
 
 /** How much the world moves by itself. */
 export const PacePart = ({ kept }: Pick<OfWorld, "kept">) => {

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
-import { useHands, useLeaving } from "@/components/look-hands";
+import { useHands, usePart } from "@/components/look-hands";
 import { factoryLook } from "@/lib/factory-look";
 import type { FactoryLook } from "@/lib/factory-look";
 import type { Option } from "@/world/choices";
@@ -10,6 +10,8 @@ import type { Target } from "@/world/engine/sight";
 const MOMENT_MS = 100;
 
 interface PartProps extends PropsWithChildren {
+  /** Who it is about, while they are not there. */
+  gone?: string | null;
   /** What of a world it changes, for what a person presses there to find it. */
   of?: "cast" | "machines";
   /** What it is set to, in a word. */
@@ -18,13 +20,15 @@ interface PartProps extends PropsWithChildren {
 }
 
 /** One thing a person can change. The camera goes back once they are done with it. */
-export const Part = ({ children, of, says, title }: PartProps) => {
+export const Part = ({ children, gone = null, of, says, title }: PartProps) => {
   const heading = useId();
-  const leaving = useLeaving();
+  const news = useId();
+  const part = usePart();
 
   return (
     <section
-      {...leaving}
+      {...part}
+      aria-describedby={gone === null ? undefined : news}
       aria-labelledby={heading}
       className="look-part"
       data-of={of}
@@ -40,6 +44,11 @@ export const Part = ({ children, of, says, title }: PartProps) => {
         )}
       </header>
       {children}
+      {gone === null ? null : (
+        <p className="text-muted text-xs" id={news}>
+          {`${gone} is not here now. Pick another.`}
+        </p>
+      )}
     </section>
   );
 };
@@ -48,6 +57,8 @@ interface RadiosProps<Each extends Option> {
   children: (option: Each) => ReactNode;
   className: string;
   label: string;
+  /** What an option is called where a person does not see it, if more than its name shows. */
+  nameOf?: (option: Each) => string;
   onPick: (option: Each) => void;
   /** A mouse has been on the option for a moment. */
   onTry?: (option: Each) => void;
@@ -65,6 +76,7 @@ export const Radios = <Each extends Option>({
   children,
   className,
   label,
+  nameOf,
   onPick,
   onTry,
   options,
@@ -109,7 +121,7 @@ export const Radios = <Each extends Option>({
           }}
         >
           <input
-            aria-label={option.name}
+            aria-label={nameOf?.(option) ?? option.name}
             checked={option.id === picked}
             name={group}
             onChange={() => {

@@ -19,6 +19,7 @@ import { HUB_ACTIONS, requestAction } from "@/lib/actions";
 import type { MachineAction, MachineActionState } from "@/lib/actions";
 import { setAlarm } from "@/lib/alarm";
 import { trustCommand } from "@/lib/commands";
+import type { Stop } from "@/lib/one-stop";
 import { followFocus, giveFocusBack } from "@/lib/page-focus";
 import { markSignedOut } from "@/lib/store";
 
@@ -223,6 +224,7 @@ interface AskProps extends PropsWithChildren {
  * the page does not move. Focus lands on Cancel, so a second Enter does not confirm by accident;
  * Escape and a press outside cancel, and a press on `anchor` is left to it, which takes the
  * question back. Focus goes back to `anchor` unless a request is on its way, while it is disabled.
+ * Words that need more room than there is scroll, and the buttons stay in view.
  */
 export const Ask = ({
   anchor,
@@ -262,19 +264,21 @@ export const Ask = ({
       <PopoverContent
         align="end"
         anchor={anchor}
-        className={`${POPUP_SURFACE} w-max max-w-[min(20rem,calc(100vw-2rem))] p-3 outline-none`}
+        className={`${POPUP_SURFACE} flex max-h-(--available-height) w-max max-w-[min(20rem,calc(100vw-2rem))] flex-col p-3 outline-none`}
         finalFocus={sending || anchor === null ? "none" : anchor}
         initialFocus={() => cancel.current}
         sideOffset={4}
       >
-        <PopoverTitle
-          className="text-muted text-sm leading-normal wrap-anywhere"
-          render={<p />}
-        >
-          {message}
-        </PopoverTitle>
-        {children}
-        <div className="mt-3 flex items-center justify-end gap-2">
+        <div className="-m-3 mb-0 min-h-0 overflow-y-auto overscroll-contain p-3 pb-1">
+          <PopoverTitle
+            className="text-muted text-sm leading-normal wrap-anywhere"
+            render={<p />}
+          >
+            {message}
+          </PopoverTitle>
+          {children}
+        </div>
+        <div className="mt-2 flex shrink-0 items-center justify-end gap-2">
           <PopoverClose className={CANCEL} ref={cancel}>
             {confirmLabel === null ? "Close" : "Cancel"}
           </PopoverClose>
@@ -357,6 +361,8 @@ interface ActionButtonProps {
   className?: string;
   control: MachineActionControl;
   question?: Question;
+  /** For a button in a list the arrow keys move through, what makes it one of its stops. */
+  stop?: Stop;
 }
 
 /**
@@ -368,6 +374,7 @@ export const ActionButton = ({
   className = ACTION,
   control,
   question,
+  stop,
 }: ActionButtonProps) => {
   const { handleCancel, handleTrigger, state } = control;
   const spec = HUB_ACTIONS[action];
@@ -384,6 +391,7 @@ export const ActionButton = ({
   return (
     <>
       <button
+        {...stop}
         aria-busy={sending}
         aria-expanded={spec.confirm === null ? undefined : confirming}
         className={className}

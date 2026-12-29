@@ -69,7 +69,10 @@ const skillNo = (i: number) => asked("skill", `example/skills@s${i}`);
 
 describe.each(SETUP_HUBS)("setups on %s", (_hub, over, sealer) => {
   test("are made, listed, changed, and end with the machines as they were", async () => {
-    const { edit, make, one, send, setups, status } = setupHub(over, sealer);
+    const { edit, listOf, make, one, send, setups, status } = setupHub(
+      over,
+      sealer
+    );
 
     expect(await setups()).toEqual([]);
 
@@ -126,16 +129,16 @@ describe.each(SETUP_HUBS)("setups on %s", (_hub, over, sealer) => {
     expect(JSON.parse(changed.body)).toEqual(now);
     expect(now).toMatchObject({
       name: "Every day",
-      things: [
-        { id: "codex", state: "in" },
-        { id: "t3", state: "in" },
-        { id: "go", state: "in" },
-        { id: WORK, state: "in" },
-        { id: "example/skills@review", state: "out" },
-        { id: "deno", state: "in" },
-      ],
       machines: [{ name: KNOWN_MACHINE }, { name: LAPTOP }],
       keeps: [{ id: "go", machine: KNOWN_MACHINE, want: "not" }],
+    });
+    expect(Object.fromEntries(await listOf(id))).toEqual({
+      codex: "in",
+      deno: "in",
+      "example/skills@review": "out",
+      go: "in",
+      t3: "in",
+      [WORK]: "in",
     });
 
     expect(await send("DELETE", `${SETUPS}/${id}`)).toEqual({

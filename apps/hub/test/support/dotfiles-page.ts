@@ -2,10 +2,12 @@ import { afterEach, beforeAll } from "bun:test";
 
 import { z } from "zod";
 
+import { setupsPart } from "@/components/setups-part";
 import { forgetDrafts } from "@/lib/dotfiles-forget";
 import type { Role } from "@/lib/roles";
 
 import { dotfilesRoute, takeDotfiles } from "../../dev/dotfiles";
+import { setupsRoute } from "../../dev/setups";
 import { livePage, machine } from "./live-page";
 import type { Asked } from "./live-page";
 import { settle, step } from "./step";
@@ -16,7 +18,10 @@ export const SERVERS = "c07d5be18f42";
 
 const NativeRequest = Request;
 
+await Promise.all([setupsPart.ask(), import("@/components/dotfiles-page")]);
+
 const PATH = "/api/dotfiles";
+const SETUPS = "/api/setups";
 
 const REPLY = { body: "", status: 200 };
 
@@ -81,13 +86,30 @@ export const dotfilesPage = (cookie = "devbox-data=yours") => {
   let instead: ((asked: Asked) => Reply | null) | null = null;
   let record: readonly object[] = [];
 
-  const ask = async (method: string, at: string, body?: string) => {
-    const request = new NativeRequest(`https://hub.example.com${at}`, {
+  const sentTo = (method: string, at: string, body?: string) =>
+    new NativeRequest(`https://hub.example.com${at}`, {
       body: body === "" ? undefined : body,
       headers: { cookie: held },
       method,
     });
 
+  const askSetups = async (method: string, at: string, body?: string) => {
+    const parts = at.slice(SETUPS.length + 1).split("/");
+
+    const response = await setupsRoute(
+      sentTo(method, at, body),
+      parts.filter((part) => part !== ""),
+      FLEET.map(({ name }) => name)
+    );
+
+    return {
+      body: await response.text(),
+      status: response.status,
+    } satisfies Reply;
+  };
+
+  const ask = async (method: string, at: string, body?: string) => {
+    const request = sentTo(method, at, body);
     const parts = at.slice(PATH.length + 1).split("/");
 
     const response =
@@ -120,6 +142,10 @@ export const dotfilesPage = (cookie = "devbox-data=yours") => {
         body: JSON.stringify({ next: null, rows: record }),
         status: 200,
       };
+    }
+
+    if (path.startsWith(SETUPS)) {
+      return instead?.(sent) ?? (await askSetups(sent.method, path, sent.body));
     }
 
     if (!path.startsWith(PATH)) {

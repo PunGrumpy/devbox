@@ -12,7 +12,7 @@ import type { Newer } from "@/lib/use-newer";
 import { visible } from "../../../packages/machine/src/dotfiles";
 
 interface NewerNoteProps {
-  /** The version the person started from. */
+  /** The version the person started from, or 0 for the first files of a setup. */
   from: number;
   /** Whether the hub still has that version. */
   hasFrom: boolean;
@@ -20,6 +20,16 @@ interface NewerNoteProps {
   newer: Newer;
   newest: VersionRow;
 }
+
+const stillHere = (from: number, hasFrom: boolean) => {
+  if (hasFrom) {
+    return "What you changed is still here.";
+  }
+
+  return from === 0
+    ? "What you made is still here."
+    : `The hub no longer has version ${from}, but what you changed is still here.`;
+};
 
 const Both = ({ newer }: { newer: Newer }) => (
   <ul className="divide-line divide-y">
@@ -85,9 +95,7 @@ export const NewerNote = ({
             {`${visible(newest.by ?? "Somebody")} saved version ${newest.n} since you started.`}{" "}
             <span className="text-muted">
               {newest.what === "" ? "" : `“${visible(newest.what)}”. `}
-              {hasFrom
-                ? "What you changed is still here."
-                : `The hub no longer has version ${from}, but what you changed is still here.`}
+              {stillHere(from, hasFrom)}
             </span>{" "}
             {hasFrom ? (
               <PageLink
