@@ -1,17 +1,18 @@
-/*
- * The Factory page. `lib/floor.ts` says where everything on the floor stands, so no rule here places
- * anything on it. Its lines are the text's colour at half strength, over the page's own five.
- */
+/* The Factory page. The world on its floor places the names over it, so no rule here does. */
 @layer components {
   .factory {
-    --ink: color-mix(in srgb, var(--fg) 46%, var(--page));
-    --soft: color-mix(in srgb, var(--fg) 22%, var(--page));
+    /* How much of the top the bar of a narrow page takes from what sticks. */
+    --bar: 0px;
 
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
     min-width: 0;
+
+    @media (width < 60rem) {
+      --bar: 3.5rem;
+    }
 
     > * {
       min-width: 0;
@@ -31,6 +32,9 @@
 
         > div {
           position: sticky;
+
+          /* In a low window the foot of the floor stays in view: it is 26rem with its head at the least. */
+          top: min(var(--bar) + 1rem, 100dvh - 26rem);
         }
       }
 
@@ -414,278 +418,199 @@
     }
   }
 
-  .factory-floor {
+  .factory-place {
     position: relative;
-    box-sizing: content-box;
+  }
+
+  /* The world has no frame: it stands on the page, and its own ground is its edge. */
+  .factory-world {
+    position: relative;
     overflow: hidden;
-    background: var(--ground);
-    border: 1px solid var(--line);
     border-radius: var(--radius-panel);
     user-select: none;
+
+    /* Beside the list it takes the gap to it and the edge of the page as well, where nothing stands. */
+    [data-beside] & {
+      margin-inline: -1.5rem calc(-1 * var(--page-x));
+    }
+
+    /* The camera comes near for what a person changes, and fills this up to its edge. */
+    [data-beside][data-looking] & > canvas {
+      clip-path: inset(0 0 0 0.75rem round var(--radius-panel));
+    }
+
+    > canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      opacity: 0;
+      transition: opacity var(--speed-enter) var(--ease-out);
+    }
+
+    > canvas:active {
+      cursor: grabbing;
+    }
+
+    &[data-ready] > canvas {
+      opacity: 1;
+    }
+
+    /* A name has its place once the world has its first picture, and is no stop of the keyboard before. */
+    &:not([data-ready]) :is(.factory-name, .factory-strings) {
+      visibility: hidden;
+      opacity: 0;
+    }
   }
 
-  .factory-symbols {
-    position: absolute;
-    width: 0;
-    height: 0;
-  }
-
-  .factory-drawing {
+  .factory-strings {
     position: absolute;
     inset: 0;
-    fill: none;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .factory-fronts {
-    z-index: 5;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
-  }
 
-  .factory-tube {
-    stroke: var(--soft);
-    stroke-width: 11;
-  }
+    line {
+      stroke: color-mix(in srgb, var(--fg) 62%, var(--surface));
+    }
 
-  .factory-bore {
-    stroke: var(--ground);
-    stroke-width: 8.5;
-  }
-
-  .factory-collar {
-    stroke: var(--ink);
-    stroke-width: 2.5;
-  }
-
-  .factory-ground {
-    stroke: var(--line);
-  }
-
-  .factory-feet {
-    stroke: var(--ink);
-    stroke-width: 3;
-  }
-
-  .factory-shell {
-    fill: var(--surface);
-    stroke: var(--ink);
-    stroke-width: 1.5;
-  }
-
-  .factory-ink {
-    stroke: var(--ink);
-    stroke-width: 1.25;
-  }
-
-  .factory-faint {
-    stroke: var(--soft);
-    stroke-width: 1.25;
-  }
-
-  .factory-slab {
-    fill: var(--surface);
-    stroke: var(--ink);
-    stroke-width: 1.25;
-  }
-
-  .factory-lamp,
-  .factory-fill {
-    fill: var(--ink);
-  }
-
-  .factory-alarm {
-    fill: var(--destructive);
-  }
-
-  .factory-tank {
-    fill: var(--page);
-    stroke: var(--soft);
-    stroke-width: 0.75;
-
-    &[data-out] {
-      stroke-dasharray: 1.5 1.5;
+    circle {
+      fill: var(--fg);
+      stroke: var(--surface);
+      stroke-width: 1.5;
     }
   }
 
-  .factory-app {
-    color: var(--muted);
-  }
-
-  .factory-agent-rests {
-    opacity: 0.45;
-  }
-
-  [data-off] {
-    > .factory-shell {
-      fill: none;
-      stroke-dasharray: 3 4;
-    }
-
-    > .factory-lamp {
-      fill: none;
-      stroke: var(--ink);
-    }
-
-    > :is(.factory-feet, .factory-collar) {
-      stroke: var(--soft);
-    }
-  }
-
-  .factory-place {
+  .factory-name {
     position: absolute;
+    top: 0;
+    left: 0;
     display: flex;
-    align-items: flex-start;
     gap: 0.5rem;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--radius-row);
-    font-size: 0.75rem;
-    line-height: 1rem;
+    align-items: center;
+    max-width: 13rem;
+    height: 1.75rem;
+    padding-inline: 0.5rem;
+    color: var(--fg);
     white-space: nowrap;
-    outline-offset: -2px;
-    transition: background-color var(--speed-quick);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-row);
 
-    &[aria-current] {
-      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    @media (pointer: coarse) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -0.5rem -0.25rem;
+      }
+    }
+
+    &:is([aria-current], [data-over]) {
+      z-index: 1;
+      border-color: var(--fg);
     }
 
     @media (hover: hover) and (pointer: fine) {
-      &:hover:not([aria-current]) {
-        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      &:hover {
+        z-index: 1;
+        border-color: var(--fg);
       }
     }
   }
 
-  .factory-place-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  :is(.factory-name, .factory-strings :is(line, circle)) {
+    transition: opacity var(--speed-turn) var(--ease-out);
   }
 
-  .factory-stand {
-    align-items: flex-end;
+  /* A name with no place is out of sight and not out of reach: it shows itself to the keyboard. */
+  .factory-world :is([data-off], [data-off] *),
+  .factory-world[data-away] :is(.factory-name, .factory-strings) {
+    pointer-events: none;
+
+    &:not(:focus-visible) {
+      opacity: 0;
+    }
   }
 
-  .factory-room {
-    padding: calc(17px * var(--k) - 0.5rem) 0.5rem 0 calc(28px * var(--k));
-    border-radius: var(--radius-panel);
+  .factory-asks {
+    min-width: 1rem;
+    height: 1rem;
+    padding-inline: 0.25rem;
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    color: var(--page);
+    text-align: center;
+    background: var(--destructive);
+    border-radius: var(--radius-row);
   }
 
-  .factory-says {
+  .factory-aside {
     position: absolute;
-    inset: auto 0.75rem 1rem calc(28px * var(--k));
-    color: var(--muted);
-    white-space: normal;
+    top: 100%;
+    left: 0;
+    padding: 0.25rem 0.5rem;
+    margin-top: 0.25rem;
+    color: var(--page);
+    pointer-events: none;
+    background: var(--fg);
+    border-radius: var(--radius-row);
+    opacity: 0;
+
+    :is([data-over], :hover, :focus-visible) > & {
+      opacity: 1;
+    }
   }
 
-  .factory-room > .factory-more {
-    position: absolute;
-    bottom: 0.5rem;
-    left: calc(28px * var(--k));
-  }
-
-  .factory-piece {
+  .factory-tag {
     position: absolute;
     top: 0;
     left: 0;
-    cursor: pointer;
-
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -45% -20% -10%;
-    }
-
-    > svg {
-      position: absolute;
-      inset: 0;
-      overflow: visible;
-      fill: none;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-  }
-
-  /* The work as it goes through a tube. */
-  .factory-capsule {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 70%;
-    height: 40%;
-    margin: -14% 0 0 -35%;
-    background: var(--fg);
-    border-radius: 999px;
-    opacity: 0;
-  }
-
-  .factory-flag {
-    opacity: 0;
-    transition: opacity var(--speed-enter);
-
-    &[data-up] {
-      opacity: 1;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
-  }
-
-  .factory-paper {
-    fill: var(--surface);
-    stroke: var(--ink);
-    stroke-width: 1.25;
-  }
-
-  .factory-writing {
-    stroke: var(--ink);
-    stroke-width: 1.25;
-  }
-
-  [data-look="rest"] > .factory-paper {
-    stroke: var(--soft);
-  }
-
-  [data-look="unknown"] > .factory-paper {
-    stroke-dasharray: 2 2.5;
-  }
-
-  [data-look="cross"] > .factory-writing {
-    stroke: var(--destructive);
-    stroke-width: 1.75;
-  }
-
-  [data-look="tick"] > .factory-writing {
-    stroke: var(--fg);
-    stroke-width: 1.5;
-  }
-
-  .factory-piece[data-current] .factory-paper {
-    stroke: var(--fg);
-    stroke-width: 2;
-  }
-
-  .factory-label {
-    position: absolute;
-    z-index: 6;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    max-width: min(15rem, 70%);
-    height: 1.5rem;
-    padding-inline: 0.5rem;
-    background: var(--fg);
-    border-radius: var(--radius-chip);
-    color: var(--page);
-    font-size: 0.75rem;
-    line-height: 1rem;
+    z-index: 2;
     pointer-events: none;
+
+    > span {
+      display: flex;
+      gap: 0.5rem;
+      width: max-content;
+      max-width: 16rem;
+      padding: 0.25rem 0.5rem;
+      color: var(--page);
+      white-space: nowrap;
+      background: var(--fg);
+      border-radius: var(--radius-row);
+      transform: translate(-50%, -100%);
+    }
+
+    > span > :last-child {
+      opacity: 0.7;
+    }
   }
 
-  .factory-label-room {
-    flex-direction: column;
-    align-items: stretch;
-    height: auto;
-    padding-block: 0.25rem;
+  .factory-back {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 2;
+    background: var(--surface);
+
+    [data-beside] & {
+      left: 1.5rem;
+    }
+  }
+
+  /* It says so only where the world takes longer than a glance, its code and its first picture as one. */
+  .factory-opening {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    animation: factory-says var(--speed-enter) 400ms backwards;
+  }
+
+  @keyframes factory-says {
+    from {
+      opacity: 0;
+    }
   }
 }

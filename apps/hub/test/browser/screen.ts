@@ -358,6 +358,40 @@ const lostIn = (element: Element | null) =>
     ? [`focus on what is not shown: ${aboutOf(element)}`]
     : [];
 
+const CORNERS = [
+  [0.5, 0.5],
+  [0.15, 0.2],
+  [0.85, 0.2],
+  [0.15, 0.8],
+  [0.85, 0.8],
+] as const;
+
+/** What the keyboard is at and a person cannot see any of, since something else is over it. */
+export const hiddenFocus = () => {
+  const element = focused();
+
+  if (
+    element?.matches(":focus-visible") !== true ||
+    getComputedStyle(element).pointerEvents === "none"
+  ) {
+    return null;
+  }
+
+  const drawn = element.closest("label") ?? element;
+  const { height, left, top, width } = drawn.getBoundingClientRect();
+
+  const isHidden = CORNERS.every(([across, down]) => {
+    const at = document.elementFromPoint(
+      left + width * across,
+      top + height * down
+    );
+
+    return at === null || !(drawn.contains(at) || at.contains(drawn));
+  });
+
+  return isHidden ? `focus under something: ${aboutOf(element)}` : null;
+};
+
 /**
  * Looks at the page. The same words name the same fault in two runs, so numbers are left out of
  * them.

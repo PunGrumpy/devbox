@@ -346,7 +346,17 @@ const PAGES: readonly Page[] = [
   },
   {
     excerpt: "What every coding agent is at, and which one needs you.",
-    keywords: ["agents", "waiting", "blocked", "sessions", "rex", "working"],
+    keywords: [
+      "agents",
+      "waiting",
+      "blocked",
+      "sessions",
+      "rex",
+      "working",
+      "floor",
+      "look",
+      "night market",
+    ],
     title: "Factory",
     to: { kind: "agents", machine: null },
   },

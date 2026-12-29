@@ -18,7 +18,6 @@ import {
   CloseIcon,
   LinkOutIcon,
   PullRequestIcon,
-  TerminalIcon,
   TickMark,
 } from "@/components/icons";
 import { NoneShown, TabRow, TEXT_LINK, ToolSearch } from "@/components/list";
@@ -34,16 +33,18 @@ import { UpdateAction } from "@/components/update-action";
 import { newestRun } from "@/lib/activity";
 import { askOnce } from "@/lib/ask-once";
 import { boardSilence, requestBoard } from "@/lib/board";
-import { isTakenElsewhere, keyOf } from "@/lib/chords";
+import { isOver, isTakenElsewhere, keyOf } from "@/lib/chords";
 import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
 import { followRun } from "@/lib/follow-run";
 import { DOCS } from "@/lib/integrations";
 import { RoleContext } from "@/lib/my-role";
 import { jsonIn, opPath, settle } from "@/lib/ops";
 import { goneFocus } from "@/lib/page-focus";
+import { createPart } from "@/lib/part";
 import { may } from "@/lib/roles";
 import { hrefOf, router } from "@/lib/route";
 import { markSignedOut, until } from "@/lib/store";
+import { themePreference } from "@/lib/view";
 import { WAIT_MS } from "@/lib/wait";
 
 /**
@@ -86,7 +87,6 @@ export const HUB_PARTS = {
   SignInFirst,
   TEXT_LINK,
   TabRow,
-  TerminalIcon,
   TickMark,
   Tip,
   ToolSearch,
@@ -96,10 +96,12 @@ export const HUB_PARTS = {
   Word,
   askOnce,
   boardSilence,
+  createPart,
   floorPreference,
   followRun,
   goneFocus,
   hrefOf,
+  isOver,
   isTakenElsewhere,
   jsonIn,
   keyOf,
@@ -110,6 +112,7 @@ export const HUB_PARTS = {
   requestBoard,
   router,
   settle,
+  themePreference,
   until,
 };
 

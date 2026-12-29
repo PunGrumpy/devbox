@@ -1,0 +1,123 @@
+import type { BufferGeometry } from "three";
+
+import type { Choices } from "@/lib/factory-look";
+import type { Now, Room, Vec2, Vec3 } from "@/world/engine/types";
+import type { Atlas } from "@/world/town/atlas";
+import type { Build } from "@/world/town/figures";
+import type { Piece } from "@/world/town/kit";
+import type { Toned } from "@/world/town/mesher";
+import type { Pen } from "@/world/town/pen";
+import type { Town } from "@/world/town/plan";
+
+/** How a town is lit at one time of the day. */
+export interface Light {
+  readonly ambient: number;
+  readonly lamp: number;
+  readonly rim: number;
+  readonly rimInk: number;
+  readonly shadow: number;
+  readonly sky: number;
+  readonly skyFrom: number;
+  readonly skyPower: number;
+  /** The light that falls from the town on the page round it. */
+  readonly spill: number;
+  readonly sun: number;
+  readonly sunPower: number;
+}
+
+/** Somebody that an agent can be. */
+export interface Character {
+  readonly build: Build;
+  readonly geometry: (isFine: boolean) => BufferGeometry;
+  readonly id: string;
+  /** Whether it is so dark that its face is on a pale ground. */
+  readonly isPale?: boolean;
+}
+
+/** The solids of what people carry, hold up and stand on, and of their arms and legs. */
+export interface Things {
+  readonly arm: (isFine: boolean) => BufferGeometry;
+  readonly ask: () => BufferGeometry;
+  readonly broke: () => BufferGeometry;
+  readonly crate: () => BufferGeometry;
+  readonly leg: (isFine: boolean) => BufferGeometry;
+  readonly parcel: () => BufferGeometry;
+  readonly torn: () => BufferGeometry;
+}
+
+/** Where a part is on what carries it, how it is turned and how large it is. */
+export interface Put {
+  readonly at: Vec3;
+  readonly size?: Vec3;
+  readonly turn: Vec3;
+}
+
+/** What takes merged work away, as it is at one moment of its ride. */
+export interface Ridden extends Put {
+  /** The soft lights on it, in its own places. */
+  readonly halos: readonly {
+    readonly at: Vec3;
+    readonly hex: number;
+    readonly power: number;
+    readonly size: number;
+  }[];
+  readonly isLoaded: boolean;
+  readonly isSeen: boolean;
+  /** What moves on it, in the order of its parts. */
+  readonly parts: readonly Put[];
+  readonly shade: {
+    readonly at: Vec3;
+    readonly power: number;
+    readonly size: Vec2;
+  };
+}
+
+/** What takes merged work away. */
+export interface Ride {
+  /** How long it is away with it, and how long it waits for more before. */
+  readonly away: number;
+  readonly boards: number;
+  readonly geometry: () => BufferGeometry;
+  /** Where piece `index` lies in it. */
+  readonly loadAt: (index: number) => Vec3;
+  /** How many parts of it move. */
+  readonly parts: number;
+  /** Where it is `since` seconds after somebody put the first piece in it. */
+  readonly ridden: (since: number, town: Town, now: Now) => Ridden;
+}
+
+/** Where the slips of merged work hang, once it is away. */
+export interface Slips {
+  readonly at: (town: Town, index: number) => Vec3;
+  readonly most: number;
+  readonly size: number;
+}
+
+/** A town as a person has it: its tone, its characters, its colours and its words. */
+export interface Dress {
+  readonly castOf: (app: string) => Character;
+  /** What the lots and the road are paved with. */
+  readonly grounds: readonly [
+    (pen: Pen, isNight: boolean) => void,
+    (pen: Pen, isNight: boolean) => void,
+  ];
+  readonly light: { readonly day: Light; readonly night: Light };
+  /** The colour of every cut edge, where it is all drawn. */
+  readonly line?: number;
+  readonly piecesOf: (town: Town, rooms: readonly Room[]) => readonly Piece[];
+  /** The name of its tone. What stands on the ground is painted again only for another. */
+  readonly tone: string;
+  readonly toned?: Toned;
+}
+
+/** All that one world brings to a town, from its people to what takes merged work away. */
+export interface Trade {
+  readonly atlas: Atlas;
+  readonly dish: (town: Town) => Vec3;
+  readonly dress: (choices: Choices) => Dress;
+  readonly ride: Ride;
+  readonly things: Things;
+  readonly slips: Slips;
+  /** From where the one light with a shadow comes. */
+  readonly sun: Vec3;
+}

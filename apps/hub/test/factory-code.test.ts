@@ -41,7 +41,6 @@ const SHARED = [
   "lib/copy-ask.ts",
   "lib/count.ts",
   "lib/machines.ts",
-  "lib/marks.ts",
   "lib/recipe.ts",
   "lib/same.ts",
   "lib/sign-ins.ts",

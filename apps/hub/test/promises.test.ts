@@ -8,6 +8,8 @@ import { setup } from "./search/setup";
 import { sidebar } from "./search/sidebar";
 import { store } from "./search/store";
 import { views } from "./search/views";
+import { worldOf } from "./search/world";
+import { SKINS } from "./support/worlds";
 
 describe("whatever order things happen in", () => {
   test("New machine shows a command whose code works for the name typed, and always has a way on", async () => {
@@ -37,4 +39,11 @@ describe("whatever order things happen in", () => {
   test("every page draws what a hub sends, worst trouble first, in one order", async () => {
     expect(await foundBy(views, [2, 3, 4, 12, 31])).toEqual([]);
   });
+
+  test.each(SKINS)(
+    "nobody jumps in %s, and at rest it has who and what the page has",
+    async (_, skin) => {
+      expect(await foundBy(worldOf(skin), seedsFrom(40))).toEqual([]);
+    }
+  );
 });

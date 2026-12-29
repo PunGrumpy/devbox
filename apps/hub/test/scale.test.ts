@@ -6,10 +6,11 @@ const css = readFileSync(
   "utf-8"
 );
 
-const factoryCss = readFileSync(
-  new URL("../components/factory.css", import.meta.url),
-  "utf-8"
-);
+const factoryCss = ["factory", "look"]
+  .map((name) =>
+    readFileSync(new URL(`../components/${name}.css`, import.meta.url), "utf-8")
+  )
+  .join("\n");
 
 const sources = ["../components/", "../app/"].flatMap((folder) => {
   const url = new URL(folder, import.meta.url);
@@ -267,7 +268,7 @@ describe("the hub's scale", () => {
     expect(offScale).toEqual([]);
   });
 
-  test("keeps the Factory page's own stylesheet to the same steps and corners", () => {
+  test("keeps the Factory page's own stylesheets to the same steps and corners", () => {
     const set = factoryCss.split("\n").flatMap((line) => {
       const [what = "", value = ""] = line.trim().replace(";", "").split(": ");
 

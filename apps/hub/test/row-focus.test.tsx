@@ -78,23 +78,6 @@ test("the keyboard stays on a row whose helper comes to wait and gets a row of i
   expect(focused()).toStartWith("Work 1,");
 });
 
-const pieceOf = (title: string) =>
-  document.querySelector<HTMLElement>(`[data-piece][aria-label^="${title},"]`);
-
-const pieceInFocus = () => document.activeElement?.getAttribute("aria-label");
-
-test("the keyboard goes with a piece on the floor, and to the one in its place when it is gone", async () => {
-  await poll(thread("1"), thread("2"), thread("3"));
-  await settledStep(() => {
-    pieceOf("Work 2")?.focus();
-  });
-  await poll(thread("1"), thread("2", { status: "waiting" }), thread("3"));
-  expect(pieceInFocus()).toStartWith("Work 2, Waiting for you");
-
-  await poll(thread("1"), thread("3"));
-  expect(pieceInFocus()).toStartWith("Work 1,");
-});
-
 test("a poll takes the keyboard from nobody who is elsewhere", async () => {
   await poll(thread("1"), thread("2"));
   await focusOn("Work 1,");

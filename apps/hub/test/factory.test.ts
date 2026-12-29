@@ -13,7 +13,6 @@ import {
   allWork,
   keptAfter,
   NOTHING_KEPT,
-  pieceSaid,
   piecesIn,
   roomiest,
   signsInFirst,
@@ -352,20 +351,4 @@ describe("an agent that failed on its account", () => {
     expect(asked("out", false)).toBeNull();
     expect(asked("full", true)).toBeNull();
   });
-});
-
-test("a piece on the floor says its title, its state and its place", () => {
-  const { lines } = workOf([
-    atWork("edge-1", [
-      thread("1", {
-        pullRequest: { number: 7, state: "open" },
-        status: "idle",
-      }),
-    ]),
-  ]);
-
-  expect(piecesIn(lines).map(pieceSaid)).toEqual([
-    "Work 1, Pull request, An agent in T3 Code, devbox in T3 Code on edge-1, pull request #7 open",
-    "Write down how a refund is made, Nobody has it, on the Board of edge-1",
-  ]);
 });
