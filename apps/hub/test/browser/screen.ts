@@ -230,6 +230,33 @@ const covered = () =>
       )
     : [];
 
+const WIDE_LIST_PX = 1100;
+
+const STANDINGS = new Set(["Certificate", "Outcome", "State"]);
+
+const standingsOutOfView = () =>
+  [...document.querySelectorAll("table.flush-table thead th")].flatMap(
+    (head) => {
+      const label = head.textContent.trim();
+      const box = head.closest(".scroll-fade-x");
+
+      if (
+        box === null ||
+        box.clientWidth < WIDE_LIST_PX ||
+        !STANDINGS.has(label)
+      ) {
+        return [];
+      }
+
+      const past =
+        head.getBoundingClientRect().right -
+        box.getBoundingClientRect().right +
+        box.scrollLeft;
+
+      return past > 1 ? [`a wide list cuts its ${label}`] : [];
+    }
+  );
+
 const focused = () =>
   document.activeElement === document.body ? null : document.activeElement;
 
@@ -259,6 +286,7 @@ export const look = () => {
       ...sideways(),
       ...unreadable(),
       ...covered(),
+      ...standingsOutOfView(),
       ...lostIn(focus),
       ...unasked(),
     ],
