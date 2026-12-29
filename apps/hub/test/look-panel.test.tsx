@@ -9,6 +9,7 @@ import {
   isWorldOpen,
   key,
   leave,
+  letCome,
   show,
   startOver,
   until,
@@ -21,7 +22,7 @@ const market = await import("@/world/market");
 const { factoryLook } = await import("@/lib/factory-look");
 
 const MARKET = lookOf("night-market");
-const PLAN = lookOf("plan");
+const WORKS = lookOf("box-works");
 const KEPT = "devbox.factory-look";
 const A_WHILE_MS = 1000;
 const LONGEST_MS = 5000;
@@ -143,20 +144,37 @@ describe("the Look of the Factory", () => {
     ]);
   });
 
-  test("puts a preset on as soon as it is picked, and the browser remembers it", async () => {
+  test("stays open where the world of a preset does not load, for a person to ask again or pick another", async () => {
     await openLook();
-    await pick("Presets", "plan");
-    expect(find("canvas")).toBeNull();
-    expect(find(".factory-floor")).not.toBeNull();
+    letCome(false);
+    await pick("Presets", "blueprint");
+    await until(() => button("Try again") !== undefined);
     expect(isLooking()).toBe(true);
-    expect(factoryLook.get()).toEqual(PLAN);
-    await leave();
-    await show();
-    expect(find(".factory-floor")).not.toBeNull();
-    await press("Look");
-    expect(document.activeElement?.getAttribute("value")).toBe("plan");
     await pick("Presets", "night-market");
     await until(isWorldOpen);
+    expect(button("Try again")).toBeUndefined();
+    letCome(true);
+    await pick("Presets", "blueprint");
+    await press("Try again");
+    await until(isWorldOpen);
+    expect(isLooking()).toBe(true);
+  });
+
+  test("puts a preset on as soon as it is picked, and the browser remembers it", async () => {
+    await openLook();
+
+    const before = cards.length;
+
+    await pick("Presets", "box-works");
+    await until(() => cards.length > before && isWorldOpen());
+    expect(isLooking()).toBe(true);
+    expect(factoryLook.get()).toEqual(WORKS);
+    await leave();
+    await show();
+    await until(isWorldOpen);
+    await press("Look");
+    expect(document.activeElement?.getAttribute("value")).toBe("box-works");
+    await pick("Presets", "night-market");
     expect(factoryLook.get()).toEqual(MARKET);
   });
 

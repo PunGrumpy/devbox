@@ -18,7 +18,6 @@ import {
   CloseIcon,
   LinkOutIcon,
   PullRequestIcon,
-  TerminalIcon,
   TickMark,
 } from "@/components/icons";
 import { NoneShown, TabRow, TEXT_LINK, ToolSearch } from "@/components/list";
@@ -88,7 +87,6 @@ export const HUB_PARTS = {
   SignInFirst,
   TEXT_LINK,
   TabRow,
-  TerminalIcon,
   TickMark,
   Tip,
   ToolSearch,

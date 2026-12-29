@@ -3,11 +3,10 @@ import type { FleetAccount } from "@/lib/accounts";
 import { appOf, quietReason, TERMINAL, threadKey } from "@/lib/agents";
 import { pieceTitle, roomLeft } from "@/lib/factory";
 import type { AgentPiece, Piece } from "@/lib/factory";
-import { MOST_FLIGHTS, movedOn } from "@/lib/flight";
 import type { Machine } from "@/lib/machines";
 import type { Folk, Parcel, Room, Scene } from "@/world/engine/types";
 
-/** What the page knows, all of it as the list and the flat floor have it too. */
+/** What the page knows, all of it as the list has it too. */
 export interface Facts {
   readonly accounts: readonly FleetAccount[];
   readonly hasBoard: boolean;
@@ -98,22 +97,26 @@ export const sceneOf = ({ accounts, hasBoard, machines, pieces }: Facts) => {
   } satisfies Scene;
 };
 
-const stoodAt = ({ at, key, machine }: Piece) => ({
-  key,
-  place: at === "agent" ? machine : at,
-});
+const SAME_SITTING_MS = 60_000;
+
+/**
+ * Whether a report comes so long after the one before it that nobody saw that, so that what changed
+ * between them is drawn as it is now and nobody walks.
+ */
+export const isLongAfter = (before: string, now: string) =>
+  Date.parse(now) - Date.parse(before) > SAME_SITTING_MS;
+
+const MOST_WALKS = 4;
+
+const standsAt = ({ at, machine }: Piece) => (at === "agent" ? machine : at);
 
 /**
  * Who walks between two reports: those whose work stands at another station now, and those who are new.
- * When more change at once than an eye follows, nobody walks, as nothing flies over the flat floor.
+ * When more change at once than an eye follows, nobody walks.
  */
 export const walksOf = (before: readonly Piece[], now: readonly Piece[]) => {
-  const had = new Set(before.map(({ key }) => key));
+  const stood = new Map(before.map((piece) => [piece.key, standsAt(piece)]));
+  const walks = now.filter((piece) => stood.get(piece.key) !== standsAt(piece));
 
-  const walks = [
-    ...movedOn(before.map(stoodAt), now.map(stoodAt)).map(({ to }) => to.key),
-    ...now.flatMap(({ key }) => (had.has(key) ? [] : [key])),
-  ];
-
-  return new Set(walks.length > MOST_FLIGHTS ? [] : walks);
+  return new Set(walks.length > MOST_WALKS ? [] : walks.map(({ key }) => key));
 };

@@ -1,40 +1,25 @@
-import { memo, useCallback, useId, useMemo, useState } from "react";
+import { memo, useId } from "react";
 
-import { FactoryFloor } from "@/components/factory-floor";
 import { hub } from "@/components/factory-hub";
 import { PieceDetail } from "@/components/factory-list";
 import { WorldPlace } from "@/components/factory-world";
-import { useDrawnFloor } from "@/components/use-drawn-floor";
-import { useLook } from "@/components/use-look";
-import { useWorldCode, worldPart } from "@/components/world-parts";
+import type { Trouble, WorldCode } from "@/components/world-parts";
 import type { FleetAccount } from "@/lib/accounts";
-import type { WorkFilter, WorkLine } from "@/lib/factory";
-import type { WorldId } from "@/lib/factory-look";
+import type { Piece, WorkFilter, WorkLine } from "@/lib/factory";
 import type { Machine } from "@/lib/machines";
 import type { Target } from "@/world/engine/sight";
 
-const BORDERS = 2;
 const HEADER = 40;
 const STICKY_TOP = 16;
 const TOP_BAR = 80;
 const PHONE_BAR = 56;
 
-interface DrawnPartProps {
+interface FloorPartProps {
   accounts: readonly FleetAccount[];
+  code: WorldCode;
   current: string | null;
   filter: WorkFilter;
   hasBoard: boolean;
-  now: number;
-  onPick: (key: string) => void;
-  picked: string | null;
-  pieces: Parameters<typeof FactoryFloor>[0]["pieces"];
-  readAt: string;
-  rooms: readonly Machine[];
-  tall: number;
-  width: number;
-}
-
-interface FloorPartProps extends DrawnPartProps {
   /** Whether it stands beside the list, as high as the window. */
   isBeside: boolean;
   isLooking: boolean;
@@ -46,14 +31,31 @@ interface FloorPartProps extends DrawnPartProps {
   line: WorkLine | null;
   /** The id of the panel where the look is chosen. */
   lookId: string;
+  now: number;
+  onAgain: () => void;
   onAll: () => void;
   /** Takes what is pressed in the world while its look is chosen, in the place of `onPick`. */
   onAsk: ((target: Target | null) => void) | null;
+  onFail: () => void;
   onLook: () => void;
+  onPick: (key: string) => void;
   onToggle: () => void;
+  picked: string | null;
+  pieces: readonly Piece[];
+  readAt: string;
+  rooms: readonly Machine[];
+  tall: number;
+  /** Why there is no floor though a person wants one, or null while there is. */
+  trouble: Trouble | null;
   /** Where the camera goes while a person changes something there. */
   visit: Target | null;
+  width: number;
 }
+
+const TROUBLE = {
+  undrawn: "This browser cannot draw it now.",
+  unloaded: "It did not load.",
+} satisfies Record<Trouble, string>;
 
 interface FloorHeadProps {
   drawing: string;
@@ -61,8 +63,10 @@ interface FloorHeadProps {
   isLooking: boolean;
   isShown: boolean;
   lookId: string;
+  onAgain: () => void;
   onLook: () => void;
   onToggle: () => void;
+  trouble: Trouble | null;
 }
 
 const FloorHead = memo(
@@ -72,20 +76,36 @@ const FloorHead = memo(
     isLooking,
     isShown,
     lookId,
+    onAgain,
     onLook,
     onToggle,
+    trouble,
   }: FloorHeadProps) => {
     const { FACTORY_KEYS, SMALL_ACTION, Tip } = hub();
     const keyName = FACTORY_KEYS.floor.toUpperCase();
     const label = isShown ? "Hide floor" : "Show floor";
+    const canLook = isShown && (isLooking || trouble !== "undrawn");
 
     return (
-      <header className="factory-head">
+      <header className="factory-head flex-wrap">
         <h2 className="font-heading text-sm" id={heading}>
           Floor
         </h2>
+        {trouble === null ? null : (
+          <output className="text-muted text-xs">{TROUBLE[trouble]}</output>
+        )}
         <span className="ml-auto flex gap-2">
-          {isShown ? (
+          {trouble === null ? null : (
+            <button
+              className={SMALL_ACTION}
+              data-again=""
+              onClick={onAgain}
+              type="button"
+            >
+              Try again
+            </button>
+          )}
+          {canLook ? (
             <button
               aria-controls={isLooking ? lookId : undefined}
               aria-expanded={isLooking}
@@ -99,7 +119,7 @@ const FloorHead = memo(
           ) : null}
           <Tip keys={[keyName]} label={label}>
             <button
-              aria-controls={isShown ? drawing : undefined}
+              aria-controls={isShown && trouble === null ? drawing : undefined}
               aria-expanded={isShown}
               aria-keyshortcuts={keyName}
               className={SMALL_ACTION}
@@ -145,51 +165,6 @@ const heightFor = ({ isBeside, isLooking, isPhone, tall, width }: Room) => {
   );
 };
 
-const useWorldHere = (isShown: boolean) => {
-  const { world } = useLook();
-  const [undrawn, setUndrawn] = useState<WorldId | null>(null);
-  const code = useWorldCode(isShown ? world : "plan");
-  const isUndrawn = undrawn === world;
-
-  const onFail = useCallback(() => {
-    setUndrawn(world);
-  }, [world]);
-
-  const onAgain = useCallback(() => {
-    setUndrawn(null);
-    void worldPart(world)?.again();
-  }, [world]);
-
-  return {
-    code,
-    isUndrawn,
-    onAgain,
-    onFail,
-    isPlan: world === "plan" || isUndrawn || code.kind === "failed",
-  };
-};
-
-type Here = ReturnType<typeof useWorldHere>;
-
-const Instead = ({
-  code,
-  isUndrawn,
-  onAgain,
-}: Pick<Here, "code" | "isUndrawn" | "onAgain">) => {
-  const { TEXT_LINK } = hub();
-
-  return isUndrawn || code.kind === "failed" ? (
-    <output className="text-muted mb-2 block text-xs">
-      {isUndrawn
-        ? "This browser cannot draw the world now, so this is the plan."
-        : "The world did not load, so this is the plan."}{" "}
-      <button className={TEXT_LINK} onClick={onAgain} type="button">
-        Try again
-      </button>
-    </output>
-  ) : null;
-};
-
 const leftSaid = (left: number) =>
   left === 1
     ? "1 more machine shows no agent."
@@ -212,7 +187,10 @@ const Under = ({
   </>
 );
 
-/** The floor under its name, as the world of the person's look or flat, with the buttons that change and hide it. */
+/**
+ * The floor under its name, as the world of the person's look, with the buttons that change and hide it.
+ * Where that cannot be drawn there is none, and a line in its place says why.
+ */
 export const FloorPart = memo(
   ({
     isBeside,
@@ -222,38 +200,19 @@ export const FloorPart = memo(
     left,
     line,
     lookId,
-    onAll,
-    onAsk,
+    onAgain,
     onLook,
     onToggle,
     rooms,
     tall,
-    visit,
+    trouble,
     width,
-    ...news
+    ...world
   }: FloorPartProps) => {
-    const { current, hasBoard, pieces } = news;
     const heading = useId();
     const drawing = useId();
-    const machines = useMemo(() => rooms.map(({ name }) => name), [rooms]);
-    const { isPlan, onFail, ...here } = useWorldHere(isShown);
-
-    const drawn = useDrawnFloor(
-      isShown && isPlan && machines.length > 0
-        ? {
-            current,
-            hasBoard,
-            machines,
-            pieces,
-            tall: tall - HEADER - STICKY_TOP * 2,
-            width: width - BORDERS,
-          }
-        : null
-    );
-
     const height = heightFor({ isBeside, isLooking, isPhone, tall, width });
-    const plan = drawn === null ? 0 : Math.ceil(drawn.floor.h * drawn.k);
-    const whole = (isPlan ? plan : height) + HEADER + STICKY_TOP;
+    const whole = height + HEADER + STICKY_TOP;
 
     return (
       <section aria-labelledby={heading} className="factory-side">
@@ -264,33 +223,15 @@ export const FloorPart = memo(
             isLooking={isLooking}
             isShown={isShown}
             lookId={lookId}
+            onAgain={onAgain}
             onLook={onLook}
             onToggle={onToggle}
+            trouble={trouble}
           />
-          {isShown ? (
+          {isShown && trouble === null ? (
             <div id={drawing}>
-              <Instead {...here} />
-              {isPlan ? null : (
-                <WorldPlace
-                  {...news}
-                  code={here.code}
-                  height={height}
-                  machines={rooms}
-                  onAll={onAll}
-                  onAsk={onAsk}
-                  onFail={onFail}
-                  visit={visit}
-                />
-              )}
-              {drawn === null ? null : (
-                <FactoryFloor {...news} drawn={drawn} machines={rooms} />
-              )}
-              {isPlan && rooms.length === 0 ? (
-                <p className="factory-bare text-muted text-xs">
-                  No machine has a room here yet.
-                </p>
-              ) : null}
-              <Under left={left} line={line} now={news.now} />
+              <WorldPlace {...world} height={height} machines={rooms} />
+              <Under left={left} line={line} now={world.now} />
             </div>
           ) : null}
         </div>

@@ -25,6 +25,7 @@ import { useFactory } from "@/components/use-factory";
 import { useLooking } from "@/components/use-looking";
 import { useMeasured } from "@/components/use-measured";
 import { useSame } from "@/components/use-same";
+import { useWorldHere } from "@/components/world-parts";
 import { fleetAccounts } from "@/lib/accounts";
 import type { FleetAccount } from "@/lib/accounts";
 import {
@@ -51,10 +52,17 @@ const columnFor = (width: number) =>
     Math.min(COLUMN.most, Math.max(COLUMN.least, width * COLUMN.part))
   );
 
-const layoutFor = (width: number, isShown: boolean, isPhone: boolean) => {
+interface Room {
+  readonly hasFloor: boolean;
+  readonly isPhone: boolean;
+  readonly isShown: boolean;
+  readonly width: number;
+}
+
+const layoutFor = ({ hasFloor, isPhone, isShown, width }: Room) => {
   const column = columnFor(width);
 
-  return isShown && !isPhone && width >= BESIDE
+  return hasFloor && !isPhone && width >= BESIDE
     ? ({
         columns: `${column}px minmax(0, 1fr)`,
         floor: width - column - GAP,
@@ -166,7 +174,9 @@ const useBackToButton = (
 
   useEffect(() => {
     if (wasLooking.current && !isLooking) {
-      page.current?.querySelector<HTMLElement>("[data-look]")?.focus();
+      page.current
+        ?.querySelector<HTMLElement>("[data-look], [data-again]")
+        ?.focus();
     }
 
     wasLooking.current = isLooking;
@@ -287,7 +297,8 @@ interface FactoryPageProps {
  * The Factory page: the one agent that needs a person, with the act that settles it, then all the work
  * there is as a list, and the fleet at that work as a drawing beside it. A place on the floor or a tab
  * filters the list, at an address of its own. Picking a row shows its piece on the floor, and picking a
- * piece shows its row. On a phone the card comes first, then the list, then the floor.
+ * piece shows its row. On a phone the card comes first, then the list, then the floor. Where the floor is
+ * hidden or cannot be drawn, the list has the whole width.
  */
 export const FactoryPage = memo(
   ({
@@ -357,7 +368,15 @@ export const FactoryPage = memo(
 
     const isShown = choice === "shown";
     const isLooking = isShown && isChoosing;
-    const layout = layoutFor(width, isShown, isPhone);
+    const { hasFloor, ...world } = useWorldHere(isShown);
+
+    const layout = layoutFor({
+      isPhone,
+      isShown,
+      width,
+      hasFloor: hasFloor || isLooking,
+    });
+
     const isBeside = layout.kind === "beside";
 
     const onRow = useCallback(
@@ -454,6 +473,7 @@ export const FactoryPage = memo(
     const floor = (
       <FloorPart
         {...drawnLater}
+        {...world}
         current={current}
         filter={filter}
         hasBoard={hasBoard}
@@ -485,7 +505,7 @@ export const FactoryPage = memo(
           current={current}
           empty={view.empty}
           filter={filter}
-          hasTabs={isPhone || !isShown}
+          hasTabs={isPhone || !hasFloor}
           holder={holder}
           isWhole={isWhole}
           lines={found}

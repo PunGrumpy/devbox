@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-/** The worlds a person can have the Factory drawn as. `plan` is the flat floor, which loads nothing more. */
-export const WORLDS = ["market", "boxes", "plan"] as const;
+/** The worlds a person can have the Factory drawn as. */
+export const WORLDS = ["market", "boxes"] as const;
 
 export type WorldId = (typeof WORLDS)[number];
 
@@ -72,7 +72,7 @@ const own = choicesSchema.optional().catch(OWN_CHOICES);
 
 const lookSchema = z.object({
   light: z.enum(LIGHTS).catch("page"),
-  of: z.object({ boxes: own, market: own, plan: own }).catch({}),
+  of: z.object({ boxes: own, market: own }).catch({}),
   pace: z.enum(PACES).catch("lively"),
   v: z.literal(1).catch(1),
   world: z.enum(WORLDS).catch("market"),
@@ -120,12 +120,6 @@ export const PRESETS = [
     },
     name: "Blueprint",
     says: "Box works before anything is cut, on drawing paper.",
-  },
-  {
-    id: "plan",
-    look: { light: "page", of: {}, pace: "lively", v: 1, world: "plan" },
-    name: "Plan",
-    says: "The flat floor. It loads nothing more.",
   },
 ] as const satisfies readonly {
   readonly id: string;
