@@ -493,11 +493,27 @@ const many = async () => {
   } satisfies Shelf;
 };
 
+const together = async () => {
+  const everyday = await work("Everyday");
+  const newest = newestOf(everyday);
+
+  return {
+    machines: new Map([
+      ["desk-1", has(everyday, newest)],
+      ["laptop", has(everyday, newest)],
+      ["mini", has(everyday, newest - 1, { at: minutesAgo(4 * DAY) })],
+    ]),
+    sets: [everyday],
+  } satisfies Shelf;
+};
+
 const NOTHING: Shelf = { machines: new Map(), sets: [] };
 
 const SHELVES = new Map<Dataset, Shelf>(
   await Promise.all([
     many().then((shelf) => ["many", shelf] as const),
+    together().then((shelf) => ["together", shelf] as const),
+    together().then((shelf) => ["odd", shelf] as const),
     demo().then((shelf) => ["demo", shelf] as const),
     worst().then((shelf) => ["worst", shelf] as const),
     yours().then((shelf) => ["yours", shelf] as const),

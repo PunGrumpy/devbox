@@ -2,6 +2,7 @@ import { copyFleet, joinedCopy } from "./copies";
 import type { FakeMachine, Snapshot } from "./fake-hub";
 import { busyFrom, crowdFrom, quietFrom } from "./fleets";
 import { NO_AGENTS, worstAgents } from "./other-agents";
+import { setupFleet } from "./setup-fleets";
 import type { FakeWork } from "./t3-work";
 import { oneUser, worstUsers } from "./users";
 import { YOURS, yoursFrom } from "./yours";
@@ -11,8 +12,10 @@ import { YOURS, yoursFrom } from "./yours";
  * cookie: the demo as it is, the worst a real fleet sends, no machine at all, one machine with
  * every count at one, four with no project and two of them without devboxd, two servers with no
  * project beside a laptop and a desktop, a fleet of 240, one to copy a setup in, twelve machines with
- * sixty agents, one with two hundred, and two with none. Each is made from the demo's snapshot
- * at the same boundary the page reads, so nothing in the page knows which it got.
+ * sixty agents, one with two hundred, and two with none. Then five for the setups: one machine
+ * alone, four that share nothing yet, four that share one, twelve that share a big one, and one of
+ * each kind that takes nothing from this hub. Each is made from the demo's snapshot at the same
+ * boundary the page reads, so nothing in the page knows which it got.
  */
 export const DATASETS = [
   "demo",
@@ -26,6 +29,11 @@ export const DATASETS = [
   "busy",
   "crowd",
   "quiet",
+  "alone",
+  "apart",
+  "together",
+  "dozen",
+  "odd",
 ] as const;
 
 export type Dataset = (typeof DATASETS)[number];
@@ -81,6 +89,10 @@ export const worstNameOf = (name: string) => WORST_NAMES.get(name) ?? name;
 
 /** The name the demo knows a machine by, for an address another dataset wrote. */
 export const demoNameOf = (dataset: Dataset, name: string) => {
+  if (setupFleet(dataset) !== null) {
+    return `${dataset}/${name}`;
+  }
+
   const names = CALLED.get(dataset) ?? [];
 
   for (const [demo, called] of names) {
@@ -607,6 +619,22 @@ const many = (snapshot: Snapshot) => {
   } satisfies Snapshot;
 };
 
+const ofSetups = (snapshot: Snapshot, machines: readonly FakeMachine[]) => {
+  const demo = new Set(DEMO_NAMES);
+
+  return {
+    ...kept(snapshot, new Set()),
+    machines: [
+      ...machines,
+      ...snapshot.machines.flatMap(({ name }) =>
+        demo.has(name) || machines.some((each) => each.name === name)
+          ? []
+          : [joinedCopy(name)]
+      ),
+    ],
+  } satisfies Snapshot;
+};
+
 const copies = (snapshot: Snapshot) => {
   const demo = new Set(DEMO_NAMES);
 
@@ -668,8 +696,16 @@ export const snapshotIn = (dataset: Dataset, snapshot: Snapshot) => {
       return snapshot;
     }
 
+    case "alone":
+    case "apart":
+    case "dozen":
+    case "odd":
+    case "together": {
+      return ofSetups(snapshot, setupFleet(dataset) ?? []);
+    }
+
     default: {
-      return snapshot;
+      return dataset satisfies never;
     }
   }
 };

@@ -27,7 +27,9 @@ import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
 import { refuse } from "./refuse";
 import { repoReply } from "./repo";
-import { signInOp, withSignIns } from "./sign-ins";
+import { setupFleet } from "./setup-fleets";
+import { leaveSetups, setupsRoute } from "./setups";
+import { signInOp, withNumbers, withSignIns } from "./sign-ins";
 import { cleanOp, withStorage } from "./storage";
 import {
   manyAccounts,
@@ -1815,7 +1817,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
 
   if (what === "" && request.method === "DELETE") {
     await later();
-    machines.delete(name);
+    forget(request, name);
 
     return new Response(null, { status: HTTP_NO_CONTENT });
   }
@@ -1824,7 +1826,9 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
     return readLog(name, url);
   }
 
-  if (!machines.has(name)) {
+  const isMade = setupFleet(datasetOf(request)) !== null;
+
+  if (!machines.has(name) && !isMade) {
     return refuse(HTTP_NOT_FOUND, "No machine has that name.");
   }
 
@@ -1848,7 +1852,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   }
 
   if (what === "leave") {
-    machines.delete(name);
+    forget(request, name);
 
     return Response.json({});
   }
@@ -1859,19 +1863,42 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   );
 };
 
+const removed = new Set<string>();
+
 const shownNow = (request: Request) => {
   const dataset = datasetOf(request);
+  const made = snapshotIn(dataset, snapshot());
 
-  return withStorage(
-    request,
-    withSignIns(
-      withCopies(
+  const listed = {
+    ...made,
+    machines: made.machines.filter(
+      ({ name }) => !removed.has(`${dataset}/${name}`)
+    ),
+  };
+
+  return withNumbers(
+    withStorage(
+      request,
+      withSignIns(
         request,
-        withMemoryBackups(request, snapshotIn(dataset, snapshot())),
-        (each) => runsOf(demoNameOf(dataset, each), Date.now())
+        withCopies(request, withMemoryBackups(request, listed), {
+          placeOf: (name) => `${dataset}/${name}`,
+          runsOf: (name) => runsOf(demoNameOf(dataset, name), Date.now()),
+        })
       )
     )
   );
+};
+
+const forget = (request: Request, demoName: string) => {
+  const dataset = datasetOf(request);
+  const [, asked = ""] = new URL(request.url).pathname.split("/machines/");
+  const [name = ""] = asked.split("/");
+  const shown = decodeURIComponent(name);
+
+  machines.delete(demoName);
+  removed.add(`${dataset}/${shown}`);
+  leaveSetups(dataset, shown);
 };
 
 interface ShownRoute {
@@ -1887,7 +1914,7 @@ const shownRoute = async (
   await later();
 
   const { machines: shown } =
-    what === "sign-in"
+    what === "sign-in" || setupFleet(datasetOf(request)) !== null
       ? shownNow(request)
       : snapshotIn(datasetOf(request), snapshot());
 
@@ -1926,6 +1953,7 @@ const shownRoute = async (
   if (what === "apply" || what === "copy") {
     const op = {
       machine,
+      place: `${datasetOf(request)}/${machine.name}`,
       startRun: (run: Pick<FakeRun, "code" | "lines">) =>
         start({ ...run, what }),
     };
@@ -1957,6 +1985,8 @@ const enroll = async (request: Request) => {
   }
 
   const { name } = body.data;
+
+  removed.delete(`${datasetOf(request)}/${name}`);
 
   const report = (own: Machine["host"]) => {
     machines.set(name, {
@@ -2168,6 +2198,16 @@ const slowDotfiles = async (request: Request, ...path: string[]) => {
   return await dotfilesRoute(request, ...path);
 };
 
+const slowSetups = async (request: Request, ...path: string[]) => {
+  await later(SLOW_MS / 2);
+
+  return await setupsRoute(
+    request,
+    path,
+    shownNow(request).machines.map(({ name }) => name)
+  );
+};
+
 const LISTS = new Map([
   ["access", accessRoute],
   ["agent-tokens", agentTokensRoute],
@@ -2175,6 +2215,7 @@ const LISTS = new Map([
   ["invites", invitesRoute],
   ["notice-places", noticePlacesRoute],
   ["people", peopleRoute],
+  ["setups", slowSetups],
 ]);
 
 const beforeRole = async (

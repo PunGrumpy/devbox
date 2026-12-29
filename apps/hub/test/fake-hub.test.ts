@@ -30,6 +30,7 @@ const READS = [
   "projects",
   "record",
   "settings",
+  "setups",
 ].map((name) => ({ method: "GET", path: `/api/${name}` }));
 
 const PLACE = {
@@ -57,6 +58,13 @@ const FOR_OWNERS = [
     path: "/api/dotfiles/0123456789ab",
   },
   { method: "DELETE", path: "/api/dotfiles/0123456789ab" },
+  {
+    body: { keeps: [], machines: [], name: "made here too", things: [] },
+    method: "POST",
+    path: "/api/setups",
+  },
+  { body: {}, method: "PUT", path: "/api/setups/0123456789ab" },
+  { method: "DELETE", path: "/api/setups/0123456789ab" },
   { body: { name: "edge-20" }, method: "POST", path: "/api/enroll" },
   {
     body: { login: "octocat", role: "viewer" },
@@ -106,7 +114,9 @@ const FOR_OWNERS = [
 
 const SEARCHED = new Set([
   ...READS.flatMap(({ path: at }) =>
-    at === "/api/month" || at === "/api/dotfiles" ? [] : [`GET ${at}`]
+    ["/api/dotfiles", "/api/month", "/api/setups"].includes(at)
+      ? []
+      : [`GET ${at}`]
   ),
   ...[
     "backup-database",

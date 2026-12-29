@@ -14,6 +14,11 @@ const DATASETS = [
   ["busy", "60 agents"],
   ["crowd", "200 agents"],
   ["quiet", "No agent"],
+  ["alone", "A setup of one"],
+  ["apart", "To link"],
+  ["together", "A setup of four"],
+  ["dozen", "A setup of twelve"],
+  ["odd", "A setup with trouble"],
 ] as const;
 
 type Dataset = (typeof DATASETS)[number][0];
