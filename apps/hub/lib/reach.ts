@@ -107,7 +107,8 @@ export interface Listener {
 
 const collator = new Intl.Collator("en", { numeric: true });
 
-const widest = (reaches: readonly Reach[]) =>
+/** The widest of `reaches`. */
+export const widest = (reaches: readonly Reach[]) =>
   REACHES.find((reach) => reaches.includes(reach)) ?? "machine";
 
 const portKey = ({ port, protocol }: Pick<Port, "port" | "protocol">) =>

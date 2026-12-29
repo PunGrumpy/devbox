@@ -51,6 +51,10 @@ export const mayBeOpen = (thing: Thing): thing is ServiceThing =>
   thing.isUp &&
   !isTailscale(thing);
 
+/** What takes the visitors of the projects on a machine, by id, or null where the hub knows of none. */
+export const frontOn = ({ lines }: Pick<Site, "lines">) =>
+  lines.find(({ kind }) => kind === "comes by")?.to ?? null;
+
 const linkOf = (kind: Link["kind"], look: Look, from: string, to: string) =>
   ({
     key: `${kind} ${from} ${to}`,
@@ -65,10 +69,14 @@ const lookOf = ({ isUp, trouble }: Thing) =>
     ? ("broken" satisfies Look)
     : ("known" satisfies Look);
 
-const leadsTo = ({ lines, machine, things }: Site) => {
+const leadsTo = (site: Site) => {
+  const { lines, machine, things } = site;
+
   if (!machine.isUp) {
     return [];
   }
+
+  const front = frontOn(site);
 
   const byId = new Map<string, Thing>(things.map((thing) => [thing.id, thing]));
 
@@ -79,7 +87,9 @@ const leadsTo = ({ lines, machine, things }: Site) => {
   );
 
   const open = things.flatMap((thing) =>
-    mayBeOpen(thing) ? [linkOf("leads", "may", "internet", thing.id)] : []
+    mayBeOpen(thing) && thing.id !== front
+      ? [linkOf("leads", "may", "internet", thing.id)]
+      : []
   );
 
   return isOnTailnet(machine)
@@ -87,7 +97,8 @@ const leadsTo = ({ lines, machine, things }: Site) => {
     : [...served, ...open];
 };
 
-const machineIdOf = (name: string) =>
+/** What the map knows the machine `name` by. */
+export const machineIdOf = (name: string) =>
   idOf({ kind: "machine", machine: name, name });
 
 const idsAt = (end: End, { things }: Graph) => {
