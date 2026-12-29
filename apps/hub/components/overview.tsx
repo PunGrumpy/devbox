@@ -1,7 +1,7 @@
 "use client";
 
 import { RunState } from "@/components/activity";
-import { AgentPlace } from "@/components/agents";
+import { AgentPlace } from "@/components/agent-place";
 import { AppLines } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { useCopied } from "@/components/copy";

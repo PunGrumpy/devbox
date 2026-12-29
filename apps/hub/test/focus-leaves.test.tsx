@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { factoryPart } from "@/components/factory-part";
 import type { Rex } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
@@ -42,9 +43,13 @@ const focusedId = async () => {
 };
 
 test("the page takes the keyboard from a filter that leaves with the last machine it filters", async () => {
-  await show("#/agents", [machine("edge-7", { rex: REX }), machine("edge-9")]);
-  await focusOn("main a", "Working");
-  await show("#/agents", [machine("edge-9")]);
+  await factoryPart.ask();
+  await show("#/agents?machine=edge-7", [
+    machine("edge-7", { rex: REX }),
+    machine("edge-9"),
+  ]);
+  await focusOn(".factory-chips a", "edge-7");
+  await show("#/agents?machine=edge-7", [machine("edge-9")]);
 
   expect(await focusedId()).toBe("content");
 });

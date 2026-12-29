@@ -2,7 +2,6 @@ import { accountTrouble } from "@/lib/accounts";
 import { AGENT_STATUSES, hostName, TERMINAL, threadKey } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
 import { span } from "@/lib/machines";
-import { hrefOf } from "@/lib/route";
 
 /** A piece of work: the agent at it, and the helpers it started that ask nothing of a person. */
 export interface Work {
@@ -242,15 +241,6 @@ const MINUTE_MS = 60 * 1000;
 /** How long since `at`, such as `4m`, and `now` for less than a minute. */
 export const sinceText = (at: number, now: number) =>
   now - at < MINUTE_MS ? "now" : span(now - at);
-
-/** Where a row leads: the agent in the app it runs in, or its machine where nothing opens it. */
-export const rowLink = ({ link, machine }: FleetAgent) =>
-  link === null
-    ? {
-        href: hrefOf({ kind: "machine", name: machine, tab: "overview" }),
-        isAway: false,
-      }
-    : { href: link, isAway: true };
 
 const wordsOf = (agent: FleetAgent) => [
   titleOf(agent),

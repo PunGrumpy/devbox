@@ -5,7 +5,7 @@ import { AGENTS, APPS } from "@/lib/recipe";
 import { remember } from "@/lib/same";
 
 /**
- * How an agent is doing, in the order the Agents page groups them: waiting for you first, then
+ * How an agent is doing, in the order the Factory page groups them: waiting for you first, then
  * failed, working, done and idle, and last `unknown` for a status this page cannot read.
  */
 export const AGENT_STATUSES = [
@@ -233,7 +233,7 @@ const otherAgents = (machine: Machine) => {
 /**
  * Every agent on one machine: those Rex reports, those in any other app or terminal, then T3 Code's
  * threads. One that both Rex and devbox report comes once, as devbox does, which knows more of it. An
- * offline machine has none. The Agents page, the sidebar's count and Home all read this.
+ * offline machine has none. The Factory page, the sidebar's count and Home all read this.
  */
 export const machineAgents = remember((machine: Machine) => {
   const known = new Set(
@@ -266,31 +266,6 @@ export const needsYou = ({ status }: Pick<FleetAgent, "status">) =>
 /** How many agents across the fleet need you, as the card on the Factory page counts them. */
 export const needCount = (fleet: Fleet) =>
   fleetAgents(fleet).filter(needsYou).length;
-
-const STEADY_TABS: ReadonlySet<AgentStatus> = new Set([
-  "blocked",
-  "working",
-  "idle",
-]);
-
-/**
- * The tabs the Agents page offers, each with how many agents it holds: every agent first, then
- * Waiting, Working and Idle always, and Failed, Done and Status unknown only while they hold an
- * agent or are the tab the address names, in the order of `AGENT_STATUSES`.
- */
-export const agentTabs = (
-  agents: readonly FleetAgent[],
-  current: AgentStatus | null
-) => [
-  { count: agents.length, key: "all" as const },
-  ...AGENT_STATUSES.flatMap((status) => {
-    const count = agents.filter((agent) => agent.status === status).length;
-
-    return STEADY_TABS.has(status) || count > 0 || status === current
-      ? [{ count, key: status }]
-      : [];
-  }),
-];
 
 const REASONS = [
   "offline",
@@ -442,7 +417,7 @@ export const agentsLeftOut = (machines: readonly Machine[]) => {
 };
 
 /**
- * What the Agents page is about: one machine or, with null or a name the snapshot does not know,
+ * What the Factory page is about: one machine or, with null or a name the snapshot does not know,
  * every machine. It gives their agents, the machines that show none for a reason `whyNoAgents` gives,
  * and what to say when there are none, which for one machine is that reason when it has one. A name
  * the snapshot does not know comes back as `unknown`.
@@ -469,14 +444,3 @@ export const fleetAgentsView = (fleet: Fleet, machine: string | null) => {
     unknown: chosen === undefined ? machine : null,
   };
 };
-
-/** What each tab of the Agents page is called. */
-export const AGENT_TABS = {
-  all: "All",
-  blocked: "Waiting",
-  done: "Done",
-  failed: "Failed",
-  idle: "Idle",
-  unknown: "Status unknown",
-  working: "Working",
-} satisfies Record<AgentStatus | "all", string>;
