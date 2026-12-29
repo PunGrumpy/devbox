@@ -1,5 +1,5 @@
-import { INTEGRATIONS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
+import { entryName } from "@/lib/market-ids";
 import type { ProjectName } from "@/lib/projects";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -135,24 +135,21 @@ export const stepsOf = (
       ] satisfies Step[];
     }
 
-    case "integrations": {
-      return route.integration === undefined
-        ? ([{ href: null, label: "Integrations" }] satisfies Step[])
-        : ([
-            {
-              href: hrefOf({ kind: "integrations" }),
-              label: "Integrations",
-            },
-            {
-              href: null,
-              label: INTEGRATIONS[route.integration].name,
-              subject: { id: route.integration, kind: "integration" },
-            },
-          ] satisfies Step[]);
-    }
-
     case "machine": {
       return machineSteps(route.name, viewing);
+    }
+
+    case "marketplace": {
+      return route.entry === undefined
+        ? ([{ href: null, label: "Marketplace" }] satisfies Step[])
+        : ([
+            { href: hrefOf({ kind: "marketplace" }), label: "Marketplace" },
+            {
+              href: null,
+              label: entryName(route.entry),
+              subject: { id: route.entry, kind: "entry" },
+            },
+          ] satisfies Step[]);
     }
 
     case "project": {

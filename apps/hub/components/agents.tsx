@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Accounts } from "@/components/accounts";
 import { IconTile } from "@/components/brand";
 import { CARD, EmptyCard, WHOLE_LINK } from "@/components/frame";
-import { ChevronIcon, PullRequestIcon } from "@/components/icons";
+import { ChevronIcon, PullRequestIcon, TerminalIcon } from "@/components/icons";
 import { useIsPhone } from "@/components/is-phone";
 import {
   NoneShown,
@@ -21,10 +21,13 @@ import { useRowFocus } from "@/components/row-focus";
 import { fleetAccounts } from "@/lib/accounts";
 import {
   AGENT_TABS,
+  agentsLeftOut,
   agentTabs,
   fleetAgentsView,
+  hostName,
   noAgentsFrom,
   silentSentences,
+  TERMINAL,
 } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
 import { useKeptWords } from "@/lib/kept";
@@ -33,6 +36,7 @@ import { hrefOf } from "@/lib/route";
 import {
   changedAt,
   groupsOf,
+  isAgentUnsaid,
   NO_PLACES,
   placesOf,
   pullRequestText,
@@ -161,6 +165,39 @@ const Helpers = ({ controls, count, isOpen, onToggle, row }: HelpersProps) => (
   </button>
 );
 
+const HostMark = ({ host }: Pick<FleetAgent, "host">) => {
+  if (host === null) {
+    return null;
+  }
+
+  return (
+    <span className="mr-1 inline-flex -translate-y-px align-middle">
+      {host === TERMINAL ? (
+        <TerminalIcon className="size-3" />
+      ) : (
+        <Logo fit id={host} name={hostName(host)} size={12} />
+      )}
+    </span>
+  );
+};
+
+interface AgentPlaceProps {
+  agent: FleetAgent;
+  /** What `whereOf` or `whereHere` says of it. */
+  where: string;
+}
+
+/** Where an agent is, after the mark of the app it runs in, and which agent it is for a screen reader. */
+export const AgentPlace = ({ agent, where }: AgentPlaceProps) => (
+  <>
+    {isAgentUnsaid(agent) ? (
+      <span className="sr-only">{`${agent.name}, `}</span>
+    ) : null}
+    <HostMark host={agent.host} />
+    {where}
+  </>
+);
+
 interface AgentLineProps {
   agent: FleetAgent;
   helpers?: ReactNode;
@@ -176,7 +213,7 @@ const AgentLine = ({
   now,
   status,
 }: AgentLineProps) => {
-  const { app, name, thread } = agent;
+  const { account, app, name } = agent;
   const pullRequest = pullRequestText(agent);
   const stopped = stoppedBy(agent, now);
   const mark = <Logo fit id={app ?? ""} name={name} size={16} />;
@@ -204,14 +241,18 @@ const AgentLine = ({
             {stopped === null ? null : (
               <span className="text-destructive">{`${stopped}. `}</span>
             )}
-            {thread === null ? null : (
-              <span className="sr-only">{`${name}, `}</span>
+            {isHelper ? (
+              <>
+                <span className="sr-only">{`${name}, `}</span>
+                {STATUS_LABEL[status]}
+              </>
+            ) : (
+              <AgentPlace agent={agent} where={whereOf(agent)} />
             )}
-            {isHelper ? STATUS_LABEL[status] : whereOf(agent)}
           </span>
-          {thread === null || thread.account === null ? null : (
+          {account === null ? null : (
             <span className="wrap-anywhere @2xl:col-start-3 @2xl:row-span-2 @2xl:row-start-1 @2xl:max-w-40">
-              {thread.account.name}
+              {account}
             </span>
           )}
           {helpers === undefined && pullRequest === null ? null : (
@@ -347,10 +388,11 @@ interface FleetAgentsProps {
 }
 
 /**
- * What every coding agent Rex and T3 Code report is at, waiting for you first: a row for each piece
- * of work that opens it, with the helpers it started folded into it. Tabs show one status at its own
+ * What every coding agent is at, whatever app it runs in, waiting for you first: a row for each piece of
+ * work that opens it, with the helpers it started folded into it. Tabs show one status at its own
  * address, and the address can name one machine. The accounts they run on come first, and on a phone
- * after the work. The last line names the machines that show no agents, and opens to say why.
+ * after the work. Under the rows is how many a machine left out, and the last line names the machines
+ * that show no agents, and opens to say why.
  */
 export const FleetAgents = memo(
   ({ machine, machines, now, status }: FleetAgentsProps) => {
@@ -386,6 +428,7 @@ export const FleetAgents = memo(
         : null;
 
     const accounts = fleetAccounts(view.machines, now);
+    const leftOut = agentsLeftOut(view.machines);
 
     const cards =
       accounts.length === 0 ? null : (
@@ -443,7 +486,7 @@ export const FleetAgents = memo(
               setQuery("");
             }}
             query={query}
-            searched="title, project, account, machine or pull request"
+            searched="title, project, app, account, machine or pull request"
           >
             {status === null ? "No agents." : NONE[status]}
             <a
@@ -466,6 +509,11 @@ export const FleetAgents = memo(
             opened={opened}
           />
         ))}
+        {leftOut === null ? null : (
+          <p className="text-muted max-w-(--measure) text-sm leading-normal">
+            {leftOut}
+          </p>
+        )}
         {view.machine !== null || view.silent.length === 0 ? null : (
           <details className="text-muted max-w-(--measure) text-sm leading-normal">
             <summary className="hover:text-fg relative w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out after:absolute after:-inset-x-1 after:-inset-y-2 pointer-coarse:after:-inset-y-3">

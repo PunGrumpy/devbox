@@ -265,7 +265,7 @@ describe("where a change leads", () => {
     [{ action: "add-person", machine: null }, "#/settings/people"],
     [
       { action: "connect-cloudflare", machine: null },
-      "#/integrations/cloudflare",
+      "#/marketplace/cloudflare",
     ],
   ])("%o leads to %s", (over, href) => {
     expect(leadsTo(over)).toBe(href);

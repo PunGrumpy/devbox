@@ -304,7 +304,7 @@ describe("how many agents wait for you", () => {
 });
 
 describe("why a machine shows no agents", () => {
-  test("names offline machines, a Rex that is not running or sent nothing, and agents with no Rex", () => {
+  test("names offline machines, a Rex that is not running or sent nothing, and agents an older devbox says nothing of", () => {
     const apps = [{ id: "herdr", running: false, version: "0.4.0" }];
 
     expect(
@@ -328,20 +328,7 @@ describe("why a machine shows no agents", () => {
       "edge-3 and edge-4 are offline, and the hub has no agents for machines it cannot reach.",
       "Rex is installed on edge-5 but not running.",
       "Rex is installed on edge-9, but the hub has no sessions from it.",
-      "edge-6 has agents installed but no Rex, so the hub cannot see them run.",
-    ]);
-  });
-
-  test("does not say a machine has no Rex when its spoke reports no apps", () => {
-    expect(
-      silentSentences([
-        machine("edge-6", {
-          apps: [],
-          installed: { agents: ["claude"], tools: null },
-        }),
-      ])
-    ).toEqual([
-      "edge-6 has agents installed and reports no apps, so the hub cannot tell whether Rex is there.",
+      "edge-6 has agents installed, and an older devbox that does not say which of them run. Update it there.",
     ]);
   });
 
@@ -419,12 +406,12 @@ describe("what the Agents page shows", () => {
     );
   });
 
-  test("no machine with Rex says so, and where to turn it on once there is a machine to do it on", () => {
-    expect(fleetAgentsView({ machines: [machine("edge-5")] }, null).empty).toBe(
-      "No machine reports Rex, so the hub sees no agents. Tick Rex on a machine’s Users tab."
+  test("no machine that says which agents run says so, and what does once there is a machine to do it on", () => {
+    expect(empty(machine("edge-5"))).toBe(
+      "No machine says which agents run on it. One with a newer devbox does."
     );
-    expect(fleetAgentsView({ machines: [] }, null).empty).toBe(
-      "No machine reports Rex, so the hub sees no agents."
+    expect(empty()).toBe(
+      "No machine reports to this hub, so it sees no agents."
     );
   });
 
@@ -450,10 +437,10 @@ describe("what the Agents page shows", () => {
     ).toBe("Rex reports no agent on edge-7 and edge-9.");
   });
 
-  test("one machine with no Rex and no reason to have one says so", () => {
+  test("one machine that does not say which agents run says so", () => {
     expect(
       fleetAgentsView({ machines: [machine("edge-5")] }, "edge-5").empty
-    ).toBe("edge-5 reports no Rex, so the hub sees no agents there.");
+    ).toBe("edge-5 does not say which agents run on it.");
   });
 });
 

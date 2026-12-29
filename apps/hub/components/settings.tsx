@@ -276,7 +276,7 @@ const AgentAccess = ({ settings: { problems } }: HubPartProps) => (
     <div>
       <PageLink
         className={PILL}
-        href={hrefOf({ integration: "mcp", kind: "integrations" })}
+        href={hrefOf({ entry: "mcp", kind: "marketplace" })}
       >
         Connect an agent
       </PageLink>
@@ -307,12 +307,12 @@ const Notices = ({ settings: { notices, problems, runsOn } }: HubPartProps) => (
       </SettingCard>
     )}
     <p className="text-muted text-sm">
-      Add Slack, Discord, ntfy or another webhook under{" "}
+      Add Slack, Discord, ntfy or another webhook in the{" "}
       <PageLink
         className={UNDERLINED_LINK}
-        href={hrefOf({ kind: "integrations" })}
+        href={hrefOf({ kind: "marketplace", show: "notices" })}
       >
-        Integrations
+        Marketplace
       </PageLink>
       .
     </p>

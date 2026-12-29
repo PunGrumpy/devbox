@@ -144,7 +144,7 @@ export const serviceAt = (host: string) =>
 
 const WRONG_HOST: Readonly<Record<NoticeService, string | null>> = {
   discord: "A Discord webhook starts with https://discord.com/api/webhooks/.",
-  ntfy: "An ntfy topic here starts with https://ntfy.sh/. One on your own server goes under Other webhook.",
+  ntfy: "An ntfy topic here starts with https://ntfy.sh/. One on your own server goes under Webhook.",
   slack: "A Slack webhook starts with https://hooks.slack.com/.",
   webhook: null,
 };

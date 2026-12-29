@@ -32,6 +32,7 @@ import { Command, Flag } from "effect/cli";
 
 import { actionsHere, NOT_DONE, refuse, reply } from "./actions.ts";
 import type { Action, Asked, Reply } from "./actions.ts";
+import { otherAgentsHere } from "./agents/here.ts";
 import { appsOf, probeApps } from "./apps.ts";
 import { backupSetupHere } from "./backup-here.ts";
 import { chosenHere, installedHere, settingUpHere } from "./chosen.ts";
@@ -218,9 +219,13 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 return refuse(405, "use GET");
               }
 
+              const askRex = yield* Effect.cached(
+                Effect.provideService(rexHere(home), Http, http)
+              );
+
               const [
                 vitals,
-                rex,
+                rexSeen,
                 probed,
                 chosen,
                 installed,
@@ -233,10 +238,11 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 users,
                 backupSetup,
                 dotfiles,
+                otherAgents,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
-                  Effect.provideService(rexHere(home), Http, http),
+                  askRex,
                   probeApps(home),
                   chosenHere(home),
                   installedHere(home),
@@ -249,10 +255,16 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                   usersHere(home),
                   backupSetupHere(home),
                   dotfilesHere(home),
+                  Effect.provideService(
+                    otherAgentsHere({ home, rex: askRex, t3Reader: t3Seeing }),
+                    Http,
+                    http
+                  ),
                 ],
-                { concurrency: 10 }
+                { concurrency: 11 }
               );
 
+              const rex = rexSeen?.rex ?? null;
               const apps = appsOf(probed, rex);
 
               return reply(200, {
@@ -274,6 +286,7 @@ export const spoke = (version: string, t3Reader: T3Reader) =>
                 backupSetup,
                 dotfiles,
                 devbox,
+                otherAgents,
               });
             }
 

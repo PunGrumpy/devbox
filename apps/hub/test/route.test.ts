@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { ENTRY_IDS, MARKET_SHOWS } from "@/lib/market-ids";
 import {
   createRouter,
   hrefOf,
@@ -283,8 +284,11 @@ describe("route", () => {
       { kind: "machines", state: "offline" },
       { kind: "agents", machine: null },
       { kind: "agents", machine: "edge-7" },
-      { kind: "integrations" },
-      { integration: "cloudflare", kind: "integrations" },
+      { kind: "marketplace" },
+      ...MARKET_SHOWS.flatMap(({ key: show }) =>
+        show === "all" ? [] : [{ kind: "marketplace", show } as const]
+      ),
+      ...ENTRY_IDS.map((entry) => ({ entry, kind: "marketplace" }) as const),
       { kind: "backups" },
       { kind: "backup-setup" },
       { kind: "backup-setup", machine: "lab/7" },
@@ -330,9 +334,40 @@ describe("route", () => {
     expect(hrefOf({ kind: "overview" })).toBe("#/");
   });
 
-  test("the address of the API page opens Integrations", () => {
-    for (const hash of ["#/api", "#api"]) {
-      expect(parseRoute(hash)).toEqual({ kind: "integrations" });
+  test("an address the Marketplace had as Integrations opens what it named", () => {
+    for (const hash of [
+      "#/api",
+      "#api",
+      "#/integrations",
+      "#integrations",
+      "#/integrations/",
+      "#/integrations/later",
+    ]) {
+      expect(parseRoute(hash)).toEqual({ kind: "marketplace" });
+    }
+
+    for (const entry of [
+      "cloudflare",
+      "discord",
+      "mcp",
+      "ntfy",
+      "slack",
+      "webhook",
+    ] as const) {
+      expect(parseRoute(`#/integrations/${entry}`)).toEqual({
+        entry,
+        kind: "marketplace",
+      });
+    }
+  });
+
+  test("a Marketplace address that names nothing opens the whole of it", () => {
+    for (const hash of [
+      "#/marketplace/",
+      "#/marketplace/later",
+      "#/marketplace/all",
+    ]) {
+      expect(parseRoute(hash)).toEqual({ kind: "marketplace" });
     }
   });
 

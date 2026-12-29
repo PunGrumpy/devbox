@@ -11,6 +11,8 @@ import { RoleContext } from "@/lib/my-role";
 import type { Role } from "@/lib/roles";
 import { parseRoute } from "@/lib/route";
 
+import { Market } from "./support/market";
+
 const HOSTNAME = "t3-edge-7.example.com";
 const URL_OF_EDGE_7 = `https://${HOSTNAME}`;
 const MADE = [{ name: "edge-7", url: URL_OF_EDGE_7 }];
@@ -29,36 +31,56 @@ const machine = (name: string, over: Partial<Machine> = {}) => ({
   ...over,
 });
 
+type Machines = readonly ReturnType<typeof machine>[];
+
+type Over = Pick<z.input<typeof snapshotSchema>, "cloudflare" | "tunnels">;
+
+const snapshotOf = (machines: Machines, over: Over) =>
+  snapshotSchema.parse({
+    cloudflare: LOGIN,
+    enroll: true,
+    generatedAt: "2026-12-02T10:00:00Z",
+    history: {
+      sampleSeconds: 60,
+      startedAt: "2026-12-02T10:00:00Z",
+      states: {},
+    },
+    machines,
+    tailscale: true,
+    tunnels: MADE,
+    ...over,
+  });
+
 const page = (
   address: string,
-  machines: readonly ReturnType<typeof machine>[],
-  over: Pick<z.input<typeof snapshotSchema>, "cloudflare" | "tunnels"> = {},
+  machines: Machines,
+  over: Over = {},
   role: Role = "owner"
 ) =>
   renderToStaticMarkup(
     <RoleContext value={role}>
       <HubPage
         route={parseRoute(address)}
-        snapshot={snapshotSchema.parse({
-          cloudflare: LOGIN,
-          enroll: true,
-          generatedAt: "2026-12-02T10:00:00Z",
-          history: {
-            sampleSeconds: 60,
-            startedAt: "2026-12-02T10:00:00Z",
-            states: {},
-          },
-          machines,
-          tailscale: true,
-          tunnels: MADE,
-          ...over,
-        })}
+        snapshot={snapshotOf(machines, over)}
         status="signed-in"
       />
     </RoleContext>
   );
 
-const CLOUDFLARE = "#/integrations/cloudflare";
+const cloudflarePage = (
+  machines: Machines,
+  over: Over = {},
+  role: Role = "owner"
+) =>
+  renderToStaticMarkup(
+    <Market
+      role={role}
+      route={{ entry: "cloudflare", kind: "marketplace" }}
+      snapshot={snapshotOf(machines, over)}
+    />
+  );
+
+const CLOUDFLARE = "#/marketplace/cloudflare";
 const TAKE_DOWN = "Unpublish at Cloudflare only";
 const NOTICE = `${HOSTNAME} may still answer on the internet`;
 
@@ -79,7 +101,7 @@ describe("a hostname the hub made", () => {
         expect(html).toContain("Take it down");
       }
 
-      const html = page(CLOUDFLARE, machines);
+      const html = cloudflarePage(machines);
 
       expect(html).toContain(HOSTNAME);
       expect(html).toContain(TAKE_DOWN);
@@ -99,7 +121,7 @@ describe("a hostname the hub made", () => {
   });
 
   test("can still be taken down at Cloudflare when its machine does not take the unpublish", () => {
-    expect(page(CLOUDFLARE, [machine("edge-7", PUBLIC)])).toContain(TAKE_DOWN);
+    expect(cloudflarePage([machine("edge-7", PUBLIC)])).toContain(TAKE_DOWN);
   });
 
   test.each(["viewer", "member"] as const)(
@@ -107,7 +129,7 @@ describe("a hostname the hub made", () => {
     (role) => {
       const machines = [machine("edge-1")];
       const overview = page("", machines, {}, role);
-      const cloudflare = page(CLOUDFLARE, machines, {}, role);
+      const cloudflare = cloudflarePage(machines, {}, role);
 
       expect(overview).toContain(NOTICE);
       expect(overview).not.toContain("Take it down");
@@ -118,7 +140,7 @@ describe("a hostname the hub made", () => {
 
   test("is not listed once it is gone, nor by a hub too old to say", () => {
     for (const tunnels of [[], undefined]) {
-      const html = page(CLOUDFLARE, [machine("edge-7")], { tunnels });
+      const html = cloudflarePage([machine("edge-7")], { tunnels });
 
       expect(html).not.toContain(NOTICE);
       expect(html).not.toContain(TAKE_DOWN);

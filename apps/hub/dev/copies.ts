@@ -281,10 +281,16 @@ const askSchema = z.strictObject({
 
 type Asked = z.infer<typeof askSchema>;
 
-interface Given {
-  readonly asked: Asked;
-  readonly at: number;
-}
+const listsSchema = z.strictObject({
+  agents: idsOf(AGENTS),
+  apps: idsOf(APPS),
+  skills: z.array(z.string()).optional(),
+  tools: idsOf(TOOLS),
+});
+
+type Given =
+  | { readonly asked: Asked; readonly at: number }
+  | { readonly at: number; readonly lists: z.infer<typeof listsSchema> };
 
 const given = new Map<string, readonly Given[]>();
 
@@ -340,6 +346,33 @@ export const copyOp = async (request: Request, op: CopyOp) => {
   return Response.json({ asked: true, run: id }, { status: HTTP_ACCEPTED });
 };
 
+/** A machine that sets itself up with the lists it is sent, and takes off what they leave out. */
+export const applyOp = async (request: Request, op: CopyOp) => {
+  const body = listsSchema.safeParse(await request.json().catch(() => null));
+
+  if (!body.success) {
+    return refuse(HTTP_BAD_REQUEST, "Send the agents, apps and tools to have.");
+  }
+
+  const { name } = op.machine;
+  const { agents, apps, tools } = body.data;
+
+  const { id, takesMs } = op.startRun({
+    lines: [
+      "Reading what the hub asked for",
+      ...[...agents, ...apps, ...tools].map((each) => `Checking ${each}`),
+      "Done",
+    ],
+  });
+
+  given.set(name, [
+    ...(given.get(name) ?? []),
+    { at: Date.now() + takesMs, lists: body.data },
+  ]);
+
+  return Response.json({ run: id }, { status: HTTP_ACCEPTED });
+};
+
 const both = <Id extends string>(has: readonly Id[], more: readonly Id[]) => [
   ...new Set([...has, ...more]),
 ];
@@ -348,9 +381,43 @@ const SIGNS_IN = /(?:^|;\s*)devbox-sign-in=soon/u;
 const FIRST_SIGN_IN_MS = 6 * SECOND;
 const NEXT_SIGN_IN_MS = 3 * SECOND;
 
+const withLists = (
+  shown: FakeMachine,
+  { agents, apps, skills, tools }: z.infer<typeof listsSchema>
+) => {
+  const had = new Set<string>(shown.chosen?.apps);
+  const has = new Set<string>(apps);
+  const there = new Set(shown.apps.map(({ id }) => id));
+
+  return {
+    ...shown,
+    apps: [
+      ...shown.apps.flatMap((app) => {
+        if (has.has(app.id)) {
+          return [{ ...app, running: true }];
+        }
+
+        return had.has(app.id) ? [] : [app];
+      }),
+      ...apps.flatMap((id) =>
+        id === "t3" || there.has(id)
+          ? []
+          : [{ id, running: true, version: null }]
+      ),
+    ],
+    chosen: {
+      agents,
+      apps,
+      tools,
+      skillRefs: skills ?? shown.chosen?.skillRefs ?? [],
+    },
+    installed: { agents, tools },
+  } satisfies FakeMachine;
+};
+
 const withGiven = (
   shown: FakeMachine,
-  { asked, at }: Given,
+  { asked, at }: Extract<Given, { readonly asked: Asked }>,
   signsIn: boolean
 ) => {
   const has = shown.chosen ?? nothing;
@@ -439,7 +506,10 @@ export const withCopies = (
       let now = seen;
 
       for (const one of done) {
-        now = withGiven(now, one, signsIn);
+        now =
+          "lists" in one
+            ? withLists(now, one.lists)
+            : withGiven(now, one, signsIn);
       }
 
       return now;

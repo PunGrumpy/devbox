@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { use, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useFocusNext } from "@/components/actions";
@@ -23,6 +23,7 @@ import { Clipped } from "@/components/popover";
 import { RoleNote } from "@/components/role";
 import { SEGMENT } from "@/components/tab-parts";
 import { TurningRows } from "@/components/turning-on";
+import { AroundContext, phaseOf, useAddPhase } from "@/lib/around";
 import {
   EMPTY_PLACE,
   endpointSent,
@@ -419,15 +420,22 @@ const movedOf = (chosen: readonly Machine[]) => {
 
 interface SendRowProps {
   isGoing: boolean;
+  isInDialog: boolean;
   isWaiting: boolean;
   left: number;
   stopped: number;
   turned: number;
 }
 
-const noteFor = ({ isGoing, isWaiting, left, turned }: SendRowProps) => {
+const noteFor = ({
+  isGoing,
+  isInDialog,
+  isWaiting,
+  left,
+  turned,
+}: SendRowProps) => {
   if (isGoing) {
-    return "You can leave this page. Each machine goes on by itself.";
+    return `You can ${isInDialog ? "close this" : "leave this page"}. Each machine goes on by itself.`;
   }
 
   if (left === 0) {
@@ -498,15 +506,25 @@ const firstPicks = (machines: readonly Machine[], only: string | undefined) => {
   } satisfies Picks;
 };
 
-interface FormProps {
+interface FormProps extends Pick<BackupSetupProps, "heading" | "place"> {
   machines: readonly Machine[];
   only: string | undefined;
 }
 
-const Form = ({ machines, only }: FormProps) => {
+const EMPTY_AT = {
+  r2: { ...EMPTY_PLACE, kind: "r2" },
+  s3: { ...EMPTY_PLACE, kind: "s3" },
+} as const satisfies Record<PlaceDraft["kind"], PlaceDraft>;
+
+const Form = ({
+  heading = "h2",
+  machines,
+  only,
+  place = EMPTY_PLACE.kind,
+}: FormProps) => {
   const id = useId();
   const results = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState(EMPTY_PLACE);
+  const [draft, setDraft] = useState<PlaceDraft>(EMPTY_AT[place]);
   const [picks, setPicks] = useState<Picks>(() => firstPicks(machines, only));
   const [password, setPassword] = useState<PasswordDraft>(newPassword);
   const [tried, setTried] = useState(false);
@@ -524,6 +542,7 @@ const Form = ({ machines, only }: FormProps) => {
     }
   }, [asks]);
 
+  const isInDialog = use(AroundContext) !== null;
   const { freshAtFirst, picked } = picks;
   const idOf = (field: Field | "own" | "saved") => `${id}-${field}`;
   const problems = placeProblems(draft);
@@ -542,6 +561,9 @@ const Form = ({ machines, only }: FormProps) => {
 
   const shown = machines.filter(({ name }) => turnings.has(name));
   const isGoing = shown.some(({ name }) => isTurning(turnings.get(name)));
+  const isStopped = left.some(({ name }) => turnings.has(name));
+
+  useAddPhase(phaseOf(isGoing, isStopped));
 
   const hasKept = ({ name }: Machine) => {
     const turning = turnings.get(name);
@@ -559,7 +581,7 @@ const Form = ({ machines, only }: FormProps) => {
     const before = sent.get(name);
 
     return before === undefined
-      ? draft === EMPTY_PLACE
+      ? draft === EMPTY_AT[place]
       : before === JSON.stringify(placeFor(draft, words, name));
   };
 
@@ -603,7 +625,7 @@ const Form = ({ machines, only }: FormProps) => {
       new Map([
         ...sent,
         ...[...places].map(
-          ([name, place]) => [name, JSON.stringify(place)] as const
+          ([name, goesTo]) => [name, JSON.stringify(goesTo)] as const
         ),
       ])
     );
@@ -636,7 +658,7 @@ const Form = ({ machines, only }: FormProps) => {
         </DocsLink>
       </p>
       <ol className="flex flex-col gap-8">
-        <Step heading="h2" number={1} title={BACKUP_SETUP_STEPS[0]}>
+        <Step heading={heading} number={1} title={BACKUP_SETUP_STEPS[0]}>
           <div className="flex">
             <Choice
               className={SEGMENT}
@@ -656,7 +678,7 @@ const Form = ({ machines, only }: FormProps) => {
             shown={tried}
           />
         </Step>
-        <Step heading="h2" number={2} title={BACKUP_SETUP_STEPS[1]}>
+        <Step heading={heading} number={2} title={BACKUP_SETUP_STEPS[1]}>
           <MachinesPicked
             freshAtFirst={freshAtFirst}
             machines={machines}
@@ -666,7 +688,7 @@ const Form = ({ machines, only }: FormProps) => {
             picked={picked}
           />
         </Step>
-        <Step heading="h2" number={3} title={BACKUP_SETUP_STEPS[2]}>
+        <Step heading={heading} number={3} title={BACKUP_SETUP_STEPS[2]}>
           <Password
             draft={password}
             hasOthers={machines.some(
@@ -682,6 +704,7 @@ const Form = ({ machines, only }: FormProps) => {
       </ol>
       <SendRow
         isGoing={isGoing}
+        isInDialog={isInDialog}
         isWaiting={isWaiting}
         left={left.length}
         stopped={left.filter(({ name }) => turnings.has(name)).length}
@@ -703,8 +726,12 @@ const Form = ({ machines, only }: FormProps) => {
 };
 
 interface BackupSetupProps {
+  /** `h3` in the add dialog, whose title is the `h2`. */
+  heading?: "h2" | "h3";
   machine: string | undefined;
   machines: readonly Machine[];
+  /** The kind of place it opens on, or the first when it is left out. */
+  place?: PlaceDraft["kind"];
 }
 
 /**
@@ -713,7 +740,11 @@ interface BackupSetupProps {
  * password stay in this component alone, so they are gone once the person leaves the page. It picks
  * `machine` at first, or without one each machine that has no backups yet.
  */
-export const BackupSetup = ({ machine, machines }: BackupSetupProps) => {
+export const BackupSetup = ({
+  machine,
+  machines,
+  ...rest
+}: BackupSetupProps) => {
   const may = useMay();
 
   if (!may("backup-memory")) {
@@ -728,6 +759,7 @@ export const BackupSetup = ({ machine, machines }: BackupSetupProps) => {
 
   return canSeal() ? (
     <Form
+      {...rest}
       machines={machines.filter((each) => !isTailscaleOnly(each))}
       only={machine}
     />

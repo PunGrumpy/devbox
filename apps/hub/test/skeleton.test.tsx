@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { HubSkeleton } from "@/components/skeleton";
 import { BACKUP_HEADS } from "@/lib/backups";
 import { DOMAIN_HEADS } from "@/lib/domains";
-import { INTEGRATIONS, TOKEN_NOTE } from "@/lib/integrations";
 import { PROJECT_HEADS } from "@/lib/projects";
 import { opsSaid, SERVER_START, SUMMARY } from "@/lib/provision";
 import { RELEASE_HEADS } from "@/lib/releases";
@@ -195,9 +194,10 @@ describe("the page before the hub has answered", () => {
     ["#/agents", "Accounts"],
     ["#/backups/setup", "Where they go"],
     ["#/copy?from=edge-7&to=edge-9", "edge-9"],
-    ["#/integrations", "Integrations"],
-    ["#/integrations/slack", INTEGRATIONS.slack.about],
-    ["#/integrations/cloudflare", TOKEN_NOTE],
+    ["#/marketplace", "Coding agents"],
+    ["#/marketplace/agents", "Anthropic’s agent, with every account you have."],
+    ["#/marketplace/installed", "Installed"],
+    ["#/marketplace/slack", "Slack"],
     ["#/topology", "Find on the map"],
     ["#/machines/edge-7", "Usage"],
     ["#/new", opsSaid(SERVER_START.draft.ops)],
@@ -223,7 +223,9 @@ describe("the page before the hub has answered", () => {
     "#/activity",
     "#/projects",
     "#/topology",
-    "#/integrations",
+    "#/marketplace",
+    "#/marketplace/installed",
+    "#/marketplace/claude",
     "#/new",
     "#/settings",
     "#/machines/edge-7",

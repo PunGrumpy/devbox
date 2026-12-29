@@ -37,6 +37,7 @@ import { BackupsSkeleton } from "@/components/skeleton-projects";
 import { Away } from "@/components/standing";
 import { SubjectMark } from "@/components/subject-mark";
 import { When } from "@/components/when";
+import { addingStore } from "@/lib/adding";
 import {
   BACKUP_HEADS,
   BACKUP_TEXT,
@@ -402,9 +403,15 @@ const NoneSetUp = () => {
         No machine backs up what its agents remember: their threads, memory and
         settings. Each can copy them to storage of yours every night.
       </span>
-      <PageLink className={PRIMARY} href={SETUP}>
+      <button
+        className={PRIMARY}
+        onClick={() => {
+          addingStore.open("r2");
+        }}
+        type="button"
+      >
         Set up backups
-      </PageLink>
+      </button>
     </EmptyCard>
   ) : (
     <RoleNote ask="backup-memory" what="Setting up backups">

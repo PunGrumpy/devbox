@@ -105,6 +105,7 @@ const Summaries = Schema.Struct({
 const Detail = Schema.Struct({
   notice: Schema.String,
   opsAllowed: Schema.Array(Schema.String),
+  otherAgents: Schema.Unknown,
   restartingOverAndOver: Schema.Array(Schema.Struct({ unit: Schema.String })),
   runs: Schema.Array(
     Schema.Struct({
@@ -211,6 +212,33 @@ const reporting = (name: string, trusts: readonly string[], t3os: string) =>
         t3Work: {
           threads: [TITLED],
           counts: { waiting: 1, running: 3, idle: 60, "Move the car": 2 },
+        },
+        otherAgents: {
+          agents: [
+            {
+              id: "0123456789ab",
+              agent: "claude",
+              app: "herdr",
+              place: "Billing site",
+              title: "Move the car",
+              project: "billing",
+              status: "waiting",
+              account: "claude_work",
+              updatedAt: null,
+            },
+            {
+              id: "0123456789ac",
+              agent: "grok",
+              app: null,
+              place: null,
+              title: null,
+              project: null,
+              status: "Move the car",
+              account: null,
+              updatedAt: null,
+            },
+          ],
+          counts: { waiting: 1, idle: 7, "Move the car": 2 },
         },
         runs: Array.from({ length: 9 }, (_, i) => ({
           id: `20261202T10000000${i}Z-5a0e01`,
@@ -652,6 +680,25 @@ describe("reading machines over MCP", () => {
     for (const said of [listed.text, text]) {
       expect(said).not.toMatch(/Move the|billing|claude_work|Work account/u);
     }
+  });
+
+  test("an agent reads which agents run outside T3 Code, in which app and how each is, and no title, project, place or account", async () => {
+    const { call } = workerHub();
+    const { text } = await call("get_machine", { machine: "edge-7" });
+
+    expect(readJson(Detail, text).otherAgents).toEqual({
+      waiting: 1,
+      running: 0,
+      failed: 0,
+      idle: 7,
+      unknown: 2,
+      shown: [
+        { agent: "claude", app: "herdr", status: "waiting" },
+        { agent: "grok", app: null, status: "unknown" },
+      ],
+    });
+
+    expect(text).not.toMatch(/Move the|billing|claude_work/iu);
   });
 
   test("get_machine stays short for a machine with a thousand services, and still says how many", async () => {

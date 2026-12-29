@@ -23,13 +23,13 @@ import {
   SidebarIcon,
 } from "@/components/icons";
 import { FlushTable, Toolbar } from "@/components/list";
+import { MarketSkeleton } from "@/components/market-list";
 import { WAY_TILE, WAY_TILES, WayWords } from "@/components/new-machine";
 import { TWO_COLUMNS } from "@/components/provision";
 import { SettingWords } from "@/components/setting";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
 import { AgentsSkeleton } from "@/components/skeleton-agents";
 import { CopySetupSkeleton } from "@/components/skeleton-copy";
-import { IntegrationsSkeleton } from "@/components/skeleton-integrations";
 import { MachineSkeleton } from "@/components/skeleton-machine";
 import {
   LineOf,
@@ -528,8 +528,8 @@ const Content = ({ route }: { route: Route }) => {
       return <DomainsSkeleton />;
     }
 
-    case "integrations": {
-      return <IntegrationsSkeleton id={route.integration} />;
+    case "marketplace": {
+      return <MarketSkeleton entry={route.entry} show={route.show} />;
     }
 
     case "look": {

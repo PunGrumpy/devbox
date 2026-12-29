@@ -3,6 +3,10 @@ import path from "node:path";
 import { heard } from "../../../../packages/cli/src/hub/api.ts";
 import { enroll, take } from "../../../../packages/cli/src/hub/enroll.ts";
 import { keepHalf, served } from "../../../../packages/cli/src/hub/sample.ts";
+import {
+  running,
+  writeSession,
+} from "../../../../packages/cli/test/support/agents.ts";
 import { makeMachine } from "../../../../packages/cli/test/support/host.ts";
 import { reporting } from "../../../../packages/cli/test/support/hubs.ts";
 import { memoryKv } from "../../../../packages/cli/test/support/kv.ts";
@@ -68,6 +72,15 @@ writeT3(path.join(m.home, ".t3"), {
     codex: signedInCache("codex", { displayName: "Codex" }),
   },
 });
+
+running(
+  m,
+  { name: "herdr", pid: 600, terminal: 0 },
+  { folder: "/srv/work/shop", name: "claude", parent: 600, pid: 700 },
+  { folder: "/srv/work/infra", name: "codex", pid: 800 }
+);
+
+writeSession(m, 700, { cwd: "/srv/work/shop", status: "waiting" });
 
 const line = await halfLineOf(m);
 const relayed = agentLine(line);

@@ -14,6 +14,7 @@ import type {
   DotfilesHere,
   Installed,
   Os,
+  OtherAgents,
   Run,
   Rex,
   SpokeAnswer,
@@ -37,6 +38,7 @@ export type {
   DotfilesHere,
   Installed,
   Os,
+  OtherAgents,
   Rex,
   Run,
   T3Work,
@@ -146,6 +148,8 @@ export interface Machine {
   readonly workspace?: WorkspaceStatus;
   /** The threads in its T3 Code. Absent while that does not run, and when its spoke did not say. */
   readonly t3Work?: T3Work;
+  /** The agents T3 Code does not run. Absent when its spoke is too old to look for them. */
+  readonly otherAgents?: OtherAgents;
   /** The agent accounts set up in its T3 Code. Absent when its spoke did not say. */
   readonly accounts?: readonly Account[];
   /** What a copy of a setup to or from it has to know. Absent when its spoke is too old to take one. */
@@ -349,6 +353,7 @@ export const merge = (
         | "backup"
         | "devbox"
         | "t3Work"
+        | "otherAgents"
         | "accounts"
         | "copying"
         | "os"
@@ -457,6 +462,7 @@ const said = (spoke: SpokeAnswer | null) => {
     doctor,
     dotfiles,
     os,
+    otherAgents,
     t3Work,
     users,
   }: Partial<SpokeAnswer> = spoke ?? {};
@@ -468,6 +474,7 @@ const said = (spoke: SpokeAnswer | null) => {
     doctor,
     dotfiles,
     os,
+    otherAgents,
     t3Work,
     users,
     apps: spoke?.apps ?? [],

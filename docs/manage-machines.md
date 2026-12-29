@@ -13,9 +13,10 @@ It also reports what your coding agents are at, for the **Agents** page:
 - From T3 Code, up to 50 threads that are not settled, archived or deleted, those that wait for you, run or failed first. Each has its title, project name, status, model, account, last change, the number and state of its pull request, and which thread started it.
 - The agent accounts set up in T3 Code: the id, name and color of each, its agent, its plan, whether it is signed in, and how much of its limits it has used. Of the folder it signs in to only a word leaves: the agent's own, one [a copy](#copy-a-setup) made, or another. Of an account that is turned off, only its id leaves.
 - From Rex, each session's name and the programs in it.
+- Of [every other coding agent](agents.md#see-every-agent) that runs as the same user, up to 50, those that wait for you first: which agent it is, the app it runs in and where in it, the title of its session, the last part of its folder, its status and when that changed. An agent in a Claude home of your own, such as `~/.claude-work`, also has the name in that folder, `work`.
 
 > [!IMPORTANT]
-> The title of a T3 Code thread leaves the machine, and T3 Code may name a thread after the start of its prompt. devbox hides emails and the secrets it can tell in a title. No message, path, repository owner or account email from T3 Code leaves. Whoever opens the hub's page or reaches port 3782 on the machine can read the titles and the names of the accounts. An [agent that reads the hub](hub.md#let-an-agent-read-the-hub) gets only how many threads are at each status.
+> The titles of T3 Code's threads and of the other agents' sessions leave the machine, and T3 Code or an agent may name one after the start of its prompt. So do the names you gave a herdr workspace, an Orca worktree, a tmux session or a Rex session. devbox hides emails and the secrets it can tell in all of them. No message, whole path, command line, repository owner or account email leaves. Whoever opens the hub's page or reaches port 3782 on the machine can read the titles and the names. An [agent that reads the hub](hub.md#let-an-agent-read-the-hub) gets only how many threads and agents are at each status, and of the agents outside T3 Code which each is and the app it runs in.
 
 On Linux it also reports who can log in, for the [**Users** tab](#who-can-log-in-to-a-machine). A Mac sends nothing of its users.
 
@@ -60,6 +61,16 @@ The **Users** tab of a machine's page lists the people who can log in to it, wit
 Of a key only its type, its fingerprint and the comment at its end leave the machine, never the key. devbox hides an email in a comment. The machine sends at most 50 other users and 20 keys, and the page says how many more there are.
 
 A machine on an older devbox shows only the user the hub knows it runs as. Run `devbox update` there to see the others.
+
+## Add one thing from the Marketplace
+
+**Marketplace** has every agent, app and tool devbox can install, and what else you can add from the hub: a [database](databases.md), [backups](backup.md#on-the-hubs-page), [places for notices](notices.md#send-notices-to-more-places), [Cloudflare](cloudflare.md#sign-the-hub-in-to-cloudflare) and [the hub itself, for your agents](hub.md#let-an-agent-read-the-hub). The page of each says what you get, what it runs as and what removing it does.
+
+1. Open one, and choose **Install**.
+2. Pick the machine. One that cannot take it says why.
+3. Read what the machine will run, then choose **Install**. You can close the dialog. The machine goes on, and the page of what you add says how it goes.
+
+It installs that one thing. What the machine has stays. **Remove**, in the menu of a machine on the same page, takes it off there and says first what stops and what stays. **Installed** lists what your machines have, with what needs you first.
 
 ## Change what a machine has
 

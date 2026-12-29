@@ -48,6 +48,7 @@ import type {
   Installed,
   Installing,
   Os,
+  OtherAgents,
   Rex,
   Run,
   RunWhat,
@@ -112,6 +113,8 @@ export type ReplyBody =
       readonly users: Users | undefined;
       /** Null for none from a hub. Left out of the answer where the machine cannot tell. */
       readonly dotfiles: DotfilesHere | null | undefined;
+      /** Left out of the answer where devbox cannot see the machine's processes. */
+      readonly otherAgents: OtherAgents | undefined;
     };
 
 /** A status and the body that goes with it. */

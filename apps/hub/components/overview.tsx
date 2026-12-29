@@ -1,11 +1,13 @@
 "use client";
 
 import { RunState } from "@/components/activity";
+import { AgentPlace } from "@/components/agents";
 import { AppLines } from "@/components/apps";
 import { MachineAttention } from "@/components/attention";
 import { useCopied } from "@/components/copy";
 import { QUIET_LINK, Section } from "@/components/frame";
 import { CopyIcon } from "@/components/icons";
+import { Logo } from "@/components/logo";
 import { PageLink } from "@/components/page-link";
 import { ChartPeek, Clipped } from "@/components/popover";
 import { DayStrip } from "@/components/strip";
@@ -27,6 +29,7 @@ import type { SummaryRow } from "@/lib/summary";
 import { dayReadouts, percentText } from "@/lib/uptime";
 import type { Uptime } from "@/lib/uptime";
 import type { MachineUsage } from "@/lib/usage";
+import { titleOf, whereHere } from "@/lib/work";
 
 const CopyValue = ({ text }: { text: string }) => {
   const { copied, copy } = useCopied(text);
@@ -174,17 +177,21 @@ const Lately = ({ machine, now }: { machine: Machine; now: number }) => {
           title="Now"
         >
           <ul>
-            {agents.map(({ key, name, session, status }) => (
-              <li className={LINE} key={key}>
-                <Clipped>
-                  {session.label === null
-                    ? name
-                    : `${name} in ${session.label}`}
-                </Clipped>
+            {agents.map((agent) => (
+              <li className={LINE} key={agent.key}>
+                <span className="flex min-w-0 items-center gap-3 py-1">
+                  <Logo fit id={agent.app ?? ""} name={agent.name} size={16} />
+                  <span className="min-w-0">
+                    <Clipped>{titleOf(agent)}</Clipped>
+                    <span className="text-muted block text-xs wrap-anywhere">
+                      <AgentPlace agent={agent} where={whereHere(agent)} />
+                    </span>
+                  </span>
+                </span>
                 <span
-                  className={`shrink-0 ${status === "blocked" ? "text-fg" : "text-muted"}`}
+                  className={`shrink-0 ${agent.status === "blocked" ? "text-fg" : "text-muted"}`}
                 >
-                  {atOf(status)}
+                  {atOf(agent.status)}
                 </span>
               </li>
             ))}

@@ -1,6 +1,7 @@
+import { countText } from "@/lib/count";
 import { machineNamed, threadLink } from "@/lib/machines";
 import type { Account, Machine, Rex, T3Thread } from "@/lib/machines";
-import { AGENTS } from "@/lib/recipe";
+import { AGENTS, APPS } from "@/lib/recipe";
 
 /**
  * How an agent is doing, in the order the Agents page groups them: waiting for you first, then
@@ -18,25 +19,34 @@ export const AGENT_STATUSES = [
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
 /**
- * One coding agent, with its machine and what it works in: the session of a Rex terminal, or a T3 Code
- * thread, whose title is then the session's label.
+ * One coding agent, with its machine and what it works in, whose name is the session's label: a T3 Code
+ * thread, the session of a Rex terminal, or what the agent itself calls its session.
  */
 export interface FleetAgent {
-  /** The app it is, such as `claude`, or null when nothing names one. */
+  /** What the account it runs on is called, or null for the usual one and where nothing says. */
+  readonly account: string | null;
+  /** The agent it is, such as `claude`, or null when nothing names one. */
   readonly app: string | null;
+  /** The app it runs in, such as `herdr`, or null where nothing says. */
+  readonly host: string | null;
   readonly key: string;
+  /** What opens it in the app it runs in, or null for an app with no address of its own. */
+  readonly link: string | null;
   readonly machine: string;
   readonly name: string;
+  /** Where in that app it is, such as the herdr workspace, or null where nothing says. */
+  readonly place: string | null;
+  readonly project: string | null;
   readonly session: { readonly id: string; readonly label: string | null };
   readonly status: AgentStatus;
-  /** Null for an agent in a Rex terminal. */
+  /** Null for an agent T3 Code does not run. */
   readonly thread: FleetThread | null;
+  readonly updatedAt: string | null;
 }
 
-/** A T3 Code thread, with the account it runs on, where the machine reports it. */
-export interface FleetThread extends Omit<T3Thread, "account"> {
+/** What only a T3 Code thread has, with the account it runs on, where the machine reports it. */
+export interface FleetThread extends Pick<T3Thread, "parent" | "pullRequest"> {
   readonly account: Account | null;
-  readonly link: string | null;
 }
 
 interface Fleet {
@@ -60,6 +70,22 @@ const programName = (app: string | null, name: string) => {
   );
 };
 
+/** The app an agent runs in, as `OtherAgent` names it for a terminal of no app devbox knows. */
+export const TERMINAL = "terminal";
+
+const HOST_NAMES = new Map<string, string>([
+  ...APPS.map(({ id, name }) => [id, name] as const),
+  ["cursor", "Cursor"],
+  ["screen", "GNU Screen"],
+  [TERMINAL, "a terminal"],
+  ["vscode", "VS Code"],
+  ["zed", "Zed"],
+  ["zellij", "Zellij"],
+]);
+
+/** What the app an agent runs in is called, such as `T3 Code` for `t3`. */
+export const hostName = (host: string) => HOST_NAMES.get(host) ?? host;
+
 type Program = Rex["sessions"][number]["programs"][number];
 
 const isAgent = ({ app, status }: Program) => app !== null || status !== null;
@@ -67,13 +93,18 @@ const isAgent = ({ app, status }: Program) => app !== null || status !== null;
 const reportingRex = ({ rex, state }: Machine) =>
   state === "offline" ? null : rex;
 
+const reportingOthers = ({ otherAgents, state }: Machine) =>
+  state === "offline" ? null : (otherAgents ?? null);
+
+const NO_BLOCKS: ReadonlySet<string> = new Set();
+
 /**
- * The agents Rex reports on one machine, in the order it lists them. An agent is a program Rex
- * names an app or a status for, so a shell or an editor in a terminal is not one. A machine with no
- * Rex, or one that is offline, has none, since what the hub last heard from an offline machine is
- * old.
+ * The agents Rex reports on one machine, in the order it lists them, but those in the blocks of
+ * `except`. An agent is a program Rex names an app or a status for, so a shell or an editor in a
+ * terminal is not one. A machine with no Rex, or one that is offline, has none, since what the hub last
+ * heard from an offline machine is old.
  */
-export const rexAgents = (machine: Machine) => {
+export const rexAgents = (machine: Machine, except = NO_BLOCKS) => {
   const rex = reportingRex(machine);
 
   if (rex === null) {
@@ -82,21 +113,27 @@ export const rexAgents = (machine: Machine) => {
 
   return rex.sessions.flatMap(({ id, label, programs }) =>
     programs.flatMap((program, index) =>
-      isAgent(program)
+      isAgent(program) && !except.has(program.block ?? "")
         ? [
             {
+              account: null,
               app: program.app,
+              host: "rex",
               key: [
                 machine.name,
                 id,
                 program.block === undefined ? "index" : "block",
                 program.block ?? index,
               ].join("\n"),
+              link: null,
               machine: machine.name,
               name: programName(program.app, program.name),
+              place: null,
+              project: null,
               session: { id, label },
               status: program.status ?? "unknown",
               thread: null,
+              updatedAt: null,
             } satisfies FleetAgent,
           ]
         : []
@@ -129,8 +166,11 @@ const reportingT3 = ({ state, t3Work }: Machine) =>
 export const threadKey = (machine: string, id: string) =>
   [machine, "thread", id].join("\n");
 
+const accountsOf = ({ accounts }: Machine) =>
+  new Map(accounts?.map((each) => [each.id, each]));
+
 const threadAgents = (machine: Machine) => {
-  const accounts = new Map(machine.accounts?.map((each) => [each.id, each]));
+  const accounts = accountsOf(machine);
 
   return (reportingT3(machine)?.threads ?? []).map((thread) => {
     const account =
@@ -142,24 +182,69 @@ const threadAgents = (machine: Machine) => {
 
     return {
       app,
+      account: account?.name ?? null,
+      host: "t3",
       key: threadKey(machine.name, thread.id),
+      link: threadLink(machine, thread),
       machine: machine.name,
       name: programName(app, "An agent in T3 Code"),
+      place: null,
+      project: thread.project,
       session: { id: thread.id, label: thread.title },
       status: THREAD_STATUS[thread.status],
-      thread: { ...thread, account, link: threadLink(machine, thread) },
+      thread: {
+        account,
+        parent: thread.parent,
+        pullRequest: thread.pullRequest,
+      },
+      updatedAt: thread.updatedAt,
     } satisfies FleetAgent;
   });
 };
 
+const otherAgents = (machine: Machine) => {
+  const accounts = accountsOf(machine);
+
+  return (reportingOthers(machine)?.agents ?? []).map(
+    ({ account, agent, app, id, place, project, status, title, updatedAt }) => {
+      const isNamedByRex = app === "rex" && title === null;
+
+      return {
+        project,
+        updatedAt,
+        account:
+          account === null ? null : (accounts.get(account)?.name ?? account),
+        app: agent,
+        host: app,
+        key: [machine.name, "other", id].join("\n"),
+        link: app === "t3" ? (machine.t3?.url ?? null) : null,
+        machine: machine.name,
+        name: programName(agent, ""),
+        place: isNamedByRex ? null : place,
+        session: { id, label: isNamedByRex ? place : title },
+        status: THREAD_STATUS[status],
+        thread: null,
+      } satisfies FleetAgent;
+    }
+  );
+};
+
 /**
- * Every agent on one machine: those Rex reports, then T3 Code's threads. An offline machine has
- * none. The Agents page, the sidebar's count and Home all read this.
+ * Every agent on one machine: those Rex reports, those in any other app or terminal, then T3 Code's
+ * threads. One that both Rex and devbox report comes once, as devbox does, which knows more of it. An
+ * offline machine has none. The Agents page, the sidebar's count and Home all read this.
  */
-export const machineAgents = (machine: Machine) => [
-  ...rexAgents(machine),
-  ...threadAgents(machine),
-];
+export const machineAgents = (machine: Machine) => {
+  const known = new Set(
+    reportingOthers(machine)?.agents.flatMap(({ block }) => block ?? [])
+  );
+
+  return [
+    ...rexAgents(machine, known),
+    ...otherAgents(machine),
+    ...threadAgents(machine),
+  ];
+};
 
 /** Every agent across the fleet, as `machineAgents` gives each machine's, by machine name. */
 export const fleetAgents = ({ machines }: Fleet) =>
@@ -201,8 +286,7 @@ const REASONS = [
   "t3Unread",
   "rexStopped",
   "rexSilent",
-  "noRex",
-  "noApps",
+  "oldDevbox",
 ] as const;
 
 type Reason = (typeof REASONS)[number];
@@ -228,8 +312,17 @@ const reasonOf = (machine: Machine) => {
     return null;
   }
 
-  if (machine.t3Work !== undefined) {
+  const others = reportingOthers(machine);
+
+  if (
+    machine.t3Work !== undefined &&
+    (others === null || others.agents.length === 0)
+  ) {
     return "t3Unread" satisfies Reason;
+  }
+
+  if (others !== null) {
+    return null;
   }
 
   const rex = rexReason(machine);
@@ -238,24 +331,18 @@ const reasonOf = (machine: Machine) => {
     return rex;
   }
 
-  if ((machine.installed?.agents.length ?? 0) === 0) {
-    return null;
-  }
-
-  return machine.apps.length === 0
-    ? ("noApps" satisfies Reason)
-    : ("noRex" satisfies Reason);
+  return (machine.installed?.agents.length ?? 0) === 0
+    ? null
+    : ("oldDevbox" satisfies Reason);
 };
 
 const names = new Intl.ListFormat("en", { type: "conjunction" });
 
 const SILENCE = {
-  noApps: (list: string, one: boolean) =>
-    `${list} ${one ? "has" : "have"} agents installed and ${one ? "reports" : "report"} no apps, so the hub cannot tell whether Rex is there.`,
-  noRex: (list: string, one: boolean) =>
-    `${list} ${one ? "has" : "have"} agents installed but no Rex, so the hub cannot see them run.`,
   offline: (list: string, one: boolean) =>
     `${list} ${one ? "is" : "are"} offline, and the hub has no agents for ${one ? "a machine" : "machines"} it cannot reach.`,
+  oldDevbox: (list: string, one: boolean) =>
+    `${list} ${one ? "has" : "have"} agents installed, and an older devbox that does not say which of them run. Update it there.`,
   rexSilent: (list: string) =>
     `Rex is installed on ${list}, but the hub has no sessions from it.`,
   rexStopped: (list: string) => `Rex is installed on ${list} but not running.`,
@@ -276,7 +363,8 @@ export const noAgentsFrom = (machines: readonly Machine[]) =>
 /**
  * Why each machine that shows no agents has none, one sentence to a reason, as `whyNoAgents` says
  * it. Every offline machine is named, as the hub keeps nothing from one that could say whether it
- * runs agents. An online machine with neither agents nor Rex is not named.
+ * runs agents. An online machine whose devbox looked and found none is not named, nor is one with
+ * neither agents nor Rex.
  */
 export const silentSentences = (machines: readonly Machine[]) =>
   REASONS.flatMap((reason) => {
@@ -289,9 +377,13 @@ export const silentSentences = (machines: readonly Machine[]) =>
       : [SILENCE[reason](names.format(named), named.length === 1)];
   });
 
-const NO_REX = "No machine reports Rex, so the hub sees no agents.";
-
 const emptyOf = (machines: readonly Machine[], machine: string | null) => {
+  const looked = machines.filter((each) => reportingOthers(each) !== null);
+
+  if (looked.length > 0) {
+    return `devbox finds no agent on ${names.format(looked.map(({ name }) => name))}. It looks only at what its own user runs.`;
+  }
+
   const reporting = machines.filter((each) => reportingRex(each) !== null);
   const inT3 = machines.filter((each) => reportingT3(each) !== null);
 
@@ -301,12 +393,12 @@ const emptyOf = (machines: readonly Machine[], machine: string | null) => {
 
   if (reporting.length === 0) {
     if (machine !== null) {
-      return `${machine} reports no Rex, so the hub sees no agents there.`;
+      return `${machine} does not say which agents run on it.`;
     }
 
     return machines.length === 0
-      ? NO_REX
-      : `${NO_REX} Tick Rex on a machine’s Users tab.`;
+      ? "No machine reports to this hub, so it sees no agents."
+      : "No machine says which agents run on it. One with a newer devbox does.";
   }
 
   const list = names.format(reporting.map(({ name }) => name));
@@ -318,6 +410,22 @@ const emptyOf = (machines: readonly Machine[], machine: string | null) => {
   return open
     ? `Rex reports no agent on ${list}.`
     : `Rex reports no open session on ${list}.`;
+};
+
+/**
+ * How many more agents run on `machines` than they list, in one line, or null when they list them all.
+ * T3 Code's threads are not counted here.
+ */
+export const agentsLeftOut = (machines: readonly Machine[]) => {
+  const left = machines.flatMap((machine) => {
+    const more = reportingOthers(machine)?.more ?? 0;
+
+    return more === 0 ? [] : [`${countText(more)} on ${machine.name}`];
+  });
+
+  return left.length === 0
+    ? null
+    : `Not listed here: ${names.format(left)}. A machine lists those that wait for you first.`;
 };
 
 /**

@@ -6,11 +6,11 @@ The hub can send a notice when a machine goes offline, runs short of room or nee
 
 On the hub page, as an owner:
 
-1. Open **Integrations** and pick **Slack**, **Discord**, **ntfy** or **Other webhook**. The field says where that service gives you an address.
+1. Open **Marketplace**, pick **Slack**, **Discord**, **ntfy** or **Webhook**, and choose **Connect**. The field says where that service gives you an address.
 2. Paste the address, and choose what the place hears about.
 3. Press **Send a test and save**. The hub saves the address only once the test has arrived.
 
-A place the last notice did not reach stands under **Needs a look**, with the reason and **Replace address**. A hub keeps 20 places at most.
+A place the last notice did not reach stands first under **Marketplace**, **Installed**, with the reason and **Replace address**. A hub keeps 20 places at most.
 
 An address lets anyone who has it post there, so the hub never shows it again. On Cloudflare the hub seals each with [`HUB_STORE_KEY`](cloudflare.md#run-the-hub-on-cloudflare-workers), and takes none until that is set. A hub on a machine keeps them in `~/.local/state/devbox/hub.sqlite`. These notices are not signed.
 
@@ -28,6 +28,8 @@ Set `DEVBOX_HUB_NOTIFY` to a webhook URL in the hub's environment. That is a sec
 | `usage` | A disk reaches 80%, and again 95%. Memory stays 95% full for 10 minutes. A machine has more work than cores for 15 minutes | `The disk on edge-7 is 81% full`, `Memory on edge-7 has been 95% full or more for 10 minutes` |
 | `services` | A service devbox keeps running restarts 3 times within 15 checks | `t3code.service on edge-7 has restarted 3 times in 15 minutes` |
 | `programs` | A program in a [Rex](apps.md#rex-server) terminal starts waiting for you, or fails | `claude on edge-3 is waiting for you`, `deploy on edge-7 failed` |
+
+An agent that waits for you in T3 Code, herdr or any other app but Rex sends no notice. The hub's page counts it beside **Agents**.
 
 Any other trouble than an offline machine is told about once, however long it lasts. The hub also says when a machine, a project, a disk, a service or a backup is well again. It checks every minute. Only a hub on Cloudflare hears about projects.
 

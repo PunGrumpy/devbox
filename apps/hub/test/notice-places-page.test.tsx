@@ -9,8 +9,7 @@ import {
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
-import type { IntegrationId } from "@/lib/integrations";
-import { RoleContext } from "@/lib/my-role";
+import type { NoticeService } from "@/lib/notice-places";
 import type { Role } from "@/lib/roles";
 
 import { agree, button, press, question } from "./support/buttons";
@@ -82,19 +81,30 @@ GlobalRegistrator.register({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { IntegrationsPart } = await import("@/components/integrations");
+const { Market, NO_FLEET } = await import("./support/market");
 
 const { draw, leave } = createDrawing();
 
-const show = async (id: IntegrationId, role: Role = "owner") => {
+const show = async (entry: NoticeService, role: Role = "owner") => {
   await draw(
-    <RoleContext value={role}>
-      <IntegrationsPart
-        id={id}
-        snapshot={{ cloudflare: null, generatedAt: "2026-12-02T10:00:00Z" }}
-      />
-    </RoleContext>
+    <Market
+      role={role}
+      route={{ entry, kind: "marketplace" }}
+      snapshot={NO_FLEET}
+    />
   );
+};
+
+const CONNECT = {
+  discord: "Connect Discord",
+  ntfy: "Connect ntfy",
+  slack: "Connect Slack",
+  webhook: "Connect a webhook",
+} as const satisfies Record<NoticeService, string>;
+
+const begin = async (entry: NoticeService) => {
+  await show(entry);
+  await press(CONNECT[entry]);
 };
 
 beforeEach(() => {
@@ -154,8 +164,14 @@ const focused = () => document.activeElement?.getAttribute("aria-label");
 const news = () =>
   document.querySelector("section > [aria-live=polite]")?.textContent;
 
+const dialog = () => document.querySelector("dialog");
+
+const HERE = "section[aria-label^='Notices on'] ";
+
 const rows = () =>
-  [...document.querySelectorAll("li")].map(({ textContent }) => textContent);
+  [...document.querySelectorAll(`${HERE}li`)].map(
+    ({ textContent }) => textContent
+  );
 
 const ALL_BUT_PROGRAMS = [
   "machines",
@@ -168,15 +184,14 @@ const ALL_BUT_PROGRAMS = [
 const added = placeOf("1", { name: "Slack" });
 
 describe("connecting a service", () => {
-  test("starts with the form, says what is kept before the button, and what the hub does under it", async () => {
-    await show("slack");
+  test("starts from its page with a dialog that says what is kept before the button", async () => {
+    await begin("slack");
 
     const said = [
       "Webhook address",
       "The hub keeps the address, and no page shows it again.",
       "Send a test and save",
-      "Reads",
-    ].map((words) => text().indexOf(words));
+    ].map((words) => (dialog()?.textContent ?? "").indexOf(words));
 
     expect(said).not.toContain(-1);
     expect(said).toEqual(said.toSorted((one, other) => one - other));
@@ -188,7 +203,7 @@ describe("connecting a service", () => {
   });
 
   test("sends a test and saves with the address, a free name and every kind but Rex terminals", async () => {
-    await show("slack");
+    await begin("slack");
     await type("Webhook address", ` ${ADDRESS} `);
     reply = { body: added, status: 200 };
     places = [added];
@@ -198,19 +213,26 @@ describe("connecting a service", () => {
       `POST /api/notice-places ${JSON.stringify({ kinds: ALL_BUT_PROGRAMS, name: "Slack", address: ADDRESS })}`,
     ]);
     expect(rows()[0]).toStartWith("Slackhooks.slack.com, added by octocat.");
-    expect(document.querySelector("form")).toBeNull();
-    expect(focused()).toBe("Notices on Slack");
+    expect(dialog()?.textContent).toContain(
+      "The test arrived. The hub sends notices to Slack."
+    );
+
+    await press("Close");
+    await settledStep();
+
+    expect(dialog()).toBeNull();
   });
 
   test("leaves the address nowhere once it is saved, and empties the field for the next", async () => {
-    await show("slack");
+    await begin("slack");
     await type("Webhook address", ADDRESS);
     reply = { body: added, status: 200 };
     places = [added];
     await submit();
-    await press("Add another");
+    await press("Close");
+    await settledStep();
+    await press("Add another place");
 
-    expect(document.activeElement).toBe(field("Webhook address"));
     expect(field("Webhook address").value).toBe("");
     expect(field("Name").value).toBe("Slack 2");
     expect(document.documentElement.outerHTML).not.toContain(ADDRESS);
@@ -221,7 +243,7 @@ describe("connecting a service", () => {
   test("says that it waits while the test is on its way, and takes no second press", async () => {
     const { promise, resolve } = Promise.withResolvers<Reply>();
 
-    await show("slack");
+    await begin("slack");
     await type("Webhook address", ADDRESS);
     reply = promise;
     await submit();
@@ -238,7 +260,7 @@ describe("connecting a service", () => {
   });
 
   test("puts why the test did not arrive beside the address, keeps what was typed, and drops it at the next key", async () => {
-    await show("slack");
+    await begin("slack");
     await type("Webhook address", ADDRESS);
     reply = { body: { error: `${GONE} Nothing was saved.` }, status: 422 };
     await submit();
@@ -262,12 +284,12 @@ describe("connecting a service", () => {
     const { promise, resolve } = Promise.withResolvers<Reply>();
 
     places = [placeOf("1")];
-    await show("slack");
+    await begin("slack");
     await press("Change Team chat");
     await type("New address", ADDRESS);
     reply = promise;
     await submit();
-    await press("Add another");
+    await press("Add another place");
     await type("Webhook address", `${ADDRESS}2`);
     resolve({ body: { error: GONE }, status: 422 });
     await settledStep();
@@ -278,8 +300,8 @@ describe("connecting a service", () => {
 
   test("forgets a typed address at Cancel", async () => {
     places = [placeOf("1")];
-    await show("slack");
-    await press("Add another");
+    await begin("slack");
+    await press("Add another place");
     await type("Webhook address", ADDRESS);
     await press("Cancel");
     leftAfter = [];
@@ -287,11 +309,14 @@ describe("connecting a service", () => {
     await agree();
 
     expect(rows()).toEqual([]);
+
+    await press("Connect Slack");
+
     expect(field("Webhook address").value).toBe("");
   });
 
   test("says why the hub refused a name or a place too many at the form's foot", async () => {
-    await show("slack");
+    await begin("slack");
     await type("Webhook address", ADDRESS);
     reply = { body: { error: "Pick another name." }, status: 409 };
     await settledStep(() => {
@@ -321,7 +346,7 @@ describe("connecting a service", () => {
       "An address takes up to 2,048 characters. This one has 2,049.",
     ],
   ])("asks the hub nothing for the address %p", async (typed, why) => {
-    await show("slack");
+    await begin("slack");
     await type("Webhook address", typed);
     await submit();
 
@@ -331,7 +356,7 @@ describe("connecting a service", () => {
   });
 
   test("shows how to set the store key in place of the form when the hub has none", async () => {
-    await show("slack");
+    await begin("slack");
     await type("Webhook address", ADDRESS);
     reply = {
       body: { error: "Set the HUB_STORE_KEY secret on the Worker." },
@@ -351,7 +376,7 @@ describe("connecting a service", () => {
 
   test("shows that command from the start when the hub says it cannot save, until it can", async () => {
     ability = { canSave: false };
-    await show("slack");
+    await begin("slack");
 
     expect(document.querySelector("form")).toBeNull();
     expect(document.querySelector("pre")?.textContent).toContain(
@@ -367,13 +392,13 @@ describe("connecting a service", () => {
 
   test("offers the form on a hub too old to say whether it can save", async () => {
     ability = {};
-    await show("slack");
+    await begin("slack");
 
     expect(document.querySelector("form")).not.toBeNull();
   });
 
   test("keeps the form for a 503 that is not about the key", async () => {
-    await show("slack");
+    await begin("slack");
     await type("Webhook address", ADDRESS);
     reply = { body: { error: "Its disk may be full." }, status: 503 };
     await submit();
@@ -385,20 +410,20 @@ describe("connecting a service", () => {
   test("goes to the page of the service the address turned out to be", async () => {
     const elsewhere = placeOf("1", { name: "Hook", service: "discord" });
 
-    await show("webhook");
+    await begin("webhook");
     await type("Webhook address", "https://discord.com/api/webhooks/1/made-up");
     reply = { body: elsewhere, status: 200 };
     places = [elsewhere];
     await submit();
 
-    expect(location.hash).toBe("#/integrations/discord");
+    expect(location.hash).toBe("#/marketplace/discord");
   });
 
   test("offers no form once the hub has its 20 places", async () => {
     places = Array.from({ length: 20 }, (_, index) =>
       placeOf(String(index + 1), { name: `Channel ${index + 1}` })
     );
-    await show("discord");
+    await begin("discord");
 
     expect(document.querySelector("form")).toBeNull();
     expect(text()).toContain("20 places, the most it takes");
@@ -489,7 +514,7 @@ describe("a place the hub sends notices", () => {
     await show("slack");
 
     expect(
-      [...document.querySelectorAll("li button")].map((each) =>
+      [...document.querySelectorAll(`${HERE}li button`)].map((each) =>
         each.getAttribute("aria-label")
       )
     ).toEqual([
@@ -533,7 +558,7 @@ describe("a place the hub sends notices", () => {
 
     expect(sent).toEqual(["DELETE /api/notice-places/1"]);
     expect(rows()).toEqual([]);
-    expect(document.querySelector("form")).not.toBeNull();
+    expect(button("Connect Slack")).toBeDefined();
     expect(focused()).toBe("Notices on Slack");
   });
 
@@ -592,20 +617,13 @@ describe("a place the hub sends notices", () => {
     }
   );
 
-  test("a screen reader hears that a place was saved, changed or removed", async () => {
+  test("a screen reader hears that a place was changed or removed", async () => {
+    places = [added];
     await show("slack");
 
     const region = document.querySelector("section > [aria-live=polite]");
 
     expect(region?.textContent).toBe("");
-
-    await type("Webhook address", ADDRESS);
-    reply = { body: added, status: 200 };
-    places = [added];
-    await submit();
-
-    expect(region?.isConnected).toBe(true);
-    expect(news()).toBe("Saved Slack.");
 
     const changed = placeOf("1", { name: "Ops chat" });
 
@@ -681,7 +699,7 @@ describe("the webhook of the hub's settings", () => {
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toContain("The webhook in the hub’s settings");
     expect(rows()[0]).toContain("DEVBOX_HUB_NOTIFY");
-    expect(document.querySelectorAll("li button")).toHaveLength(0);
-    expect(button("Add another")).toBeDefined();
+    expect(document.querySelectorAll(`${HERE}li button`)).toHaveLength(0);
+    expect(button("Add another place")).toBeDefined();
   });
 });

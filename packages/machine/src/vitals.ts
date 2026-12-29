@@ -403,6 +403,46 @@ export const T3Work = Schema.Struct({
 export type T3Work = typeof T3Work.Type;
 
 /**
+ * One coding agent T3 Code does not run: one in a terminal, herdr, Orca, Rex, tmux or an editor. No
+ * path, prompt, message, command line or session id of it leaves the machine. Its title does, and an
+ * agent may name a session after the start of its prompt. Which agent, which app and the status are any
+ * string on the wire, for the reason AppStatus gives.
+ */
+export const OtherAgent = Schema.Struct({
+  /** The same each minute while it runs. It is a hash, so it tells nothing about the agent. */
+  id: Schema.String,
+  agent: Schema.String,
+  /** The app it runs in, such as `herdr`, `terminal` for one in no app devbox knows, or null when nothing says. */
+  app: Schema.NullOr(Schema.String),
+  /** Where in that app: the herdr workspace, the Orca worktree or the tmux session. */
+  place: Schema.NullOr(Schema.String),
+  title: Schema.NullOr(Schema.String),
+  /** The last part of the folder it works in, or null for the home folder, which is named after its user. */
+  project: Schema.NullOr(Schema.String),
+  /** A `T3ThreadStatus`, or `unknown` when neither the agent nor its app says. */
+  status: Schema.String,
+  /** The `id` of the `Account` whose home it runs from, else the name of that home, or null for the usual one. */
+  account: Schema.NullOr(Schema.String),
+  /** When its status last changed, or null when nothing says. */
+  updatedAt: Schema.NullOr(Schema.String),
+  /** The terminal in Rex it runs in, as `Rex` names it. */
+  block: Schema.optionalKey(Schema.String),
+});
+
+export type OtherAgent = typeof OtherAgent.Type;
+
+/**
+ * The agents on a machine that T3 Code does not run, those that wait for a person first. `counts` has
+ * how many are at each status, and counts those left out of `agents` for room too.
+ */
+export const OtherAgents = Schema.Struct({
+  agents: Schema.Array(OtherAgent),
+  counts: Schema.Record(Schema.String, NonNegative),
+});
+
+export type OtherAgents = typeof OtherAgents.Type;
+
+/**
  * An agent account set up in T3 Code, by the name its person gave it, never its email. `signedIn` is
  * null when T3 Code has not looked yet. `limits` is what T3 Code last heard of each of its limits, and
  * `checkedAt` when.
@@ -826,6 +866,8 @@ export const SpokeFields = Schema.Struct({
   devbox: Schema.optional(Devbox),
   /** Absent while T3 Code does not run, and from a spoke too old to say. */
   t3Work: Schema.optional(T3Work),
+  /** The agents T3 Code does not run. Absent from a spoke too old to look for them. */
+  otherAgents: Schema.optional(OtherAgents),
   /** Absent where T3 Code has no settings, and from a spoke too old to say. */
   accounts: Schema.optional(Schema.Array(Account)),
   /** Absent from a spoke too old to take a copy. */

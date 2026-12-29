@@ -181,6 +181,22 @@ afterAll(async () => {
 
 const text = () => document.body.textContent;
 
+const menuOf = (name: string) => `More actions for the token of ${name}`;
+
+const items = () => [
+  ...document.querySelectorAll<HTMLElement>("[role=menuitem]"),
+];
+
+const actOn = async (name: string, label: string) => {
+  await press(menuOf(name));
+  await settledStep(() => {
+    items()
+      .find(({ textContent }) => textContent === label)
+      ?.click();
+  });
+  await settledStep();
+};
+
 const choice = (named: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("[aria-pressed]")].find(
     ({ textContent }) => textContent.startsWith(named)
@@ -245,7 +261,7 @@ describe("which agents have a token", () => {
         "Codex on edge-7Reads all machines. May deploy old-shop on edge-7 (gone), web on edge-7.Made by octocat on Dec 2, 2026. It has no end date. No use seen yet."
       );
       expect(reader).toBe(
-        "ReaderReads old-box (gone), edge-7. Deploys nothing.Its maker is not known. It ended on Dec 20, 2026 and opens nothing. No use seen yet."
+        "ReaderIt ended on Dec 20, 2026 and opens nothing.Reads old-box (gone), edge-7. Deploys nothing.Its maker is not known. No use seen yet."
       );
       expect(document.querySelectorAll("button, input")).toHaveLength(0);
       expect(text()).toContain(
@@ -272,7 +288,7 @@ test("the rows stay under a pointer while others change them, and catch up after
   jest.useFakeTimers();
   await show("owner");
 
-  await point(button("Remove the token of Codex on edge-7"));
+  await point(button(menuOf("Codex on edge-7")));
   tokens = TOKENS.slice(1);
   await settledStep(() => {
     jest.advanceTimersByTime(15_000);
@@ -332,7 +348,7 @@ describe("making a token", () => {
     await type("Codex");
     await send();
     await settledStep(() => {
-      button("Remove the token of Reader")?.focus();
+      button(menuOf("Reader"))?.focus();
     });
     await settledStep(() => {
       resolve(null);
@@ -340,9 +356,7 @@ describe("making a token", () => {
     await settledStep();
 
     expect(text()).toContain(SECRET);
-    expect(document.activeElement).toBe(
-      button("Remove the token of Reader") ?? null
-    );
+    expect(document.activeElement).toBe(button(menuOf("Reader")) ?? null);
   });
 
   test("sends the machines and the end somebody chose, and no project on another machine", async () => {
@@ -413,7 +427,7 @@ describe("making a token", () => {
     expect(document.activeElement).toBe(button("Make token") ?? null);
 
     await press("Cancel");
-    await press("Change what Reader reads and deploys");
+    await actOn("Reader", "Change");
     await sendAndWait("Save");
 
     expect(document.activeElement).toBe(button("Save") ?? null);
@@ -487,9 +501,38 @@ describe("replacing a token", () => {
 });
 
 describe("changing and removing a token", () => {
+  test("has one menu on each row, and beside it the one act that mends a token that ended", async () => {
+    await show("owner");
+
+    const buttons = [...document.querySelectorAll("li")].map((row) =>
+      [...row.querySelectorAll("button")].map(
+        (each) => each.getAttribute("aria-label") ?? each.textContent
+      )
+    );
+
+    expect(buttons).toEqual([
+      [menuOf("Codex on edge-7")],
+      ["Replace the token of Reader", menuOf("Reader")],
+    ]);
+
+    await press(menuOf("Codex on edge-7"));
+    expect(items().map(({ textContent }) => textContent)).toEqual([
+      "Change",
+      "Replace",
+      "Remove",
+    ]);
+
+    await press(menuOf("Codex on edge-7"));
+    await press(menuOf("Reader"));
+    expect(items().map(({ textContent }) => textContent)).toEqual([
+      "Change",
+      "Remove",
+    ]);
+  });
+
   test("lets an owner take out a project that is gone", async () => {
     await show("owner");
-    await press("Change what Codex on edge-7 reads and deploys");
+    await actOn("Codex on edge-7", "Change");
 
     expect(choice("old-shop")?.textContent).toContain("not on the hub now");
 
@@ -502,14 +545,14 @@ describe("changing and removing a token", () => {
     ]);
     expect(document.querySelector("form")).toBeNull();
     expect(document.activeElement).toBe(
-      button("Change what Codex on edge-7 reads and deploys") ?? null
+      button(menuOf("Codex on edge-7")) ?? null
     );
   });
 
   test("asks before it removes one, and says why the hub refused on that row", async () => {
     refusal = { error: "Its disk may be full.", status: 500 };
     await show("owner");
-    await press("Remove the token of Reader");
+    await actOn("Reader", "Remove");
 
     expect(changes).toEqual([]);
 
@@ -522,7 +565,7 @@ describe("changing and removing a token", () => {
 
     refusal = null;
     tokens = TOKENS.slice(0, 1);
-    await press("Remove the token of Reader");
+    await actOn("Reader", "Remove");
     await agree();
 
     expect(document.querySelectorAll("li")).toHaveLength(1);
@@ -536,7 +579,7 @@ describe("changing and removing a token", () => {
 
     held = promise;
     await show("owner");
-    await press("Remove the token of Reader");
+    await actOn("Reader", "Remove");
     await agree();
     await press("New token");
     await settledStep(() => {
@@ -561,10 +604,10 @@ describe("changing and removing a token", () => {
       </SignedInRole>
     );
     lowered = true;
-    await press("Remove the token of Reader");
+    await actOn("Reader", "Remove");
     await agree();
 
-    expect(button("Remove the token of Reader")).toBeUndefined();
+    expect(button(menuOf("Reader"))).toBeUndefined();
     expect(text()).toContain("Yours is viewer.");
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "Agents with a token"

@@ -41,7 +41,12 @@ import {
 import type { CopyGroup, CopyRow, SetupCopy } from "@/lib/copy-setup";
 import { standingOf } from "@/lib/copy-standing";
 import type { CopyStanding } from "@/lib/copy-standing";
-import { copyingStore, copyingTo, getServerCopyings } from "@/lib/copying";
+import {
+  applyingStore,
+  copyingStore,
+  copyingTo,
+  getServerCopyings,
+} from "@/lib/copying";
 import type { Copying } from "@/lib/copying";
 import { listed } from "@/lib/count";
 import { countWords } from "@/lib/host";
@@ -54,25 +59,32 @@ type Keys = ReadonlySet<string>;
 
 const NONE: Keys = new Set();
 
-const useCopying = (to: Machine) => {
+const FOLLOWED = { apply: applyingStore, copy: copyingStore } as const;
+
+/** How `to` stands with a copy, or with a change to what it chose where `what` says so. */
+export const useCopying = (
+  to: Machine,
+  what: keyof typeof FOLLOWED = "copy"
+) => {
   const mayRead = useMay()("log");
+  const store = FOLLOWED[what];
 
   const copyings = useSyncExternalStore(
-    copyingStore.subscribe,
-    copyingStore.getCopyings,
+    store.subscribe,
+    store.getCopyings,
     getServerCopyings
   );
 
-  const copying = copyingTo(copyings.get(to.name), to);
+  const copying = copyingTo(copyings.get(to.name), to, what);
 
   const { line, run } =
     copying?.phase === "going" ? copying : { line: null, run: null };
 
   useEffect(() => {
     if (mayRead && run !== null) {
-      copyingStore.join(to.name, { line, run });
+      store.join(to.name, { line, run });
     }
-  }, [line, mayRead, run, to.name]);
+  }, [line, mayRead, run, store, to.name]);
 
   return copying;
 };
@@ -378,7 +390,21 @@ const Blocked = ({ hubKey, name, why }: BlockedProps) => {
   }
 };
 
-const saidOf = (copying: Copying, name: string, now: number) => {
+const WORK = {
+  copy: { called: "copy", stays: " What it added stays." },
+  install: { called: "install", stays: " What it added stays." },
+  removal: { called: "removal", stays: "" },
+} as const;
+
+/** What a run brings to a machine, or takes off it, as the page calls it. */
+export type Work = keyof typeof WORK;
+
+const saidOf = (
+  copying: Copying,
+  { name, now, work }: { name: string; now: number; work: Work }
+) => {
+  const { called, stays } = WORK[work];
+
   switch (copying.phase) {
     case "asking": {
       return `Asking ${name} to start…`;
@@ -393,9 +419,15 @@ const saidOf = (copying: Copying, name: string, now: number) => {
     }
 
     case "stopped": {
-      return copying.waits
-        ? `T3 Code on ${name} has agent sessions open, and this copy has to restart it.`
-        : `${copying.why ?? "The copy stopped, and said nothing."} What it added stays.`;
+      const { waits, why } = copying;
+
+      if (waits) {
+        return `T3 Code on ${name} has agent sessions open, and this ${called} has to restart it.`;
+      }
+
+      const cause = why ?? `The ${called} stopped, and said nothing.`;
+
+      return `${cause}${stays}`;
     }
 
     case "done": {
@@ -404,8 +436,8 @@ const saidOf = (copying: Copying, name: string, now: number) => {
 
     case "ended": {
       return copying.at === null
-        ? "Last copy done."
-        : `Last copy done ${ago(copying.at, now)}.`;
+        ? `Last ${called} done.`
+        : `Last ${called} done ${ago(copying.at, now)}.`;
     }
 
     default: {
@@ -422,19 +454,28 @@ const PhaseMark = ({ phase }: Pick<Copying, "phase">) =>
   );
 
 interface ProgressProps {
+  children?: ReactNode;
   copying: Copying;
   now: number;
   to: Machine;
+  work?: Work;
 }
 
-const Progress = ({ copying, now, to }: ProgressProps) => {
+/** How a run on `to` goes: its last line, or how it ended, with its log a press away. */
+export const Progress = ({
+  children,
+  copying,
+  now,
+  to,
+  work = "copy",
+}: ProgressProps) => {
   const run = "run" in copying ? copying.run : null;
   const [opened, setOpened] = useState<string | null>(null);
   const isOpen = run !== null && opened === run;
-  const said = saidOf(copying, to.name, now);
+  const said = saidOf(copying, { name: to.name, now, work });
 
   return (
-    <div className="border-line flex flex-col gap-3 border-t px-4 py-3 text-sm">
+    <div className="flex flex-col gap-3 px-4 py-3 text-sm">
       <div className="flex min-h-7 items-start gap-3">
         <span className="flex min-w-0 flex-1 items-start gap-2 pt-1">
           {copying.phase === "refused" || copying.phase === "stopped" ? (
@@ -458,6 +499,7 @@ const Progress = ({ copying, now, to }: ProgressProps) => {
             {isOpen ? "Hide the log" : "See the log"}
           </button>
         )}
+        {children}
       </div>
       {copying.phase === "going" && copying.trouble !== null ? (
         <p className="text-muted text-xs wrap-anywhere">
@@ -674,7 +716,9 @@ const Pair = ({ from, hubKey, now, picker, to }: PairProps) => {
       <Card flush>
         {picker}
         {copying === null ? null : (
-          <Progress copying={copying} key={to.name} now={now} to={to} />
+          <div className="border-line border-t">
+            <Progress copying={copying} key={to.name} now={now} to={to} />
+          </div>
         )}
         <CardFoot
           note={

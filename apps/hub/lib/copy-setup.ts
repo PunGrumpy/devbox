@@ -15,7 +15,7 @@ import { countWords } from "@/lib/host";
 import { osOf } from "@/lib/machines";
 import type { Account, Machine } from "@/lib/machines";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
-import type { AppId, Spec, Tick } from "@/lib/recipe";
+import type { AgentId, AppId, Spec, Tick, ToolId } from "@/lib/recipe";
 import { may } from "@/lib/roles";
 import { covers, repoOf, skillOf } from "@/lib/skills";
 
@@ -140,11 +140,23 @@ interface Between {
   readonly to: Machine;
 }
 
-const agentRows = ({ from, leftOut, to }: Between) => {
-  const has = new Set(from.chosen?.agents);
-  const chose = new Set(to.chosen?.agents);
-  const missing = new Set(driftOf(to)?.missing.agents);
-  const installed = new Set(to.installed?.agents);
+type Onto = Omit<Between, "from">;
+
+const agentStand = ({ leftOut, to }: Onto, id: AgentId, key: string) => {
+  const isMissing = driftOf(to)?.missing.agents.includes(id) === true;
+
+  return to.chosen?.agents.includes(id) === true && !isMissing
+    ? HERE
+    : gets(
+        { id, kind: "agents" },
+        key,
+        leftOut,
+        noteOf(isMissing, to.installed?.agents.includes(id) === true)
+      );
+};
+
+const agentRows = (between: Between) => {
+  const has = new Set(between.from.chosen?.agents);
 
   return AGENTS.flatMap(({ id, name }) => {
     if (!has.has(id)) {
@@ -152,7 +164,6 @@ const agentRows = ({ from, leftOut, to }: Between) => {
     }
 
     const key = `agents/${id}`;
-    const isMissing = missing.has(id);
 
     return {
       key,
@@ -160,15 +171,7 @@ const agentRows = ({ from, leftOut, to }: Between) => {
       kind: "agents",
       mark: id,
       of: null,
-      stand:
-        chose.has(id) && !isMissing
-          ? HERE
-          : gets(
-              { id, kind: "agents" },
-              key,
-              leftOut,
-              noteOf(isMissing, installed.has(id))
-            ),
+      stand: agentStand(between, id, key),
     } satisfies CopyRow;
   });
 };
@@ -182,8 +185,8 @@ const noteOf = (isMissing: boolean, isThere: boolean) => {
 };
 
 const appStand = (
-  { leftOut, to }: Between,
-  { id, name }: (typeof APPS)[number],
+  { leftOut, to }: Onto,
+  { id, name }: { readonly id: AppId; readonly name: string },
   key: string
 ) => {
   const isChosen = to.chosen?.apps.includes(id) === true;
@@ -245,12 +248,22 @@ const appRows = (between: Between) => {
   });
 };
 
-const toolRows = ({ from, leftOut, to }: Between) => {
-  const has = new Set(from.chosen?.tools);
-  const chose = new Set(to.chosen?.tools);
+const toolStand = ({ leftOut, to }: Onto, id: ToolId, key: string) => {
   const drift = driftOf(to);
-  const missing = new Set(drift?.missing.tools);
-  const extra = new Set(drift?.extra.tools);
+  const isMissing = drift?.missing.tools.includes(id) === true;
+
+  return to.chosen?.tools.includes(id) === true && !isMissing
+    ? HERE
+    : gets(
+        { id, kind: "tools" },
+        key,
+        leftOut,
+        noteOf(isMissing, drift?.extra.tools.includes(id) === true)
+      );
+};
+
+const toolRows = (between: Between) => {
+  const has = new Set(between.from.chosen?.tools);
 
   return TOOLS.flatMap(({ id, name }) => {
     if (!has.has(id)) {
@@ -258,7 +271,6 @@ const toolRows = ({ from, leftOut, to }: Between) => {
     }
 
     const key = `tools/${id}`;
-    const isMissing = missing.has(id);
 
     return {
       key,
@@ -266,15 +278,7 @@ const toolRows = ({ from, leftOut, to }: Between) => {
       kind: "tools",
       mark: id,
       of: null,
-      stand:
-        chose.has(id) && !isMissing
-          ? HERE
-          : gets(
-              { id, kind: "tools" },
-              key,
-              leftOut,
-              noteOf(isMissing, extra.has(id))
-            ),
+      stand: toolStand(between, id, key),
     } satisfies CopyRow;
   });
 };
@@ -660,6 +664,42 @@ export const setupCopy = (
   } satisfies SetupCopy;
 };
 
+/** One agent, app or tool, as the Marketplace adds it to a machine. */
+export type OneTick = Exclude<Tick, { readonly kind: "skills" }>;
+
+const oneStand = (tick: OneTick, to: Machine, key: string) => {
+  const onto = { leftOut: NOTHING, to } satisfies Onto;
+
+  if (tick.kind === "agents") {
+    return agentStand(onto, tick.id, key);
+  }
+
+  return tick.kind === "tools"
+    ? toolStand(onto, tick.id, key)
+    : appStand(onto, { id: tick.id, name: nameOf(APPS, tick.id) }, key);
+};
+
+/** What names `tick` among the rows of a copy. */
+export const keyOfTick = ({ id, kind }: OneTick) => `${kind}/${id}`;
+
+/** A copy that brings `tick` alone to `to`, whether or not another machine has it. */
+export const oneCopy = (tick: OneTick, to: Machine) => {
+  const key = keyOfTick(tick);
+
+  const row: CopyRow = {
+    key,
+    kind: tick.kind,
+    mark: tick.id,
+    name: nameOf([...AGENTS, ...APPS, ...TOOLS], tick.id),
+    of: null,
+    stand: oneStand(tick, to, key),
+  };
+
+  const groups = [{ kind: tick.kind, note: null, rows: [row] }];
+
+  return { groups, stays: [], verdict: verdictOf(groups) } satisfies SetupCopy;
+};
+
 /** The rows a copy brings, with those the person leaves out. */
 export const bringable = (rows: readonly CopyRow[]) =>
   rows.filter(({ stand }) => stand.kind === "gets");
@@ -744,12 +784,8 @@ export type NoCopy =
   | "silent"
   | "untrusted";
 
-/** Why `to` takes no copy now, by what stands in the way first, or null when it takes one. */
-export const cannotTake = (to: Machine) => {
-  if (!may(to.role, "copy")) {
-    return "role" satisfies NoCopy;
-  }
-
+/** Why `to` takes no copy now from anybody, by what stands in the way first, or null when it does. */
+export const notReady = (to: Machine) => {
   if (to.state === "offline") {
     return "offline" satisfies NoCopy;
   }
@@ -772,3 +808,7 @@ export const cannotTake = (to: Machine) => {
 
   return isSettingUp(to) ? ("busy" satisfies NoCopy) : null;
 };
+
+/** Why `to` takes no copy now, by what stands in the way first, or null when it takes one. */
+export const cannotTake = (to: Machine) =>
+  may(to.role, "copy") ? notReady(to) : ("role" satisfies NoCopy);

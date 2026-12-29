@@ -28,10 +28,10 @@ import {
 import { SubjectMark } from "@/components/subject-mark";
 import type { Reach } from "@/lib/actions";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
-import { INTEGRATIONS } from "@/lib/integrations";
 import { databaseTabFor, idOf, LOOK_BANDS, tabFor } from "@/lib/look";
 import type { Look } from "@/lib/look";
 import { ago } from "@/lib/machines";
+import { entryName } from "@/lib/market-ids";
 import { releaseAges } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
 import { hrefOf, router } from "@/lib/route";
@@ -51,7 +51,7 @@ const saysOf = (look: Look) => {
   if (look.kind === "notice-place") {
     return {
       detail: look.detail,
-      href: hrefOf({ integration: look.place.service, kind: "integrations" }),
+      href: hrefOf({ entry: look.place.service, kind: "marketplace" }),
       sentence: look.sentence,
     };
   }
@@ -108,10 +108,7 @@ const namesOf = (look: Look) => {
   }
 
   if (look.kind === "notice-place") {
-    return [
-      look.place.name,
-      `Notices on ${INTEGRATIONS[look.place.service].name}`,
-    ];
+    return [look.place.name, `Notices on ${entryName(look.place.service)}`];
   }
 
   if (look.kind === "machine") {
@@ -125,7 +122,7 @@ const namesOf = (look: Look) => {
 
 const subjectOf = (look: Exclude<Look, { readonly kind: "requests" }>) => {
   if (look.kind === "notice-place") {
-    return { id: look.place.service, kind: "integration" } satisfies Named;
+    return { id: look.place.service, kind: "entry" } satisfies Named;
   }
 
   return look.kind === "project"

@@ -5,7 +5,7 @@ import type { Machine } from "@/lib/machines";
 import { accessRoute, askRoute, standingIn } from "./access";
 import { agentTokensRoute } from "./agent-tokens";
 import { connectionsOf } from "./connections";
-import { copyOp, withCopies } from "./copies";
+import { applyOp, copyOp, withCopies } from "./copies";
 import {
   DATABASE_OPS,
   databaseOp,
@@ -20,6 +20,8 @@ import { invitesRoute, linkRoute } from "./invites";
 import { demoBackupsOf, memoryOp, withMemoryBackups } from "./memory-backups";
 import { arrivingHost, enrolls, getsDocker } from "./new-machine";
 import { noticePlacesRoute } from "./notice-places";
+import { agentsBesideRex, NO_AGENTS } from "./other-agents";
+import type { FakeAgents } from "./other-agents";
 import { notAllowed, peopleRoute, roleIn } from "./people";
 import { PROJECT_OPS, projectOp, projectsIn, troublesIn } from "./projects";
 import { recordRoute } from "./record";
@@ -645,8 +647,9 @@ type Chosen = Omit<NonNullable<Machine["chosen"]>, "skills"> & {
   readonly skillRefs?: readonly string[];
 };
 
-export type FakeMachine = Omit<Machine, "chosen" | "t3Work"> & {
+export type FakeMachine = Omit<Machine, "chosen" | "otherAgents" | "t3Work"> & {
   chosen: Chosen | null;
+  otherAgents?: FakeAgents;
   t3Work?: FakeWork;
 };
 
@@ -783,6 +786,7 @@ const machines = new Map<string, FakeMachine>([
       spoke: "trusted",
       state: "online",
       t3: t3("edge-7", "0.0.30", 42),
+      otherAgents: agentsBesideRex(started),
       t3Work: threadsAtWork(started),
       tailscale: tailscale("tailscale-ip-1"),
       tunnel: null,
@@ -1041,6 +1045,7 @@ const machines = new Map<string, FakeMachine>([
       spoke: "trusted",
       state: "online",
       t3: t3("mini-5", "0.0.30", 61),
+      otherAgents: NO_AGENTS,
       t3Work: quietThreads(started),
       tailscale: { ...tailscale("tailscale-ip-5"), os: "macOS" },
       tunnel: null,
@@ -1827,7 +1832,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
     return await rootOp(request, url, machine, opOf(request, what));
   }
 
-  if (what === "apply" || what === "update") {
+  if (what === "update") {
     return Response.json(
       { run: startRun(name, what) },
       { status: HTTP_ACCEPTED }
@@ -1900,15 +1905,22 @@ const shownRoute = async (
     takesMs: run.lines.length * LINE_MS,
   });
 
-  return what === "copy"
-    ? await copyOp(request, {
-        machine,
-        startRun: (run) => start({ ...run, what: "copy" }),
-      })
-    : await memoryOp(request, { index, machine, startRun: start });
+  if (what === "apply" || what === "copy") {
+    const op = {
+      machine,
+      startRun: (run: Pick<FakeRun, "code" | "lines">) =>
+        start({ ...run, what }),
+    };
+
+    return await (what === "apply"
+      ? applyOp(request, op)
+      : copyOp(request, op));
+  }
+
+  return await memoryOp(request, { index, machine, startRun: start });
 };
 
-const SHOWN_ACTS = new Set(["backup-memory", "copy", "sign-in"]);
+const SHOWN_ACTS = new Set(["apply", "backup-memory", "copy", "sign-in"]);
 
 const enroll = async (request: Request) => {
   await later();

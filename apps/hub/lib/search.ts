@@ -346,8 +346,11 @@ const PAGES: readonly Page[] = [
     to: { kind: "topology" },
   },
   {
-    excerpt: "Slack, Discord, ntfy, webhooks, Cloudflare and agents over MCP.",
+    excerpt: "Agents, apps, databases, backups and notices you can add.",
     keywords: [
+      "install",
+      "add",
+      "integrations",
       "api",
       "cloudflare",
       "account",
@@ -360,8 +363,8 @@ const PAGES: readonly Page[] = [
       "discord",
       "ntfy",
     ],
-    title: "Integrations",
-    to: { kind: "integrations" },
+    title: "Marketplace",
+    to: { kind: "marketplace" },
   },
   {
     excerpt: "The GitHub account this browser is signed in as, and sign out.",

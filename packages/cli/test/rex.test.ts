@@ -282,6 +282,27 @@ describe("reading a Rex server", () => {
     ]);
   });
 
+  test("keeps a program whose pid it cannot read", async () => {
+    const rex = fakeRex({
+      sessions: [
+        {
+          id: "session:1",
+          label: "work",
+          blocks: [{ id: "block:1", foreground: { pid: "p-1", name: "vim" } }],
+        },
+      ],
+    });
+
+    const read = await reading(
+      withRex({ [controlAt("edge-7-rex.tail1234.ts.net")]: rex }),
+      "edge-7-rex.tail1234.ts.net"
+    );
+
+    expect(read?.sessions[0]?.programs.map(({ name }) => name)).toEqual([
+      "vim",
+    ]);
+  });
+
   test("a Rex that refuses this machine gives nothing", async () => {
     const m = withRex({
       [controlAt("edge-7-rex.tail1234.ts.net")]: fakeRex({ refuse: 403 }),
@@ -517,7 +538,13 @@ describe("the spoke and this machine's Rex", () => {
     const server = serveRex(path.join(dir, "server.sock"), rex);
 
     try {
-      expect(await readOver({ REX_RUNTIME_DIR: dir })).toEqual(WORK);
+      expect(await readOver({ REX_RUNTIME_DIR: dir })).toEqual({
+        rex: WORK,
+        blocks: new Map([
+          [4100, "block:1"],
+          [4200, "block:2"],
+        ]),
+      });
       expect(new Set(rex.heard)).toEqual(new Set(READS));
     } finally {
       await server.stop(true);

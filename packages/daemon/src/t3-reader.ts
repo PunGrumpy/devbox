@@ -19,7 +19,9 @@ import { sendable } from "./redact.ts";
 export const MOST_THREADS = 50;
 
 const MOST_LIMITS = 8;
-const TITLE_CHARS = 120;
+
+/** The most characters of a title a report carries. */
+export const TITLE_CHARS = 120;
 const NAME_CHARS = 64;
 
 /** The agent accounts in T3 Code's settings: the ones in use, and the ids of those turned off. */
@@ -58,10 +60,12 @@ export interface T3Reader {
   ) => Effect.Effect<readonly AccountPlace[], never, FileSystem.FileSystem>;
 }
 
-const named = (text: string | null) =>
+/** `text` as a name a report may carry. */
+export const named = (text: string | null) =>
   text === null ? null : sendable(text, NAME_CHARS);
 
-const lastPart = (name: string) =>
+/** The last part of a path, or `name` where it has one part. */
+export const lastPart = (name: string) =>
   name.split(/[\\/]/u).findLast((part) => part.trim() !== "") ?? name;
 
 const threadToSend = (thread: T3Thread) =>

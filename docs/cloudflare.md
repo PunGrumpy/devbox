@@ -65,7 +65,7 @@ The Worker's Durable Object keeps the machines it has heard from until you remov
 
 A spoke's report lists every device on its tailnet but phones, tablets and TVs: its name, addresses and system, and whether it is online. The Worker keeps that list. A device no machine has listed for 150 seconds leaves the page.
 
-The Worker also keeps the last thing each machine said of [your threads and agent accounts](manage-machines.md#vitals-updates-and-pairing), with the threads' titles. Removing the machine removes them. A machine that runs `devbox spoke` sends as many threads as fit its report, and one that runs `devboxd` sends up to 50.
+The Worker also keeps the last thing each machine said of [your threads, other agents and agent accounts](manage-machines.md#vitals-updates-and-pairing), with the titles. Removing the machine removes them. A machine that runs `devbox spoke` sends as many threads and agents as fit its report, and one that runs `devboxd` sends up to 50 of each.
 
 Each machine writes about two rows a minute. The Free plan allows 100,000 a day, so a fleet of dozens of machines needs Workers Paid.
 
@@ -74,7 +74,7 @@ Each machine writes about two rows a minute. The Free plan allows 100,000 a day,
 The hub needs a Cloudflare login to publish a machine, and a domain on Cloudflare.
 
 1. Make an API token with these permissions: Account › Cloudflare Tunnel › Edit, Zone › Zone › Read, Zone › DNS › Edit and Zone › Zone WAF › Edit.
-2. Paste it under **Integrations**, **Cloudflare** on the hub page. When it sees more than one account or zone, choose one and paste the token again.
+2. Open **Marketplace**, **Cloudflare** on the hub page, choose **Connect Cloudflare** and paste it. When it sees more than one account or zone, choose one and paste the token again.
 
 The hub checks the token with Cloudflare before it saves it, and never prints it. **Disconnect** forgets it. Machines that are public then stay public, and the hub cannot unpublish them until it has a login again.
 
@@ -115,7 +115,7 @@ Then the machine runs `devbox up` with `--tunnel` and `--public-url`. A publish 
 **Unpublish** stops the tunnel on the machine and deletes the three at Cloudflare. The hub changes or deletes only what it made. When a step fails, the page goes on showing the machine as public, so you can press it again.
 
 > [!IMPORTANT]
-> A tunnel can outlast its machine on the hub, such as when a publish stopped halfway or the machine is offline. The page lists every address the hub made under **Integrations**, **Cloudflare**. **Unpublish at Cloudflare only** takes one down without asking the machine.
+> A tunnel can outlast its machine on the hub, such as when a publish stopped halfway or the machine is offline. The page lists every address the hub made under **Marketplace**, **Cloudflare**. **Unpublish at Cloudflare only** takes one down without asking the machine.
 
 After that, the machine keeps trying a tunnel that is gone, until you publish it again or run `devbox up --public-url none` on it.
 
