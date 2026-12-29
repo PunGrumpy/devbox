@@ -97,11 +97,13 @@ const asIs: Toned = (ink) => ink;
 const cornerOf = ({ u0, u1, v0, v1 }: Cell, index: number) =>
   [index === 1 || index === 2 ? u1 : u0, index > 1 ? v1 : v0] satisfies Vec2;
 
-const nightOf = ({ glow = 0, shine = 0 }: Glow) =>
-  shine > 0 ? 0.5 + shine / 2 : glow * 0.49;
+const nightOf = ({ glow = 0, shine = 0 }: Glow, least: number) =>
+  shine > 0 ? 0.5 + shine / 2 : Math.max(glow, least) * 0.49;
 
 /** How all that a mesher makes looks. */
 export interface MesherLook {
+  /** How much all of it glows by night at the least, for what goes where no lamp stands. */
+  readonly glow?: number;
   /** For a view from far off: no edge thinner than a pixel, and fewer sides to what is round. */
   readonly isCoarse?: boolean;
   /** The colour of every cut edge of a box, so that it looks drawn. */
@@ -125,7 +127,7 @@ export interface MesherLook {
  */
 export const createMesher = (
   white: Vec2,
-  { isCoarse = false, line, toned = asIs }: MesherLook = {}
+  { glow: always = 0, isCoarse = false, line, toned = asIs }: MesherLook = {}
 ) => {
   const places: number[] = [];
   const normals: number[] = [];
@@ -196,7 +198,7 @@ export const createMesher = (
       ...channelsOf(inkAt(ink, false)),
       (look.clear === undefined ? (look.tint ?? 0) : 1 - look.clear) * BYTE
     );
-    nights.push(...channelsOf(inkAt(ink, true)), nightOf(look) * BYTE);
+    nights.push(...channelsOf(inkAt(ink, true)), nightOf(look, always) * BYTE);
     uvs.push(...uv);
     parts.push(owner);
 
