@@ -1,16 +1,26 @@
 import { useEffect } from "react";
 
-import { chordStep, isTakenElsewhere, keyOf, NEW_KEY } from "@/lib/chords";
+import { followInput } from "@/lib/by-key";
+import {
+  chordStep,
+  FOLD_KEY,
+  isTakenElsewhere,
+  keyOf,
+  NEW_KEY,
+} from "@/lib/chords";
 import type { Chord } from "@/lib/chords";
 import { router } from "@/lib/route";
-import { toggleSide } from "@/lib/view";
-
-export const FOLD_KEY = "[";
+import { toggleSide } from "@/lib/side";
 
 const SIDEBAR_SHOWS = "(min-width: 60rem) and (pointer: fine)";
 
-/** Takes the keys that lead to a page and the one that folds the sidebar, all over the window. */
+/**
+ * Takes the keys that lead to a page and the one that folds the sidebar, all over the window, and
+ * notes that a key was pressed, since nothing moves for one.
+ */
 export const useChords = () => {
+  useEffect(followInput, []);
+
   useEffect(() => {
     let chord: Chord = null;
 

@@ -1816,12 +1816,38 @@ const rootOp = async (
     : await restartUnit(request, machine);
 };
 
+const gone = new Set<string>();
+
+const forget = (request: Request, url: URL, name: string) => {
+  const dataset = datasetOf(request);
+
+  if (dataset === "demo") {
+    machines.delete(name);
+  } else {
+    const shown = url.pathname.split("/").at(3) ?? "";
+
+    gone.add(`${dataset}/${decodeURIComponent(shown)}`);
+  }
+};
+
+const fleetFor = (request: Request) => {
+  const dataset = datasetOf(request);
+  const fleet = snapshotIn(dataset, snapshot());
+
+  return {
+    ...fleet,
+    machines: fleet.machines.filter(
+      ({ name }) => !gone.has(`${dataset}/${name}`)
+    ),
+  };
+};
+
 const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   const [name = "", what = ""] = parts;
 
   if (what === "" && request.method === "DELETE") {
     await later();
-    machines.delete(name);
+    forget(request, url, name);
 
     return new Response(null, { status: HTTP_NO_CONTENT });
   }
@@ -1854,7 +1880,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
   }
 
   if (what === "leave") {
-    machines.delete(name);
+    forget(request, url, name);
 
     return Response.json({});
   }
@@ -1873,7 +1899,7 @@ const shownNow = (request: Request) => {
     withSignIns(
       withCopies(
         request,
-        withMemoryBackups(request, snapshotIn(dataset, snapshot())),
+        withMemoryBackups(request, fleetFor(request)),
         (each) => runsOf(demoNameOf(dataset, each), Date.now())
       )
     )
@@ -1893,9 +1919,7 @@ const shownRoute = async (
   await later();
 
   const { machines: shown } =
-    what === "sign-in"
-      ? shownNow(request)
-      : snapshotIn(datasetOf(request), snapshot());
+    what === "sign-in" ? shownNow(request) : fleetFor(request);
 
   const index = shown.findIndex((each) => each.name === shownName);
   const machine = shown[index];

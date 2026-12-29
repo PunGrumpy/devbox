@@ -1,26 +1,20 @@
 import type { MenuProps } from "@ui-sdk/react/menu";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
-import { isFocusLost } from "@/lib/page-focus";
+import { focusPage, isFocusLost } from "@/lib/page-focus";
 
 type OnOpenChange = NonNullable<MenuProps["onOpenChange"]>;
 
 /**
  * Whether one menu is open, for its `Menu`. The library drops focus to nothing when a press beside a
  * menu closes it, so this gives it back to the button once the press ends, unless the press put it
- * elsewhere. `refuses` says when it must stay closed.
+ * elsewhere. The page takes it where the button is gone by then, as New is for a person who may no
+ * longer make anything. `refuses` says when it must stay closed.
  */
 export const useMenuOpen = (refuses?: () => boolean) => {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const press = useRef<AbortController | null>(null);
-
-  useEffect(
-    () => () => {
-      press.current?.abort();
-    },
-    []
-  );
 
   const onOpenChange: OnOpenChange = (next, details) => {
     if (next && refuses?.() === true) {
@@ -45,8 +39,14 @@ export const useMenuOpen = (refuses?: () => boolean) => {
     const giveBack = () => {
       ending.abort();
       setTimeout(() => {
-        if (isFocusLost()) {
-          opener.current?.focus({ preventScroll: true });
+        if (!isFocusLost()) {
+          return;
+        }
+
+        if (opener.current?.isConnected === true) {
+          opener.current.focus({ preventScroll: true });
+        } else {
+          focusPage();
         }
       }, 0);
     };

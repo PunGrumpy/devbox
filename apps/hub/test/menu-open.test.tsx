@@ -15,6 +15,7 @@ const { MoreMenu } = await import("@/components/more-menu");
 const { SortMenu } = await import("@/components/list");
 const { useSearchKey } = await import("@/components/search");
 const { Select } = await import("@/components/select");
+const { HubFoot, Sidebar } = await import("@/components/sidebar");
 
 const idle = mock<() => void>();
 let root: Root | null = null;
@@ -44,6 +45,14 @@ const SORT = (
   />
 );
 
+const FOOT = {
+  failing: false,
+  onRefresh: idle,
+  onSignOut: idle,
+  signedInAs: null,
+  status: "Checked 2s ago",
+};
+
 const MENUS = [
   [
     "New",
@@ -62,6 +71,20 @@ const MENUS = [
     />,
   ],
   ["Sort", SORT],
+  ["The foot of the phone's menu", <HubFoot key="foot" {...FOOT} />],
+  [
+    "The sidebar's account",
+    <Sidebar
+      key="account"
+      {...FOOT}
+      machines={[]}
+      now={0}
+      offers={new Set()}
+      onJump={idle}
+      route={{ kind: "overview" }}
+      shortcut="Ctrl K"
+    />,
+  ],
 ] as const satisfies readonly (readonly [string, ReactNode])[];
 
 const trigger = () => {
@@ -168,6 +191,24 @@ test.each(MENUS)(
     });
 
     expect(document.activeElement?.id).toBe("search");
+  }
+);
+
+test.each(MENUS)(
+  "%s gives focus to the page when its button goes while the press beside it is held",
+  async (_, menu) => {
+    const page = document.createElement("main");
+
+    page.id = "content";
+    page.tabIndex = -1;
+    document.body.append(page);
+
+    await showOpen(menu);
+    await pressBeside(() => {
+      root?.render(<p>Nothing to press</p>);
+    });
+
+    expect(document.activeElement).toBe(page);
   }
 );
 

@@ -97,6 +97,8 @@ export const TabWords = ({ counted = false, current, tabs }: TabWordsProps) => {
   );
 };
 
+const PLACES = ["name", "state", "about", "fact"] as const;
+
 /** One column of a table. */
 export interface Column {
   /** Classes for the head and every cell, such as the ones that hide a narrow table's column. */
@@ -104,6 +106,8 @@ export interface Column {
   head: string;
   /** How long its bar is. A column without one stays empty. */
   letters?: number;
+  /** Where its cells stand in a narrow `FlushTable`, as its rows mark them. */
+  narrow?: (typeof PLACES)[number];
   /** How wide its cells are, in letters, so that its head stays where it is. */
   room?: number;
 }
@@ -168,7 +172,11 @@ export const TableWords = ({
           style={fadeAt(index, names.length)}
         >
           {columns.map((column, place) => (
-            <td className={column.className} key={column.head}>
+            <td
+              className={column.className}
+              data-narrow={column.narrow}
+              key={column.head}
+            >
               <Cell column={column} name={place === named ? name : undefined} />
             </td>
           ))}

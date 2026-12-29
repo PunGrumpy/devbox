@@ -126,7 +126,7 @@ const Days = ({ row: { month } }: { row: Row }) => {
   return (
     <span className="flex w-fit items-center gap-2">
       <ChartPeek
-        className="flex items-center py-1"
+        className="flex items-center py-1 @max-[40rem]:hidden"
         focusable={false}
         label="State over the last 30 days"
         readouts={dayReadouts(month)}
@@ -168,10 +168,10 @@ const hasT3os = (machine: Machine) => osOf(machine)?.t3os !== undefined;
 
 const NARROW_BAR = "@max-[54rem]:hidden";
 const SNUG_NAME = "@min-[69rem]:@max-[75rem]:max-w-34";
-const NARROW_NAME = "@max-[46rem]:max-w-28";
+const NARROW_NAME = "@max-[46rem]:max-w-28 @max-[40rem]:max-w-full";
 
 const PINNED =
-  "bg-page sticky left-0 z-10 transition-[background-color] duration-(--speed-quick)";
+  "bg-page sticky left-0 z-10 @max-[40rem]:static transition-[background-color] duration-(--speed-quick)";
 
 interface NameCellProps {
   label: string;
@@ -207,20 +207,21 @@ const NameCell = ({
 
   return (
     <th
+      data-narrow="name"
       className={`${PINNED} font-normal group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
       scope="row"
     >
-      <span className="flex w-fit items-center gap-3">
+      <span className="flex w-fit max-w-full items-center gap-3">
         {marked ? (
           <span className="grid w-2 shrink-0 place-items-center">
             {severity === null ? null : <SeverityMark severity={severity} />}
           </span>
         ) : null}
         <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 items-center gap-2">
             <PageLink
               aria-label={label}
-              className="text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
+              className="text-fg min-w-0 outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
               data-row
               href={hrefOf({
                 kind: "machine",
@@ -233,10 +234,12 @@ const NameCell = ({
                 {machine.name}
               </Clipped>
             </PageLink>
-            {machine.here ? <Badge>this machine</Badge> : null}
-            {isTailscaleOnly(machine) ? <Badge>Tailscale only</Badge> : null}
+            <span className="contents @max-[24rem]:hidden">
+              {machine.here ? <Badge>this machine</Badge> : null}
+              {isTailscaleOnly(machine) ? <Badge>Tailscale only</Badge> : null}
+            </span>
             {hasT3os(machine) ? (
-              <span className={PLATFORM_BADGE}>
+              <span className={`${PLATFORM_BADGE} @max-[40rem]:hidden`}>
                 <Badge>t3os</Badge>
               </span>
             ) : null}
@@ -255,8 +258,17 @@ const NameCell = ({
   );
 };
 
+const narrowOf = (key: ColumnKey, fact: ColumnKey) => {
+  if (key === "state") {
+    return "state";
+  }
+
+  return key === fact ? "fact" : undefined;
+};
+
 interface MachineRowProps extends Omit<NameCellProps, "machine"> {
   age: string | null;
+  phoneFact: ColumnKey;
   cloudflare: Reach["cloudflare"];
   latest: Reach["latest"];
   row: Row;
@@ -266,6 +278,7 @@ const MachineRowView = ({
   age,
   cloudflare,
   latest,
+  phoneFact,
   row,
   ...name
 }: MachineRowProps) => {
@@ -280,14 +293,18 @@ const MachineRowView = ({
   return (
     <>
       <tr
-        className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick)"
+        className="group hover:bg-fg/6 scroll-mt-16 transition-[background-color] duration-(--speed-quick) @max-[40rem]:relative"
         id={anchorOf(machine.name)}
       >
         {COLUMNS.map(({ key }) =>
           key === "name" ? (
             <NameCell key={key} machine={machine} {...name} />
           ) : (
-            <td className={`tabular-nums ${COLUMN_HIDES[key]}`} key={key}>
+            <td
+              className={`tabular-nums ${COLUMN_HIDES[key]} ${key === phoneFact ? "@max-[40rem]:block" : ""}`}
+              data-narrow={narrowOf(key, phoneFact)}
+              key={key}
+            >
               {CELLS[key]({ age, row })}
             </td>
           )
@@ -310,6 +327,14 @@ const MachineRowView = ({
 };
 
 const MachineRow = memo(MachineRowView);
+
+const factOf = ({ key }: Sort) => {
+  if (key === "uptime") {
+    return "days";
+  }
+
+  return key === "name" || key === "state" ? "system" : key;
+};
 
 const PEEK_READINGS = [
   ["cpu", "CPU"],
@@ -403,8 +428,9 @@ interface MachineTableProps {
  * The machines as ServerOS lists them, flush to the page: the name over where it answers on the
  * tailnet, its state, platform, last 30 days, CPU, memory and disk as a bar and what is used of
  * what there is, and its apps as overlapping round marks. A row is one link to the machine, which
- * arrow keys move between, and the name stays pinned as a phone scrolls the rest sideways. Each
- * column's head sorts by it.
+ * arrow keys move between, and the name stays pinned as a narrow window scrolls the rest sideways.
+ * Each column's head sorts by it. On a phone, a row has its platform under its state, or what the
+ * list is sorted by.
  */
 export const MachineTable = ({
   marks,
@@ -513,6 +539,7 @@ export const MachineTable = ({
       <MachineRow
         age={row.held ?? lastSeen(machine, now)}
         cloudflare={reach.cloudflare}
+        phoneFact={factOf(sort)}
         key={machine.name}
         label={machineLabel(machine, mark)}
         latest={reach.latest}
@@ -538,7 +565,7 @@ export const MachineTable = ({
       )}
       <FlushTable label="Machines">
         <caption className="sr-only">
-          {`Sorted by ${sortLabel(sort.key)}, ${sort.direction}. Choose a column to sort by it, and a name to see that machine. Arrow keys, J and K move between machines, and Space peeks at one.`}
+          {`Sorted by ${sortLabel(sort.key)}, ${sort.direction}. Choose a name to see that machine. Arrow keys, J and K move between machines, and Space peeks at one.`}
         </caption>
         <thead>
           <tr>

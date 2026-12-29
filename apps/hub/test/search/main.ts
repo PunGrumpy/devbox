@@ -12,6 +12,7 @@ import { noticePlaces } from "./notice-places";
 import { people } from "./people";
 import { projects } from "./projects";
 import { setup } from "./setup";
+import { sidebar } from "./sidebar";
 import { store } from "./store";
 import { topology } from "./topology";
 import { views } from "./views";
@@ -29,6 +30,7 @@ const SEARCHES = new Map<string, Look>([
   ["people", searching(people)],
   ["notice-places", searching(noticePlaces)],
   ["topology", searching(topology)],
+  ["sidebar", searching(sidebar)],
   ["night-market", searching(worldOf(nightMarket))],
   ["box-works", searching(worldOf(boxWorks))],
 ]);
