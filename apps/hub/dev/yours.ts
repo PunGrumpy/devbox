@@ -1,4 +1,5 @@
 import type { FakeMachine } from "./fake-hub";
+import { agentsElsewhere, agentsInEveryApp } from "./other-agents";
 import { namedAccounts, otherAccounts, otherThreads } from "./t3-work";
 import { threeUsers, twoUsers } from "./users";
 
@@ -174,6 +175,7 @@ export const yoursFrom = ({
   {
     ...server(from, "box-1", { cpu: 12, memory: 41, rootUsed: 315 }),
     accounts: namedAccounts(Date.now()),
+    otherAgents: agentsInEveryApp(Date.now()),
     users: threeUsers(Date.now()),
     t3Work,
   },
@@ -185,6 +187,7 @@ export const yoursFrom = ({
       rootUsed: 455,
     }),
     accounts: otherAccounts(Date.now()),
+    otherAgents: agentsElsewhere(Date.now()),
     t3Work: otherThreads(Date.now()),
     users: twoUsers(Date.now()),
   },

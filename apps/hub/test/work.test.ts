@@ -298,7 +298,7 @@ describe("what a row says", () => {
     ].map((agent) => `${titleOf(agent)}, ${whereOf(agent)}`);
 
     expect(places).toEqual([
-      "Ship it, devbox on edge-7",
+      "Ship it, devbox in T3 Code on edge-7",
       "An agent in T3 Code, T3 Code on edge-7",
       "api, Codex in Rex on edge-7",
       "Codex, Rex on edge-7",

@@ -1,5 +1,5 @@
 import { accountTrouble } from "@/lib/accounts";
-import { AGENT_STATUSES, threadKey } from "@/lib/agents";
+import { AGENT_STATUSES, hostName, TERMINAL, threadKey } from "@/lib/agents";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
 import { span } from "@/lib/machines";
 import { hrefOf } from "@/lib/route";
@@ -84,9 +84,9 @@ export const withHelpers = (agents: readonly FleetAgent[]) => {
   );
 };
 
-/** When an agent last changed, or null for one in Rex, which does not say. */
-export const changedAt = ({ thread }: FleetAgent) => {
-  const at = thread === null ? Number.NaN : Date.parse(thread.updatedAt);
+/** When an agent last changed, or null for one that nothing says it of, such as one only Rex reports. */
+export const changedAt = ({ updatedAt }: FleetAgent) => {
+  const at = Date.parse(updatedAt ?? "");
 
   return Number.isNaN(at) ? null : at;
 };
@@ -120,7 +120,7 @@ export const placesOf = (agents: readonly FleetAgent[], before: Places) => {
 
 /**
  * `work` in its groups, waiting for you first, and in each group the one that came last first, with
- * its helpers in the same order. An agent in Rex has no time, so it comes after those that do.
+ * its helpers in the same order. An agent with no time comes after those that have one.
  */
 export const groupsOf = (work: readonly Work[], places: Places) => {
   const placeOf = (agent: FleetAgent) => places.get(placeKey(agent)) ?? 0;
@@ -150,23 +150,65 @@ export const groupsOf = (work: readonly Work[], places: Places) => {
 const isNamed = (label: string | null): label is string =>
   label !== null && label.trim() !== "";
 
-/** What a row is called: the title of the thread or the Rex session, else the agent's own name. */
+/** What a row is called: the title of the thread or the session, else the agent's own name. */
 export const titleOf = ({ name, session: { label } }: FleetAgent) =>
   isNamed(label) ? label : name;
 
-/** Where the work is, such as `devbox on edge-7`. In a named Rex session it says which agent too. */
-export const whereOf = ({
-  machine,
-  name,
-  session: { label },
-  thread,
-}: FleetAgent) => {
-  if (thread !== null) {
-    return `${thread.project ?? "T3 Code"} on ${machine}`;
+const PLACES_IN = new Map([
+  ["herdr", "workspace"],
+  ["orca", "worktree"],
+  ["rex", "session"],
+  ["tmux", "session"],
+]);
+
+const whatIsThere = ({ name, project, session: { label } }: FleetAgent) =>
+  project ?? (isNamed(label) ? name : null);
+
+/** Whether a row must still say which agent it is, since neither its title nor `whereOf` does. */
+export const isAgentUnsaid = (agent: FleetAgent) =>
+  agent.project !== null && isNamed(agent.session.label);
+
+const appSaid = (agent: FleetAgent) => {
+  const { host } = agent;
+  const what = whatIsThere(agent);
+
+  if (host === null) {
+    return what;
   }
 
-  return isNamed(label) ? `${name} in Rex on ${machine}` : `Rex on ${machine}`;
+  if (what !== null) {
+    return `${what} in ${hostName(host)}`;
+  }
+
+  return host === TERMINAL ? "A terminal" : hostName(host);
 };
+
+const placeSaid = ({ host, place }: FleetAgent) => {
+  const kind = PLACES_IN.get(host ?? "");
+
+  if (place === null) {
+    return "";
+  }
+
+  return kind === undefined ? `, ${place}` : `, ${kind} ${place}`;
+};
+
+/**
+ * Where the work is, such as `shop in herdr on edge-7, workspace Checkout`. It starts with the project,
+ * or with the agent where the title is not already its name.
+ */
+export const whereOf = (agent: FleetAgent) => {
+  const said = appSaid(agent);
+
+  const where =
+    said === null ? `On ${agent.machine}` : `${said} on ${agent.machine}`;
+
+  return `${where}${placeSaid(agent)}`;
+};
+
+/** `whereOf` on a page about that one machine, which it does not name. */
+export const whereHere = (agent: FleetAgent) =>
+  `${appSaid(agent) ?? ""}${placeSaid(agent)}`;
 
 /** An agent's pull request, such as `#214 open`, or null. */
 export const pullRequestText = ({ thread }: FleetAgent) => {
@@ -193,30 +235,29 @@ const MINUTE_MS = 60 * 1000;
 export const sinceText = (at: number, now: number) =>
   now - at < MINUTE_MS ? "now" : span(now - at);
 
-/** Where a row leads: the thread in T3 Code, or the agent's machine where nothing opens it. */
-export const rowLink = ({ machine, thread }: FleetAgent) => {
-  const link = thread?.link ?? null;
-
-  return link === null
+/** Where a row leads: the agent in the app it runs in, or its machine where nothing opens it. */
+export const rowLink = ({ link, machine }: FleetAgent) =>
+  link === null
     ? {
         href: hrefOf({ kind: "machine", name: machine, tab: "overview" }),
         isAway: false,
       }
     : { href: link, isAway: true };
-};
 
 const wordsOf = (agent: FleetAgent) => [
   titleOf(agent),
   agent.name,
   agent.machine,
-  agent.thread?.project ?? "",
-  agent.thread?.account?.name ?? "",
+  agent.project ?? "",
+  agent.account ?? "",
+  agent.host === null ? "" : hostName(agent.host),
+  agent.place ?? "",
   pullRequestText(agent) ?? "",
 ];
 
 /**
- * The work among `agents` whose title, agent, project, account, machine or pull request holds
- * `query`, whatever its case and the spaces around it. An empty query finds all of it. What a search
+ * The work among `agents` whose title, agent, project, app, place, account, machine or pull request
+ * holds `query`, whatever its case and the spaces around it. An empty query finds all of it. What a search
  * finds is a row of its own, so a helper it finds is never under the row that started it.
  */
 export const workFound = (agents: readonly FleetAgent[], query: string) => {
