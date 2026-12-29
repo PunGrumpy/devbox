@@ -212,15 +212,10 @@ export const FloorPart = memo(
     const heading = useId();
     const drawing = useId();
     const height = heightFor({ isBeside, isLooking, isPhone, tall, width });
-    const whole = height + HEADER + STICKY_TOP;
 
     return (
       <section aria-labelledby={heading} className="factory-side">
-        <div
-          style={{
-            top: `min(var(--bar) + ${STICKY_TOP}px, 100dvh - ${whole}px)`,
-          }}
-        >
+        <div>
           <FloorHead
             drawing={drawing}
             heading={heading}

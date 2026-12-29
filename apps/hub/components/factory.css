@@ -32,6 +32,9 @@
 
         > div {
           position: sticky;
+
+          /* In a low window the foot of the floor stays in view: it is 26rem with its head at the least. */
+          top: min(var(--bar) + 1rem, 100dvh - 26rem);
         }
       }
 
