@@ -1297,6 +1297,8 @@ describe("a request about a project", () => {
     ["a repo path that climbs", fromRepo("https://example.com/../a")],
     ["a branch that is a flag", fromRepo(URL, "--upload-pack=id")],
     ["a branch that climbs", fromRepo(URL, "a/../b")],
+    ["a branch of a time before", fromRepo(URL, "main@{1}")],
+    ["a branch that is two refs", fromRepo(URL, "+main:refs/heads/main")],
     [
       "a domain that closes the Caddyfile's block",
       { ...WEB, domains: ["a.example.com {\n}\n:80"] },

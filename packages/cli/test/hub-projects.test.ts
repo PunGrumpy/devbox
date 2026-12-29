@@ -124,6 +124,8 @@ const BAD_SPECS = [
   { ...SPEC, https: "yes" },
   { ...SPEC, source: { kind: "compose", url: "https://git.example.com/a/b" } },
   { ...SPEC, source: { ...SPEC.source, branch: "--upload-pack=id" } },
+  { ...SPEC, source: { ...SPEC.source, branch: "main@{1}" } },
+  { ...SPEC, source: { ...SPEC.source, branch: "HEAD" } },
   { ...SPEC, source: { ...SPEC.source, url: "http://git.example.com/a/b" } },
   {
     ...SPEC,
@@ -277,6 +279,23 @@ describe.each(HUBS)("a machine's projects through %s", (_, hubOver) => {
       { do: "project", spec: JSON.stringify(SPEC), by: "user-4242" },
     ]);
   });
+
+  test.each(["fix/#1284-login", "renovate/@types/node", "feature/c++-build"])(
+    "a project on the branch %s is signed with that branch",
+    async (branch) => {
+      const { ask, asked } = hubOver({ says: TAKEN });
+      const spec = { ...SPEC, source: { ...SPEC.source, branch } };
+
+      const reply = await ask("POST", `${ON_EDGE_7}/project`, {
+        body: JSON.stringify(spec),
+      });
+
+      expect(reply.status).toBe(202);
+      expect(asked).toEqual([
+        { do: "project", spec: JSON.stringify(spec), by: "user-4242" },
+      ]);
+    }
+  );
 
   test("a deploy is of the newest version, or back to the release it names", async () => {
     const { ask, asked } = hubOver({ says: TAKEN });
