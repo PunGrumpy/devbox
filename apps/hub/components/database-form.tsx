@@ -21,6 +21,7 @@ import { Select } from "@/components/select";
 import { ProjectMark } from "@/components/subject-mark";
 import { Notice, SEGMENT, TOOL_SELECT } from "@/components/tab-parts";
 import { AroundContext, phaseOf, useAddPhase } from "@/lib/around";
+import type { DaemonHub } from "@/lib/commands";
 import { connectsStore } from "@/lib/connects";
 import {
   requestDatabase,
@@ -51,7 +52,7 @@ import {
 } from "@/lib/from-dump";
 import type { RestoreChoice } from "@/lib/from-dump";
 import { allowedOps, withheldOf } from "@/lib/host";
-import type { DaemonHub, RootOp } from "@/lib/host";
+import type { RootOp } from "@/lib/host";
 import { createKept } from "@/lib/kept";
 import type { Machine } from "@/lib/machines";
 import type { Project } from "@/lib/projects";

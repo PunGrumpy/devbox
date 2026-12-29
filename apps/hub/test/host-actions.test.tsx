@@ -3,8 +3,8 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 import { exactTime } from "@/lib/activity";
+import type { DaemonHub } from "@/lib/commands";
 import { daemonHubOf } from "@/lib/host";
-import type { DaemonHub } from "@/lib/host";
 import type { Host, Machine } from "@/lib/machines";
 
 import { createDrawing } from "./support/drawing";

@@ -187,6 +187,7 @@ const applies = () => asked.filter((path) => path.endsWith("/apply"));
 
 const Installed = ({ on }: { on: Machine }) => (
   <SetupSection
+    hub={null}
     fleet={[]}
     hubKey="pub-key-123"
     machine={on}

@@ -36,7 +36,6 @@ import { RunMark } from "@/components/mark";
 import { OpTicks } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
 import {
-  applyCommand,
   DOTFILES,
   fileNameOf,
   problemsOf,
@@ -46,6 +45,7 @@ import {
   textOfFile,
 } from "@/lib/blueprint";
 import type { JoinedHub, ProviderKind } from "@/lib/blueprint";
+import { applyCommand } from "@/lib/commands";
 import { HOSTED_BOX_IDS, HOSTED_BOXES } from "@/lib/hosted-boxes";
 import type { HostedBoxId } from "@/lib/hosted-boxes";
 import { DOCS } from "@/lib/integrations";

@@ -10,13 +10,13 @@ import { SeverityMark } from "@/components/mark";
 import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
 import { Notice, TabSection, TOOL_SELECT } from "@/components/tab-parts";
+import type { DaemonHub } from "@/lib/commands";
 import {
   allowedOps,
   canReadJournal,
   JOURNAL_LINES,
   mayReadJournal,
 } from "@/lib/host";
-import type { DaemonHub } from "@/lib/host";
 import { EMPTY_LOG } from "@/lib/install";
 import type { Host, Machine } from "@/lib/machines";
 import { journalNote, requestJournal } from "@/lib/ops";

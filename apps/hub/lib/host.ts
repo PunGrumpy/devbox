@@ -1,4 +1,5 @@
 import { exactTime } from "@/lib/activity";
+import type { DaemonHub } from "@/lib/commands";
 import { countText, listed } from "@/lib/count";
 import { ago, formatGb, meter, shareOf, sizeOf, span } from "@/lib/machines";
 import type { Host, Machine } from "@/lib/machines";
@@ -197,12 +198,6 @@ export const opsWith = (
   ];
 };
 
-/** The hub a machine's devboxd reports to, as this page knows it: its address and its key. */
-export interface DaemonHub {
-  readonly key: string;
-  readonly url: string;
-}
-
 /**
  * The hub this page's devboxd commands name: a hub on Cloudflare (`enroll`), the one devboxd
  * reports to, at the page's own address and with the key it serves. Null anywhere else.
@@ -211,64 +206,6 @@ export const daemonHubOf = (enroll: boolean, key: string | null) =>
   enroll && key !== null && typeof window !== "undefined"
     ? ({ key, url: window.location.origin } satisfies DaemonHub)
     : null;
-
-// WARNING: these narrow what the page puts in a command a person runs as root to what enroll takes: PublicKey and HubUrl in packages/machine, and a name as recipe.ts allows one.
-const HUB_KEY = /^[A-Za-z0-9_-]{43}$/u;
-
-const HUB_URL =
-  /^(?:https:\/\/[A-Za-z0-9.-]+|http:\/\/(?:127\.0\.0\.1|localhost))(?::\d{1,5})?$/u;
-
-const NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/u;
-
-const CODE = /^[A-Za-z0-9_-]+$/u;
-
-const fits = (hub: DaemonHub, name: string) =>
-  HUB_KEY.test(hub.key) && HUB_URL.test(hub.url) && NAME.test(name);
-
-const enrollFlags = (hub: DaemonHub, name: string, ops: readonly string[]) =>
-  [
-    `--hub ${hub.url}`,
-    `--trust=${hub.key}`,
-    `--name ${name}`,
-    ops.length === 0 ? "--ops=" : `--ops ${ops.join(",")}`,
-  ].join(" ");
-
-/**
- * The whole `devboxd enroll` root runs on `name` to let this hub ask for `ops`, or null when the
- * page cannot write it all. A devboxd up to 0.2.0 drops the keys, the ops and the name a run of
- * `enroll` leaves out, and a newer one keeps them for the same hub, so the hub, its key and the name
- * the machine reports as are each here or there is no command.
- */
-export const enrollCommand = (
-  hub: DaemonHub | null,
-  name: string,
-  ops: readonly string[]
-) =>
-  hub === null || ops.length === 0 || !fits(hub, name)
-    ? null
-    : `sudo devboxd enroll ${enrollFlags(hub, name, ops)}`;
-
-const DAEMON_SCRIPT =
-  "https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh";
-
-/**
- * The whole command that installs devboxd on a server and joins it to `hub` as `name`, or null when
- * something in it could break out of its word. The code goes in the environment, where no process
- * list and no sudo log shows it: `daemon.sh` and `enroll` both refuse one in an argument. With no
- * ops it ends in `--ops=`, since a server that joined this hub before keeps the ones a run leaves
- * out. An older devboxd takes that too, and takes `none` for an op it does not know.
- */
-export const joinCommand = (
-  hub: DaemonHub,
-  { code, name, ops }: { code: string; name: string; ops: readonly RootOp[] }
-) =>
-  fits(hub, name) && CODE.test(code)
-    ? `curl -fsSL ${DAEMON_SCRIPT} | DEVBOX_JOIN=${code} sudo --preserve-env=DEVBOX_JOIN sh -s -- ${enrollFlags(hub, name, ops)}`
-    : null;
-
-/** What the page says under {@link enrollCommand}: what it cannot know, and so leaves out. */
-export const ENROLL_CAVEAT =
-  "The key here takes the place of every key the machine trusts, so add any other --trust root gave it before, and its --etc or --state.";
 
 /**
  * What root on `name` does about `withheld` when the page cannot write the whole command: run

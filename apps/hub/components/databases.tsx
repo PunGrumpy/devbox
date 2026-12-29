@@ -23,6 +23,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RoleNote } from "@/components/role";
 import { SubjectMark } from "@/components/subject-mark";
+import type { DaemonHub } from "@/lib/commands";
 import {
   DATABASE_HEADS,
   databaseNamed,
@@ -35,7 +36,6 @@ import {
 } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
 import { useFilled } from "@/lib/filled";
-import type { DaemonHub } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import { ago, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
