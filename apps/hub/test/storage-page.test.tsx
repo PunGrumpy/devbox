@@ -32,7 +32,10 @@ const boxes = () => [
 const namesOf = (each: Element) => each.getAttribute("aria-label") ?? "";
 
 const openers = () =>
-  buttons().filter((each) => namesOf(each).startsWith("Show"));
+  buttons().filter(
+    (each) =>
+      each.hasAttribute("aria-expanded") && namesOf(each).startsWith("Show")
+  );
 
 const box = (name: string) =>
   boxes().find((each) => namesOf(each).startsWith(name));

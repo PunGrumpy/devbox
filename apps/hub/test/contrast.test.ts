@@ -117,31 +117,45 @@ const sidebar = readFileSync(
   "utf-8"
 );
 
+const WASHED = /^(?:bg-(?<wash>[a-z]+)\/(?<share>\d+) )?text-(?<ink>[a-z]+)$/u;
+
 describe("a count in the sidebar", () => {
   test.each(["calm", "urgent"])(
-    "reads 4.5:1 on its %s wash, over the page and over the current row, in both themes",
+    "reads 4.5:1 while it is %s, over the page, over the page it peeks at and over the current row, in both themes",
     (tone) => {
-      const drawn = new RegExp(
-        `${tone}: "bg-(?<wash>[a-z]+)/(?<share>\\d+) text-(?<ink>[a-z]+) text-tiny"`,
-        "u"
-      ).exec(sidebar)?.groups;
+      const [, drawn = ""] =
+        new RegExp(`${tone}: "(?<drawn>[^"]+)"`, "u").exec(sidebar) ?? [];
 
-      const alpha = Math.round((Number(drawn?.share) / 100) * 255).toString(16);
+      const {
+        ink = "",
+        share = "0",
+        wash = "fg",
+      } = WASHED.exec(drawn)?.groups ?? {};
+
+      const alpha = Math.round((Number(share) / 100) * 255)
+        .toString(16)
+        .padStart(2, "0");
 
       for (const theme of THEMES) {
         const page = GROUNDS.page(theme);
 
-        for (const row of [page, over(washOf(theme), page)]) {
-          const behind = over(
-            `${themes(drawn?.wash ?? "")[theme]}${alpha}`,
-            row
-          );
+        for (const row of [
+          page,
+          over(washOf(theme), page),
+          ...Object.values(GROUNDS).map((ground) => ground(theme)),
+        ]) {
+          const behind = over(`${themes(wash)[theme]}${alpha}`, row);
 
-          const ink = rgbOf(themes(drawn?.ink ?? "")[theme]);
-
-          expect(contrast(ink, behind)).toBeGreaterThanOrEqual(TEXT);
+          expect(
+            contrast(over(themes(ink)[theme], behind), behind)
+          ).toBeGreaterThanOrEqual(TEXT);
         }
       }
     }
   );
+
+  test("is a plain number until some of what it counts is urgent", () => {
+    expect(sidebar).toContain('calm: "text-muted"');
+    expect(sidebar).toContain('urgent: "bg-destructive/12 text-fg"');
+  });
 });

@@ -1,33 +1,26 @@
 import { READINGS } from "@/lib/readings";
-import { restWhile } from "@/lib/rest";
 import { SPANS } from "@/lib/usage";
 
-/**
- * One choice among `options` that this browser remembers under `key`, as a store React can follow.
- * The first option holds until the person picks another, and a browser that keeps nothing still
- * keeps the choice for as long as the page is open.
- */
-export const createPreference = <Key extends string>(
-  storage: () => Pick<Storage, "getItem" | "setItem">,
+type Keeper = () => Pick<Storage, "getItem" | "setItem">;
+
+const createKept = <Value extends string>(
+  storage: Keeper,
   key: string,
-  options: readonly [{ readonly key: Key }, ...{ readonly key: Key }[]]
+  read: (kept: string | null) => Value
 ) => {
   const listeners = new Set<() => void>();
-  const [{ key: first }] = options;
-  let unsaved: Key | null = null;
+  let unsaved: Value | null = null;
 
   const saved = () => {
     try {
-      const value = storage().getItem(key);
-
-      return options.find((option) => option.key === value)?.key ?? null;
+      return read(storage().getItem(key));
     } catch {
-      return null;
+      return read(null);
     }
   };
 
   return {
-    choose: (chosen: Key) => {
+    choose: (chosen: Value) => {
       try {
         storage().setItem(key, chosen);
         unsaved = null;
@@ -39,8 +32,8 @@ export const createPreference = <Key extends string>(
         listener();
       }
     },
-    get: () => unsaved ?? saved() ?? first,
-    getServer: () => first,
+    get: () => unsaved ?? saved(),
+    getServer: () => read(null),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
 
@@ -50,6 +43,22 @@ export const createPreference = <Key extends string>(
     },
   };
 };
+
+/**
+ * One choice among `options` that this browser remembers under `key`, as a store React can follow.
+ * The first option holds until the person picks another, and a browser that keeps nothing still
+ * keeps the choice for as long as the page is open.
+ */
+export const createPreference = <Key extends string>(
+  storage: Keeper,
+  key: string,
+  options: readonly [{ readonly key: Key }, ...{ readonly key: Key }[]]
+) =>
+  createKept(
+    storage,
+    key,
+    (kept) => (options.find((option) => option.key === kept) ?? options[0]).key
+  );
 
 /** The page's colours: as the system has them, or one of the two whatever the system says. */
 export const THEMES = [
@@ -88,44 +97,12 @@ export const sidePreference = createPreference(
   [{ key: "shown" }, { key: "folded" }]
 );
 
-/** How a folded sidebar stands: slid back over the page, slid away again, or never brought back. */
-export type Peek = "open" | "shut" | null;
-
-const peekListeners = new Set<() => void>();
-const NO_PEEK: Peek = null;
-let peekNow: Peek = NO_PEEK;
-
 /**
- * Whether a folded sidebar has slid back over the page, for a pointer that rests on the window's
- * left edge. It lasts no longer than the page does.
+ * The addresses of the areas the person took out of the sidebar, with a space between two. The
+ * layout reads the same key before the first paint.
  */
-export const sidePeek = {
-  get: () => peekNow,
-  getServer: () => NO_PEEK,
-  set: (peek: Peek) => {
-    if (peek !== peekNow) {
-      peekNow = peek;
-
-      for (const listener of peekListeners) {
-        listener();
-      }
-    }
-  },
-  subscribe: (listener: () => void) => {
-    peekListeners.add(listener);
-
-    return () => {
-      peekListeners.delete(listener);
-    };
-  },
-};
-
-/** Folds the sidebar away when it shows, and shows it when it is folded. */
-export const toggleSide = () => {
-  void restWhile(() => {
-    sidePeek.set(null);
-    sidePreference.choose(
-      sidePreference.get() === "folded" ? "shown" : "folded"
-    );
-  });
-};
+export const hiddenAreas = createKept(
+  () => localStorage,
+  "devbox.hidden",
+  (kept) => kept ?? ""
+);

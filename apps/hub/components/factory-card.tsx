@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { hub } from "@/components/factory-hub";
 import type { FleetAccount } from "@/lib/accounts";
-import { hostName } from "@/lib/agents";
+import { hostName, needsText } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
 import { roomiest, roomLeft, signsInFirst, STATUS_LABEL } from "@/lib/factory";
 import type { Machine } from "@/lib/machines";
@@ -227,9 +227,6 @@ const Step = memo(({ keyName, label, onHand, to, turn }: StepProps) => {
 });
 
 Step.displayName = "Step";
-
-const needsText = (count: number) =>
-  count === 1 ? "1 agent needs you" : `${count} agents need you`;
 
 const focusAct = (card: HTMLElement | null) => {
   card?.querySelector<HTMLElement>("[data-act]")?.focus();

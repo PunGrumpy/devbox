@@ -3,7 +3,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
 import { BACKUP_HEADS } from "@/lib/backups";
@@ -16,7 +16,7 @@ GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
 
 let root: Root | null = null;
 
@@ -130,6 +130,32 @@ describe("the page before the hub has answered", () => {
     localStorage.setItem("devbox.side", "folded");
 
     expect(renderToStaticMarkup(<HubSkeleton />)).not.toContain("data-side");
+  });
+
+  test("draws Settings' list new and not from the rows of the HTML's guess, so none of them moves", async () => {
+    window.location.hash = "#/settings/people";
+
+    const host = document.createElement("div");
+
+    host.append(
+      ...new DOMParser().parseFromString(
+        renderToString(<HubSkeleton />),
+        "text/html"
+      ).body.childNodes
+    );
+    document.body.append(host);
+
+    const drawn = new Set(host.querySelectorAll(".side > div:last-child *"));
+
+    await act(async () => {
+      root = hydrateRoot(host, <HubSkeleton />);
+      await Promise.resolve();
+    });
+
+    const now = [...host.querySelectorAll(".side > div:last-child *")];
+
+    expect(now.map(({ textContent }) => textContent)).toContain("People");
+    expect(now.filter((element) => drawn.has(element))).toEqual([]);
   });
 
   test("marks the HTML as a guess at the address until the browser has read it", async () => {

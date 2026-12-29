@@ -4,6 +4,8 @@ import { CARD, CardFoot } from "@/components/frame";
 import { Word } from "@/components/skeleton-parts";
 
 interface SettingCardProps extends PropsWithChildren {
+  /** What a person can do to all its rows at once, at the foot's right end. */
+  action?: ReactNode;
   /** Names its list of rows, for a button that shows more of them. */
   id?: string;
   /** What the card's foot says of all its rows, such as where they are changed. */
@@ -11,7 +13,12 @@ interface SettingCardProps extends PropsWithChildren {
 }
 
 /** Settings that belong together: a `Setting` on each row, and what is true of them all at the foot. */
-export const SettingCard = ({ children, id, note }: SettingCardProps) => (
+export const SettingCard = ({
+  action,
+  children,
+  id,
+  note,
+}: SettingCardProps) => (
   <div className={CARD}>
     <ul
       className="*:border-line flex flex-col *:-outline-offset-2 *:not-first:border-t"
@@ -19,7 +26,7 @@ export const SettingCard = ({ children, id, note }: SettingCardProps) => (
     >
       {children}
     </ul>
-    {note === undefined ? null : <CardFoot note={note} />}
+    {note === undefined ? null : <CardFoot note={note}>{action}</CardFoot>}
   </div>
 );
 
