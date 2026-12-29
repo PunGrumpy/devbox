@@ -16,8 +16,20 @@ const SETTLES = 3;
 interface Laid extends Lying {
   goes: boolean;
   held: Pose;
-  readonly slot: number;
+  slot: number;
 }
+
+const firstFree = (taken: ReadonlySet<number>) => {
+  let free = 0;
+
+  while (taken.has(free)) {
+    free += 1;
+  }
+
+  return free;
+};
+
+const roomAt = ({ stands }: Layout, at: Stop) => stands[at]?.slots.length ?? 0;
 
 const slotAt = ({ door, stands }: Layout, at: Stop, slot: number) => {
   const slots = stands[at]?.slots ?? [];
@@ -45,30 +57,47 @@ export const createPiles = () => {
     lying = [...laid.values()];
   };
 
-  const freeSlot = (stop: Stop) => {
-    const taken = new Set<number>();
+  const freeSlot = (layout: Layout, stop: Stop) => {
+    const there = [...laid.values()].filter(({ parcel }) => parcel.at === stop);
+    const stay = there.filter(({ goes }) => !goes);
+    const free = firstFree(new Set(there.map(({ slot }) => slot)));
 
-    for (const { parcel, slot } of laid.values()) {
-      if (parcel.at === stop) {
-        taken.add(slot);
+    return free < roomAt(layout, stop)
+      ? free
+      : firstFree(new Set(stay.map(({ slot }) => slot)));
+  };
+
+  const spread = (layout: Layout) => {
+    for (const each of laid.values()) {
+      const { goes, parcel, slot } = each;
+
+      if (!goes && slot >= roomAt(layout, parcel.at)) {
+        const free = freeSlot(layout, parcel.at);
+
+        if (free < roomAt(layout, parcel.at)) {
+          each.slot = free;
+          each.pose = slotAt(layout, parcel.at, free);
+          each.held = each.pose;
+          each.here = 0;
+        }
       }
     }
-
-    let free = 0;
-
-    while (taken.has(free)) {
-      free += 1;
-    }
-
-    return free;
   };
+
+  const isTaken = ({ parcel, slot }: Laid) =>
+    laid
+      .values()
+      .some(
+        (each) =>
+          !each.goes && each.slot === slot && each.parcel.at === parcel.at
+      );
 
   const lay = (
     layout: Layout,
     parcel: Parcel,
     { from, here, time }: { from: Vec3 | null; here: number; time: number }
   ) => {
-    const slot = freeSlot(parcel.at);
+    const slot = freeSlot(layout, parcel.at);
     const pose = slotAt(layout, parcel.at, slot);
 
     laid.set(parcel.key, {
@@ -100,6 +129,10 @@ export const createPiles = () => {
       const parcel = now.get(key);
 
       if (parcel?.at === each.parcel.at) {
+        if (each.goes && isTaken(each)) {
+          laid.delete(key);
+        }
+
         each.parcel = parcel;
         each.goes = false;
       } else if (!fetched.has(key)) {
@@ -194,6 +227,8 @@ export const createPiles = () => {
           list();
         }
       }
+
+      spread(layout);
     },
     take: (key: string) => {
       const parcel = laid.get(key)?.parcel ?? null;
