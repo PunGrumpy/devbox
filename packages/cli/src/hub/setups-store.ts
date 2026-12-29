@@ -218,7 +218,8 @@ export interface Setups {
   readonly leave: (machine: string, said: Said) => void;
   /**
    * Has the machine that the hub knew as `from` share what it shares as `to`, with what it keeps for
-   * itself. It leaves instead where the hub has a machine of the name `to` in a setup already.
+   * itself. It leaves instead where the hub has a machine of the name `to` in a setup already, and that
+   * setup says too whose name it is now.
    */
   readonly rename: (from: string, to: string, said: Said) => void;
   /** The newest changes of a setup, from the ones before `before` when that names one. */
@@ -493,9 +494,11 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
     },
     rename: (from: string, to: string, said: Said) => {
       atomically(() => {
-        const isSharing = sharedBy(to).length > 0;
+        const takers = sharedBy(to);
+        const isSharing = takers.length > 0;
+        const left = sharedBy(from);
 
-        for (const { id, name } of sharedBy(from)) {
+        for (const { id, name } of left) {
           for (const table of ["machine", "keep"]) {
             if (isSharing) {
               sql(`DELETE FROM setup_${table} WHERE machine = ?`, name);
@@ -516,6 +519,12 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
             [name, to],
             said
           );
+        }
+
+        for (const { id, name } of takers) {
+          if (!left.some((each) => each.id === id)) {
+            note(id, { renamed: { from, to: name } }, [name], said);
+          }
         }
       });
     },

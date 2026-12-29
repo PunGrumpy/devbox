@@ -561,9 +561,9 @@ describe("the setup of a machine that the hub on Cloudflare forgets", () => {
       };
     };
 
-    const log = () =>
+    const log = (id = SETUP) =>
       hub.setups
-        .changes(SETUP, null)
+        .changes(id, null)
         .slice(0, -1)
         .map(({ by, what }) => ({ by, what }));
 
@@ -636,6 +636,30 @@ describe("the setup of a machine that the hub on Cloudflare forgets", () => {
     expect(hub.held()).toEqual({ keeps: ["edge-7"], machines: ["edge-7"] });
     expect(hub.log().map(({ what }) => what)).toEqual([
       { leave: ["edge-8"], renamed: { from: "edge-8", to: "edge-7" } },
+    ]);
+  });
+
+  test("says so in the setup of a name that one of another setup, or of none, takes", async () => {
+    const hub = await sharing();
+    const work = "ba9876543210";
+    const token = await hub.joinAs("edge-9");
+
+    hub.setups.make(
+      work,
+      "Work",
+      { join: ["edge-9"] },
+      { at: NOW, by: "user-4242" }
+    );
+    await takes(hub, await hub.makeCode("edge-7"), token);
+    await takes(hub, await hub.makeCode("edge-8"), await hub.joinAs("desk-1"));
+
+    expect(hub.held()).toEqual(BOTH);
+    expect(hub.log().map(({ what }) => what)).toEqual([
+      { renamed: { from: "desk-1", to: "edge-8" } },
+      { renamed: { from: "edge-9", to: "edge-7" } },
+    ]);
+    expect(hub.log(work).map(({ what }) => what)).toEqual([
+      { leave: ["edge-9"], renamed: { from: "edge-9", to: "edge-7" } },
     ]);
   });
 
