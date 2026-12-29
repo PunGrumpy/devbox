@@ -318,6 +318,19 @@ describe("the next version", () => {
     expect(read(m, ".tmux.conf")).toBe(TMUX.text);
   });
 
+  test("takes the set's lines off a shell file whose old copy is damaged, and says what is lost", async () => {
+    const m = makeMachine();
+    write(at(m, ".zshrc"), OWN);
+    await putFiles(m, [ZSHRC], { pick: [["~/.zshrc"]] });
+    write(at(m, ".zshrc"), `${read(m, ".zshrc")}alias later='true'\n`);
+    write(keptOn(m, "before/1/home/.zshrc"), "damaged\n");
+
+    const { err } = await backOn(m);
+
+    expect(err).toMatch(/~\/\.zshrc +goes.*devbox no longer has the old one/u);
+    expect(read(m, ".zshrc")).toBe("alias later='true'\n");
+  });
+
   test("keeps the old files of the last 5 uses", async () => {
     const m = makeMachine();
 
@@ -366,6 +379,54 @@ describe("where a file goes", () => {
     expect(existsSync(at(m, ".claude"))).toBe(false);
   });
 });
+
+const goingFrom = [
+  ["the way back", backOn],
+  [
+    "a version without the file",
+    async (m: FakeMachine) => await putNext(m, [TMUX]),
+  ],
+] as const;
+
+describe.each(goingFrom)(
+  "a shell file that would go on loading what goes, on %s",
+  (_, goes) => {
+    const stays = async (m: FakeMachine, change: () => void) => {
+      await putFiles(m, [ZSHRC]);
+      change();
+      const before = filesIn(m.base);
+      const { code, err } = await goes(m);
+
+      expect(code).toBe(1);
+      expect(err).toContain("nothing changed. Take that line out");
+      expect(filesIn(m.base)).toEqual(before);
+      expect(existsSync(keptOn(m, "current", ".zshrc"))).toBe(true);
+    };
+
+    test("holds everything while a line above devbox's is in the way", async () => {
+      const m = makeMachine();
+
+      await stays(m, () => {
+        write(at(m, ".zshrc"), `# a prompt's own\n${read(m, ".zshrc")}`);
+      });
+
+      write(at(m, ".zshrc"), "# a prompt's own\n");
+      expect(await goes(m)).toMatchObject({ code: 0 });
+      expect(read(m, ".zshrc")).toBe("# a prompt's own\n");
+    });
+
+    test("holds everything while the file is elsewhere, behind a link", async () => {
+      const m = makeMachine();
+      const elsewhere = path.join(m.base, "repo/zshrc");
+
+      await stays(m, () => {
+        write(elsewhere, read(m, ".zshrc"));
+        rmSync(at(m, ".zshrc"));
+        symlinkSync(elsewhere, at(m, ".zshrc"));
+      });
+    });
+  }
+);
 
 describe("the question", () => {
   test("of the way back is a no until the person says yes", async () => {

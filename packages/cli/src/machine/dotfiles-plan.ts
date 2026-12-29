@@ -411,7 +411,7 @@ const oldPut: (kit: Kit, n: number, file: Old) => Put | null = (
   });
 
   if (old.kind !== "file" || old.sha256 !== copy.sha256) {
-    return null;
+    return file.how === "placed" ? null : oldTop(file);
   }
 
   if (file.how === "placed") {
@@ -434,6 +434,8 @@ const oldText = (kit: Kit, n: number, file: Old) => {
   return bytes === null ? null : bytes.toString("utf-8");
 };
 
+const LOST = "devbox no longer has the old one";
+
 const backStep = (
   kit: Kit,
   { file, n, state }: { file: Old; n: number; state: State | null }
@@ -444,7 +446,7 @@ const backStep = (
   const put = oldPut(kit, n, file);
 
   if (put === null) {
-    return barred("devbox no longer has the old one");
+    return barred(LOST);
   }
 
   if (isPut(kit, now, put)) {
@@ -473,7 +475,13 @@ const backStep = (
 
   return step(
     isLoaded || isAsLeft
-      ? { move, text, kind: "goes", own: isLoaded ? ownLines(now) : 0 }
+      ? {
+          move,
+          text,
+          kind: "goes",
+          own: isLoaded ? ownLines(now) : 0,
+          why: file.was.kind === "file" && text === null ? LOST : "",
+        }
       : { text, kind: "asks", taken: move }
   );
 };

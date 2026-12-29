@@ -57,6 +57,8 @@ devbox dotfiles back
 
 It shows each file and asks, then puts back what stood there before the last `use`. Run it again for the use before that. devbox keeps the old files of the last 5 uses, in `<data>/.config/devbox/dotfiles/before`. What the set installed stays, and `back` gives the command that takes it off.
 
+devbox takes out its two lines only where they stand first in the file. Where a line of yours came above them, or you moved the file and left a link, `back` changes nothing and names the line to take out, since every shell would otherwise miss the file it loads. The same goes for a version that no longer has that file.
+
 When the machine stops halfway through a change, the next `devbox serve` or `devbox dotfiles` finishes it.
 
 ## What no set may hold

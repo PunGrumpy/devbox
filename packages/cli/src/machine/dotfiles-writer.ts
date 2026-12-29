@@ -1,4 +1,9 @@
-import { DOTFILES_PARTS, Place, topOf } from "@devbox/machine/dotfiles-here.ts";
+import {
+  DOTFILES_PARTS,
+  dotfilesFolder,
+  Place,
+  topOf,
+} from "@devbox/machine/dotfiles-here.ts";
 import {
   digestOf,
   lookSafely,
@@ -100,14 +105,44 @@ type Next =
       readonly mode: number;
     };
 
+/** Opens a folder below the one devbox keeps dotfiles in, null for none, or fails where a link or somebody else is in the way. */
+export const openOwn = (
+  { data, disk }: Kit,
+  parts: readonly string[],
+  make: boolean
+) => {
+  const opened = openSafely(data, [...DOTFILES_PARTS, ...parts], {
+    disk,
+    make,
+  });
+
+  if (opened.folder === null && opened.why !== null) {
+    throw new DotfilesFailed({
+      message: `devbox keeps dotfiles in ${dotfilesFolder(data)}, and ${opened.why}`,
+    });
+  }
+
+  return opened.folder;
+};
+
 /** What a file in the folder devbox keeps dotfiles in says, or null where it is not what it was. */
 export const ownCopy = (
-  { data, disk }: Kit,
+  kit: Kit,
   { from, sha256 }: { readonly from: string; readonly sha256: string }
 ) => {
-  const there = lookSafely(data, [...DOTFILES_PARTS, from].join("/"), disk);
+  const parts = from.split("/");
+  const name = parts.pop() ?? "";
+  const folder = openOwn(kit, parts, false);
 
-  return there.kind === "file" && there.sha256 === sha256 ? there.bytes : null;
+  try {
+    const there = folder?.look(name);
+
+    return there?.kind === "file" && there.sha256 === sha256
+      ? there.bytes
+      : null;
+  } finally {
+    folder?.close();
+  }
 };
 
 const PRIVATE = 0o600;

@@ -6,6 +6,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -18,7 +19,12 @@ import { Effect } from "effect";
 
 import { carry } from "../src/machine/dotfiles-writer.ts";
 import type { Put, Saw } from "../src/machine/dotfiles-writer.ts";
-import { filesIn, putFiles, statusOn } from "./support/dotfiles-machine.ts";
+import {
+  backOn,
+  filesIn,
+  putFiles,
+  statusOn,
+} from "./support/dotfiles-machine.ts";
 import { dotFile } from "./support/dotfiles.ts";
 import { write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
@@ -151,6 +157,75 @@ test("a file that changes while devbox puts it is replaced after a second yes", 
   await putFiles(m, [dotFile(FILE, SETS)], { disk, pick: [[TITLE], [TITLE]] });
 
   expect(readFileSync(file, "utf-8")).toBe(SETS);
+});
+
+const awayBefore = (home: string, isIt: (at: string) => boolean) => {
+  const folder = path.join(home, ".config");
+  let isOver = false;
+
+  return {
+    ...real,
+    rename: (from, to) => {
+      real.rename(from, to);
+
+      if (!isOver && isIt(to)) {
+        isOver = true;
+        renameSync(folder, `${folder}-away`);
+        symlinkSync(home, folder);
+      }
+    },
+  } satisfies DiskCalls;
+};
+
+test("a way back waits while a link is in the place of devbox's own folder, and is finished after", async () => {
+  const m = makeMachine();
+  const folder = path.join(m.home, ".config");
+  write(path.join(m.home, ".zshrc"), "alias mine='true'\n");
+  write(path.join(m.home, FILE), "mine\n");
+  const before = filesIn(m.home);
+
+  await putFiles(m, [dotFile(".zshrc"), dotFile(FILE, SETS)], {
+    pick: [["~/.zshrc", TITLE]],
+  });
+
+  const disk = awayBefore(m.home, (to) => to.endsWith("/run.json"));
+  const { code, err } = await backOn(m, { disk });
+
+  expect(code).toBe(1);
+  expect(err).toContain("devbox keeps dotfiles in");
+  expect(err).toContain(".config is a link");
+  rmSync(folder);
+  renameSync(`${folder}-away`, folder);
+  expect(await statusOn(m)).toMatchObject({ code: 0 });
+  expect(filesIn(m.home)).toEqual(before);
+});
+
+test("a run stops before a shell would miss what it loads, and ends once the line is out", async () => {
+  const m = makeMachine();
+  const file = path.join(m.home, ".zshrc");
+  await putFiles(m, [dotFile(".zshrc")]);
+  const current = path.join(m.home, ".config/devbox/dotfiles/current/.zshrc");
+
+  const disk = {
+    ...real,
+    rename: (from, to) => {
+      real.rename(from, to);
+
+      if (to.endsWith("/run.json")) {
+        writeFileSync(file, `# above\n${readFileSync(file, "utf-8")}`);
+      }
+    },
+  } satisfies DiskCalls;
+
+  const { code, err } = await backOn(m, { disk });
+
+  expect(code).toBe(1);
+  expect(err).toContain("~/.zshrc still loads the dotfiles that go");
+  expect(existsSync(current)).toBe(true);
+  writeFileSync(file, "# above\n");
+  expect(await statusOn(m)).toMatchObject({ code: 0 });
+  expect(existsSync(current)).toBe(false);
+  expect(readFileSync(file, "utf-8")).toBe("# above\n");
 });
 
 test("nothing takes a file's place before what it says is on the disk for good", async () => {

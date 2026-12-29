@@ -43,7 +43,12 @@ const goesWords = (step: Step) => {
 
 const wordsOf = (step: Step) => {
   if (step.kind === "goes") {
-    return goesWords(step);
+    return step.why === ""
+      ? goesWords(step)
+      : ({
+          tone: "yellow",
+          text: `${goesWords(step)}, but ${step.why}`,
+        } satisfies Cell);
   }
 
   if (step.kind === "same") {

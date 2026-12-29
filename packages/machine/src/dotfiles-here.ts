@@ -107,11 +107,20 @@ const lineThatLoads = (at: string, file: string) => {
 export const loading = (at: string, file: string) =>
   `${SOURCED_BY_DEVBOX}\n${lineThatLoads(at, file)}\n`;
 
+const currentOf = (data: string, file: Pick<StateFile, "path">) =>
+  path.join(dotfilesFolder(data), CURRENT, file.path);
+
 /** The two lines that load the version in use into the machine's own file. */
 export const loadingCurrent = (
   data: string,
   file: Pick<StateFile, "at" | "path">
-) => loading(file.at, path.join(dotfilesFolder(data), CURRENT, file.path));
+) => loading(file.at, currentOf(data, file));
+
+/** The second of the two, which does the loading wherever in the file it stands. */
+export const lineOfCurrent = (
+  data: string,
+  file: Pick<StateFile, "at" | "path">
+) => lineThatLoads(file.at, currentOf(data, file));
 
 const LINE_END = 10;
 

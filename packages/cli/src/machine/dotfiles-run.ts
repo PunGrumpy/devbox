@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
+import path from "node:path";
 
 import {
   CURRENT,
   DOTFILES_PARTS,
   dotfilesFolder,
   How,
+  lineOfCurrent,
   Place,
   State,
   STATE_FILE,
@@ -16,12 +18,19 @@ import {
   lookSafely,
   makeFile,
   openSafely,
+  readThrough,
   unless,
 } from "@devbox/machine/safe-folder.ts";
 import type { SafeFolder } from "@devbox/machine/safe-folder.ts";
 import { Option, Schema } from "effect";
 
-import { carry, DotfilesFailed, Move, Saw } from "./dotfiles-writer.ts";
+import {
+  carry,
+  DotfilesFailed,
+  Move,
+  openOwn,
+  Saw,
+} from "./dotfiles-writer.ts";
 import type { Kit, Outcome } from "./dotfiles-writer.ts";
 
 const RUN_FILE = "run.json";
@@ -82,25 +91,22 @@ const PRIVATE = 0o600;
 const RUNS = 0o700;
 
 const withOwn = <A>(
-  { data, disk }: Kit,
+  kit: Kit,
   parts: readonly string[],
   work: (folder: SafeFolder) => A
 ) => {
-  const opened = openSafely(data, [...DOTFILES_PARTS, ...parts], {
-    disk,
-    make: true,
-  });
+  const folder = openOwn(kit, parts, true);
 
-  if (opened.folder === null) {
+  if (folder === null) {
     throw new DotfilesFailed({
-      message: `devbox keeps dotfiles in ${dotfilesFolder(data)}, and ${opened.why ?? "there is no such folder"}`,
+      message: `devbox keeps dotfiles in ${dotfilesFolder(kit.data)}, and there is no such folder`,
     });
   }
 
   try {
-    return work(opened.folder);
+    return work(folder);
   } finally {
-    opened.folder.close();
+    folder.close();
   }
 };
 
@@ -151,9 +157,9 @@ const readOwn = (kit: Kit, ...parts: readonly string[]) => {
     : Option.none<string>();
 };
 
-/** Where the file `path` of the version `hash` is, in the folder devbox keeps dotfiles in. */
-export const inVersion = (hash: string, path: string) =>
-  [VERSIONS, hash, path].join("/");
+/** Where `file` of the version `hash` is, in the folder devbox keeps dotfiles in. */
+export const inVersion = (hash: string, file: string) =>
+  [VERSIONS, hash, file].join("/");
 
 const keptIn = (n: number, root: string, at: string) =>
   [BEFORE, String(n), root, at].join("/");
@@ -164,8 +170,8 @@ export const inBefore = (n: number, { at, root }: Pick<Move, "at" | "root">) =>
 
 /** Puts the files of the version `hash` in devbox's own folder. Nothing in home changes yet. */
 export const layDown = (kit: Kit, hash: string, files: readonly DotFile[]) => {
-  for (const { path, runs, text } of files) {
-    const parts = [VERSIONS, hash, ...path.split("/")];
+  for (const { path: file, runs, text } of files) {
+    const parts = [VERSIONS, hash, ...file.split("/")];
     const name = parts.pop() ?? "";
     const bytes = Buffer.from(text);
 
@@ -272,6 +278,26 @@ const pointAt = (kit: Kit, to: Run["to"]) => {
   });
 };
 
+/**
+ * The files of the set this machine has that would go on loading it from home after a run to a version
+ * with `paths` alone. A shell that starts then says that what it loads is missing.
+ */
+export const stillLoading = (
+  kit: Kit,
+  from: Run["from"],
+  paths: ReadonlySet<string>
+) =>
+  (from?.files ?? []).filter((file) => {
+    if (file.how !== "loaded" || paths.has(file.path)) {
+      return false;
+    }
+
+    const root = file.root === "home" ? kit.home : kit.data;
+    const says = readThrough(path.join(root, file.at))?.toString("utf-8") ?? "";
+
+    return says.split("\n").includes(lineOfCurrent(kit.data, file));
+  });
+
 /** How each file of a run went. */
 export type Went = readonly {
   readonly move: RunMove;
@@ -280,10 +306,21 @@ export type Went = readonly {
 
 /**
  * Moves the files of `run`. A file that reads the version in use lets go of it before that changes, and
- * takes the new one after, so no shell that starts meanwhile reads a file that is not there.
+ * takes the new one after, so no shell that starts meanwhile reads a file that is not there. The run
+ * waits where one does not let go.
  */
 export const carryOut = (kit: Kit, run: Run) => {
   const before = carryAll(kit, run, (move) => unloads(kit, move));
+  const paths = new Set(run.to?.files.map((file) => file.path));
+  const [holds] = stillLoading(kit, run.from, paths);
+
+  if (holds !== undefined) {
+    throw new DotfilesFailed({
+      message: `~/${holds.at} still loads the dotfiles that go, with the line ${lineOfCurrent(kit.data, holds)}`,
+      hint: "take that line out, then run `devbox dotfiles`, which finishes what was begun",
+    });
+  }
+
   pointAt(kit, run.to);
 
   return [

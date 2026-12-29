@@ -52,11 +52,9 @@ const NEW_FILE = together(
   constants.O_NOFOLLOW
 );
 
-const READ_FILE = together(
-  constants.O_RDONLY,
-  constants.O_NOFOLLOW,
-  constants.O_NONBLOCK
-);
+const READ_THROUGH = together(constants.O_RDONLY, constants.O_NONBLOCK);
+
+const READ_FILE = together(READ_THROUGH, constants.O_NOFOLLOW);
 
 /** The disk, which a test takes the place of. */
 export const Disk = Context.Reference<DiskCalls>("devbox/machine/Disk", {
@@ -182,9 +180,9 @@ const NOTHING: There = { kind: "nothing" };
 
 const other = (why: string) => ({ why, kind: "other" }) satisfies There;
 
-const fileAt = (at: string) => {
-  const fd = unless(["ENOENT", "ELOOP", "EACCES", "EPERM"], () =>
-    openSync(at, READ_FILE)
+const fileAt = (at: string, flags = READ_FILE) => {
+  const fd = unless(["ENOENT", "ENOTDIR", "ELOOP", "EACCES", "EPERM"], () =>
+    openSync(at, flags)
   );
 
   if (fd === null) {
@@ -358,6 +356,16 @@ export const lookSafely = (root: string, file: string, disk: DiskCalls) => {
   } finally {
     opened.folder.close();
   }
+};
+
+/**
+ * What a program that opens `file` reads, through every link on the way, or null for nothing. It is
+ * for a look alone: what a link leads to is never written.
+ */
+export const readThrough = (file: string) => {
+  const there = fileAt(file, READ_THROUGH);
+
+  return there.kind === "file" ? there.bytes : null;
 };
 
 /** Makes the file `name` with `bytes`, on the disk for good before this returns. */

@@ -5,6 +5,7 @@ import {
   dataHere,
   dotfilesFolder,
   isAsPut,
+  lineOfCurrent,
   linesIn,
   STATE_FILE,
   stateIn,
@@ -30,6 +31,7 @@ import {
   layDown,
   newRun,
   saveState,
+  stillLoading,
   writeDown,
 } from "./dotfiles-run.ts";
 import type { Run, Went } from "./dotfiles-run.ts";
@@ -191,6 +193,31 @@ const movesOf = (steps: readonly Step[], taken: ReadonlySet<Step>) =>
     const move = taken.has(step) ? step.taken : step.move;
 
     return move === null ? [] : [{ ...move, how: step.spot.how }];
+  });
+
+const mustLetGo = (
+  { data, home }: Roots,
+  from: State | null,
+  paths: readonly string[],
+  steps: readonly Step[]
+) =>
+  Effect.gen(function* () {
+    const goes = new Set(
+      steps.flatMap(({ move, spot }) => (move === null ? [] : [spot.path]))
+    );
+
+    const loading = yield* onDisk(home, data, (kit) =>
+      stillLoading(kit, from, new Set(paths))
+    );
+
+    const holds = loading.find((file) => !goes.has(file.path));
+
+    if (holds !== undefined) {
+      return yield* failed(
+        `${placeName({ data, home }, holds)} would go on loading dotfiles that are gone, with a line devbox does not take out itself: ${lineOfCurrent(data, holds)}`,
+        "nothing changed. Take that line out, then run this again"
+      );
+    }
   });
 
 const MOST_ROUNDS = 3;
@@ -424,6 +451,13 @@ const use = Command.make(
       yield* sayLists(lists);
       yield* sayDoubts(taken);
 
+      yield* mustLetGo(
+        { data, home },
+        state,
+        taken.files.map((file) => file.path),
+        steps
+      );
+
       const changes = steps.some(
         ({ kind }) => kind === "goes" || kind === "asks"
       );
@@ -500,6 +534,13 @@ const back = Command.make("back", {}, () =>
         : titleOf(was.state);
 
     yield* saySteps({ data, home }, title, steps);
+
+    yield* mustLetGo(
+      { data, home },
+      state,
+      (was.state?.files ?? []).map((file) => file.path),
+      steps
+    );
 
     if (
       !(yield* out.confirm(
