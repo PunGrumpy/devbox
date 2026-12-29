@@ -20,6 +20,7 @@ interface AskAs extends Ask {
 const READS = [
   "access",
   "agent-tokens",
+  "dotfiles",
   "invites",
   "login",
   "machines",
@@ -37,7 +38,25 @@ const PLACE = {
   name: "ops",
 };
 
+const DOTFILES = {
+  agents: [],
+  files: [{ path: ".zshrc", runs: false, text: "alias gs='git status'\n" }],
+  name: "made here",
+  skills: [],
+  tools: [],
+  what: "",
+};
+
 const FOR_OWNERS = [
+  { body: DOTFILES, method: "POST", path: "/api/dotfiles" },
+  { method: "GET", path: "/api/dotfiles/devbox/1" },
+  { method: "POST", path: "/api/dotfiles/devbox/1/code" },
+  {
+    body: { ...DOTFILES, from: 1 },
+    method: "PUT",
+    path: "/api/dotfiles/0123456789ab",
+  },
+  { method: "DELETE", path: "/api/dotfiles/0123456789ab" },
   { body: { name: "edge-20" }, method: "POST", path: "/api/enroll" },
   {
     body: { login: "octocat", role: "viewer" },
@@ -87,7 +106,7 @@ const FOR_OWNERS = [
 
 const SEARCHED = new Set([
   ...READS.flatMap(({ path: at }) =>
-    at === "/api/month" ? [] : [`GET ${at}`]
+    at === "/api/month" || at === "/api/dotfiles" ? [] : [`GET ${at}`]
   ),
   ...[
     "backup-database",
@@ -138,6 +157,10 @@ const FOR_MEMBERS = [
 ];
 
 const WRONG = [
+  { body: {}, method: "POST", path: "/api/dotfiles" },
+  { method: "GET", path: "/api/dotfiles/0123456789ab/1" },
+  { method: "DELETE", path: "/api/dotfiles/devbox" },
+  { body: {}, method: "POST", path: "/api/dotfiles/take" },
   { body: {}, method: "POST", path: "/api/agent-tokens" },
   { body: {}, method: "PUT", path: "/api/agent-tokens/none" },
   { method: "DELETE", path: "/api/agent-tokens/none" },
@@ -219,6 +242,11 @@ const SIGNED_OUT = as("nobody", [
   ...READS,
   LOOK,
   { ...LOOK, path: "/api/invites/take" },
+  {
+    body: { code: "made-up" },
+    method: "POST",
+    path: "/api/dotfiles/take",
+  },
   { body: { note: "" }, method: "POST", path: "/api/access/ask" },
   ...FOR_OWNERS,
   ...FOR_MEMBERS,
