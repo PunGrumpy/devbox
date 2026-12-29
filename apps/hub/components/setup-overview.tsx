@@ -43,17 +43,15 @@ const Bar = ({ onPick, options, picking }: BarProps) => {
         }}
         value={query}
       />
-      <div className="max-w-full [scrollbar-width:none] overflow-x-auto">
-        <Choice
-          className="w-max text-sm"
-          label="What the list shows"
-          onChoose={(next) => {
-            onPick({ query, on: null, shown: next });
-          }}
-          options={options}
-          value={shown}
-        />
-      </div>
+      <Choice
+        className="text-sm max-sm:gap-0"
+        label="What the list shows"
+        onChoose={(next) => {
+          onPick({ query, on: null, shown: next });
+        }}
+        options={options}
+        value={shown}
+      />
       {on === null ? null : (
         <button
           aria-label={`Show what differs on every machine, not on ${on} alone`}
