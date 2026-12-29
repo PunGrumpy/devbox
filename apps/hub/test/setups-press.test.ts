@@ -93,6 +93,24 @@ describe("a press gives what the page said, and no more", () => {
     expect(went()).toEqual([codexTo(laptop)]);
   });
 
+  test("to every machine that is behind, once a person read what ends on each", async () => {
+    const { desk, laptop, mini } = fresh();
+
+    await openShared([whole(desk), half(laptop), half(mini)]);
+    await page.press(`Update ${laptop} and ${mini}`);
+
+    expect(question()?.textContent).toContain(
+      `restarts T3 Code on ${laptop} and ${mini}, which ends the agent sessions open in it.`
+    );
+    expect(went()).toEqual([]);
+
+    await agree();
+    expect(went().map(({ restart, to }) => [to, restart])).toEqual([
+      [laptop, true],
+      [mini, true],
+    ]);
+  });
+
   test("when a machine that was off is back before the press", async () => {
     const { desk, laptop } = fresh();
 

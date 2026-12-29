@@ -100,13 +100,17 @@ describe("the accounts of a machine, as the hub tells them", () => {
       edge({
         accounts: [account("claudeAgent_2", "Personal", { sameAs: 1 })],
       }),
-      setUp("build-2", { apps: ["t3"] }, {
-        copying: {
-          off: [],
-          rest: [short("claudeAgent_40", "Mine", { sameAs: 1 })],
-          unlisted: 1,
-        },
-      }),
+      setUp(
+        "build-2",
+        { apps: ["t3"] },
+        {
+          copying: {
+            off: [],
+            rest: [short("claudeAgent_40", "Mine", { sameAs: 1 })],
+            unlisted: 1,
+          },
+        }
+      ),
     ]);
 
     expect(
