@@ -144,12 +144,21 @@ const clearRunning = (machine: Machine) => {
 export const isClearing = (clearing: Clearing | null) =>
   clearing?.phase === "asking" || clearing?.phase === "going";
 
+const STARTED =
+  /^(?<y>\d{4})(?<mo>\d\d)(?<d>\d\d)T(?<h>\d\d)(?<mi>\d\d)(?<s>\d\d)(?<ms>\d{3})Z-.*$/u;
+
+const startOf = (run: string) =>
+  Date.parse(run.replace(STARTED, "$<y>-$<mo>-$<d>T$<h>:$<mi>:$<s>.$<ms>Z"));
+
 /**
  * Whether a machine has said what `run` cleared, or a clear after it, whose result takes the place of
- * the one before. A run is named by when it started, so a later one sorts after it.
+ * the one before. A run a hub asked for is named by when it started, and one a person typed on the
+ * machine is not, so the end of the other is held against that start and not its name.
  */
 export const hasTold = (last: Storage["last"] | undefined, run: string) =>
-  (last?.run ?? "") >= run;
+  last !== null &&
+  last !== undefined &&
+  (last.run === run || Date.parse(last.at) > startOf(run));
 
 const STEP = /^clean: (?<kind>[a-z-]+) (?<at>\d+) of (?<of>\d+)$/u;
 const WENT = /^clean: (?<kind>[a-z-]+) went \d+, stayed \d+$/u;

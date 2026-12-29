@@ -322,19 +322,47 @@ describe("a clear", () => {
   });
 
   test("that another followed shows what the later one gave back", async () => {
-    const { seen, store } = page({ log: DONE });
+    const { seen, store } = page({
+      clear: took("20261229T115900000Z-abc123"),
+      log: DONE,
+    });
+
     const edge = storing("edge-7");
 
     store.clear([edge]);
     await settled();
 
-    const later = { ...last(), run: `${last().run}0` };
+    const later = last({ run: "20261229T115930000Z-0def45" });
 
     expect(seen(storing("edge-7", { last: later })).view).toMatchObject({
       kind: "cleared",
       last: { run: later.run },
     });
   });
+
+  test.each(["a3f0c1", "0a11b2"])(
+    "is not taken for %s, which a person ran on the machine itself",
+    async (typed) => {
+      const { seen, store } = page({
+        clear: took("20261229T115900000Z-abc123"),
+        log: DONE,
+      });
+
+      const edge = storing("edge-7");
+
+      store.clear([edge]);
+      await settled();
+
+      const before = last({ at: "2026-12-29T11:58:00Z", run: typed });
+      const after = last({ at: "2026-12-29T12:00:00Z", run: typed });
+
+      expect(seen(storing("edge-7", { last: before })).view.kind).toBe("ended");
+
+      expect(seen(storing("edge-7", { last: after })).view.kind).toBe(
+        "cleared"
+      );
+    }
+  );
 
   test("whose log cannot be read is over once the machine says what went", async () => {
     const { seen, store } = page({ log: null });
