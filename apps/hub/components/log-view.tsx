@@ -109,7 +109,7 @@ export const LogView = ({
       <Terminal
         action={
           <>
-            <span className="text-muted shrink-0 tabular-nums">
+            <span className="text-muted min-w-18 shrink-0 text-right tabular-nums">
               {lineCount(rows.length, all.length, finding)}
             </span>
             <label className="sr-only" htmlFor={findId}>

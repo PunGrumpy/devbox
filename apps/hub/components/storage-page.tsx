@@ -217,7 +217,8 @@ const Many = ({
 
 /** What fills each machine, how much of it can come back, and one button that gets it. */
 export const StoragePage = ({ machines, now }: StoragePageProps) => {
-  const { EmptyCard, may, RoleContext } = hub();
+  const { EmptyCard, hrefOf, may, PageLink, RoleContext, UNDERLINED_LINK } =
+    hub();
 
   const standings = useSyncExternalStore(
     storageStore().subscribe,
@@ -238,7 +239,13 @@ export const StoragePage = ({ machines, now }: StoragePageProps) => {
   if (seens.length === 0) {
     return (
       <EmptyCard>
-        No machine here runs devbox yet, so none can say what fills it.
+        No machine here runs devbox yet, so none can say what fills it.{" "}
+        <PageLink
+          className={UNDERLINED_LINK}
+          href={hrefOf({ kind: "provision" })}
+        >
+          New machine
+        </PageLink>
       </EmptyCard>
     );
   }

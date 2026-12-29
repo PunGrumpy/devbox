@@ -13,21 +13,31 @@ export interface Kv {
   readonly list: (prefix: string) => readonly (readonly [string, string])[];
 }
 
+const JOIN = "join:";
+
+/** What the key of each machine whose inventories the hub passes over starts with. */
+export const HOST_PASSED_OVER = "host-passed-over:";
+
+const READ_ONCE: ReadonlySet<string> = new Set([JOIN, HOST_PASSED_OVER]);
+
 /**
- * `kv`, which reads the join tokens once and again only after one is written or deleted, for a hub
- * that alone writes to it. Every frame and every poll of the page asks who holds one, and each token
- * read is a row Cloudflare counts. `reread` is for when writes were taken back.
+ * `kv`, which reads the join tokens and the machines whose inventories it passes over once, and
+ * either again only after one of them is written or deleted, for a hub that alone writes to it. Every
+ * frame and every poll of the page asks for both, and each one read is a row Cloudflare counts.
+ * `reread` is for when writes were taken back.
  */
-export const joinsOnce = (kv: Kv) => {
-  let joins: ReturnType<Kv["list"]> | null = null;
+export const listsOnce = (kv: Kv) => {
+  const lists = new Map<string, ReturnType<Kv["list"]>>();
 
   const reread = () => {
-    joins = null;
+    lists.clear();
   };
 
   const written = (key: string) => {
-    if (key.startsWith(JOIN)) {
-      reread();
+    for (const prefix of READ_ONCE) {
+      if (key.startsWith(prefix)) {
+        lists.delete(prefix);
+      }
     }
   };
 
@@ -44,13 +54,13 @@ export const joinsOnce = (kv: Kv) => {
         kv.delete(key);
       },
       list: (prefix) => {
-        if (prefix !== JOIN) {
-          return kv.list(prefix);
+        const list = lists.get(prefix) ?? kv.list(prefix);
+
+        if (READ_ONCE.has(prefix)) {
+          lists.set(prefix, list);
         }
 
-        joins ??= kv.list(JOIN);
-
-        return joins;
+        return list;
       },
     } satisfies Kv,
   };
@@ -69,7 +79,6 @@ const Pending = Schema.fromJsonString(
 );
 
 const CODE = "code:";
-const JOIN = "join:";
 const UNDIALED = "undialed:";
 
 const undialedKey = (name: string) => `${UNDIALED}${name.toLowerCase()}`;

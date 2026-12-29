@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import type { Report } from "@devbox/machine/fleet.ts";
 import type { Inventory } from "@devbox/machine/inventory.ts";
 import { fingerprint, publicKeyOf } from "@devbox/machine/signed.ts";
+import { MAX_HOST_FRAME_BYTES } from "@devbox/machine/wire.ts";
 import { Schema } from "effect";
 
 import {
@@ -40,14 +41,14 @@ const reportWith = (load: number, system = "linux") =>
     tailnet: null,
   } satisfies Report);
 
-const hostFrame = (root: boolean) =>
+const hostFrame = (root: boolean, name = "") =>
   JSON.stringify({
     kind: "host",
     host: {
       root,
       disks: [],
       swap: null,
-      processes: [],
+      processes: [{ name, pid: 1, user: "root", cpu: 0, memory: 0 }],
       services: [],
       ports: [],
       updates: null,
@@ -64,6 +65,7 @@ const Shown = Schema.Struct({
       state: Schema.String,
       vitals: Schema.NullOr(Schema.Struct({ load: Schema.Number })),
       host: Schema.optional(Schema.Struct({ root: Schema.Boolean })),
+      hostPassedOver: Schema.optional(Schema.String),
     })
   ),
 });
@@ -74,8 +76,8 @@ beforeAll(async () => {
   cookie = await pageCookie(durableObject().send);
 });
 
-const hubWithPage = () => {
-  const hub = durableObject(SECRETS);
+const hubWithPage = (now?: () => number) => {
+  const hub = durableObject(SECRETS, now);
 
   const page = async (
     method: "DELETE" | "GET" | "POST",
@@ -107,17 +109,21 @@ const hubWithPage = () => {
     return end;
   };
 
-  const rows = async () => {
+  const shown = async () => {
     const r = await page("GET", "/api/machines");
 
-    return readJson(Shown, await r.text()).machines.map(
-      ({ name, state, vitals, host }) => ({
-        name,
-        state,
-        load: vitals?.load ?? null,
-        root: host?.root ?? null,
-      })
-    );
+    return readJson(Shown, await r.text()).machines;
+  };
+
+  const rows = async () => {
+    const machines = await shown();
+
+    return machines.map(({ name, state, vitals, host }) => ({
+      name,
+      state,
+      load: vitals?.load ?? null,
+      root: host?.root ?? null,
+    }));
   };
 
   const update = async (name: string, end: MachineEnd) => {
@@ -133,7 +139,16 @@ const hubWithPage = () => {
     return status;
   };
 
-  return { ...hub, page, joinAs, dial, rows, update };
+  return {
+    ...hub,
+    rowsWritten: hub.rows,
+    page,
+    joinAs,
+    dial,
+    shown,
+    rows,
+    update,
+  };
 };
 
 describe("a socket the hub closed whose machine has yet to answer the close", () => {
@@ -251,5 +266,47 @@ describe("a request with no login", () => {
 
     expect(refused.status).toBe(413);
     expect(given).toBeLessThan(chunks / 8);
+  });
+});
+
+describe("an inventory longer than the hub reads", () => {
+  test("is written down once, outlasts the hub's sleep, and is done with at the first one it reads", async () => {
+    const start = Date.now();
+    let minute = 0;
+    const hub = hubWithPage(() => start + minute * 60_000);
+    const end = await hub.dial(await hub.joinAs("edge-7"));
+    const tooLong = hostFrame(true, "x".repeat(MAX_HOST_FRAME_BYTES));
+
+    const written = (frame: string) => {
+      const before = hub.rowsWritten();
+      end.say(frame);
+      minute += 1;
+
+      return hub.rowsWritten() - before;
+    };
+
+    const told = async () => {
+      end.say(reportWith(0.1));
+      await hub.settle();
+      const [machine] = await hub.shown();
+
+      return machine?.hostPassedOver;
+    };
+
+    end.say(reportWith(0.1));
+    await hub.settle();
+    expect(written(hostFrame(true))).toBe(1);
+    expect(await told()).toBeUndefined();
+
+    const since = new Date(start + minute * 60_000).toISOString();
+    expect([tooLong, tooLong, tooLong].map(written)).toEqual([1, 0, 0]);
+    hub.wake();
+    expect(written(tooLong)).toBe(0);
+    expect(await told()).toBe(since);
+    expect(end.closing()).toBeNull();
+
+    expect([hostFrame(true), hostFrame(true)].map(written)).toEqual([2, 1]);
+    expect(await told()).toBeUndefined();
+    expect(hub.uncaught).toEqual([]);
   });
 });

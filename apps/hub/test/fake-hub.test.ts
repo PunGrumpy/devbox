@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { z } from "zod";
 
+import { attention } from "@/lib/attention";
+import { snapshotSchema } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 
 import { createModelHub } from "./search/page/model-hub";
@@ -353,6 +355,23 @@ afterAll(async () => {
 });
 
 describe("the hub the page is made against", () => {
+  test("has a machine in its worst case whose one trouble is a report longer than the hub reads", async () => {
+    const response = await fetch(`${fake?.at}/api/machines`, {
+      headers: { cookie: "devbox-data=worst" },
+    });
+
+    const snapshot = snapshotSchema.parse(await response.json());
+    const items = attention(snapshot, Date.now());
+
+    const troubles = snapshot.machines
+      .filter(({ hostPassedOver }) => hostPassedOver !== undefined)
+      .map(({ name }) =>
+        items.filter(({ machine }) => machine === name).map(({ kind }) => kind)
+      );
+
+    expect(troubles).toEqual([["too-long"]]);
+  });
+
   test("answers with the status and the fields the real one answers with", async () => {
     const signedIn = await Promise.all(SIGNED_IN.map(askFake));
 

@@ -19,8 +19,10 @@ import { MetricPeek } from "@/components/popover";
 import { MachineTable } from "@/components/table";
 import type { Reach } from "@/lib/actions";
 import type { Item } from "@/lib/attention";
+import { countWords } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import type { Look } from "@/lib/look";
+import { machineCounts } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import { hrefOf } from "@/lib/route";
 import type { MachineFilter } from "@/lib/route";
@@ -201,6 +203,16 @@ const NONE_IN = {
   online: "No machine is online right now.",
 } satisfies Record<MachineFilter, string>;
 
+const Uncounted = ({ rows }: { rows: readonly Row[] }) => {
+  const { others } = machineCounts(rows.map(({ machine }) => machine));
+
+  return others === 0 ? null : (
+    <p className="text-muted text-xs">
+      {`${countWords(others, "device")} here ${others === 1 ? "is" : "are"} on your tailnet without devbox, so ${others === 1 ? "it does" : "they do"} not count as ${others === 1 ? "a machine" : "machines"}.`}
+    </p>
+  );
+};
+
 interface MachineListProps {
   /** Each machine's most urgent item, which marks its row and puts it under Needs a look. */
   marks: ReadonlyMap<string, Item>;
@@ -293,16 +305,19 @@ export const MachineList = ({
             )}
           </NoneShown>
         ) : (
-          <MachineTable
-            marks={marks}
-            now={now}
-            onSort={(key) => {
-              onSort(nextSort(sort, key));
-            }}
-            reach={reach}
-            rows={shown}
-            sort={sort}
-          />
+          <>
+            <MachineTable
+              marks={marks}
+              now={now}
+              onSort={(key) => {
+                onSort(nextSort(sort, key));
+              }}
+              reach={reach}
+              rows={shown}
+              sort={sort}
+            />
+            <Uncounted rows={shown} />
+          </>
         )}
       </section>
     </>

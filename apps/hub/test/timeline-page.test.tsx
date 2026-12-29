@@ -429,7 +429,7 @@ describe("the tabs of the Activity page", () => {
     expect(first).toBeGreaterThan(0);
     expect(reads).toBe(first);
 
-    await show({ rows: [...rows, change(1)] }, { machines });
+    await show({ rows: [...rows, change(rows.length + 1)] }, { machines });
 
     expect(reads).toBeGreaterThan(first);
   });

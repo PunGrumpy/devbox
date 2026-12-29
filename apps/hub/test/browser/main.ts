@@ -6,14 +6,16 @@ import { chromium } from "playwright-core";
 import type { Browser } from "playwright-core";
 
 import { seeded, shrink } from "../../../../packages/cli/test/search/search";
+import { DATASETS } from "../../dev/datasets";
 import { play } from "./bot";
-import { nextStep, opening } from "./steps";
+import { addressIn, nextStep, opening } from "./steps";
 import type { Opening } from "./steps";
 
 const { values } = parseArgs({
   options: {
     at: { type: "string" },
     browsers: { default: "3", type: "string" },
+    data: { type: "string" },
     from: { default: "1", type: "string" },
     out: { default: ".next/bots", type: "string" },
     seeds: { default: "20", type: "string" },
@@ -53,10 +55,23 @@ const isKnown = (why: string) => {
   return times !== undefined;
 };
 
-const startOf = (start: Opening) =>
-  values.at === undefined
-    ? start
-    : ({ ...start, at: values.at, isDeploying: false } satisfies Opening);
+const asked = DATASETS.find((each) => each === values.data);
+
+if (values.data !== undefined && asked === undefined) {
+  throw new Error(`--data takes one of ${DATASETS.join(", ")}`);
+}
+
+const startOf = (start: Opening) => {
+  const data = asked ?? start.data;
+
+  return {
+    ...start,
+    data,
+    at: addressIn(data, values.at ?? start.at),
+    isDeploying:
+      start.isDeploying && values.at === undefined && data === "demo",
+  } satisfies Opening;
+};
 
 const playSeed = async (browser: Browser, seed: number) => {
   const random = seeded(seed);

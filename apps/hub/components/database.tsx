@@ -46,6 +46,7 @@ import { Steps } from "@/components/steps";
 import { SubjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
 import { When } from "@/components/when";
+import type { DaemonHub } from "@/lib/commands";
 import { isGoing } from "@/lib/connects";
 import { listed } from "@/lib/count";
 import { requestDatabaseRemoval } from "@/lib/database-ops";
@@ -76,7 +77,7 @@ import {
   restoreText,
 } from "@/lib/from-dump";
 import { allowedOps, canDump, unmetOps, withheldOf } from "@/lib/host";
-import type { DaemonHub, RootOp } from "@/lib/host";
+import type { RootOp } from "@/lib/host";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 import { DATABASE_TAB_LABEL, DATABASE_TABS, hrefOf, router } from "@/lib/route";

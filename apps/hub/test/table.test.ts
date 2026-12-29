@@ -101,7 +101,11 @@ const fleet = [
     },
     vitals: vitals(0.5, 8, 10, 35),
   }),
-  machine("attic", { kind: "wsl", state: "offline" }),
+  machine("attic", {
+    kind: "wsl",
+    lastHeard: "2026-11-17T10:00:00Z",
+    state: "offline",
+  }),
 ];
 
 const AT = Date.parse("2026-12-02T10:00:00Z");

@@ -534,6 +534,7 @@ const machineSchema = z.object({
   half: halfSchema.optional().catch(undefined),
   here: z.boolean(),
   host: hostSchema.optional().catch(undefined),
+  hostPassedOver: z.string().optional().catch(undefined),
   installed: installedSchema.nullable().catch(null),
   kind: z
     .enum(["mac", "windows", "wsl", "vm", "computer", "remote"])
@@ -697,7 +698,9 @@ export type Machine = z.infer<typeof machineSchema> & {
 
 /**
  * A machine's latest inventory, with when the hub received it. A machine has none when its agent
- * has sent none, from a hub too old to keep one, and in a shape this page does not know.
+ * has sent none, from a hub too old to keep one, and in a shape this page does not know. While the
+ * inventories it sends are longer than the hub reads, this is the last one that was not, and
+ * `hostPassedOver` is when the hub passed over the first that was.
  */
 export type Host = z.infer<typeof hostSchema>;
 
@@ -785,6 +788,7 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.spoke,
     machine.lastHeard,
     machine.host,
+    machine.hostPassedOver,
     machine.half,
     machine.daemon,
     machine.workspace,
@@ -804,6 +808,23 @@ export const isTailscaleOnly = (machine: Machine) => {
     machine.backup,
     machine.storage,
   ].every((report) => report === null || report === undefined);
+};
+
+/**
+ * How many machines there are, in all and in each state, and how many `others`: devices known from
+ * Tailscale alone, which are no machine of the fleet. Every page that says how many counts here, so
+ * no two of them differ.
+ */
+export const machineCounts = (machines: readonly Machine[]) => {
+  const own = machines.filter((machine) => !isTailscaleOnly(machine));
+  const offline = own.filter(({ state }) => state === "offline").length;
+
+  return {
+    all: own.length,
+    online: own.length - offline,
+    others: machines.length - own.length,
+    offline,
+  };
 };
 
 /** The machine the hub knows by `name`. The hub tells names apart without their case, so this does too. */

@@ -31,7 +31,7 @@ The keys and the password are sealed in your browser to each machine, as a [proj
 > [!IMPORTANT]
 > Sealing does not protect you from a hub someone has taken over. That hub serves the page you type in, and can point a machine's backups at storage of its own. After you take a hub back, look at `RESTIC_REPOSITORY` in `~/.config/devbox/backup/env` on each machine.
 
-The page can do this for a Linux machine with systemd that [trusts the hub](manage-machines.md#how-a-machine-knows-the-hub). A machine that is connected through devboxd needs [`workspace` in its `--ops`](daemon.md#root-ops-a-hub-can-ask-for) too. Set up any other by hand.
+The page can do this for a Linux machine with systemd that [trusts the hub](manage-machines.md#how-a-machine-knows-the-hub). A machine that is connected through devboxd needs [`workspace` in its `--ops`](daemon.md#root-ops-a-hub-can-ask-for) too. Set up any other by hand, [a Mac](machine.md#what-a-mac-does-not-have) too.
 
 ### By hand
 
