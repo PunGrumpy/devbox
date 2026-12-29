@@ -36,6 +36,14 @@ export interface Column<Row> {
 
 export type Paint = (tone: Tone, text: string) => string;
 
+/** Something a question can show before it is answered, by the key that asks for it. */
+export interface Aside {
+  readonly key: string;
+  /** What the key does, such as "shows the lines". */
+  readonly does: string;
+  readonly show: Effect.Effect<void>;
+}
+
 export interface Streams {
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
@@ -88,10 +96,14 @@ export class Output extends Context.Service<
     ) => Effect.Effect<A, E, R>;
     /** Whether there is a terminal to ask on. Without one, `confirm` and `pick` fail. */
     readonly interactive: boolean;
-    /** Asks for a yes or a no. Enter alone is `enter`, which is no unless it says yes. */
+    /**
+     * Asks for a yes or a no. Enter alone is `enter`, which is no unless it says yes. With `aside`, its
+     * key shows that and asks again.
+     */
     readonly confirm: (
       question: string,
-      enter?: "yes" | "no"
+      enter?: "yes" | "no",
+      aside?: Aside
     ) => Effect.Effect<boolean, NotATerminal>;
     readonly pick: <A>(
       question: string,
@@ -229,19 +241,41 @@ export class Output extends Context.Service<
 
           return result;
         }),
-      confirm: (question, enter = "no") =>
+      confirm: (question, enter, aside) =>
         Effect.gen(function* () {
           if (!streams.interactive) {
             return yield* new NotATerminal();
           }
 
-          yield* Effect.sync(() => {
-            streams.stderr(
-              `${paint("cyan", "?")} ${question} ${paint("dim", enter === "yes" ? "(Y/n)" : "(y/N)")} `
-            );
+          const letters = enter === "yes" ? "Y/n" : "y/N";
+
+          const asks =
+            aside === undefined ? [] : [`${aside.key} ${aside.does}`];
+
+          const hint = paint("dim", `(${[letters, ...asks].join(", ")})`);
+
+          const ask = Effect.gen(function* () {
+            yield* Effect.sync(() => {
+              streams.stderr(`${paint("cyan", "?")} ${question} ${hint} `);
+            });
+
+            return (yield* streams.readAnswer).trim();
           });
-          const answer = (yield* streams.readAnswer).trim();
-          const yes = /^y(?:es)?$/iu.test(answer === "" ? enter : answer);
+
+          const answered: Effect.Effect<string> = Effect.gen(function* () {
+            const answer = yield* ask;
+
+            if (answer.toLowerCase() !== aside?.key) {
+              return answer;
+            }
+
+            yield* aside.show;
+
+            return yield* answered;
+          });
+
+          const answer = yield* answered;
+          const yes = /^y(?:es)?$/iu.test(answer || (enter ?? "no"));
           yield* line(paint("dim", yes ? "yes" : "no"));
 
           return yes;
