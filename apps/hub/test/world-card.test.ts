@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
-import { Vector3 } from "three";
+import { SkinnedMesh, Vector3 } from "three";
 
 import { OWN_CHOICES } from "@/lib/factory-look";
+import type { Choices } from "@/lib/factory-look";
 import { openWorld } from "@/world/engine/open";
 import type { OpenWorld } from "@/world/engine/open";
 import { createRun } from "@/world/engine/run";
@@ -228,6 +229,35 @@ describe("a world on a graphics card", () => {
     expect(said).toEqual(["failed"]);
   });
 
+  test("lets the page paint before it changes, and builds only the last of quick changes", async () => {
+    const built: Choices[] = [];
+
+    const { world } = await openIn(START, {
+      ...nightMarket,
+      open: (...as) => {
+        const stage = nightMarket.open(...as);
+
+        return {
+          ...stage,
+          dress: (choices) => {
+            built.push(choices);
+            stage.dress(choices);
+          },
+        };
+      },
+    });
+
+    const signs = ["N", "Ni", "Nig"].map((sign) => ({ ...OWN_CHOICES, sign }));
+    const drawn: number[] = [];
+
+    requestAnimationFrame(() => {
+      drawn.push(built.length);
+    });
+    await Promise.all(signs.map(world.dress));
+    expect(drawn).toEqual([0]);
+    expect(built).toEqual([{ ...OWN_CHOICES, sign: "Nig" }]);
+  });
+
   test("does not open in a browser without graphics", () => {
     state.hasCard = false;
 
@@ -365,5 +395,53 @@ describe.each(SKINS)("the camera in %s", (_, skin) => {
     run.letGo();
     rest();
     expect(stand()).toEqual(before);
+  });
+});
+
+const isSolid = (each: unknown): each is SkinnedMesh =>
+  each instanceof SkinnedMesh && each.name !== "ride";
+
+const solidIn = ({ root }: ReturnType<typeof createRun>) => {
+  const solids: string[] = [];
+
+  root.traverse((each) => {
+    if (isSolid(each)) {
+      solids.push(each.geometry.uuid);
+    }
+  });
+
+  return solids;
+};
+
+const CHANGES = [
+  ["a tone", { tone: "neon" }],
+  ["a word on the sign", { sign: "Night shift" }],
+  ["another pet", { pet: "none" }],
+  ["a colour", { paint: { "edge-1": "violet" } }],
+] as const satisfies readonly (readonly [string, Partial<Choices>])[];
+
+describe.each(SKINS)("what a person changes in %s", (_, skin) => {
+  test("is built again, with the camera where it was", () => {
+    const { rest, run, stand } = runOf(skin, [thread("1")]);
+    const before = stand();
+
+    for (const [, change] of CHANGES) {
+      const built = solidIn(run);
+
+      run.dress({ ...OWN_CHOICES, ...change });
+      expect(solidIn(run)).not.toEqual(built);
+      expect(rest()).toBe(0);
+    }
+
+    expect(stand()).toEqual(before);
+  });
+
+  test("leaves all that stands alone where only a character is another", () => {
+    const { rest, run } = runOf(skin, [thread("1")]);
+    const built = solidIn(run);
+    run.dress({ ...OWN_CHOICES, cast: { claude: "durian", herdr: "gift" } });
+    rest();
+    expect(built).toHaveLength(1);
+    expect(solidIn(run)).toEqual(built);
   });
 });

@@ -39,6 +39,15 @@ const both = (one: Change, other: Change) =>
     ? "cut"
     : { walks: new Set([...one.walks, ...other.walks]) };
 
+const painted = async () => {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+
+  requestAnimationFrame(() => {
+    setTimeout(resolve, 0);
+  });
+  await promise;
+};
+
 /** What a world opens with. */
 export interface Start {
   readonly choices: Choices;
@@ -335,7 +344,7 @@ export const openWorld = <Own extends Layout>(
       }
 
       choices = next;
-      await skin.ready((wanted ?? start).scene, next);
+      await Promise.all([skin.ready((wanted ?? start).scene, next), painted()]);
 
       if (!signal.aborted && choices === next) {
         run.dress(next);
@@ -373,7 +382,8 @@ export const openWorld = <Own extends Layout>(
 
 /**
  * A world that is open on a page. `dress` puts on other tones, characters or words with nothing moved
- * and the camera where it is, `look` goes to somebody or to a place, or with null back to where all is
- * in view, and `rename` is for when the names over it say something else.
+ * and the camera where it is. The page is painted before it, so that what a person types or presses
+ * shows at once, and of quick changes only the last is built. `look` goes to somebody or to a place, or
+ * with null back to where all is in view, and `rename` is for when the names over it say something else.
  */
 export type OpenWorld = ReturnType<typeof openWorld>;

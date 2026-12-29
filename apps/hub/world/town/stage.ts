@@ -94,6 +94,9 @@ const roomsAsBuilt = ({ rooms }: Scene) =>
     ])
   );
 
+const solidAsChosen = ({ paint, pet, sign, tone }: Choices) =>
+  JSON.stringify([paint, pet, sign, tone]);
+
 const STANDS: Vec3 = [1, 1, 1];
 
 /**
@@ -136,6 +139,7 @@ export const openTown = (
   const spot = new Vector3();
 
   let solidNow: Solid | null = null;
+  let chosen = solidAsChosen(first);
   let dressed: Dress = trade.dress(first);
   let goings: ReadonlyMap<number, Going> = new Map();
   let isPlaced = false;
@@ -498,7 +502,9 @@ export const openTown = (
     },
     dress: (next: Choices) => {
       const { tone } = dressed;
+      const was = chosen;
 
+      chosen = solidAsChosen(next);
       dressed = trade.dress(next);
 
       if (dressed.tone !== tone) {
@@ -507,7 +513,7 @@ export const openTown = (
         lit(night);
       }
 
-      if (laid !== null) {
+      if (laid !== null && chosen !== was) {
         build(laid.scene, laid.town);
       }
     },
