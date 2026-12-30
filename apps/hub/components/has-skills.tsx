@@ -522,10 +522,10 @@ const Facts = ({ filter, look, onFilter }: FactsProps) => (
 
       return (
         <li
-          className="flex min-h-11 items-center gap-4 py-2 pr-2 pl-4 text-sm"
+          className="flex min-h-11 flex-wrap items-center justify-end gap-x-4 py-2 pr-2 pl-4 text-sm"
           key={which}
         >
-          <span className="min-w-0 flex-1 leading-normal wrap-anywhere">
+          <span className="min-w-0 flex-[1_1_8rem] leading-normal wrap-anywhere">
             {words}
           </span>
           <button
