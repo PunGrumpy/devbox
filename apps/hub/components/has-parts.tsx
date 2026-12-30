@@ -92,7 +92,9 @@ export const Fold = ({ children, count, label, words }: FoldProps) => {
           inert={!isOpen}
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="px-3 pt-1 pb-3">{children(head)}</div>
+            <div className="flex flex-col gap-2 px-3 pt-1 pb-3">
+              {children(head)}
+            </div>
           </div>
         </div>
       ) : null}
@@ -156,8 +158,33 @@ const OffMenu = ({ head, name, takeOff, tick }: OffMenuProps) => {
 
 const GRID = `${PANEL} grid grid-cols-[minmax(0,1fr)] gap-px overflow-hidden [--fill:var(--line)] @2xl:grid-cols-2`;
 
+interface ListProps<Row> {
+  children: (row: Row) => ReactNode;
+  label: string;
+  rows: readonly Row[];
+}
+
+const List = <Row,>({ children, label, rows }: ListProps<Row>) => {
+  const id = useId();
+  const { shown, toggle } = useFirstRows(rows, { few: FEW });
+
+  return (
+    <>
+      <ul aria-label={label} className={GRID} id={id}>
+        {shown.map(children)}
+      </ul>
+      <ShowAll
+        className={`${SMALL_ACTION} self-start`}
+        list={id}
+        toggle={toggle}
+        what={label.toLowerCase()}
+      />
+    </>
+  );
+};
+
 const Cell = ({ children }: PropsWithChildren) => (
-  <li className="bg-page flex min-h-11 min-w-0 items-center gap-2 py-1 pr-2 pl-3 text-sm @2xl:last:odd:col-span-2">
+  <li className="bg-surface flex min-h-11 min-w-0 items-center gap-2 py-1 pr-2 pl-3 text-sm @2xl:last:odd:col-span-2">
     {children}
   </li>
 );
@@ -166,7 +193,7 @@ const Note = ({ words }: { words: readonly (string | null)[] }) => {
   const said = words.filter((word) => word !== null).join(", ");
 
   return said === "" ? null : (
-    <span className="text-muted max-w-1/2 shrink-0 truncate text-xs tabular-nums">
+    <span className="text-muted max-w-1/2 shrink-0 truncate text-xs tabular-nums last:pr-1">
       {said}
     </span>
   );
@@ -181,8 +208,8 @@ interface ThingsProps {
 
 /** What a machine has of one kind. */
 export const Things = ({ head, label, takeOff, things }: ThingsProps) => (
-  <ul aria-label={label} className={GRID}>
-    {things.map(({ id, name, note, tick, version }) => (
+  <List label={label} rows={things}>
+    {({ id, name, note, tick, version }) => (
       <Cell key={id}>
         <Logo id={id} name={name} size={LOGO} slot />
         <span className="min-w-0 flex-1">
@@ -191,8 +218,8 @@ export const Things = ({ head, label, takeOff, things }: ThingsProps) => (
         <Note words={[version, note]} />
         <OffMenu head={head} name={name} takeOff={takeOff} tick={tick} />
       </Cell>
-    ))}
-  </ul>
+    )}
+  </List>
 );
 
 interface SkillsHereProps {
@@ -222,20 +249,20 @@ export const SkillsHere = ({
   skills,
   takeOff,
 }: SkillsHereProps) => {
-  const list = useId();
-  const { shown, toggle } = useFirstRows(skills, { few: FEW });
   const about = aboutSkills(machine, count, skills.length);
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <>
       {about === null ? null : (
         <p className="text-muted text-sm wrap-anywhere">{about}</p>
       )}
       {skills.length === 0 ? null : (
-        <ul aria-label="Skills" className={GRID} id={list}>
-          {shown.map(({ note, ref, tick }) => (
+        <List label="Skills" rows={skills}>
+          {({ note, ref, tick }) => (
             <Cell key={ref}>
-              <OwnerPicture lit owner={ownerOf(ref)} />
+              <span className="flex w-6 shrink-0 justify-center">
+                <OwnerPicture lit owner={ownerOf(ref)} />
+              </span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <Clipped>{skillOf(ref) ?? "Every skill"}</Clipped>
                 <Clipped className="text-muted text-xs">{repoOf(ref)}</Clipped>
@@ -248,15 +275,9 @@ export const SkillsHere = ({
                 tick={tick}
               />
             </Cell>
-          ))}
-        </ul>
+          )}
+        </List>
       )}
-      <ShowAll
-        className={`${SMALL_ACTION} self-start`}
-        list={list}
-        toggle={toggle}
-        what="skills"
-      />
-    </div>
+    </>
   );
 };

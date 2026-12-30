@@ -178,6 +178,23 @@ describe("what a machine has", () => {
     expect(button("More actions for Codex")).toBeUndefined();
   });
 
+  test("names what is there where devbox installed none of it", async () => {
+    await show(HERE, [has({ chosen: { ...CHOSEN, tools: [] } })]);
+
+    expect(lines()[2]).toBe(
+      "Tools 3 Node.js and 2 that devbox did not install"
+    );
+
+    await show(HERE, [
+      has({
+        chosen: { ...CHOSEN, tools: [] },
+        installed: { agents: ["claude"], tools: ["go", "rust"] },
+      }),
+    ]);
+
+    expect(lines()[2]).toBe("Tools 2 Go and Rust, not by devbox");
+  });
+
   test("keeps what is shut away from the keyboard and a screen reader", async () => {
     await show(HERE, [has()]);
     await open("Agents");
@@ -306,7 +323,7 @@ describe("an older devbox", () => {
 
     expect(lines()[0]).toBe("Agents 1 Claude Code");
     expect(said()).toContain(
-      "This is what was chosen for edge-7. Run devbox update on edge-7 to see what is installed."
+      "edge-7 runs an older devbox. Run devbox update on edge-7, then what is installed shows here."
     );
   });
 
@@ -324,7 +341,7 @@ describe("an older devbox", () => {
 
     expect(lines()).toHaveLength(3);
     expect(said()).toContain(
-      "edge-7 runs a devbox from before skills were named by repo. Run devbox update on edge-7, then skills can be added here."
+      "Run devbox update on edge-7, then skills can be added here."
     );
 
     await openAdd();

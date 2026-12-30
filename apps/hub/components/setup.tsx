@@ -27,6 +27,7 @@ import { RunLog } from "@/components/run-log";
 import { HUB_ACTIONS, requestApply } from "@/lib/actions";
 import { ENROLL_CAVEAT, enrollToTrust } from "@/lib/commands";
 import type { DaemonHub } from "@/lib/commands";
+import { listed } from "@/lib/count";
 import { lackingWords, takeOffWords } from "@/lib/drift";
 import {
   changeWords,
@@ -331,8 +332,15 @@ interface HintsProps extends PropsWithChildren {
 }
 
 const hintsOf = ({ children, machine, state }: HintsProps) => {
-  const { chosen, installed, name } = machine;
-  const update = <UpdateIt name={name} />;
+  const { installed, name } = machine;
+
+  const later = [
+    installed === null ? "what is installed shows here" : null,
+    isT3Locked(machine) && !isWorking(state)
+      ? "T3 Code can be taken off here"
+      : null,
+    saysSkills(machine) ? null : "skills can be added here",
+  ].filter((what) => what !== null);
 
   return [
     may(machine.role, "apply") ? null : (
@@ -344,23 +352,12 @@ const hintsOf = ({ children, machine, state }: HintsProps) => {
         here.{children}
       </span>
     ),
-    installed === null ? (
+    later.length === 0 ? null : (
       <span key="old">
-        This is what was chosen for {name}. {update} to see what is installed.
+        {name} runs an older devbox. <UpdateIt name={name} />, then{" "}
+        {listed(later)}.
       </span>
-    ) : null,
-    isT3Locked(machine) && !isWorking(state) ? (
-      <span key="t3">
-        {name} runs a devbox from before T3 Code was one of its apps. {update},
-        then T3 Code can be taken off here.
-      </span>
-    ) : null,
-    chosen !== null && !saysSkills(machine) ? (
-      <span key="skills">
-        {name} runs a devbox from before skills were named by repo. {update},
-        then skills can be added here.
-      </span>
-    ) : null,
+    ),
   ].filter((hint) => hint !== null);
 };
 

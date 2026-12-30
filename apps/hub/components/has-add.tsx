@@ -245,7 +245,7 @@ const Field = ({ label, list, onChange, query }: FieldProps) => {
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"
-        className="edge rounded-panel placeholder:text-muted relative h-11 w-full min-w-0 pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--page)]"
+        className="edge rounded-panel placeholder:text-muted relative h-11 w-full min-w-0 pr-3 pl-8 text-sm outline-offset-0"
         id={id}
         onChange={(event) => {
           onChange(event.target.value);
@@ -363,14 +363,14 @@ export const AddThings = ({ onAdd, onClose, ...about }: AddThingsProps) => {
           query={query}
         />
         <div
-          className={`${PANEL} h-[min(28rem,50dvh)] min-h-24 overflow-y-auto overscroll-contain [--fill:var(--page)]`}
+          className={`${PANEL} h-[min(28rem,50dvh)] min-h-24 overflow-y-auto overscroll-contain`}
           id={list}
           onKeyDownCapture={onKeyDownCapture}
           ref={scroller}
         >
           {groups.map(({ label, offers }) => (
             <section aria-label={label} key={label}>
-              <h3 className="bg-page text-muted border-line sticky top-0 z-1 flex h-8 items-center gap-2 border-b px-3 text-xs">
+              <h3 className="bg-surface text-muted border-line sticky top-0 z-1 flex h-8 items-center gap-2 border-b px-3 text-xs">
                 {label}
                 <span className="tabular-nums">{countText(offers.length)}</span>
               </h3>

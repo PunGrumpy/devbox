@@ -270,10 +270,14 @@ const short = (names: readonly string[], more: readonly string[] = []) => {
   ]);
 };
 
-/** The line of a row: the first names in it, then how many devbox did not install. */
+/** The line of a row that has something in it: the first names, then how many devbox did not install. */
 export const thingWords = (things: readonly HereThing[]) => {
   const own = things.filter(({ isOwn }) => isOwn);
   const names = things.flatMap(({ isOwn, name }) => (isOwn ? [] : [name]));
+
+  if (names.length === 0) {
+    return `${short(own.map(({ name }) => name))}, not by devbox`;
+  }
 
   return short(
     names,
