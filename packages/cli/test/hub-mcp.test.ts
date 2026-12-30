@@ -379,6 +379,7 @@ const workerHub = ({
       reporting("edge-7", [SIGNER.fingerprint], "0.0.4"),
       reporting("edge-8", ["someone-else"], "0.0.8"),
     ],
+    listSkills: () => Effect.void,
     linesOf: (name) => (name === "edge-7" ? [line] : []),
     close: (name) => {
       throw new Error(`the hub closed ${name}`);

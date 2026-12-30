@@ -3,20 +3,25 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
 
 import { serveConfig } from "@devbox/machine/config.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
+import { skillLinksFile } from "@devbox/machine/skills.ts";
 import { Effect, Option } from "effect";
 
 import { postStart } from "../src/machine/setup.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { devbox, runWith } from "./support/run.ts";
+import { linkTo, writeSkill } from "./support/skill-homes.ts";
+import { press } from "./support/skill-presses.ts";
 
 const settings = JSON.stringify({
   providerInstances: {
@@ -85,6 +90,28 @@ const machine = (refs: readonly string[]) => {
     );
 
   return { m, run, skill: skillIn(m) };
+};
+
+const upped = () => {
+  const m = prepare(makeMachine({ userBus: true }));
+
+  const up = async (refs: string, ...more: readonly string[]) =>
+    await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      [
+        "up",
+        "--agents",
+        "claude",
+        "--tools",
+        "none",
+        "--skills",
+        refs,
+        ...more,
+      ],
+      { machine: m }
+    );
+
+  return { m, up, skill: skillIn(m) };
 };
 
 const ACME = ["acme/skills@one", "acme/skills@two"];
@@ -163,6 +190,74 @@ describe("the skills devbox added reach every Claude home", () => {
     );
   });
 
+  test("a link a person made to the same skill counts as linked, whatever it says", async () => {
+    const { m, run, skill } = machine(ACME);
+    const says = `${m.home}/.claude/../.claude/skills/one`;
+    linkTo(skill(".claude-pun", "one"), says);
+
+    const first = await run();
+
+    expect(readlinkSync(skill(".claude-pun", "one"))).toBe(says);
+    expect(first.err).not.toContain("left");
+    const second = await run();
+    expect(second.err).toContain("skill links: up to date");
+  });
+
+  test("a link a press made is made again, and goes with its skill once devbox takes that off", async () => {
+    const { m, skill, up } = upped();
+
+    mkdirSync(path.join(m.home, ".claude-spare"));
+    writeFileSync(path.join(m.home, ".claude-spare", ".claude.json"), "{}");
+    await up("acme/skills@one,acme/skills@two");
+
+    for (const name of ["one", "two"]) {
+      writeSkill(path.join(m.home, ".claude", "skills"), name);
+    }
+
+    await press(m, "link", { accounts: ["spare"] });
+    rmSync(skill(".claude-spare", "one"));
+    const again = await up("acme/skills@one,acme/skills@two");
+    expect(again.err).toContain("made 1 link again");
+    expect(existsSync(skill(".claude-spare", "one"))).toBe(true);
+
+    await up("acme/skills@one", "--remove", "acme/skills@two");
+
+    expect(readdirSync(path.join(m.home, ".claude-spare", "skills"))).toEqual([
+      "one",
+    ]);
+    expect(readFileSync(skillLinksFile(m.home), "utf-8")).not.toContain("two");
+  });
+
+  test("taking back a link to a skill that is chosen leaves devbox's own link", async () => {
+    const { m, run, skill } = machine([]);
+    writeSkill(path.join(m.home, ".agents", "skills"), "one");
+    mkdirSync(path.join(m.home, ".claude-pun"));
+    await press(m, "link", { accounts: ["claudeAgent_pun"], skills: ["one"] });
+    chooseSkills(m, ACME);
+    await run();
+    writeSkill(path.join(m.home, ".claude", "skills"), "one");
+
+    const told = await press(m, "unlink", { skills: ["one"] });
+
+    expect(told).toMatchObject({ left: { chosen: 1 }, skills: 0 });
+    expect(readlinkSync(skill(".claude-pun", "one"))).toBe(
+      skill(".claude", "one")
+    );
+  });
+
+  test("a file of pressed links that cannot be read has devbox take no link off, and say so", async () => {
+    const { m, run, skill } = machine(ACME);
+    await run();
+    writeFileSync(skillLinksFile(m.home), "{");
+    chooseSkills(m, ["acme/skills@one"]);
+
+    const { err } = await run();
+
+    expect(err).toContain(`skills: cannot read ${skillLinksFile(m.home)}`);
+    expect(lstatSync(skill(".claude-pun", "two")).isSymbolicLink()).toBe(true);
+    expect(readFileSync(skillLinksFile(m.home), "utf-8")).toBe("{");
+  });
+
   test("a skill no longer chosen loses its link in every home", async () => {
     const { m, run, skill } = machine(ACME);
     await run();
@@ -180,24 +275,7 @@ describe("the skills devbox added reach every Claude home", () => {
   });
 
   test("devbox up links and unlinks them while T3 Code keeps running", async () => {
-    const m = prepare(makeMachine({ userBus: true }));
-    const skill = skillIn(m);
-
-    const up = async (refs: string, ...more: readonly string[]) =>
-      await devbox(
-        { HOME: m.home, PATH: "/usr/bin:/bin" },
-        [
-          "up",
-          "--agents",
-          "claude",
-          "--tools",
-          "none",
-          "--skills",
-          refs,
-          ...more,
-        ],
-        { machine: m }
-      );
+    const { skill, up } = upped();
 
     const first = await up("acme/skills@one,acme/skills@two");
     expect(first.code).toBe(0);

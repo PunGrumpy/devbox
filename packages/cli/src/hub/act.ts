@@ -143,7 +143,17 @@ import {
   WORKSPACE_NOT_ALLOWED,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
+import {
+  LINK_ACTS,
+  LINK_REFUSED,
+  linkAskOf,
+  linkFields,
+  LINKS_UNREADABLE,
+  LINKS_UNWRITTEN,
+  LinkTold,
+} from "@devbox/machine/skill-link.ts";
 import { refsOfWord } from "@devbox/machine/skill-refs.ts";
+import { SKILLS_CHANGED } from "@devbox/machine/skills-list.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { CleanPage, CLEARED } from "@devbox/machine/storage.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
@@ -188,14 +198,20 @@ const PATHS: MethodsByPath = {
   copy: { POST: "copy" },
   "sign-in": { POST: "sign-in" },
   clean: { POST: "clean" },
+  link: { POST: "link" },
   connections: { GET: "connections" },
 };
 
 const READ_PATH =
   /^\/api\/machines\/(?<name>[^/]+)\/(?<last>log|board|journal|project-log|connections)$/u;
 
+const SERVES_PATH =
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>project|deploy|project-secret|backup-project|database|backup-database)$/u;
+
 const ACT_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|project|deploy|project-secret|backup-project|database|backup-database|backup-memory|copy|sign-in|clean)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|backup-memory|copy|sign-in|clean|link)$/u;
+
+const PATTERNS = [READ_PATH, SERVES_PATH, ACT_PATH];
 
 /** The name in a part of an address, or nothing when the part is not one a browser writes. */
 export const decodedName = Option.liftThrowable(decodeURIComponent);
@@ -205,7 +221,11 @@ export const decodedName = Option.liftThrowable(decodeURIComponent);
  * not take), and the methods it takes. Undefined when the path names no machine.
  */
 export const machineAction = (pathname: string, method: string) => {
-  const { groups } = READ_PATH.exec(pathname) ?? ACT_PATH.exec(pathname) ?? {};
+  const { groups } =
+    PATTERNS.map((pattern) => pattern.exec(pathname)).find(
+      (found) => found !== null
+    ) ?? {};
+
   const methods = groups?.last === undefined ? undefined : PATHS[groups.last];
 
   if (groups?.name === undefined || methods === undefined) {
@@ -346,6 +366,7 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "copy",
   "sign-in",
   "clean",
+  "link",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -917,6 +938,41 @@ const FROM_THE_ADDRESS: Partial<
   "project-log": projectLogFieldsIn,
 };
 
+const PlacesSent = Schema.Union([
+  Schema.Literal("all"),
+  Schema.Array(Schema.Int),
+]);
+
+const Linking = Schema.fromJsonString(
+  Schema.Struct({
+    act: Schema.Literals(LINK_ACTS),
+    list: Schema.String,
+    skills: PlacesSent,
+    accounts: PlacesSent,
+  })
+);
+
+const linkFieldsIn = (body: string) => {
+  const sent = Option.map(
+    Schema.decodeUnknownOption(Linking)(body, STRICT),
+    ({ list, ...asked }) => linkFields({ ...asked, rev: list })
+  );
+
+  return Option.match(
+    Option.filter(sent, (fields) => Result.isSuccess(linkAskOf(fields))),
+    {
+      onNone: () =>
+        Result.fail(
+          refuse(
+            400,
+            'Send {"act": "link" or "unlink", "list": "<the rev of the list>", "skills": [0, 12], "accounts": [1]}, where both name places in that list, each once, or are "all".'
+          )
+        ),
+      onSome: (fields) => Result.succeed<Fields>(fields),
+    }
+  );
+};
+
 /**
  * What the spoke is sent for an action, from the page's request, or the reply that refuses it. An
  * apply's body names agents, apps and tools devbox lists, and maybe skills on GitHub. An install's
@@ -930,6 +986,7 @@ const FROM_THE_ADDRESS: Partial<
  * to add by the ids an apply does, and each agent account by `AccountToAdd`, which has no room for a
  * path, a command or a setting. A sign-in names one account by its id, and the code a person pasted
  * goes on in `token`. One to clear names a list and what goes from it, as `cleanAskOf` reads it.
+ * One to link skills names places in the list the person saw, as `linkAskOf` reads it.
  * Anything else is refused before anything is signed.
  */
 export const fieldsFor = (
@@ -992,6 +1049,10 @@ export const fieldsFor = (
 
   if (action === "clean") {
     return cleanFields(request.body);
+  }
+
+  if (action === "link") {
+    return linkFieldsIn(request.body);
   }
 
   return action === "install"
@@ -1305,6 +1366,15 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} gave no answer this hub can read.`,
   },
+  link: {
+    timeoutMs: 8000,
+    took: (body) =>
+      Option.map(
+        Schema.decodeUnknownOption(Schema.fromJsonString(LinkTold))(body),
+        (told) => json(200, told)
+      ),
+    failed: (name) => `${name} gave no answer this hub can read.`,
+  },
   "remove-database": {
     timeoutMs: 70_000,
     took: (body) =>
@@ -1361,6 +1431,7 @@ const MAY_HAVE: Partial<Record<Do, string>> = {
     "it may have started. Its row here shows within a minute whether it did.",
   clean:
     "it may have started to clear. Storage shows within a minute whether it did.",
+  link: "it may have done it. The list of its skills shows whether it did.",
   "remove-database":
     "it may have removed the database. It leaves the machine's report once it is gone.",
 };
@@ -1394,7 +1465,8 @@ const NOT_FOUND = 404;
 
 const CONFLICT = 409;
 
-const LIST_GONE = 412;
+/** What a page reads when a machine's list is another than the one the person saw. */
+export const LIST_GONE = 412;
 
 const SERVER_ERROR = 500;
 
@@ -1448,6 +1520,7 @@ const DOING = {
   install: "installing devbox on another machine",
   journal: "showing a journal",
   leave: "leaving a hub",
+  link: "linking skills for more accounts",
   log: "showing the log of a run",
   pair: "making a pairing link",
   project: "setting up a project",
@@ -1548,6 +1621,34 @@ export const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: CONFLICT,
     say: (name) =>
       `${name} runs another devbox than this hub and did nothing. Update it, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(SKILLS_CHANGED),
+    reply: LIST_GONE,
+    say: (name) =>
+      `The skills of ${name} changed since, so nothing was done. Check its new list, then try again.`,
+  },
+  {
+    status: BAD_REQUEST,
+    is: saying(LINK_REFUSED),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} runs another devbox than this hub and did nothing. Update it, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(LINKS_UNREADABLE),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} cannot read which skills were linked from here, so nothing was done. That is in ~/.config/devbox/skill-links.json on it.`,
+  },
+  {
+    status: SERVER_ERROR,
+    is: saying(LINKS_UNWRITTEN),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name} could not write down which skills are linked from here, so it changed nothing. Its disk may be full.`,
   },
   {
     status: CONFLICT,

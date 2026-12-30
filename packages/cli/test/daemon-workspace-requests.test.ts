@@ -255,7 +255,14 @@ describe("a workspace request without workspace in ops", () => {
       Effect.gen(function* () {
         const fake = yield* agentAnswering(m, started);
 
-        for (const op of ["apply", "update", "tunnel", "install", "pair"]) {
+        for (const op of [
+          "apply",
+          "update",
+          "tunnel",
+          "install",
+          "pair",
+          "link",
+        ]) {
           const answered = yield* asking(answer, op);
           expect(answered.status).toBe(403);
           expect(errorOf(answered.body)).toBe(
@@ -269,7 +276,7 @@ describe("a workspace request without workspace in ops", () => {
     );
 
     expect(logOf(m).map(({ event, status }) => ({ event, status }))).toEqual(
-      Array.from({ length: 5 }, () => ({ event: "refused", status: 403 }))
+      Array.from({ length: 6 }, () => ({ event: "refused", status: 403 }))
     );
   });
 
@@ -569,6 +576,7 @@ describe("every request a hub may make, with the workspace agent connected", () 
       "copy",
       "sign-in",
       "clean",
+      "link",
       "made-up-op",
     ];
 
@@ -633,6 +641,37 @@ describe("every request a hub may make, with the workspace agent connected", () 
 
     expect(m.calls.length).toBeGreaterThan(0);
     expect(m.calls.filter((argv) => namesAUser(argv))).toEqual([]);
+  });
+});
+
+describe("a request to link skills", () => {
+  test("reaches the agent of a machine that allows it, and the log has places and no name of what came back", async () => {
+    const m = rootMachine();
+
+    const places = {
+      act: "link",
+      list: "0123456789ab",
+      lines: "0,12",
+      accounts: "1",
+    };
+
+    await onMachine(m, {}, ({ answer }) =>
+      Effect.gen(function* () {
+        const told = {
+          status: 200,
+          body: '{"act":"link","skills":2,"accounts":[{"at":1,"count":2}],"left":{}}',
+        };
+
+        yield* agentAnswering(m, () => told);
+        expect(yield* asking(answer, "link", places)).toEqual(told);
+      })
+    );
+
+    expect(logOf(m)).toMatchObject([
+      { op: "link", event: "asked", as: USER, params: places },
+      { op: "link", event: "answered", as: USER, status: 200 },
+    ]);
+    expect(logText(m)).not.toContain('"count"');
   });
 });
 
