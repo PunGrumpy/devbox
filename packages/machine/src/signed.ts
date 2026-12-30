@@ -166,7 +166,7 @@ export const NO_PACKAGE_MANAGER =
 export const WORKSPACE_ENTRY = "workspace";
 
 /** The workspace requests devboxd forwards without `WORKSPACE_ENTRY` in `ops`: they read and change nothing. */
-export const WORKSPACE_READS = ["log", "board"] as const;
+export const WORKSPACE_READS = ["log", "board", "skills"] as const;
 
 /**
  * What devboxd answers, with 409, on a machine whose daemon.json names no workspace, to a request
@@ -175,7 +175,11 @@ export const WORKSPACE_READS = ["log", "board"] as const;
 export const NO_WORKSPACE =
   "this machine names no workspace user, and devboxd does not do that itself";
 
-/** What devboxd answers, with 403, to a workspace request that is not a read, while `ops` lacks `WORKSPACE_ENTRY`. */
+/**
+ * What devboxd answers, with 403, to a workspace request that is not a read, while `ops` lacks
+ * `WORKSPACE_ENTRY`. The words stay as older hubs match them, though it allows every one of
+ * `WORKSPACE_READS`.
+ */
 export const WORKSPACE_NOT_ALLOWED =
   "this machine allows a hub only the workspace's log and board reads";
 
@@ -217,6 +221,7 @@ export type Do =
   | "copy"
   | "sign-in"
   | "clean"
+  | "skills"
   | RootOp;
 
 const SignedFields = Schema.Struct({
@@ -279,7 +284,8 @@ const SignedFields = Schema.Struct({
  * pasted goes in `token`, which every devboxd leaves out of its log.
  * One about what a machine can clear says what to do in `act`, as `clean-ask.ts` reads it: to list, the
  * line to begin at in `from`, and to clear, the name of the list the person saw in `list` and what goes
- * from it in `lines`.
+ * from it in `lines`. One for the skills a machine has carries what `skills-list.ts` reads: the place to
+ * begin at in `from`, and the hash of the list it goes on with in `list`.
  */
 export type Fields = typeof SignedFields.Type;
 

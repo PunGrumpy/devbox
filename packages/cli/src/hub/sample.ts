@@ -23,6 +23,7 @@ import { projectTroublesOf } from "./project-troubles.ts";
 import type { Signer } from "./relay.ts";
 import { dayAt, forgetRows, monthAt, moveOut } from "./rows.ts";
 import { forgetIn, keptIn, readIn, serialize } from "./saved.ts";
+import { dropSkills } from "./skill-lists.ts";
 import { madeAt, tunnelOf } from "./tunnel.ts";
 import type { Tunnels } from "./tunnel.ts";
 import { loopingOf } from "./units.ts";
@@ -473,21 +474,23 @@ const servedHalfOf = (
 };
 
 /**
- * Drops the inventory and the half the machine `name` sent, once another agent joins under its name,
- * since they are what the agent before it said. A spoke sends neither, so it would show them for good.
+ * Drops the inventory and the half the machine `name` sent and the list of its skills, once another
+ * agent joins under its name, since they are what the agent before it said. A spoke sends no
+ * inventory and no half, so it would show them for good.
  */
 export const dropSent = (kv: Kv, name: string) => {
   kv.delete(hostKey(name));
   kv.delete(passedOverKey(name));
   kv.delete(halfKey(name));
+  dropSkills(kv, name);
 };
 
 /**
- * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
- * samples, its month, its outages and since when it was watched, so its bars, charts, notices and
- * outages go with it, its inventory, its workspace's half, and last what the hub remembers of it, so
- * it leaves the page once nothing else of it is left. Forgetting a machine the hub never knew
- * changes nothing.
+ * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its samples,
+ * its month, its outages and since when it was watched, so its bars, charts, notices and outages go
+ * with it, its inventory, its workspace's half, the list of its skills, and last what the hub
+ * remembers of it, so it leaves the page once nothing else of it is left. Forgetting a machine the
+ * hub never knew changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);

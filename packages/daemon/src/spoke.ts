@@ -179,6 +179,7 @@ export const spoke = (
         const actions: ReadonlyMap<string, Action> = new Map([
           ...(yield* actionsHere({
             cleanReader,
+            skillsReader,
             home,
             who: "spoke",
             untrust: (key) => {

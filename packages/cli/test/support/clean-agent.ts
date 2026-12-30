@@ -188,11 +188,13 @@ const A_MOMENT = 10;
 
 /**
  * Has devboxd and the workspace agent run on a fake machine, with the socket between them, and plays the
- * hub. Their clock stands still but where a test moves it. It gives what `play` gives.
+ * hub. Their clock stands still but where a test moves it. devboxd lets the hub only read where it is
+ * not `allowed` more. It gives what `play` gives.
  */
 export const withCleanAgent = async <A>(
   { at: start, begun, m, of }: CleanMachine,
-  play: (playing: Playing) => Promise<A>
+  play: (playing: Playing) => Promise<A>,
+  { allowed = true } = {}
 ) => {
   const time = clockAt(start);
   of.now = time.now;
@@ -226,7 +228,7 @@ export const withCleanAgent = async <A>(
           trust: [publicKeyOf(HUB_KEY)],
           workspace: {
             link,
-            allowed: true,
+            allowed,
             hubUrl: "https://hub.example.com",
             user: "edge",
           },

@@ -297,6 +297,7 @@ export const agent = (options: AgentOptions) =>
 
     const all = yield* actionsHere({
       cleanReader: options.cleanReader,
+      skillsReader: options.skillsReader,
       home: options.home,
       who: "workspace",
       untrust: constVoid,

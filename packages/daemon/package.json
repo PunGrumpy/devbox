@@ -59,6 +59,7 @@
     "./looks.ts": "./src/looks.ts",
     "./main.ts": "./src/main.ts",
     "./ops.ts": "./src/ops.ts",
+    "./redact.ts": "./src/redact.ts",
     "./release.ts": "./src/release.ts",
     "./report.ts": "./src/report.ts",
     "./runs.ts": "./src/runs.ts",

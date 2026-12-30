@@ -60,6 +60,7 @@
     "./signed.ts": "./src/signed.ts",
     "./skill-refs.ts": "./src/skill-refs.ts",
     "./skills.ts": "./src/skills.ts",
+    "./skills-list.ts": "./src/skills-list.ts",
     "./snapshot.ts": "./src/snapshot.ts",
     "./storage.ts": "./src/storage.ts",
     "./system.ts": "./src/system.ts",
