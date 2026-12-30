@@ -37,6 +37,7 @@ const tagAt = (id: string, at: Point) =>
     h: 28,
     had: null,
     isCalling: false,
+    isSigned: false,
     isSpare: false,
     perches: [{ ...at, isFoot: false }],
     w: 130,
@@ -71,6 +72,34 @@ test("a label stands outside the outline of the world where there is room for it
 
   expect(within(null)).toBe(5);
   expect(within(FLOOR)).toBe(0);
+});
+
+test("a label is at the end of its sign where one can read that, wherever the outline is", () => {
+  const right = { x: 560, y: 400 };
+  const left = { x: 480, y: 420 };
+
+  const signed = {
+    ...tagAt("sign", right),
+    isSigned: true,
+    perches: [right, left].map((at) => ({ ...at, isFoot: false })),
+  };
+
+  const endOf = (weights: Ground["weights"]) => {
+    const stood = labelsIn([signed], {
+      weights,
+      outline: FLOOR,
+      room: ROOM,
+    }).get("sign");
+
+    return stood?.at === 0
+      ? right.x + stood.dx - 65
+      : left.x + (stood?.dx ?? 0) + 65;
+  };
+
+  expect(endOf([])).toBe(right.x + 4);
+  expect(
+    endOf([{ h: 200, w: 400, weight: 80, x: right.x, y: right.y - 100 }])
+  ).toBe(left.x - 4);
 });
 
 test("no label lies on the line of another", () => {

@@ -27,6 +27,7 @@ import { BESIDE, byRoom, packed, sizeOf } from "@/world/hq/pack";
 import { waysOver } from "@/world/hq/way";
 import { add } from "@/world/town/drafts";
 import { LENS } from "@/world/town/lens";
+import { lettersOn } from "@/world/town/pen";
 import { plate } from "@/world/town/places";
 import { isRoomFor, machinesOf } from "@/world/town/plan";
 import type { Lot } from "@/world/town/plan";
@@ -206,6 +207,8 @@ export const NAME = {
   open: [0, 1.96, 0.02],
   quiet: [0, 0.5, 1.96],
 } as const satisfies Record<Suite["kind"], Vec3>;
+
+const LETTERS = { high: 0.46, wide: 2.3 };
 
 const nameAt = ({ kind, x, z }: Suite) => {
   const [dx, y, dz] = NAME[kind];

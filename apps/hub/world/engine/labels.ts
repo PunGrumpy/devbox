@@ -46,6 +46,8 @@ export interface Tag {
   readonly id: string;
   /** Whether somebody there waits, so that it has its label however full the view is. */
   readonly isCalling: boolean;
+  /** Whether the world says its name where one can read it. It stands at an end of that sign then. */
+  readonly isSigned: boolean;
   /** Whether it goes without its label when the view is full, since its sign says the same. */
   readonly isSpare: boolean;
   readonly perches: readonly Perch[];
@@ -67,6 +69,15 @@ const UPS = [14, 24, 36, 52, 74, 100, 130, 165, 205, 250, 300, 360];
 const SIDES = [0, -0.3, 0.3, -0.62, 0.62, -1, 1, -1.5, 1.5];
 const ALONG = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95];
 const TOUCHED = [0, 0.5, 1];
+
+const BESIDE = [
+  [0.5, 0],
+  [0.5, 0.5],
+  [0.5, -0.5],
+  [0, 1],
+] as const;
+
+const GAP = 4;
 const CORNER = 4;
 const DOT = 6;
 const NEAR_BY = 52;
@@ -187,7 +198,20 @@ const isSame = (one: Stood | null, other: Stood) =>
   one.dx === other.dx &&
   one.dy === other.dy;
 
-const waysOf = ({ h, perches, w }: Tag) =>
+const besides = ({ h, perches, w }: Tag) =>
+  perches.flatMap((perch, at) =>
+    BESIDE.map(([across, up], index) => ({
+      perch,
+      price: (at * BESIDE.length + index) * PRICE.perch,
+      stood: {
+        at,
+        dx: (at === 0 ? 1 : -1) * (across * w + GAP),
+        dy: -h / 2 - up * h,
+      },
+    }))
+  );
+
+const around = ({ h, perches, w }: Tag) =>
   perches.flatMap((perch, at) =>
     UPS.flatMap((up) =>
       SIDES.map((side) => ({
@@ -202,6 +226,8 @@ const waysOf = ({ h, perches, w }: Tag) =>
       }))
     )
   );
+
+const waysOf = (tag: Tag) => (tag.isSigned ? besides(tag) : around(tag));
 
 const kept = ({ w }: Tag, perch: Perch, { x, w: wide }: Area, dx: number) =>
   clamp(dx, x + w / 2 - perch.x, x + wide - w / 2 - perch.x);
@@ -243,9 +269,10 @@ const crossings = (area: Area, perch: Perch, others: readonly Put[]) => {
 
 const placed = (
   tag: Tag,
-  { outline, room, weights }: Ground,
+  { outline: world, room, weights }: Ground,
   others: readonly Put[]
 ) => {
+  const outline = tag.isSigned ? null : world;
   let best: (Put & { cost: number }) | null = null;
 
   for (const { perch, price, stood: way } of waysOf(tag)) {
@@ -263,13 +290,13 @@ const placed = (
       cost += overlap(area, weight, 2) * weight.weight;
     }
 
-    if (outline !== null && (best === null || cost < best.cost)) {
+    if (world !== null && (best === null || cost < best.cost)) {
       cost +=
-        shareIn(area, outline) * PRICE.over +
+        (outline === null ? 0 : shareIn(area, outline) * PRICE.over) +
         crossings(area, perch, others) * PRICE.crossed;
     }
 
-    if (best === null || cost < best.cost) {
+    if (!tag.isSigned && (best === null || cost < best.cost)) {
       cost += lineCost(area, perch, tag.across, { outline, weights });
     }
 
@@ -334,12 +361,12 @@ interface Parts {
   drawn: string;
   dx: number;
   dy: number;
-  readonly h: number;
+  h: number;
   isNew: boolean;
   readonly label: HTMLElement;
   readonly line: Element | null;
   stood: Stood | null;
-  readonly w: number;
+  w: number;
 }
 
 const FOLLOWS = 12;
@@ -361,6 +388,7 @@ const attributes = (
  * it. One that has no place is out of sight, but not out of reach. A label with `data-spare` says
  * nothing that the world does not say as well, and one with `data-calls` that somebody waits there. One
  * with `data-here` is of the place a person is at, which the bar over the world names, so it has none.
+ * `sign` says which name can be read in the world: its label has `data-signed`, and shows no name.
  */
 export const createLabels = (holder: HTMLElement) => {
   let tags = new Map<string, Parts>();
@@ -370,6 +398,7 @@ export const createLabels = (holder: HTMLElement) => {
 
   return {
     ids: () => [...tags.keys()],
+    isSigned: (id: string) => tags.get(id)?.label.dataset.signed !== undefined,
     move: (id: string, perches: readonly Perch[], dt: number) => {
       const tag = tags.get(id);
       const at = perches[tag?.stood?.at ?? 0];
@@ -413,9 +442,11 @@ export const createLabels = (holder: HTMLElement) => {
         tag.isNew ||= tag.stood === null || tag.stood.at !== now?.at;
         tag.stood = now;
 
-        for (const element of [tag.label, tag.line, tag.dot]) {
-          element?.toggleAttribute("data-off", now === null);
-        }
+        const hasLine = now !== null && !("signed" in tag.label.dataset);
+
+        tag.label.toggleAttribute("data-off", now === null);
+        tag.line?.toggleAttribute("data-off", !hasLine);
+        tag.dot?.toggleAttribute("data-off", !hasLine);
       }
     },
     read: () => {
@@ -448,6 +479,17 @@ export const createLabels = (holder: HTMLElement) => {
     show: (isShown: boolean) => {
       holder.toggleAttribute("data-away", !isShown);
     },
+    sign: (id: string, isSigned: boolean) => {
+      const tag = tags.get(id);
+
+      if (tag !== undefined && "signed" in tag.label.dataset !== isSigned) {
+        tag.label.toggleAttribute("data-signed", isSigned);
+        tag.h = tag.label.offsetHeight;
+        tag.w = tag.label.offsetWidth;
+        tag.stood = null;
+        tag.drawn = "";
+      }
+    },
     sizeOf: (id: string) => {
       const tag = tags.get(id);
 
@@ -457,6 +499,7 @@ export const createLabels = (holder: HTMLElement) => {
             h: tag.h,
             had: tag.stood,
             isCalling: tag.label.dataset.calls !== undefined,
+            isSigned: tag.label.dataset.signed !== undefined,
             isSpare: tag.label.dataset.spare !== undefined,
             w: tag.w,
           };

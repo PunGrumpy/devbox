@@ -871,6 +871,14 @@
     }
   }
 
+  /* The sign in the world has the name, and is read there: only a screen reader still needs it here. */
+  .factory-name[data-signed] > .truncate {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
   :is(.factory-name, .factory-strings :is(line, circle)) {
     transition: opacity var(--speed-turn) var(--ease-out);
   }
