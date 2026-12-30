@@ -3,7 +3,6 @@ import path from "node:path";
 
 import { write } from "./files.ts";
 import type { FakeMachine } from "./host.ts";
-import { writeT3 } from "./t3.ts";
 
 /** What a machine without skills says of them, but for the hash and the time. */
 export const NO_SKILLS = {
@@ -68,14 +67,15 @@ export const withClaudeHomes = (
     mkdirSync(dir, { recursive: true });
   }
 
-  writeT3(path.join(m.home, ".t3"), {
-    settings: {
+  write(
+    path.join(m.home, ".t3", "userdata", "settings.json"),
+    JSON.stringify({
       providerInstances: Object.fromEntries(
         Object.entries(homes).map(([id, homePath]) => [
           id,
           { config: { homePath }, driver: "claudeAgent", enabled: true },
         ])
       ),
-    },
-  });
+    })
+  );
 };
