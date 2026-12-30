@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { hasPart } from "@/components/has-part";
 import { UsersTab } from "@/components/users";
 import { snapshotSchema } from "@/lib/machines";
 import type { Machine, Users } from "@/lib/machines";
@@ -11,6 +12,8 @@ import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 import { step } from "./support/step";
+
+await hasPart.ask();
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 
