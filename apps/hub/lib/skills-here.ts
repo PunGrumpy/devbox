@@ -4,11 +4,13 @@ import type { Machine, SkillsHere } from "@/lib/machines";
 
 const NAMED = 3;
 
-const fromWords = ({ count, repos, unsourced }: SkillsHere) => {
+const fromWords = ({ broken, count, repos, unsourced }: SkillsHere) => {
   const all = countWords(count, "skill");
 
   if (count === 0) {
-    return "No skills here.";
+    return broken === 0
+      ? "No skills here."
+      : `No skills here but ${countWords(broken, "broken one")}.`;
   }
 
   if (unsourced === null || repos === null) {
@@ -62,11 +64,11 @@ export const skillsHereWords = (machine: Machine) => {
     return null;
   }
 
-  const { broken, unread } = skills;
+  const { broken, count, unread } = skills;
 
   return [
     fromWords(skills),
-    broken === 0
+    broken === 0 || count === 0
       ? null
       : `${countText(broken)} more ${broken === 1 ? "is" : "are"} broken.`,
     unread === 0 ? null : `${countWords(unread, "folder")} cannot be read.`,

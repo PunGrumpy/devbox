@@ -304,6 +304,21 @@ const worstBackups = ({ backupSetup }: FakeMachine) =>
         },
       };
 
+const worstSkills = {
+  broken: 128,
+  count: 12_840,
+  repos: 1284,
+  unlisted: 28,
+  unread: 12,
+  unseen: {
+    claudeAgent_1: 12_840,
+    claudeAgent_2: 9999,
+    claudeAgent_7: 12_839,
+    [`a-home-nobody-named-in-t3-code-${"x".repeat(33)}`]: 12_000,
+  },
+  unsourced: 11_556,
+} satisfies FakeMachine["skills"];
+
 const worstEdge = (machine: FakeMachine) =>
   ({
     ...machine,
@@ -368,6 +383,7 @@ const worstEdge = (machine: FakeMachine) =>
               },
             ],
           },
+    skills: worstSkills,
     t3:
       machine.t3 === null
         ? null
@@ -406,6 +422,7 @@ const bare = ({
   backupSetup: _backups,
   host: _sent,
   otherAgents: _agents,
+  skills: _skills,
   t3Work: _threads,
   users: _users,
   ...machine
