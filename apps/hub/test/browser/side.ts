@@ -69,6 +69,17 @@ const onGone = ({ timeStamp }: Event) => {
   gone = timeStamp;
 };
 
+const INPUT_MS = 500;
+
+let entered = Number.NEGATIVE_INFINITY;
+
+const onInput = ({ timeStamp }: Event) => {
+  entered = timeStamp;
+};
+
+const isAsked = ({ hadRecentInput, startTime }: Shift) =>
+  hadRecentInput || startTime - entered < INPUT_MS;
+
 const isRowOfPage = ({ startTime }: Shift) =>
   hiddenIn()[0] !== "" && startTime - gone < GONE_MS;
 
@@ -76,11 +87,13 @@ const isRowOfPage = ({ startTime }: Shift) =>
  * From now on, notes each time something in the sidebar moves that nobody moved, or moves for a person
  * who wants less of that. The row of a page that was taken out comes and goes with the page, also when
  * the browser's own Back changes it, which the browser does not count as a press. A count that gets a
- * digit grows from its right end, and nothing else in its row moves.
+ * digit grows from its right end, and nothing else in its row moves. What a bot pastes is input as
+ * well, which the browser counts only when a key brings it.
  */
 export const followMoves = () => {
   document.addEventListener("transitionrun", onTransition);
   window.addEventListener("popstate", onGone);
+  window.addEventListener("input", onInput, true);
 
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries().filter(isShift)) {
@@ -88,11 +101,7 @@ export const followMoves = () => {
         .filter(isInSide)
         .find((each) => !isWiderCount(each));
 
-      if (
-        !entry.hadRecentInput &&
-        !isRowOfPage(entry) &&
-        source !== undefined
-      ) {
+      if (!isAsked(entry) && !isRowOfPage(entry) && source !== undefined) {
         moves.push(`the sidebar moves by itself: ${said(source.node)}`);
       }
     }

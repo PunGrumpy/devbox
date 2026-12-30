@@ -31,7 +31,8 @@ export const endOpening = () => {
   deedAt ??= performance.now();
 };
 
-const onDeed = () => {
+/** Notes what a person did that the page itself hears nothing of, as going to another tab. */
+export const onDeed = () => {
   if (deedAt !== null) {
     deedAt = performance.now();
   }

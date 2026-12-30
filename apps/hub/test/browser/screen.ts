@@ -443,7 +443,30 @@ const drawnFor = (element: Element) => {
   );
 };
 
-/** What the keyboard is at and a person cannot see any of, since something else is over it. */
+let tall = 0;
+let tallAtFocus = 0;
+
+const onTall = new ResizeObserver(() => {
+  tall = document.documentElement.scrollHeight;
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  onTall.observe(document.body);
+});
+
+document.addEventListener("focusin", () => {
+  tallAtFocus = tall;
+});
+
+const isPushedOut = ({ bottom, top }: DOMRectReadOnly) =>
+  (bottom <= 0 || top >= window.innerHeight) &&
+  document.documentElement.scrollHeight !== tallAtFocus;
+
+/**
+ * What the keyboard is at and a person cannot see any of, since something else is over it. What the
+ * hub says a moment later may make the page longer and push that out of the window, and the next key
+ * brings it back.
+ */
 export const hiddenFocus = () => {
   const element = focused();
 
@@ -456,6 +479,11 @@ export const hiddenFocus = () => {
 
   const drawn = drawnFor(element);
   const box = drawn.getBoundingClientRect();
+
+  if (isPushedOut(box)) {
+    return null;
+  }
+
   const left = Math.max(box.left, 0);
   const top = Math.max(box.top, 0);
   const width = Math.min(box.right, window.innerWidth) - left;

@@ -130,9 +130,12 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | --- | --- |
 | Hover | At once, and 100 ms to leave |
 | A menu or a question | 120 ms to come, 100 to go |
+| A switch | 120 ms |
 | A chevron | 150 ms |
 | Something new on the page, a row that opens in place, two of the sidebar's lists as they cross | 200 ms |
 | The map, when it moves to what is picked or makes room for a machine that opens | 220 ms |
+| A line that fills as work gets done | 200 ms |
+| The line of the step at work | 1.2 s a pass, until the step ends |
 | The phone's menu, a dialog from the bottom edge | 320 ms, or as fast as the finger that let it go |
 | The sidebar, beside the page or over it | 360 ms |
 | The blocks of a page that loads | Nothing for 200 ms, then 100 ms to come |

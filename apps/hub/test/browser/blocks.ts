@@ -36,12 +36,22 @@ const BLOCKS = "main [data-bones] > :last-child";
 const PAGE = "main#content > :last-child";
 const WAITING = "main [aria-busy=true] [data-bones]";
 const WAIT_MS = 5000;
+const EVENING = 20;
+const DAY_HOURS = 24;
+const EAST_MOST = 12;
 
 const ALIKE = `
   *, *::before, *::after { animation: none !important; transition: none !important }
   :is(ul, tbody) > :is(li, tr):nth-child(n + ${ROWS + 1}) { display: none !important }
   :is(tbody ~ tbody, [data-line-group] ~ [data-line-group]) { display: none !important }
 `;
+
+const zoneAt = (hour: number) => {
+  const ahead = hour - new Date().getUTCHours();
+  const east = ahead > EAST_MOST ? ahead - DAY_HOURS : ahead;
+
+  return `Etc/GMT${east > 0 ? "-" : "+"}${Math.abs(east)}`;
+};
 
 const measured: (at: string) => Seen | null = (at) => {
   const part = document.querySelector(at);
@@ -123,6 +133,7 @@ const compare = async (browser: Browser, stage: Stage, at: string) => {
   const context = await browser.newContext({
     colorScheme: values.theme === "dark" ? "dark" : "light",
     reducedMotion: "reduce",
+    timezoneId: zoneAt(EVENING),
     viewport: { height: HEIGHT, width: WIDTHS[0] ?? HEIGHT },
   });
 
