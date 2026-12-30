@@ -575,9 +575,7 @@ export class Hub {
           (asking) =>
             asking.kind === "answered" ? asking.answer : Option.none()
         ),
-      isStillIts: (came) =>
-        (Result.isFailure(came) || isOpen(socket)) &&
-        stillJoined(this.#kv, [{ name }]).length > 0,
+      isKept: () => stillJoined(this.#kv, [{ name }]).length > 0,
     });
 
     this.#state.waitUntil(

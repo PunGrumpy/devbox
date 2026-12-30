@@ -22,6 +22,7 @@ import {
 import type { Kv } from "./enroll.ts";
 import { json, refuse } from "./login.ts";
 import type { HubDatabase } from "./record.ts";
+import { tableIn } from "./table.ts";
 
 /** How long the hub waits for one page. */
 export const PAGE_MS = 8000;
@@ -94,45 +95,33 @@ const kvRows = Schema.decodeUnknownSync(Schema.Array(KvRow));
 
 /** The lists in the SQLite of a hub that has no other place for them. */
 export const skillListsIn = ({ sql }: Pick<HubDatabase, "sql">) => {
-  const ready = () => {
-    sql(
-      "CREATE TABLE IF NOT EXISTS skill_lists (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
-    );
-  };
-
-  const like = (prefix: string) => {
-    ready();
-
-    return kvRows(
-      sql(
-        "SELECT key, value FROM skill_lists WHERE substr(key, 1, length(?)) = ?",
-        prefix,
-        prefix
-      )
-    );
-  };
+  const { asking, one, reading } = tableIn(
+    sql,
+    "CREATE TABLE IF NOT EXISTS skill_lists (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    kvRows
+  );
 
   return {
-    get: (key) => {
-      ready();
-
-      return kvRows(
-        sql("SELECT key, value FROM skill_lists WHERE key = ?", key)
-      )[0]?.value;
-    },
+    get: (key) =>
+      Option.getOrUndefined(
+        one("SELECT key, value FROM skill_lists WHERE key = ?", key)
+      )?.value,
     put: (key, value) => {
-      ready();
-      sql(
+      reading(
         "INSERT INTO skill_lists (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         key,
         value
       );
     },
     delete: (key) => {
-      ready();
-      sql("DELETE FROM skill_lists WHERE key = ?", key);
+      reading("DELETE FROM skill_lists WHERE key = ?", key);
     },
-    list: (prefix) => like(prefix).map(({ key, value }) => [key, value]),
+    list: (prefix) =>
+      asking(
+        "SELECT key, value FROM skill_lists WHERE substr(key, 1, length(?)) = ?",
+        prefix,
+        prefix
+      ).map(({ key, value }) => [key, value]),
   } satisfies Kv;
 };
 
@@ -336,8 +325,8 @@ export interface Asking<R> {
   /** The `rev` it said. */
   readonly rev: string;
   readonly ask: AskSkills<R>;
-  /** Whether what came is still that machine's to say, once it came. */
-  readonly isStillIts: (read: SkillsRead) => boolean;
+  /** Whether the hub still keeps something of that machine, once an answer came. */
+  readonly isKept: () => boolean;
 }
 
 /**
@@ -347,7 +336,7 @@ export interface Asking<R> {
 export const newSkillsAsker = (kv: Kv, now: () => number) => {
   const asking = new Set<string>();
 
-  return <R>({ ask, isStillIts, name, rev }: Asking<R>) =>
+  return <R>({ ask, isKept, name, rev }: Asking<R>) =>
     Effect.gen(function* () {
       const key = keyOf(name);
 
@@ -363,7 +352,7 @@ export const newSkillsAsker = (kv: Kv, now: () => number) => {
       yield* readSkills(ask).pipe(
         Effect.flatMap((read) =>
           stored(() => {
-            if (isStillIts(read)) {
+            if (isKept()) {
               keepSkills(kv, name, { read, rev, now: now() });
             }
           })

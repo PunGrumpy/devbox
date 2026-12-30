@@ -824,7 +824,7 @@ export const hub = Command.make(
                   ),
                   ({ answered }) => answered
                 ),
-              isStillIts: () => true,
+              isKept: () => true,
             }).pipe(Effect.catch((error) => out.warn(error)));
 
       const sample = (count: number) =>
