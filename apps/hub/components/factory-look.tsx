@@ -32,6 +32,7 @@ interface CardProps {
 }
 
 const Card = ({ isOwn, now, preset: { id, look, name } }: CardProps) => {
+  const { Clipped } = hub();
   const { isNight } = useLit(look, now);
 
   return (
@@ -42,7 +43,9 @@ const Card = ({ isOwn, now, preset: { id, look, name } }: CardProps) => {
         data-picture={`${id}-${isNight ? "night" : "day"}`}
       />
       <span className="look-name text-xs">
-        <span className="font-heading truncate">{name}</span>
+        <Clipped className="font-heading" under=".look-option">
+          {name}
+        </Clipped>
         {isOwn ? <span className="text-muted shrink-0">Yours</span> : null}
       </span>
     </>

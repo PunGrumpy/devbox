@@ -16,6 +16,7 @@ import type { KeyboardEvent, PropsWithChildren, RefObject } from "react";
 
 import { CloseIcon, Outline, SearchIcon } from "@/components/icons";
 import type { OutlineName } from "@/components/icons";
+import { Clipped } from "@/components/popover";
 import { SubjectMark } from "@/components/subject-mark";
 import { Tip } from "@/components/tip";
 import { chordTo, isField, isSearchChord, keyOf } from "@/lib/chords";
@@ -296,12 +297,10 @@ const Hit = memo(({ active, hit, list, onPick, onSelect, place }: HitProps) => {
         <SubjectMark subject={subject} />
       )}
       <span className="min-w-0 flex-1">
-        <span
-          className={`search-title block truncate leading-5 ${classes.title}`}
-        >
+        <Clipped className={`search-title leading-5 ${classes.title}`}>
           <Marked parts={title} />
-        </span>
-        <span className="text-muted block truncate text-xs">
+        </Clipped>
+        <span className="search-excerpt text-muted block truncate text-xs">
           <Marked parts={excerpt} />
         </span>
       </span>

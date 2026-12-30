@@ -205,7 +205,7 @@ interface CastPartProps extends OfWorld {
 
 /** Which character each kind of agent is. */
 export const CastPart = ({ asked, kept, of, pieces }: CastPartProps) => {
-  const { Logo } = hub();
+  const { Clipped, Logo } = hub();
   const look = useLook();
   const kinds = useMemo(() => kindsIn(pieces), [pieces]);
 
@@ -253,7 +253,7 @@ export const CastPart = ({ asked, kept, of, pieces }: CastPartProps) => {
               sheet={`${kept.world}-cast`}
             />
             {id === NOBODY ? null : <Logo fit id={id} name={name} size={14} />}
-            <span className="truncate text-xs">{name}</span>
+            <Clipped className="text-xs">{name}</Clipped>
           </>
         )}
       </Radios>
@@ -304,6 +304,7 @@ export const MachinesPart = ({
   machines,
   of: { colours, machine },
 }: MachinesPartProps) => {
+  const { Clipped } = hub();
   const look = useLook();
 
   const options = useMemo(
@@ -366,7 +367,9 @@ export const MachinesPart = ({
               data-machine={machine}
               style={{ color: cssOf(option.id) }}
             />
-            <span className="truncate text-xs">{option.name}</span>
+            <Clipped className="text-xs" under=".look-option">
+              {option.name}
+            </Clipped>
           </>
         )}
       </Radios>

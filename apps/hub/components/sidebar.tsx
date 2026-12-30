@@ -8,6 +8,7 @@ import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { ChevronIcon, HubLogo, Outline, UpDownIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { SideToggle } from "@/components/side-fold";
 import { SideLists } from "@/components/side-lists";
@@ -308,9 +309,9 @@ const AccountItems = ({
       Refresh
     </MenuItem>
     <MenuItem className={item} onSelect={onSignOut} value="sign-out">
-      <span className="min-w-0 truncate">
+      <Clipped>
         {signedInAs === null ? "Sign out" : `Sign out ${signedInAs.login}`}
-      </span>
+      </Clipped>
     </MenuItem>
   </>
 );
@@ -335,13 +336,13 @@ export const HubFoot = ({
         <MenuTrigger className="hover:bg-fg/4 data-open:bg-fg/4 rounded-panel flex w-full min-w-0 cursor-pointer items-center gap-3 py-2 pr-3 pl-2 text-left transition-[background-color] duration-(--speed-quick)">
           <PersonMark user={signedInAs} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm">
+            <Clipped className="text-sm">
               {signedInAs === null
                 ? "devbox hub"
                 : signedInAs.name || signedInAs.login}
-            </span>
+            </Clipped>
             <span className="text-muted flex items-center gap-2 text-xs tabular-nums">
-              <span className="truncate">{status}</span>
+              <Clipped>{status}</Clipped>
               {failing ? <SeverityMark severity="warning" /> : null}
             </span>
           </span>
@@ -402,11 +403,11 @@ const Account = ({
         className="hover:bg-fg/4 data-open:bg-fg/4 rounded-row text-nav relative flex h-7 min-w-0 cursor-pointer items-center gap-2 pr-2 pl-1 text-left font-semibold"
       >
         <AccountMark image={signedInAs?.image ?? null} />
-        <span className="truncate">
+        <Clipped>
           {signedInAs === null
             ? "devbox hub"
             : signedInAs.name || signedInAs.login}
-        </span>
+        </Clipped>
         <ChevronIcon className="text-muted size-2.5 shrink-0 rotate-180" />
         {failing ? (
           <span className="absolute inset-y-0 left-full grid place-items-center">

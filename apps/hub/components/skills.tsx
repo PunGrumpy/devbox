@@ -72,11 +72,9 @@ const Toggle = ({ covered, on, onToggle, refOf, repo }: ToggleProps) => {
       type="button"
     >
       <ChosenMark on={pressed} />
-      <span className="relative truncate">
-        {skill ?? "Every skill"}
-        <span className="sr-only">
-          {skill === null ? ` in ${repo}` : ` from ${repo}`}
-        </span>
+      <Clipped>{skill ?? "Every skill"}</Clipped>
+      <span className="sr-only">
+        {skill === null ? ` in ${repo}` : ` from ${repo}`}
       </span>
     </button>
   );

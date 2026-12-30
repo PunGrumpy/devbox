@@ -13,6 +13,7 @@ import {
 import { TEXT_LINK } from "@/components/list";
 import { Refusal, SeverityMark, StateMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { requestSave, requestVersion } from "@/lib/dotfiles";
 import type { SetRow, Shelf, VersionRow } from "@/lib/dotfiles";
 import { contentOf } from "@/lib/dotfiles-draft";
@@ -62,15 +63,15 @@ const MachineRow = ({ now, standing }: { now: number; standing: Standing }) => {
     <li className="min-w-0 py-3">
       <p className="flex min-w-0 items-center gap-2">
         {machine === null ? (
-          <span className="font-heading min-w-0 truncate">{name}</span>
+          <Clipped className="font-heading">{name}</Clipped>
         ) : (
           <>
             {isOffline ? <StateMark state="offline" /> : null}
             <PageLink
-              className="font-heading min-w-0 truncate hover:underline"
+              className="font-heading min-w-0 hover:underline"
               href={hrefOf({ name, kind: "machine", tab: "overview" })}
             >
-              {name}
+              <Clipped>{name}</Clipped>
             </PageLink>
           </>
         )}
@@ -101,10 +102,10 @@ const Without = ({ id, name }: { id: string; name: string }) => {
     <li className="flex min-w-0 items-center gap-3 py-3">
       <span className="min-w-0 flex-1">
         <PageLink
-          className="font-heading block w-fit max-w-full truncate hover:underline"
+          className="font-heading block w-fit max-w-full hover:underline"
           href={hrefOf({ name, kind: "machine", tab: "overview" })}
         >
-          {name}
+          <Clipped>{name}</Clipped>
         </PageLink>
         <span className="text-muted block text-xs">Does not have them</span>
       </span>
