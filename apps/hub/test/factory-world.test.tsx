@@ -379,16 +379,22 @@ describe("the tour of the floor", () => {
   );
 
   test("keeps the Escape that ends it from the page, which would leave the place", async () => {
-    const heard = jest.fn();
+    const heard: string[] = [];
+    const leaving = new AbortController();
 
     await showOpen();
-    window.addEventListener("keydown", heard);
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        heard.push(event.key);
+      },
+      { signal: leaving.signal }
+    );
     await key("t");
-    heard.mockClear();
     await key("Escape");
-    window.removeEventListener("keydown", heard);
+    leaving.abort();
     expect(told()).toBeUndefined();
-    expect(heard).not.toHaveBeenCalled();
+    expect(heard).toEqual(["t"]);
   });
 
   test("ends by its own key and does not start again", async () => {

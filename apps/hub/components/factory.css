@@ -270,11 +270,20 @@
     margin-left: auto;
   }
 
+  /* Always two lines, which hold all but the longest names. The row of the work has those whole. */
   .factory-words {
+    display: -webkit-box;
     min-height: 2lh;
     margin-top: 0.75rem;
+    overflow: hidden;
     overflow-wrap: anywhere;
     text-wrap: pretty;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+
+    @container (width < 16rem) {
+      display: block;
+    }
   }
 
   .factory-card time {
