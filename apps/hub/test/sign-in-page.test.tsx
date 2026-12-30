@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { z } from "zod";
 
+import { factoryPart } from "@/components/factory-part";
 import type { Account, Machine } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 import { signingInStore } from "@/lib/signing-in";
@@ -84,6 +85,9 @@ const answers = async (path: string, { body }: Asked) => {
 
   return { body: JSON.stringify(said.body), status: said.status };
 };
+
+// WARNING: a busy machine reads a late file slower than a test waits.
+await factoryPart.ask();
 
 const { show } = livePage(1440, 900, answers);
 
