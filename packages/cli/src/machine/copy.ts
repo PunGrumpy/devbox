@@ -19,8 +19,9 @@ import { Command } from "effect/cli";
 import { pipedIn } from "../stdin.ts";
 import { editShared } from "./edit-shared.ts";
 import { placeLink } from "./home-links.ts";
+import { linkSkills } from "./link-skills.ts";
 import { t3SettingsPath } from "./plan.ts";
-import { linkInstructions, linkSkills } from "./setup.ts";
+import { linkInstructions } from "./setup.ts";
 import { accountsIn, settingsWith, withAccounts } from "./t3-accounts.ts";
 
 /** What stopped a copy, or what of it this machine could not take. */
@@ -162,7 +163,7 @@ const addAccounts = (home: string, accounts: readonly AccountToAdd[]) =>
       yield* addToSettings(file, Option.isSome(server), ready);
       yield* out.log(`accounts: added ${namesOf(ready)} to T3 Code`);
       yield* linkInstructions({ baseDir, data }, home);
-      yield* linkSkills({ baseDir, data }, home);
+      yield* linkSkills({ baseDir, data }, home, true);
     }
 
     const left = accounts.flatMap((account) => {

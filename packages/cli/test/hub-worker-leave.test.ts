@@ -192,6 +192,7 @@ const hubWithEdge7 = async () => {
     tokens: NO_TOKENS,
     settings: NOTHING_SET,
     attachments: () => open,
+    listSkills: () => Effect.void,
     linesOf: (name) => (open.some((a) => a.name === name) ? [line] : []),
     close: (name) => {
       closed.push(name);

@@ -5,6 +5,8 @@ import type { ReactNode, RefObject } from "react";
 
 import { DotDialog } from "@/components/dotfiles-dialog";
 import { hub } from "@/components/has-hub";
+import { LinkAct, LinkLines, LinkSaid } from "@/components/has-link";
+import type { Links } from "@/components/has-link";
 import { Face, OffAsk, Opens } from "@/components/has-parts";
 import type { TakeOff } from "@/components/has-parts";
 import { countText } from "@/lib/count";
@@ -12,6 +14,8 @@ import type { HereSkill } from "@/lib/has";
 import type { Machine } from "@/lib/machines";
 import { isFocusLost } from "@/lib/page-focus";
 import { chosenSpec } from "@/lib/setup";
+import { skillLinkable } from "@/lib/skill-link";
+import type { LinkLine } from "@/lib/skill-link";
 import {
   goneWords,
   heldWords,
@@ -99,33 +103,60 @@ const Account = ({ name, sees }: Seer) => {
 
 interface HereProps {
   copies: number;
+  lines: readonly LinkLine[];
+  links: Links;
   name: string;
   seers: readonly Seer[];
+  skill: string;
 }
 
-const Here = ({ copies, name, seers }: HereProps) => {
-  const missing = seers.filter(({ sees }) => !sees).length;
+const Here = ({ copies, lines, links, name, seers, skill }: HereProps) => {
+  const shown = links.can === "no" ? [] : lines;
+  const pressed = new Set(shown.map(({ id }) => id));
+  const rest = seers.filter(({ id }) => !pressed.has(id));
+  const missing = rest.filter(({ sees }) => !sees).length;
   const few = Math.max(FEW_SEERS, missing);
+  const every = { account: null, skill } as const;
+  const count = shown.filter((line) => line.count > 0).length;
+  const linked = shown.filter((line) => line.linked > 0).length;
 
   return (
     <section aria-label={`On ${name}`} className="flex flex-col gap-2">
       <h3 className={HEAD}>{`On ${name}`}</h3>
-      <p className={WORDS}>
-        {[
-          seenWords(seers),
-          copies > 1
-            ? `Its copies here are not the same: there are ${countText(copies)} texts.`
-            : null,
-        ]
-          .filter((words) => words !== null)
-          .join(" ")}
-      </p>
-      {seers.length > 1 ? (
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        <p className={`${WORDS} flex-[1_1_12rem]`}>
+          {[
+            seenWords(seers),
+            copies > 1
+              ? `Its copies here are not the same: there are ${countText(copies)} texts.`
+              : null,
+          ]
+            .filter((words) => words !== null)
+            .join(" ")}{" "}
+          <LinkSaid className="block empty:hidden" links={links} of={every} />
+        </p>
+        <LinkAct
+          count={count > 1 ? count : 0}
+          linked={linked > 1 ? linked : 0}
+          links={links}
+          of={every}
+          who={null}
+        />
+      </div>
+      {shown.length === 0 ? null : (
+        <LinkLines
+          label="Accounts to link it for"
+          lines={shown}
+          links={links}
+          skill={skill}
+        />
+      )}
+      {seers.length > 1 && rest.length > 0 ? (
         <Long
           className="flex min-w-0 flex-wrap gap-2"
-          few={seers.length > few + NEARLY ? few : seers.length}
+          few={rest.length > few + NEARLY ? few : rest.length}
           label="Accounts"
-          rows={seers}
+          rows={rest}
           what="accounts"
         >
           {(seer) => <Account key={seer.id} {...seer} />}
@@ -336,7 +367,13 @@ const readIn = (
 
   return skill === undefined || told === undefined
     ? null
-    : { look, skill, told, seers: seersOf(told, list, look.accounts) };
+    : {
+        look,
+        skill,
+        told,
+        lines: skillLinkable(told, list, look.accounts),
+        seers: seersOf(told, list, look.accounts),
+      };
 };
 
 /** The skill a person pressed, for as long as it is open. */
@@ -352,6 +389,7 @@ interface OneSkillProps {
   /** The list it was opened from. */
   box: RefObject<HTMLElement | null>;
   chosen: ReadonlyMap<string, HereSkill>;
+  links: Links;
   look: SkillsLook | null;
   machine: Machine;
   machines: readonly Machine[];
@@ -369,6 +407,7 @@ export const OneSkill = ({
   answer,
   box,
   chosen,
+  links,
   look,
   machine,
   machines,
@@ -441,8 +480,11 @@ export const OneSkill = ({
             {read.told.broken === null ? (
               <Here
                 copies={read.skill.copies}
+                lines={read.lines}
+                links={links}
                 name={machine.name}
                 seers={read.seers}
+                skill={name}
               />
             ) : null}
             <Others

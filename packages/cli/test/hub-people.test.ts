@@ -133,6 +133,11 @@ const ONLY_OWNERS_MAY = [
   ["POST", "clean", { act: "look" }],
   ["POST", "clean", { act: "list", from: 0 }],
   ["POST", "clean", { act: "clear", list: "0".repeat(24), lines: ["bun"] }],
+  [
+    "POST",
+    "link",
+    { act: "link", list: "0".repeat(12), skills: "all", accounts: [1] },
+  ],
   ["POST", "project", PROJECT.spec],
   ["DELETE", "project?project=web", null],
   ["POST", "project-secret", SEALED],

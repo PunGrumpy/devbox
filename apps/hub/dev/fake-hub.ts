@@ -33,6 +33,7 @@ import { signInOp, withNumbers, withSignIns } from "./sign-ins";
 import {
   BUILD_SKILLS,
   EDGE_SKILLS,
+  linkOp,
   skillsReply,
   summaryOf,
 } from "./skills-lists";
@@ -1966,6 +1967,12 @@ const shownRoute = async (
     takesMs: run.lines.length * LINE_MS,
   });
 
+  if (what === "link") {
+    await later();
+
+    return await linkOp(request, machine);
+  }
+
   if (what === "clean") {
     return await cleanOp(request, {
       machine,
@@ -1994,6 +2001,7 @@ const SHOWN_ACTS = new Set([
   "backup-memory",
   "clean",
   "copy",
+  "link",
   "sign-in",
 ]);
 

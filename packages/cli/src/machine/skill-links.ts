@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import type { SkillRef } from "@devbox/machine/skill-refs.ts";
-import { Data, Option } from "effect";
+import { Data } from "effect";
 
 /** Where a Claude home keeps its skills, one directory each. */
 export const skillsDir = (home: string) => path.join(home, "skills");
@@ -20,7 +20,7 @@ export const addedSkillNames = (
     : held.filter((name) => added.some((ref) => ref.skill === name));
 
 export type SkillLink = Data.TaggedEnum<{
-  Linked: {};
+  Leave: {};
   Link: {};
   Unlink: {};
   NotOurs: {};
@@ -29,35 +29,30 @@ export type SkillLink = Data.TaggedEnum<{
 export const SkillLink = Data.taggedEnum<SkillLink>();
 
 /**
- * What one name in a home other than the default one gets. A link into the default home's skills is
- * devbox's: it is linked again when it points at the wrong skill, and taken off once the skill is no
- * longer added. A directory, a file, or a link somewhere else is the user's own and stays.
+ * What one name in a home other than the default one gets. A link is devbox's when it says `own`, the
+ * place of that skill in the default home: it goes once the skill is no longer chosen and no press
+ * asked for it. What ends at the same folder is a link to the skill, whoever made it. All else is the
+ * person's own, and stays.
  */
 export const skillLink = (
   now: {
-    readonly target: Option.Option<string>;
-    readonly there: boolean;
+    /** What a link there says, or null for no link. */
+    readonly says: string | null;
+    readonly isThere: boolean;
+    readonly isSame: boolean;
   },
-  source: { readonly path: string; readonly dir: string },
-  added: boolean
-) =>
-  Option.match(now.target, {
-    onSome: (target) => {
-      if (path.dirname(target) !== source.dir) {
-        return SkillLink.NotOurs();
-      }
+  own: string,
+  skill: { readonly isChosen: boolean; readonly isPressed: boolean }
+) => {
+  if (!skill.isChosen) {
+    return now.says === own && !skill.isPressed
+      ? SkillLink.Unlink()
+      : SkillLink.Leave();
+  }
 
-      if (!added) {
-        return SkillLink.Unlink();
-      }
+  if (now.isSame) {
+    return SkillLink.Leave();
+  }
 
-      return target === source.path ? SkillLink.Linked() : SkillLink.Link();
-    },
-    onNone: () => {
-      if (now.there) {
-        return SkillLink.NotOurs();
-      }
-
-      return added ? SkillLink.Link() : SkillLink.Linked();
-    },
-  });
+  return now.isThere ? SkillLink.NotOurs() : SkillLink.Link();
+};

@@ -53,7 +53,7 @@ import type { HubSecrets } from "./secrets.ts";
 import { answerSetups } from "./setups-answer.ts";
 import { isSetupsAsk } from "./setups-ask.ts";
 import type { SetupsAsk } from "./setups-ask.ts";
-import { dropSkills } from "./skill-lists.ts";
+import { dropSkills, withListAfter } from "./skill-lists.ts";
 import { searchSkills } from "./skills.ts";
 import type { SkillsAsk } from "./skills.ts";
 import type { HubStore } from "./store.ts";
@@ -76,6 +76,8 @@ export interface AskContext {
   readonly dotfiles: Dotfiles;
   /** Where the hub keeps the skills of each machine. */
   readonly skillLists: Kv;
+  /** Asks a machine for its list of skills at once, whatever is kept of it. It never fails. */
+  readonly listSkills: (machine: Machine) => Effect.Effect<void, never, Http>;
   readonly github: Option.Option<GitHubSignIn>;
   /** Who the request is from. None for one that needs no sign-in. */
   readonly by: Option.Option<Asker>;
@@ -161,6 +163,11 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
   copy: spokeAnswers("copy"),
   "sign-in": spokeAnswers("sign-in"),
   clean: spokeAnswers("clean"),
+  link: (machine, context, fields) =>
+    withListAfter(
+      spokeAnswers("link")(machine, context, fields),
+      context.listSkills(machine)
+    ),
   "remove-database": spokeAnswers("remove-database"),
   connections: spokeAnswers("connections"),
   tunnel: (machine, context) =>

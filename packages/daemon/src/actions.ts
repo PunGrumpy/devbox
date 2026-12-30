@@ -29,6 +29,7 @@ import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { Pairing, pairingUrl } from "@devbox/machine/pair.ts";
+import { isSettingUp } from "@devbox/machine/setting-up.ts";
 import type { SignInState } from "@devbox/machine/sign-in.ts";
 import {
   ALREADY_RUNNING,
@@ -38,6 +39,13 @@ import {
   RUN_NOT_STARTED,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
+import {
+  LINK_REFUSED,
+  linkAskOf,
+  LINKS_UNREADABLE,
+  LINKS_UNWRITTEN,
+} from "@devbox/machine/skill-link.ts";
+import type { LinkAsk, LinkTold } from "@devbox/machine/skill-link.ts";
 import {
   SKILLS_CHANGED,
   SKILLS_REFUSED,
@@ -97,7 +105,7 @@ import type { LogChunk } from "./log.ts";
 import { looksHere } from "./looks.ts";
 import { anyRunning, beginRun, dataOf, runsDir } from "./runs.ts";
 import type { RunFiles } from "./runs.ts";
-import type { SkillsReader } from "./skills.ts";
+import type { NotLinked, SkillsReader } from "./skills.ts";
 
 /** What a spoke or a workspace agent answers a request with, as JSON. */
 export type ReplyBody =
@@ -114,6 +122,7 @@ export type ReplyBody =
   | { readonly looked: string }
   | CleanPage
   | SkillsPage
+  | LinkTold
   | {
       readonly kind: SelfKind;
       readonly vitals: Vitals;
@@ -227,11 +236,19 @@ const UNFIT = {
   "no-such-line": refuse(409, CLEAN_NO_LINE),
 } as const satisfies Record<Unfit, Reply>;
 
+const NOT_LINKED = {
+  "no-place": refuse(400, LINK_REFUSED),
+  busy: refuse(409, ALREADY_RUNNING),
+  changed: refuse(409, SKILLS_CHANGED),
+  unreadable: refuse(409, LINKS_UNREADABLE),
+  unwritten: refuse(500, LINKS_UNWRITTEN),
+} as const satisfies Record<NotLinked, Reply>;
+
 /**
  * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
  * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
  * add what another machine has, read a run's log or the Board, back up what agents remember, look at
- * what can be cleared, list it and clear what of it a person picked, list the skills, and leave. One
+ * what can be cleared, list it and clear what of it a person picked, list the skills and link them for more accounts, and leave. One
  * run at a time: a second while one goes is refused. One that was taken goes to its end, though the
  * socket it came over drops. For as long as the scope lasts, the machine also looks by itself, as
  * `looksHere` says.
@@ -715,6 +732,33 @@ export const actionsHere = ({
         }
       );
 
+    const linkNow = (asked: LinkAsk) =>
+      Effect.gen(function* () {
+        const data = yield* dataOf(home);
+
+        if ((yield* anyRunning(runsDir(data))) || (yield* isSettingUp(data))) {
+          return busy;
+        }
+
+        return Result.match(
+          yield* Effect.provideService(
+            skillsReader.link(home, asked),
+            Output,
+            out
+          ),
+          {
+            onFailure: (why) => NOT_LINKED[why],
+            onSuccess: (told) => reply(200, told),
+          }
+        );
+      });
+
+    const link = ({ fields, hasMore }: Asked) =>
+      Result.match(hasMore ? Result.fail(LINK_REFUSED) : linkAskOf(fields), {
+        onFailure: (why) => Effect.succeed(refuse(400, why)),
+        onSuccess: (asked) => oneRunAtATime(linkNow(asked)),
+      });
+
     const canLook = computer.platform === "linux";
 
     if (canLook) {
@@ -814,6 +858,7 @@ export const actionsHere = ({
       ["backup-memory", backupMemory],
       ["copy", copy],
       ["skills", skills],
+      ["link", link],
       ...(canLook ? ([["clean", clean]] as const) : []),
     ]) satisfies ReadonlyMap<string, Action>;
   });

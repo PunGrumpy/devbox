@@ -2,6 +2,7 @@ import type { Answer } from "@devbox/machine/http.ts";
 import { okBody } from "@devbox/machine/http.ts";
 import { NO_WORKSPACE, WORKSPACE_NOT_ALLOWED } from "@devbox/machine/signed.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
+import { LinkTold } from "@devbox/machine/skill-link.ts";
 import {
   MOST_SKILLS,
   SKILLS_CHANGED,
@@ -11,16 +12,18 @@ import {
 } from "@devbox/machine/skills-list.ts";
 import type { SkillRow } from "@devbox/machine/skills-list.ts";
 import type { Machine } from "@devbox/machine/snapshot.ts";
-import { Effect, Option, Result, Schema } from "effect";
+import { Effect, Fiber, Option, Result, Schema } from "effect";
 
 import {
   decodedName,
+  LIST_GONE,
   refusalOf,
   sameMachine,
   UNKNOWN_TO_AN_OLDER_SPOKE,
 } from "./act.ts";
 import type { Kv } from "./enroll.ts";
 import { json, refuse } from "./login.ts";
+import type { Reply } from "./login.ts";
 import type { HubDatabase } from "./record.ts";
 import { tableIn } from "./table.ts";
 
@@ -179,7 +182,11 @@ const keepSkills = (
     now,
     read,
     rev,
-  }: { readonly now: number; readonly read: SkillsRead; readonly rev: string }
+  }: {
+    readonly now: number;
+    readonly read: SkillsRead;
+    readonly rev: string | null;
+  }
 ) => {
   const before = keptIn(kv, name);
 
@@ -191,10 +198,13 @@ const keepSkills = (
 
   Result.match(read, {
     onFailure: (why) => {
-      put(kv, name, { ...before, tried: failed(why) });
+      if (rev !== null) {
+        put(kv, name, { ...before, tried: failed(why) });
+      }
     },
     onSuccess: (list) => {
-      const tried = list.rev === rev ? null : failed("changing");
+      const isSaid = rev === null || list.rev === rev;
+      const tried = isSaid ? null : failed("changing");
 
       put(
         kv,
@@ -327,8 +337,8 @@ const stored = <A>(run: () => A) =>
 /** A machine that said which list it has, and how to ask it for that. */
 export interface Asking<R> {
   readonly name: string;
-  /** The `rev` it said. */
-  readonly rev: string;
+  /** The `rev` it said, or null after a request that may have changed its skills, to ask it at once. */
+  readonly rev: string | null;
   readonly ask: AskSkills<R>;
   /** Whether the hub still keeps something of that machine, once an answer came. */
   readonly isKept: () => boolean;
@@ -336,50 +346,97 @@ export interface Asking<R> {
 
 /**
  * Asks a machine for its list where one is due, and keeps what comes. A machine is asked once at a
- * time, however often it says what it has. It fails with `SKILLS_NOT_KEPT` alone.
+ * time, however often it says what it has. A `rev` of null is always due, and what an ask that began
+ * before it still brings is not kept, since it may be older. It fails with `SKILLS_NOT_KEPT` alone.
  */
 export const newSkillsAsker = (kv: Kv, now: () => number) => {
-  const asking = new Set<string>();
+  const asking = new Map<string, symbol>();
 
   return <R>({ ask, isKept, name, rev }: Asking<R>) =>
     Effect.gen(function* () {
       const key = keyOf(name);
 
       if (
-        asking.has(key) ||
-        !(yield* stored(() => isSkillsDue(kv, name, rev, now())))
+        rev !== null &&
+        (asking.has(key) ||
+          !(yield* stored(() => isSkillsDue(kv, name, rev, now()))))
       ) {
         return;
       }
 
-      asking.add(key);
+      const mine = Symbol(key);
+      const isNewest = () => asking.get(key) === mine;
+      asking.set(key, mine);
 
       yield* readSkills(ask).pipe(
         Effect.flatMap((read) =>
           stored(() => {
-            if (isKept()) {
+            if (isNewest() && isKept()) {
               keepSkills(kv, name, { read, rev, now: now() });
             }
           })
         ),
         Effect.ensuring(
           Effect.sync(() => {
-            asking.delete(key);
+            if (isNewest()) {
+              asking.delete(key);
+            }
           })
         )
       );
     });
 };
 
+/** How long the reply to a request to link waits for the new list, which the page reads next. */
+export const LIST_WAIT_MS = 3000;
+
+const Linked = Schema.fromJsonString(LinkTold);
+
+const NO_REPLIES = new Set([502, 504]);
+
+const mayHaveNewList = ({ body, status }: Reply) =>
+  status === LIST_GONE ||
+  NO_REPLIES.has(status) ||
+  Option.exists(
+    Schema.decodeUnknownOption(Linked)(body),
+    ({ skills }) => skills > 0
+  );
+
+/**
+ * The reply of `linking`, a request to link skills, after `list` asked the machine for its new list
+ * where it may have one: it linked some, its list was another than the person saw, or no answer came.
+ * That goes on by itself where it takes longer than `LIST_WAIT_MS`.
+ */
+export const withListAfter = <E, R, R2>(
+  linking: Effect.Effect<Reply, E, R>,
+  list: Effect.Effect<void, never, R2>
+) =>
+  Effect.gen(function* () {
+    const reply = yield* linking;
+
+    if (mayHaveNewList(reply)) {
+      const asking = yield* Effect.forkDetach(list);
+      yield* Effect.timeoutOption(Fiber.join(asking), LIST_WAIT_MS);
+    }
+
+    return reply;
+  });
+
 /** What of a machine the read of its skills needs. */
 export type Telling = Pick<Machine, "name" | "skills" | "spoke">;
+
+const isNewer = (list: SkillsList | null, readAt: string) =>
+  list !== null && Date.parse(list.readAt) > Date.parse(readAt);
 
 const stateOf = ({ list, tried }: Kept, { skills, spoke }: Telling) => {
   if (skills === undefined) {
     return "untold";
   }
 
-  if (list?.rev === skills.rev) {
+  if (
+    list?.rev === skills.rev ||
+    (tried === null && isNewer(list, skills.readAt))
+  ) {
     return "current";
   }
 
@@ -398,7 +455,7 @@ const listingOf = (kv: Pick<Kv, "get">, machine: Telling) => {
   const state = stateOf(kept, machine);
 
   const list =
-    state === "current" && kept.list !== null && machine.skills !== undefined
+    kept.list !== null && kept.list.rev === machine.skills?.rev
       ? { ...kept.list, readAt: machine.skills.readAt }
       : kept.list;
 
@@ -418,7 +475,8 @@ export const isSkillsOf = (pathname: string) => PATH.test(pathname);
 /**
  * The reply to a signed-in `GET /api/machines/<name>/skills`: the list the hub keeps of that machine,
  * and those of the others without what their skills are for. `state` is `current` where the machine
- * last said that this is its list, and the list then has the time the machine last said so. It is `asking` until the first try, `untold`
+ * last said that this is its list, and the list then has the time the machine last said so, or where the
+ * hub read the list after that, as it does once somebody linked skills. It is `asking` until the first try, `untold`
  * where the machine does not say what it has, as one that is off may not, `untrusted` where it takes
  * no request from this hub, and else why the last try gave none. `list` is then the one before, or
  * null. It asks no machine, so it answers for one that is off.
