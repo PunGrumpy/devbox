@@ -231,9 +231,10 @@ const UNFIT = {
  * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
  * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
  * add what another machine has, read a run's log or the Board, back up what agents remember, look at
- * what can be cleared, list it and clear what of it a person picked, list the skills, and leave. One run at a time: a
- * second while one goes is refused. One that was taken goes to its end, though the socket it came over
- * drops. For as long as the scope lasts, the machine also looks by itself, as `looksHere` says.
+ * what can be cleared, list it and clear what of it a person picked, list the skills, and leave. One
+ * run at a time: a second while one goes is refused. One that was taken goes to its end, though the
+ * socket it came over drops. For as long as the scope lasts, the machine also looks by itself, as
+ * `looksHere` says.
  */
 export const actionsHere = ({
   cleanReader,

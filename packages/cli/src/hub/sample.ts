@@ -486,11 +486,11 @@ export const dropSent = (kv: Kv, name: string) => {
 };
 
 /**
- * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its
- * samples, its month, its outages and since when it was watched, so its bars, charts, notices and
- * outages go with it, its inventory, its workspace's half, the list of its skills, and last what the hub remembers of it, so
- * it leaves the page once nothing else of it is left. Forgetting a machine the hub never knew
- * changes nothing.
+ * Forgets the machine `name`: its join tokens and codes, so its socket cannot come back, its samples,
+ * its month, its outages and since when it was watched, so its bars, charts, notices and outages go
+ * with it, its inventory, its workspace's half, the list of its skills, and last what the hub
+ * remembers of it, so it leaves the page once nothing else of it is left. Forgetting a machine the
+ * hub never knew changes nothing.
  */
 export const forget = (kv: Kv, name: string) => {
   revoke(kv, name);
