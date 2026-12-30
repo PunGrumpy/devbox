@@ -562,6 +562,10 @@
       }
     }
 
+    .factory-words {
+      min-height: 0;
+    }
+
     .factory-card:not([data-quiet]) {
       flex-direction: row;
       gap: 3rem;
@@ -720,6 +724,25 @@
         width: 2.75rem;
         height: 2.75rem;
       }
+    }
+  }
+
+  /* The one line of the tour, over the tools where there is no room beside them. */
+  .factory-told {
+    position: absolute;
+    bottom: 1rem;
+    left: 50%;
+    z-index: 3;
+    max-width: calc(100% - 2 * var(--page-x));
+    padding: 0.5rem 1rem;
+    color: var(--page);
+    background: var(--fg);
+    border-radius: 999px;
+    translate: -50%;
+    animation: factory-says var(--speed-enter) var(--ease-out) backwards;
+
+    @container (width < 40rem) {
+      bottom: 5rem;
     }
   }
 

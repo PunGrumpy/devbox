@@ -1,3 +1,5 @@
+import { needsYou } from "@/lib/agents";
+import { countText } from "@/lib/count";
 import type { Piece, WorkFilter } from "@/lib/factory";
 import type { Machine } from "@/lib/machines";
 import { STATION_LABEL } from "@/lib/stations";
@@ -56,6 +58,52 @@ export const piecesAt = (
   pieces.filter((piece) =>
     machine === null ? piece.at === at : piece.machine === machine
   );
+
+const many = (count: number, one: string) =>
+  count === 1 ? `1 ${one}` : `${countText(count)} ${one}s`;
+
+const saidAt = (at: Station | null, count: number, needs: number) => {
+  if (at === null || at === "agent") {
+    return needs === 0
+      ? `${many(count, "piece")} of work.`
+      : `${many(count, "piece")} of work, and ${countText(needs)} ${needs === 1 ? "needs" : "need"} you.`;
+  }
+
+  if (at === "board") {
+    return `${many(count, "task")} to pick up.`;
+  }
+
+  return at === "merged"
+    ? `${countText(count)} came in.`
+    : `${countText(count)} ${count === 1 ? "waits" : "wait"} here.`;
+};
+
+/** A place that a tour of the floor stops at, and what there is to say of it. */
+export interface TourStop extends FloorPlace {
+  readonly says: string;
+}
+
+/** Where a tour of `places` goes: to each that has work, in their order. */
+export const tourOf = (
+  places: readonly FloorPlace[],
+  pieces: readonly Piece[]
+) =>
+  places.flatMap((place) => {
+    const own = piecesAt(place, pieces);
+
+    const needs = own.filter(
+      (piece) => piece.kind === "agent" && needsYou(piece.agent)
+    ).length;
+
+    return own.length === 0
+      ? []
+      : [
+          {
+            ...place,
+            says: `${place.name}. ${saidAt(place.at, own.length, needs)}`,
+          } satisfies TourStop,
+        ];
+  });
 
 /** The place before `place` and the one after it, round the floor, or null where it is not on it. */
 export const besidePlace = (place: FloorPlace, all: readonly FloorPlace[]) => {

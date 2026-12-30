@@ -280,10 +280,11 @@ describe("the floor's own tools", () => {
       ["Hide labels", "L"],
       ["Pause", "P"],
       ["Full screen", "W"],
+      ["Take a tour", "T"],
     ]);
     canFillScreen(false);
     await leave();
-    await showOpen();
+    await showOpen([atWork("edge-1", [thread("1")])]);
     expect(tools()).toEqual([
       ["Hide labels", "L"],
       ["Pause", "P"],
@@ -317,6 +318,69 @@ describe("the floor's own tools", () => {
     expect(light).toHaveBeenLastCalledWith(
       expect.objectContaining({ isStill: false })
     );
+  });
+});
+
+const told = () => find(".factory-told")?.textContent;
+
+const stays = async () => {
+  await settledStep(() => {
+    jest.advanceTimersByTime(5500);
+  });
+};
+
+describe("the tour of the floor", () => {
+  test("goes from place to place with one line for each, round and round, and rides though a key started it", async () => {
+    await showOpen();
+
+    const look = spyOn(openWorld(), "look");
+    const cut = spyOn(openWorld(), "cut");
+
+    jest.useFakeTimers();
+    followInput();
+    await key("t");
+    expect(told()).toBe("edge-1. 4 pieces of work, and 2 need you.");
+    expect(look).toHaveBeenLastCalledWith({
+      id: "machine:edge-1",
+      kind: "place",
+    });
+    await stays();
+    expect(told()).toStartWith("Pull request.");
+    await stays();
+    expect(told()).toStartWith("edge-1.");
+    expect(cut).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["press", new Event("pointerdown", { bubbles: true })],
+    ["key", new KeyboardEvent("keydown", { bubbles: true, key: "x" })],
+    ["turn of the wheel", new Event("wheel", { bubbles: true })],
+  ])(
+    "ends at a %s where it is, which is a place with an address",
+    async (_, event) => {
+      await showOpen();
+
+      const look = spyOn(openWorld(), "look");
+
+      await press("Take a tour");
+      expect(told()).toBeDefined();
+      await settledStep(() => {
+        document.body.dispatchEvent(event);
+      });
+      await settledStep();
+      expect(told()).toBeUndefined();
+      expect(location.hash).toBe("#/agents?machine=edge-1");
+      expect(look).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  test("ends by its own key and does not start again", async () => {
+    await showOpen();
+    await key("t");
+    await key("t");
+    await settledStep();
+    expect(told()).toBeUndefined();
+    expect(location.hash).toBe("#/agents?machine=edge-1");
   });
 });
 

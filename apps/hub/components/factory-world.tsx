@@ -8,7 +8,9 @@ import { FloorTools, useFloorChoices } from "@/components/factory-tools";
 import { useFullScreen } from "@/components/use-full-screen";
 import { useLit } from "@/components/use-lit";
 import { useLook } from "@/components/use-look";
+import { usePageKeys } from "@/components/use-page-keys";
 import { useSame } from "@/components/use-same";
+import { useTour } from "@/components/use-tour";
 import { useWorld } from "@/components/use-world";
 import type { OpenIn } from "@/components/use-world";
 import type { WorldCode } from "@/components/world-parts";
@@ -18,8 +20,14 @@ import { needsYou } from "@/lib/agents";
 import { accountSays, pieceState, pieceTitle } from "@/lib/factory";
 import type { Piece, WorkFilter } from "@/lib/factory";
 import { choicesOf } from "@/lib/factory-look";
-import { MACHINE, piecesAt, placeIn, placesOn } from "@/lib/factory-places";
-import type { FloorPlace } from "@/lib/factory-places";
+import {
+  MACHINE,
+  piecesAt,
+  placeIn,
+  placesOn,
+  tourOf,
+} from "@/lib/factory-places";
+import type { FloorPlace, TourStop } from "@/lib/factory-places";
 import type { Machine } from "@/lib/machines";
 import type { Target } from "@/world/engine/sight";
 import { sceneOf } from "@/world/scene";
@@ -250,6 +258,64 @@ const targetOf = (picked: Piece | undefined, filter: WorkFilter) => {
   return id === undefined ? null : ({ id, kind: "place" } satisfies Target);
 };
 
+const Told = ({ says }: { says: string | null }) =>
+  says === null ? null : (
+    <p className="factory-told text-xs" key={says}>
+      {says}
+    </p>
+  );
+
+const useFloorTour = ({
+  filter,
+  hasBoard,
+  machines,
+  pieces,
+}: Pick<FactoryWorldProps, "filter" | "hasBoard" | "machines" | "pieces">) => {
+  const { FACTORY_KEYS, router } = hub();
+
+  const stops = useMemo(
+    () => tourOf(placesOn(machines, hasBoard), pieces),
+    [hasBoard, machines, pieces]
+  );
+
+  const here = placeIn(filter)?.id;
+  const [left, setLeft] = useState<{ at: TourStop; was?: string } | null>(null);
+
+  if (left !== null && left.was !== here) {
+    setLeft(null);
+  }
+
+  const tour = useTour({
+    stops,
+    from: stops.find(({ id }) => id === here),
+    key: FACTORY_KEYS.tour,
+    onEnd: (stop) => {
+      const { at, machine } = stop;
+
+      setLeft(stop.id === here ? null : { at: stop, was: here });
+      router.navigate({ machine, at: at ?? undefined, kind: "agents" });
+    },
+  });
+
+  usePageKeys((key) => (key === FACTORY_KEYS.tour ? tour.toggle : null));
+
+  const stop = tour.stop ?? left?.at;
+
+  return {
+    isTouring: tour.stop !== null,
+    says: tour.stop?.says ?? null,
+    seen:
+      stop === undefined
+        ? filter
+        : { at: stop.at, machine: stop.machine, status: null },
+    toggle: tour.toggle,
+    visit:
+      stop === undefined
+        ? null
+        : ({ id: stop.id, kind: "place" } satisfies Target),
+  };
+};
+
 interface FactoryWorldProps {
   accounts: readonly FleetAccount[];
   /** The piece the card is about, or the one a person picked. */
@@ -322,7 +388,11 @@ const FactoryWorld = ({
     [current]
   );
 
-  const target = useSame(visit ?? targetOf(byKey.get(picked ?? ""), filter));
+  const tour = useFloorTour({ filter, hasBoard, machines, pieces });
+
+  const target = useSame(
+    tour.visit ?? visit ?? targetOf(byKey.get(picked ?? ""), filter)
+  );
 
   const goTo = useCallback(
     (next: Target | null) => {
@@ -350,7 +420,17 @@ const FactoryWorld = ({
   useWorld(
     holder,
     open,
-    { choices, lit, marked, outlined, pieces, readAt, scene, target },
+    {
+      choices,
+      lit,
+      marked,
+      outlined,
+      pieces,
+      readAt,
+      scene,
+      target,
+      isTouring: tour.isTouring,
+    },
     {
       onFail,
       onReady,
@@ -376,7 +456,7 @@ const FactoryWorld = ({
     >
       <Names
         accounts={accounts}
-        filter={filter}
+        filter={tour.seen}
         hasBoard={hasBoard}
         machines={machines}
         now={now}
@@ -386,6 +466,7 @@ const FactoryWorld = ({
         pieces={pieces}
       />
       <Tag piece={byKey.get(tagged ?? "")} />
+      <Told says={tour.says} />
       {isFull ? (
         <button className="factory-out text-xs" onClick={toggle} type="button">
           Leave full screen
@@ -394,7 +475,9 @@ const FactoryWorld = ({
         <FloorTools
           canFill={canFill}
           isStill={lit.isStill && !lit.glides}
+          isTouring={tour.isTouring}
           onFill={toggle}
+          onTour={onAsk === null ? tour.toggle : null}
         />
       )}
     </div>

@@ -29,4 +29,5 @@ export const FACTORY_KEYS = {
   pause: "p",
   previous: "k",
   screen: "w",
+  tour: "t",
 } as const;

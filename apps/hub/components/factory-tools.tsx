@@ -72,12 +72,15 @@ interface FloorToolsProps {
   canFill: boolean;
   /** Whether a person who wants less motion has it still already, so that there is nothing to pause. */
   isStill: boolean;
+  isTouring: boolean;
   onFill: () => void;
+  /** Starts the tour or ends it, or null where there are not two places to go to. */
+  onTour: (() => void) | null;
 }
 
 /** The floor's own tools, in one line at its foot. One that cannot work here is not there. */
 export const FloorTools = memo(
-  ({ canFill, isStill, onFill }: FloorToolsProps) => {
+  ({ canFill, isStill, isTouring, onFill, onTour }: FloorToolsProps) => {
     const { FACTORY_KEYS } = hub();
     const { hasLabels, isPaused } = useFloorChoices();
 
@@ -115,6 +118,17 @@ export const FloorTools = memo(
               shortcut={FACTORY_KEYS.screen}
             />
           ) : null}
+          {onTour === null ? null : (
+            <span className="contents" data-tour="">
+              <Tool
+                glyph="tour"
+                isOn={isTouring}
+                label={isTouring ? "End the tour" : "Take a tour"}
+                onPress={onTour}
+                shortcut={FACTORY_KEYS.tour}
+              />
+            </span>
+          )}
         </div>
         <output className="text-muted text-xs">
           {isPaused && !isStill ? "Paused" : null}
