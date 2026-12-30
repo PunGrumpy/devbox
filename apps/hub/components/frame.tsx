@@ -32,15 +32,6 @@ export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-
 
 export const PANEL = "edge rounded-panel min-w-0";
 
-/**
- * A row of Home and of Needs a look: what it names, what it says, its figures or since when, and a
- * menu at its end as wide as the menu's button, so the figures of every row end on one line. What it
- * names is as wide in every row, so what they say starts on one line too, and that keeps 12rem, room
- * for a button: the figures take a second line before it gives that up.
- */
-export const ROW_GRID =
-  "rounded-panel grid min-w-0 gap-x-6 gap-y-2 px-3 py-3 text-sm leading-normal @4xl:grid-cols-[14rem_minmax(12rem,1fr)_auto_1.8rem] @5xl:grid-cols-[17rem_minmax(12rem,1fr)_auto_1.8rem]";
-
 /** A link that takes a press anywhere on the `relative` box around it. */
 export const WHOLE_LINK =
   "outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";

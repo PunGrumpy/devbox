@@ -26,6 +26,7 @@ The hub is for people who run servers. A page that says something is wrong and l
 - **A list has two bars over it and no third.** The page's own has its name, and the list's has the tabs that filter it, or how many it holds, with the search, the sort and the page's button at the right. Both stay while the list scrolls. The search is its glyph alone until a person goes to it, and stays open while it holds words.
 - **A list to act on is rows on one line, in groups.** Needs a look, Backups, Releases and Activity have no column heads. A group's head names what its rows have in common, counts them and stays under the bars while they scroll. A row is 44 px: a mark, its name, how it stands in words, then its one button, its date and its menu, each in the same place in every row. What does not fit is cut and shows whole in a tooltip. On a phone a row is two lines, and its button has a line of its own.
 - **A table is for facts that are compared down a column.** It keeps its heads, and its rows are 44 px on one line too. Machines, Projects, Databases and Domains are tables. What a row says of itself stands beside its name while there is room.
+- **Home has two sides.** The left one, of 336 px, has the first things that need a look, the worst first, and the figures of the fleet. The right one has a card for each machine, those that need a look first. A card says one thing: the worst that is wrong, or else what the machine did last. On a phone the left side comes first.
 - **`J` and `K` go from row to row** in every list, from anywhere on its page, and nothing moves for it but the focus. A row that leaves hands its focus to the one that takes its place.
 - **Two ways lead from one thing to the next.** The `Switcher` after a name in the top bar lists the others with how each stands. The bar under it says how this one stands and what it is, and has Previous and Next at the right. All of them keep the place.
 - **Each place and each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
@@ -58,7 +59,6 @@ Use the part before you draw one.
 | A menu of your own | `MoreMenu` | `more-menu.tsx` |
 | The question before an act | `Ask` | `actions.tsx` |
 | A button that waits for its answer | `BusyLabel` | `frame.tsx` |
-| Rows under a title and a count | `Band`, with `ROW_GRID` for each row | `band.tsx`, `frame.tsx` |
 | The first rows of a long list, and the button for the rest | `useFirstRows` with `ShowAll`, or `ShowAllRow` in a `SettingCard` | `show-all.tsx` |
 | How one thing stands, and what each of its places shows | `PlaceTop`, with a `PlacePanel` for each | `place-top.tsx` |
 | The places themselves, with their icons and marks | `placesOf` | `places.ts` |
