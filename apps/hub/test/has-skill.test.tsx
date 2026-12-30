@@ -17,6 +17,7 @@ const REV = "a1b2c3d4e5f6";
 const NEXT = "b1b2c3d4e5f6";
 
 await hasPart.ask();
+
 await skillPart().ask();
 
 let answer: SkillsAnswer | null = null;
