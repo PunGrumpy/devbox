@@ -85,7 +85,6 @@ const Harness = ({ fleet, ticked }: HarnessProps) => {
         onToggle={(ref) => {
           setChosen((was) => toggledRef(was, ref));
         }}
-        started={[]}
       />
       <output>{chosen.join(" ")}</output>
     </form>

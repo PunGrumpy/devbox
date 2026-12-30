@@ -570,6 +570,7 @@ export const MachineView = ({
             hub={hub}
             hubKey={hubKey}
             machine={machine}
+            now={now}
             setup={setup}
           />
         </UsersTab>

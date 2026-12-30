@@ -163,7 +163,7 @@ export const POPUP_SURFACE =
   "edge rounded-panel text-fg border border-line transition-opacity duration-(--speed-pop) ease-(--ease-open) [--fill:var(--surface)] data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:opacity-0";
 
 /** A list that pops from a trigger, as the house select and a machine's menu draw it. */
-export const POPUP = `${POPUP_SURFACE} max-h-[min(24rem,var(--available-height))] pointer-coarse:max-h-[min(32rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;
+export const POPUP = `${POPUP_SURFACE} max-h-[min(25rem,var(--available-height))] pointer-coarse:max-h-[min(32rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;
 
 /** One row of a `POPUP` list, taller for a finger. */
 export const POPUP_ITEM =
