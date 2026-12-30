@@ -42,7 +42,8 @@ export const plainLine = (text: string) =>
 
 const NAMELESS = "A name that cannot be shown";
 
-const titleOf = (name: string) => {
+/** A skill's name as the page writes it, whatever a folder is called. */
+export const titleOf = (name: string) => {
   const title = plainLine(name);
 
   return title.replaceAll(UNSEEN, "").trim() === "" ? NAMELESS : title;
@@ -354,6 +355,12 @@ export const skillsFound = (
       has[filter](skill) && words.every((word) => skill.words.includes(word))
   );
 };
+
+/** What the act is called that takes off a skill devbox put there, which may be its whole repo. */
+export const offWords = (ref: SkillRef | null) =>
+  ref !== null && skillOf(ref) === null
+    ? `Take every skill in ${repoOf(ref)} off…`
+    : "Take it off…";
 
 const NAMED = 3;
 

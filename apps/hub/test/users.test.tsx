@@ -325,13 +325,13 @@ describe("the Users tab of a live page", () => {
     expect(agents()?.closest("[hidden]")).toBeNull();
   });
 
-  test("goes back to the user it last showed from any other tab", async () => {
+  test("goes back to the user it last showed from any other place", async () => {
     await show("#/machines/box-1/users?user=mint", [box()]);
     await show("#/machines/box-1/activity", [box()]);
 
     expect(
       document
-        .querySelector<HTMLElement>("[role=tab][data-tab=users]")
+        .querySelector<HTMLElement>('.side a[href*="/users"]')
         ?.getAttribute("href")
     ).toBe("#/machines/box-1/users?user=mint");
   });

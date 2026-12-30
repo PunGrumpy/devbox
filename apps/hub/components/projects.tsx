@@ -28,7 +28,6 @@ import {
   useProjectActs,
 } from "@/components/project-acts";
 import { ProjectForm } from "@/components/project-form";
-import { ProjectHead } from "@/components/project-frame";
 import { FleetReleases } from "@/components/releases";
 import { RoleNote } from "@/components/role";
 import { StandingText } from "@/components/standing";
@@ -427,14 +426,6 @@ interface ProjectsProps {
   state: ProjectsState;
 }
 
-const Named = ({ route }: Pick<ProjectsProps, "route">) =>
-  route.kind === "project" ? (
-    <ProjectHead
-      mark={<ProjectMark className="size-5" project={route} />}
-      name={route.name}
-    />
-  ) : null;
-
 /**
  * What the hub deploys: every project in one table flush to the page, the one the address names, or
  * the releases or the domains of them all. A hub that has no projects at all says so here and offers no way in elsewhere.
@@ -449,30 +440,21 @@ export const Projects = ({
 }: ProjectsProps) => {
   if (phase === "absent") {
     return (
-      <>
-        <Named route={route} />
-        <EmptyCard>
-          Only a hub on Cloudflare deploys projects, and this one runs on a
-          machine.{" "}
-          <DocsLink to="cloudflare.md#run-the-hub-on-cloudflare-workers">
-            Run the hub on Cloudflare
-          </DocsLink>
-        </EmptyCard>
-      </>
+      <EmptyCard>
+        Only a hub on Cloudflare deploys projects, and this one runs on a
+        machine.{" "}
+        <DocsLink to="cloudflare.md#run-the-hub-on-cloudflare-workers">
+          Run the hub on Cloudflare
+        </DocsLink>
+      </EmptyCard>
     );
   }
 
   if (projects === null) {
     return phase === "failed" ? (
-      <>
-        <Named route={route} />
-        <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
-      </>
+      <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
     ) : (
-      <Coming
-        title={route.kind === "project" ? route.name : undefined}
-        what="its projects"
-      />
+      <Coming what="its projects" />
     );
   }
 

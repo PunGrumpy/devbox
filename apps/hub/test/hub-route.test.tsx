@@ -65,13 +65,13 @@ describe("a machine's address", () => {
 });
 
 describe("an old Activity address that names a machine", () => {
-  test("opens that machine's Activity tab, with the machine in the top bar", () => {
+  test("opens that machine's Activity, with the machine in the top bar", () => {
     const html = at("#/activity?machine=edge-7&status=failed");
 
     expect(headings(html)).toContain("edge-7");
-    expect(textsOf(html, '[role=tab][aria-selected="true"]')).toEqual([
-      "Activity",
-    ]);
+    expect(
+      textsOf(html, '[data-level="places"] [aria-current="page"]')
+    ).toEqual(["Activity"]);
     expect(
       textsOf(html, 'nav[aria-label="Breadcrumb"] [aria-current="page"]')
     ).toEqual(["edge-7"]);
@@ -156,7 +156,7 @@ describe("every page", () => {
 
     const bar = html.slice(
       html.indexOf('aria-label="Breadcrumb"'),
-      html.indexOf("<h1")
+      html.indexOf("page-top")
     );
 
     expect(bar.indexOf('aria-label="Refresh"')).toBeGreaterThan(-1);

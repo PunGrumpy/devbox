@@ -1,5 +1,8 @@
+import { databaseNamed } from "@/lib/databases";
+import type { FleetDatabase } from "@/lib/databases";
 import type { Machine } from "@/lib/machines";
 import { entryName } from "@/lib/market-ids";
+import { isProject } from "@/lib/projects";
 import type { ProjectName } from "@/lib/projects";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { DotfilesPart, Route } from "@/lib/route";
@@ -12,6 +15,7 @@ export interface Step {
   label: string;
   /** What the step names, where that is one thing with a mark of its own. */
   subject?: Subject;
+  /** Set on the page's one title. A thing the hub does not know has none here, since its page says so. */
   title?: boolean;
 }
 
@@ -27,6 +31,7 @@ const machineSteps = (name: string, viewing: Machine | null) =>
       href: null,
       label: viewing?.name ?? name,
       subject: { kind: "machine", machine: viewing },
+      title: viewing !== null,
     },
   ] satisfies Step[];
 
@@ -52,6 +57,31 @@ const DATABASES_STEP = {
   href: hrefOf({ kind: "databases" }),
   label: "Databases",
 } satisfies Step;
+
+const databaseSteps = (
+  route: Pick<FleetDatabase, "machine" | "name">,
+  known: Known
+) =>
+  [
+    DATABASES_STEP,
+    {
+      href: null,
+      label: route.name,
+      subject: databaseSubject(known, route),
+      title: databaseNamed(known.machines, route) !== null,
+    },
+  ] satisfies Step[];
+
+const projectSteps = (route: ProjectName, known: Known) =>
+  [
+    PROJECTS_STEP,
+    {
+      href: null,
+      label: route.name,
+      subject: projectSubject(known, route),
+      title: known.projects?.some((each) => isProject(each, route)) ?? true,
+    },
+  ] satisfies Step[];
 
 const SETUPS_STEP = {
   href: hrefOf({ kind: "setups" }),
@@ -163,14 +193,7 @@ export const stepsOf = (
     }
 
     case "database": {
-      return [
-        DATABASES_STEP,
-        {
-          href: null,
-          label: route.name,
-          subject: databaseSubject(known, route),
-        },
-      ] satisfies Step[];
+      return databaseSteps(route, known);
     }
 
     case "database-form": {
@@ -202,14 +225,7 @@ export const stepsOf = (
     }
 
     case "project": {
-      return [
-        PROJECTS_STEP,
-        {
-          href: null,
-          label: route.name,
-          subject: projectSubject(known, route),
-        },
-      ] satisfies Step[];
+      return projectSteps(route, known);
     }
 
     case "project-form": {

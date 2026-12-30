@@ -6,6 +6,7 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { CloseIcon } from "@/components/icons";
 import { Clipped } from "@/components/popover";
+import { isByKey } from "@/lib/by-key";
 import { settled, usePressBeside } from "@/lib/dialog";
 import { focusPage, isFocusLost } from "@/lib/page-focus";
 
@@ -20,6 +21,8 @@ interface DotDialogProps extends PropsWithChildren {
   /** Set for a title that is a path. */
   isPath?: boolean;
   onClose: () => void;
+  /** Set for a title by other people, which shows in full however long it is. */
+  isWhole?: boolean;
   /** Whether a press beside it leaves it open, where that would lose something. */
   staysBeside?: boolean;
   title: string;
@@ -36,6 +39,7 @@ export const DotDialog = ({
   foot,
   isHeld = false,
   isPath = false,
+  isWhole = false,
   isWide = false,
   onClose,
   staysBeside = false,
@@ -51,6 +55,7 @@ export const DotDialog = ({
 
     if (panel?.open === false) {
       before.current = document.activeElement;
+      panel.toggleAttribute("data-still", isByKey());
       panel.showModal();
     }
 
@@ -80,6 +85,7 @@ export const DotDialog = ({
     }
 
     isLeaving.current = true;
+    panel.toggleAttribute("data-still", isByKey());
     panel.close();
     await settled(panel);
     isLeaving.current = false;
@@ -117,12 +123,14 @@ export const DotDialog = ({
       tabIndex={-1}
     >
       <div className="dot-dialog-body flex min-h-0 flex-col">
-        <header className="flex shrink-0 items-center gap-3 py-2 pr-2 pl-4">
+        <header
+          className={`flex shrink-0 gap-3 py-2 pr-2 pl-4 ${isWhole ? "items-start" : "items-center"}`}
+        >
           <h2
-            className={`min-w-0 text-sm ${isPath ? "font-mono" : "font-heading"}`}
+            className={`min-w-0 text-sm ${isPath ? "font-mono" : "font-heading"} ${isWhole ? "max-h-[30dvh] overflow-y-auto overscroll-contain py-2 leading-6 wrap-anywhere" : ""}`}
             id={id}
           >
-            <Clipped>{title}</Clipped>
+            {isWhole ? <bdi>{title}</bdi> : <Clipped>{title}</Clipped>}
           </h2>
           {beside}
           <button
