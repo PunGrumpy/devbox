@@ -83,7 +83,12 @@ import { madeInvitesStore } from "@/lib/made-invites";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
-import { noteMachine } from "@/lib/page-focus";
+import {
+  focusLinkTo,
+  goneFocus,
+  isFocusFree,
+  noteMachine,
+} from "@/lib/page-focus";
 import { refreshParts } from "@/lib/part-refresh";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
@@ -339,6 +344,7 @@ const isSamePage = (left: Route, route: Route) => {
 
 const usePlaceOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
+  const followed = useRef(new Map<string, string>());
 
   useLayoutEffect(() => {
     const left = last.current;
@@ -346,7 +352,13 @@ const usePlaceOnRoute = (route: Route) => {
     noteMachine(route.kind === "machine" ? route.name : null);
 
     if (left !== null && isSamePage(left, route)) {
-      return;
+      return () => null;
+    }
+
+    const link = goneFocus()?.getAttribute("href") ?? null;
+
+    if (left !== null && link !== null) {
+      followed.current.set(hrefOf(left), link);
     }
 
     const row =
@@ -360,13 +372,22 @@ const usePlaceOnRoute = (route: Route) => {
       row.scrollIntoView({ block: "center" });
     }
 
-    if (left !== null && document.activeElement === document.body) {
-      const place =
-        row?.querySelector("a") ??
-        document.querySelector<HTMLElement>(`#${CONTENT}`);
-
-      place?.focus({ preventScroll: true });
+    if (left === null || !isFocusFree()) {
+      return () => null;
     }
+
+    const place = row?.querySelector("a") ?? null;
+    const back = followed.current.get(hrefOf(route));
+
+    if (place === null && back !== undefined) {
+      return focusLinkTo(back);
+    }
+
+    const content = document.querySelector<HTMLElement>(`#${CONTENT}`);
+
+    (place ?? content)?.focus({ preventScroll: true });
+
+    return () => null;
   }, [route]);
 };
 

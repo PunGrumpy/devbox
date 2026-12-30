@@ -51,6 +51,8 @@ export const leftMachine = () => left;
 
 const SETTLED_MS = 100;
 
+const DRAWN_MS = 1000;
+
 const isGone = (element: Element) =>
   !element.isConnected || element.closest("[hidden]") !== null;
 
@@ -144,6 +146,51 @@ export const keepFocus = () => {
 
   return () => {
     clearTimeout(soon);
+    watch.disconnect();
+  };
+};
+
+const linkTo = (href: string) =>
+  document.querySelector<HTMLElement>(`#content a[href="${CSS.escape(href)}"]`);
+
+/**
+ * Gives focus to the page, and to its link to `href` as soon as that is there: a long list draws the
+ * rows below the first screen a moment late. Nobody who has gone on meanwhile is moved. Returns how
+ * to stop.
+ */
+export const focusLinkTo = (href: string) => {
+  const found = linkTo(href);
+
+  if (found !== null) {
+    found.focus();
+
+    return () => null;
+  }
+
+  focusPage();
+
+  const watch = new MutationObserver(() => {
+    const link = linkTo(href);
+
+    if (link === null && isFocusFree()) {
+      return;
+    }
+
+    watch.disconnect();
+
+    if (isFocusFree()) {
+      link?.focus();
+    }
+  });
+
+  const late = setTimeout(() => {
+    watch.disconnect();
+  }, DRAWN_MS);
+
+  watch.observe(document.body, { childList: true, subtree: true });
+
+  return () => {
+    clearTimeout(late);
     watch.disconnect();
   };
 };

@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import type { Host } from "@/lib/machines";
+import type { Host, Machine } from "@/lib/machines";
 
+import { database, databaseMachine } from "./support/databases";
 import { loseFocus } from "./support/focus";
 import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
-import { step } from "./support/step";
+import { backedUp } from "./support/memory-hub";
+import { settle, step } from "./support/step";
 import { typeIn } from "./support/type-in";
 
 const { leave, show } = livePage(1280);
@@ -294,6 +296,27 @@ describe("the machine table", () => {
   });
 });
 
+const many = Array.from({ length: 80 }, (_, at) => backedUp(`node-${at}`));
+const stores = Array.from({ length: 80 }, (_, at) => database(`store-${at}`));
+
+const leaveByLast = async (from: string, machines: readonly Machine[]) => {
+  await show(from, machines);
+  await settle();
+
+  const link = [...document.querySelectorAll<HTMLElement>("#content td a")].at(
+    -1
+  );
+
+  const href = link?.getAttribute("href") ?? "";
+
+  await step(() => {
+    link?.focus();
+  });
+  await show(href, machines);
+
+  return href;
+};
+
 describe("a page that opens", () => {
   test("takes the focus its last page lost, and Back returns it to the row it left", async () => {
     await show("#/machines", fleet);
@@ -305,6 +328,34 @@ describe("a page that opens", () => {
 
     await show("#/machines", fleet);
     expect(document.activeElement).toBe(row("edge-7"));
+  });
+
+  test.each([
+    ["#/backups", "a machine", many],
+    ["#/databases", "a database", [databaseMachine("edge-7", stores)]],
+  ])(
+    "gives the focus back on %s to the link to %s it was left by, a late row's too",
+    async (from, _, machines) => {
+      const href = await leaveByLast(from, machines);
+
+      expect(document.activeElement?.id).toBe("content");
+      await show(from, machines);
+      await settle();
+      expect(document.activeElement?.getAttribute("href")).toBe(href);
+    }
+  );
+
+  test("moves nobody who goes on before a late row is there", async () => {
+    await leaveByLast("#/backups", many);
+    await show("#/backups", many);
+
+    const home = document.querySelector<HTMLElement>('aside a[href="#/"]');
+
+    await step(() => {
+      home?.focus();
+    });
+    await settle();
+    expect(document.activeElement).toBe(home);
   });
 
   test("leaves the focus on the sidebar's link that opened it", async () => {
