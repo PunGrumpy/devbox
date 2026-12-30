@@ -1,4 +1,4 @@
-import { DEEP, STEPS, treeIn, WALL } from "@/world/hq/floor";
+import { DEEP, STEPS, WALL } from "@/world/hq/floor";
 import type { Floor, Site } from "@/world/hq/floor";
 import { shifted } from "@/world/hq/kit";
 import type { HouseKit } from "@/world/hq/kit";
@@ -9,11 +9,22 @@ import { both, shade } from "@/world/town/ink";
 import { chance } from "@/world/town/kit";
 import type { Piece } from "@/world/town/kit";
 
-const BAY = { first: 0.4, pitch: 1.7, wide: 1.36 } as const;
+const BAY = { first: 0.4, high: 0.72, pitch: 1.9, wide: 1.4 } as const;
 const PANE = { from: 4, high: WALL.high - 1.45, low: 1.15, wide: 2.9 } as const;
+
+interface Space {
+  readonly from: number;
+  readonly to: number;
+}
+
+const SIDE = { from: DEEP + 0.16, to: -0.2 } satisfies Space;
+
+const LOW = 0.6;
+const { PI } = Math;
 
 const LIT = both(0xa6_d0_da, 0xff_d4_8c);
 const DARK = both(0x7c_aa_b8, 0x24_46_50);
+const SHADE = both(0x7c_b0_bc, 0xd8_94_50);
 const NIGHT = both(0xb8_dc_ec, 0x1c_38_56);
 const CITY = both(0x94_be_d0, 0x32_56_74);
 
@@ -32,12 +43,69 @@ const head = ({ m }: HouseKit, { main: { d, w } }: Site) => {
   });
 };
 
-const bay = ({ m }: HouseKit, isLit: boolean) => {
-  m.box([BAY.wide, 0.5, 0.06], isLit ? LIT : DARK, {
-    at: [0, DEEP + 0.62, 0.02],
+const somebody = ({ m }: HouseKit) => {
+  m.box([0.42, 0.2, 0.03], SHADE, { at: [0, -0.25, 0] });
+  m.cyl(0.21, 0.03, SHADE, {
+    at: [0, -0.14, 0],
+    sides: 14,
+    turn: [PI / 2, 0, 0],
+  });
+  m.cyl(0.18, 0.03, SHADE, {
+    at: [0, 0.07, 0],
+    sides: 14,
+    turn: [PI / 2, 0, 0],
+  });
+
+  for (const side of [-1, 1]) {
+    m.cyl(0.09, 0.2, SHADE, {
+      at: [side * 0.11, 0.24, 0],
+      end: 0.01,
+      sides: 4,
+      turn: [0, 0, -side * 0.25],
+    });
+  }
+};
+
+const boxes = ({ m }: HouseKit) => {
+  for (const [x, y, wide, high] of [
+    [-0.3, -0.2, 0.5, 0.3],
+    [0.24, -0.23, 0.42, 0.24],
+    [-0.22, 0.05, 0.34, 0.18],
+  ] as const) {
+    m.box([wide, high, 0.03], SHADE, { at: [x, y, 0] });
+  }
+};
+
+const bay = (
+  kit: HouseKit,
+  { at, isLit, room }: { at: number; isLit: boolean; room: Space }
+) => {
+  const { m } = kit;
+  const high = Math.min(BAY.high, room.to - room.from - 0.16);
+  const large = high / BAY.high;
+  const y = (room.from + room.to) / 2;
+
+  m.box([BAY.wide + 0.12, high + 0.12, 0.05], HOUSE.petrol, {
+    at: [0, y, 0.01],
+    bevel: 0.02,
+  });
+  m.box([BAY.wide, high, 0.06], isLit ? LIT : DARK, {
+    at: [0, y, 0.03],
     bevel: 0.02,
     glow: isLit ? 0.8 : 0.1,
   });
+
+  if (isLit) {
+    m.group(
+      {
+        at: [0, y - high / 2 + 0.35 * large, 0.065],
+        scale: [large, large, 1],
+      },
+      () => {
+        (at % 2 === 0 ? somebody : boxes)(kit);
+      }
+    );
+  }
 };
 
 const step = ({ m }: HouseKit, w: number, index: number) => {
@@ -132,25 +200,6 @@ const letters = (kit: HouseKit, site: Site, sign: string | null) => {
   });
 };
 
-const tree = ({ blot, m }: HouseKit) => {
-  blot([0, 0], [1.9, 1.9], 0.5);
-  m.cyl(0.52, 0.62, HOUSE.pot, { at: [0, 0.31, 0], end: 0.62, sides: 12 });
-  m.cyl(0.68, 0.12, HOUSE.cream, {
-    at: [0, 0.64, 0],
-    sides: 12,
-    top: HOUSE.bark,
-  });
-  m.cyl(0.12, 0.9, HOUSE.bark, { at: [0, 1.05, 0], end: 0.09, sides: 7 });
-
-  for (const [x, y, z, size, ink] of [
-    [0, 1.95, 0, 0.72, HOUSE.leaf],
-    [-0.42, 1.6, 0.22, 0.46, HOUSE.leafDark],
-    [0.4, 1.68, 0.2, 0.44, HOUSE.leafDark],
-  ] as const) {
-    m.ball(size, ink, { at: [x, y, z], isFlat: true, rings: 5, sides: 9 });
-  }
-};
-
 const baysAlong = (long: number) =>
   Array.from(
     { length: Math.floor((long - BAY.first * 2) / BAY.pitch) },
@@ -162,6 +211,7 @@ const baysAlong = (long: number) =>
 
 const sidesOf = ({ main, steps }: Site) => {
   const front = main.d + steps.count * STEPS.d;
+  const under = { from: SIDE.from, to: -STEPS.drop * steps.count - 0.13 };
 
   return [
     ...baysAlong(main.d).map(
@@ -169,7 +219,7 @@ const sidesOf = ({ main, steps }: Site) => {
         ({
           build: (kit) => {
             kit.facing([0.05, at], "left", () => {
-              bay(kit, isLit);
+              bay(kit, { isLit, at: index, room: SIDE });
             });
           },
           d: BAY.wide,
@@ -179,12 +229,12 @@ const sidesOf = ({ main, steps }: Site) => {
           z: at - BAY.wide / 2,
         }) satisfies Piece<HouseKit>
     ),
-    ...baysAlong(steps.w).map(
+    ...(under.to - under.from > LOW ? baysAlong(steps.w) : []).map(
       ({ at, isLit }, index) =>
         ({
           build: (kit) => {
             kit.facing([at, front], "front", () => {
-              bay(kit, isLit);
+              bay(kit, { isLit, at: index, room: under });
             });
           },
           d: 0.1,
@@ -250,7 +300,6 @@ const wallsOf = ({ main: { w } }: Site) => {
 /** The head of the tower that it all stands on: its floor, its steps, its wall and the sign on that. */
 export const towerPieces = ({ site }: Floor, sign: string | null) => {
   const { main } = site;
-  const [x, z] = treeIn(site);
   const [signX] = signIn(site);
 
   return [
@@ -274,16 +323,6 @@ export const towerPieces = ({ site }: Floor, sign: string | null) => {
       w: SIGN.wide,
       x: signX - SIGN.wide / 2,
       z: 0,
-    },
-    {
-      build: (kit) => {
-        shifted(kit, [x, 0, z], tree);
-      },
-      d: 1.4,
-      key: "tree",
-      w: 1.4,
-      x: x - 0.7,
-      z: z - 0.7,
     },
   ] satisfies readonly Piece<HouseKit>[];
 };

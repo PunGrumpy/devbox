@@ -239,6 +239,18 @@ describe("a page that watches its own frames", () => {
 });
 
 describe("a name on the sign of a stall", () => {
+  test("keeps both ends where no sign has room for all of it", () => {
+    const name = `runner-${"x".repeat(60)}-01.corp`;
+    const [first = "", last = "", ...more] = linesOf(name);
+
+    expect(more).toEqual([]);
+    expect(first).toStartWith("runner-x");
+    expect(first).toEndWith("…");
+    expect(last).toEndWith("x-01.corp");
+    expect(first.length).toBeLessThan(21);
+    expect(last.length).toBeLessThan(21);
+  });
+
   test("is in one line, or in two that lose no letter where it is long", () => {
     const names = [
       "edge-1",

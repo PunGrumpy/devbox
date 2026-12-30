@@ -4,13 +4,19 @@ import type { Town } from "@/world/town/plan";
 import { RUG } from "@/world/town/rug";
 
 /** How deep the head of the tower goes under its floor. */
-export const DEEP = -1.5;
+export const DEEP = -1.75;
 
 /** The wall at the back, with the windows in it, and what stands on it. */
 export const WALL = { d: 0.5, high: 3.1 } as const;
 
-/** The corner of one machine: every machine has the same room, whatever is on it. */
+/** The corner of a machine with somebody in it: every such machine has the same room. */
 export const SUITE = { d: 5.6, w: 5.4 } as const;
+
+/** The corner of a machine that nobody is at. */
+export const NOOK = { d: 2.35, w: 3 } as const;
+
+/** Where the corners at the wall begin, what is left before those at the front, and how deep a floor is at the least. */
+export const HALL = { back: 0.55, front: 1, least: 2.6 } as const;
 
 /** The goods lift in the back left corner, with the belt that work comes out on. */
 export const LIFT = {
@@ -35,8 +41,12 @@ export const STEPS = { beside: 2.6, d: 0.95, drop: 0.36, pair: 2.95 } as const;
 /** The landing pad, and how far its middle is from the right side and from the front of the floor. */
 export const PAD = { front: 1.9, r: 2.5, side: 2.45 } as const;
 
-/** Where the first row of corners begins, and how far one row is from the next. */
-export const ROWS = { apart: 2.8, back: 0.55, front: 1, side: 0.3 } as const;
+/** What people have at work anyhow, along the wall, by its middle. */
+export interface Thing {
+  readonly id: "coffee" | "copies" | "tree";
+  readonly x: number;
+  readonly z: number;
+}
 
 /** How large the floor is, and where its landmarks stand on it. */
 export interface Site {
@@ -44,9 +54,12 @@ export interface Site {
   readonly deep: number;
   readonly main: { readonly d: number; readonly w: number };
   readonly pad: { readonly x: number; readonly z: number };
+  /** How far to the right the pet is. */
+  readonly pet: number;
   readonly room: { readonly w: number; readonly x: number };
   /** The steps, by how wide they are and how many there are. */
   readonly steps: { readonly count: number; readonly w: number };
+  readonly things: readonly Thing[];
 }
 
 /** The middle of the table in the glass room. */
@@ -71,22 +84,25 @@ export const BENCH = [-0.32, 0.32, -0.96, 0.96].map(
 
 /** Where those stand who wait, and in the last place whoever failed. */
 export const FRONT = [
-  { x: 0.1, y: RUG, yaw: 0, z: 5.2 },
-  { x: 1.85, y: RUG, yaw: 0, z: 5 },
-  { x: -1.7, y: RUG, yaw: 0, z: 4.8 },
+  { x: -0.45, y: RUG, yaw: 0, z: 5.2 },
+  { x: -1.95, y: RUG, yaw: 0, z: 5 },
+  { x: 1.95, y: RUG, yaw: 0, z: 3.4 },
 ] as const satisfies readonly Pose[];
 
 /** How high a desk is before somebody who sits at it. */
 export const DESK = 0.76;
 
+const KINDS = ["free", "off", "open", "quiet"] as const;
+
 /** The corner of one machine, by the middle of its back. */
 export interface Suite extends Vec2At {
-  /** Whether the machine is off, or nobody has come yet. */
-  readonly kind: "free" | "off" | "open";
+  /** Whether somebody is there, nobody is, the machine is off, or nobody has come yet. */
+  readonly kind: (typeof KINDS)[number];
   readonly name: string;
 }
 
-interface Vec2At {
+/** A place on the floor. */
+export interface Vec2At {
   readonly x: number;
   readonly z: number;
 }
@@ -97,13 +113,9 @@ export interface Floor extends Town {
   readonly suites: readonly Suite[];
 }
 
-/** The tree in its pot, on the right side before the glass room. */
-export const treeIn = ({ main: { w } }: Site) =>
-  [w - 0.95, ROOM.z + ROOM.d + 1.05] satisfies Vec2;
-
 /** Where the pet of the house is, at the front in the middle, where nobody stands. */
-export const petIn = ({ main, pad, steps }: Site) =>
-  [(steps.w + pad.x - PAD.r) / 2, main.d - 0.9] satisfies Vec2;
+export const petIn = ({ main, pet }: Site) =>
+  [pet, main.d - 0.75] satisfies Vec2;
 
 /** Where the two of a machine rest, by which pair they are. */
 export const restsFor = ({ main, steps }: Site, pair: number) => {

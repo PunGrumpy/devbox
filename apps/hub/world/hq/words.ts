@@ -2,6 +2,8 @@
 export const WORDS = {
   /** Over the belt that work comes out on. */
   board: "Goods in",
+  /** Over the doors of the lift, as on any floor. */
+  floor: "12",
   /** Over the desk that nobody has yet. */
   free: "Free desk",
   house: "devbox HQ",
