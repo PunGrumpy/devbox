@@ -1,10 +1,11 @@
 import * as screen from "./screen";
 import { followMoves, spotAt } from "./side";
-import { endOpening } from "./unasked";
+import { endOpening, onDeed } from "./unasked";
 
 declare global {
   var bot: typeof screen & {
     readonly endOpening: typeof endOpening;
+    readonly onDeed: typeof onDeed;
     readonly spotAt: typeof spotAt;
   };
 }
@@ -18,4 +19,4 @@ document.addEventListener(
   }
 );
 
-globalThis.bot = { ...screen, endOpening, spotAt };
+globalThis.bot = { ...screen, endOpening, onDeed, spotAt };
