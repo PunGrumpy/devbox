@@ -6,6 +6,7 @@ import { act, useSyncExternalStore } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
 
+import { helpPart } from "@/components/help-part";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
 
@@ -148,6 +149,9 @@ const { createRoot } = await import("react-dom/client");
 const { Projects } = await import("@/components/projects");
 const { router } = await import("@/lib/route");
 const { projectsStore } = await import("@/lib/projects-store");
+
+// WARNING: the list waits for these words, and a busy machine reads their file slower than a test.
+await helpPart.ask();
 
 const NOW = Date.parse("2026-12-02T12:00:00Z");
 

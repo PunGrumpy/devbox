@@ -28,7 +28,13 @@ import {
   SearchIcon,
   TickMark,
 } from "@/components/icons";
-import { NoneShown, TabRow, TEXT_LINK, ToolSearch } from "@/components/list";
+import {
+  ListBar,
+  NoneShown,
+  TabRow,
+  TEXT_LINK,
+  ToolSearch,
+} from "@/components/list";
 import { Logo } from "@/components/logo";
 import { AgentMark, Refusal, RunMark, SeverityMark } from "@/components/mark";
 import { MoreMenu } from "@/components/more-menu";
@@ -52,6 +58,8 @@ import { isOver, isTakenElsewhere, keyOf } from "@/lib/chords";
 import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
 import { followRun } from "@/lib/follow-run";
 import { DOCS } from "@/lib/integrations";
+import { createListStore } from "@/lib/list-store";
+import { monogramOf } from "@/lib/marks";
 import { RoleContext } from "@/lib/my-role";
 import { jsonIn, opPath, settle } from "@/lib/ops";
 import { goneFocus } from "@/lib/page-focus";
@@ -90,6 +98,7 @@ export const HUB_PARTS = {
   HostMark,
   IconTile,
   LinkOutIcon,
+  ListBar,
   Logo,
   MoreMenu,
   NoneShown,
@@ -127,6 +136,7 @@ export const HUB_PARTS = {
   askOnce,
   askSkills,
   boardSilence,
+  createListStore,
   createPart,
   floorPreference,
   followRun,
@@ -139,6 +149,7 @@ export const HUB_PARTS = {
   keyOf,
   markSignedOut,
   may,
+  monogramOf,
   newestRun,
   opPath,
   requestBoard,

@@ -63,11 +63,11 @@ Use the part before you draw one.
 | How one thing stands, and what each of its places shows | `PlaceTop`, with a `PlacePanel` for each | `place-top.tsx` |
 | The places themselves, with their icons and marks | `placesOf` | `places.ts` |
 | Tabs that show the parts of a setup | `PageTabs`, `TabPanel` | `page-tabs.tsx` |
-| The bar over a list, with its tabs and tools | `ListBar`, with `ToolSearch` and `SortMenu` in it | `list.tsx` |
+| The bar over a list, with its tabs and tools | `ListBar`, with `ToolSearch` and `SortMenu` in it, and `inPanel` where the list is in a panel | `list.tsx` |
 | A list to act on | `Lines`, with a `LineGroup` for each group and a `Line` for each row | `lines.tsx` |
 | A table flush to the page | `FlushTable`, `FlushHead`, `RowName`, `MenuCell`, `AnswerRow` | `list.tsx` |
 | How bad something is | `SeverityMark` | `mark.tsx` |
-| A row that says one line and opens to the rest | `Fold` | `has-parts.tsx` |
+| A row that says one line and opens to the rest | `Fold`, or `Opens` for a title of your own | `has-parts.tsx` |
 | Text that may not fit | `Clipped` | `popover.tsx` |
 | What a person can set, and what it is set to | `Setting` in a `SettingCard` | `setting.tsx` |
 | Nothing to show, and what would be here | `EmptyCard` | `frame.tsx` |

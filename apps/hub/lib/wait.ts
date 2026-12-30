@@ -43,6 +43,7 @@ export const WAIT_MS = {
   "save-dotfiles": LONG_MS,
   setups: SHORT_MS,
   "sign-in": SHORT_MS,
+  skills: SHORT_MS,
   "take-down": TUNNEL_MS,
   unpublish: TUNNEL_MS,
   update: SHORT_MS,

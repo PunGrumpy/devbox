@@ -3,6 +3,7 @@ import type { FakeMachine, Snapshot } from "./fake-hub";
 import { busyFrom, crowdFrom, quietFrom } from "./fleets";
 import { NO_AGENTS, worstAgents } from "./other-agents";
 import { setupFleet } from "./setup-fleets";
+import { WORST_SKILLS } from "./skills-lists";
 import type { FakeWork } from "./t3-work";
 import { oneUser, worstUsers } from "./users";
 import { YOURS, yoursFrom } from "./yours";
@@ -308,6 +309,7 @@ const worstSkills = {
   broken: 128,
   count: 12_840,
   repos: 1284,
+  rev: WORST_SKILLS.rev,
   unlisted: 28,
   unread: 12,
   unseen: {
