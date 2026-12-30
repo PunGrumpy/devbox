@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --port 3790",
     "fake-hub": "bun --watch dev/fake-hub.ts",
-    "build": "next build",
+    "build": "next build && bun headers/write.ts",
     "typecheck": "next typegen && tsrs --noEmit && tsrs --noEmit -p test/hub-side",
     "test": "bun test --isolate",
     "search": "bun test/search/main.ts",

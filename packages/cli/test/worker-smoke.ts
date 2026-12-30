@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import {
   chmod,
@@ -38,6 +39,11 @@ import { Effect, Layer, Option, Schema } from "effect";
 
 import daemonPackage from "../../daemon/package.json" with { type: "json" };
 import { HALF_TOO_LONG } from "../src/hub/api.ts";
+import {
+  ANSWER_HEADERS,
+  HEADERS_FILE,
+  pageHeaders,
+} from "../src/hub/headers.ts";
 import { freePort } from "../src/machine/proxy.ts";
 import { driveDotfiles, refuseDotfiles } from "./support/dotfiles-smoke.ts";
 import {
@@ -367,12 +373,72 @@ const sendHost = async (socket: WebSocket, cookie: string) => {
   return host?.receivedAt;
 };
 
+const saidBy = (answer: Response, headers: Readonly<Record<string, string>>) =>
+  Object.entries(headers).every(
+    ([name, value]) => answer.headers.get(name) === value
+  );
+
+const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)[^>]*>(?<code>.*?)<\/script>/gsu;
+
+const isEachNamed = (html: string, policy: string) => {
+  const scripts = [...html.matchAll(INLINE_SCRIPT)].map(
+    ({ groups }) => groups?.code ?? ""
+  );
+
+  return (
+    scripts.length > 0 &&
+    scripts.every((code) =>
+      policy.includes(
+        `'sha256-${createHash("sha256").update(code).digest("base64")}'`
+      )
+    )
+  );
+};
+
+const drivePage = async () => {
+  const headers = pageHeaders(
+    readFileSync(path.join(ROOT, "apps/hub/out", HEADERS_FILE), "utf-8")
+  );
+
+  const page = await fetch(`${BASE}/`);
+  const html = await page.text();
+  check(html.includes("<html"), "GET / serves the built page");
+
+  const lost = await fetch(`${BASE}/nothing`, {
+    headers: { "sec-fetch-mode": "navigate" },
+  });
+
+  const lostHtml = await lost.text();
+  check(
+    lost.status === 404 && lostHtml.includes("<html"),
+    "an address with no file gets the page that says so"
+  );
+
+  const [, script = ""] =
+    /src="(\/_next\/static\/[^"]+\.js)"/u.exec(html) ?? [];
+  const asset = await fetch(`${BASE}${script}`);
+
+  check(
+    [page, lost, asset].every((answer) => saidBy(answer, headers)),
+    "Cloudflare sends the page, its scripts and its 404 with the headers of the build"
+  );
+
+  const policy = headers["content-security-policy"] ?? "";
+  check(
+    isEachNamed(html, policy) && isEachNamed(lostHtml, policy),
+    "the policy names every script written into the page"
+  );
+};
+
 const drive = async () => {
-  const page = await textOf(fetch(`${BASE}/`));
-  check(page.includes("<html"), "GET / serves the built page");
+  await drivePage();
 
   const anonymous = await fetch(`${BASE}/api/machines`);
   check(anonymous.status === 401, "GET /api/machines needs a login");
+  check(
+    saidBy(anonymous, ANSWER_HEADERS),
+    "what the Worker answers lets nothing run"
+  );
 
   const way = await textOf(fetch(`${BASE}/api/login`));
   check(
@@ -808,6 +874,7 @@ const driveMcp = async (cookie: string) => {
 
   const machines = await fetch(`${BASE}/api/machines`, { headers });
   const stream = await fetch(`${BASE}/mcp`, { headers });
+  check(saidBy(stream, ANSWER_HEADERS), "so does what /mcp answers");
 
   check(
     machines.status === 401 && stream.status === 405,
