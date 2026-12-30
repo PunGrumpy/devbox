@@ -521,7 +521,7 @@ describe("a machine's tabs", () => {
     }
   });
 
-  test("keep Users in the page while another tab shows, so its ticks are there on the way back", () => {
+  test("keep Users in the page while another tab shows, so what was opened is there on the way back", () => {
     for (const tab of ["overview", "activity"] as const) {
       const html = view(machine(), tab);
 
@@ -532,10 +532,7 @@ describe("a machine's tabs", () => {
         .split('role="tabpanel"');
 
       expect(tag).toContain('hidden=""');
-      expect(own).toContain("<form");
-      expect(own).toMatch(
-        /<button aria-pressed="true"[^>]*>(?:(?!<\/button>)[^])*Claude Code/u
-      );
+      expect(own).toContain("What edge-7 has");
     }
   });
 
@@ -604,7 +601,13 @@ describe("a machine's tabs", () => {
 
   test("Users says when a change is being applied, and when the last one failed, from any tab", () => {
     const m = machine();
-    const sending: SetupEvent = { runs: m.runs, type: "sending" };
+
+    const sending: SetupEvent = {
+      isSure: true,
+      runs: m.runs,
+      spec: SPEC,
+      type: "sending",
+    };
 
     const cases: [readonly SetupEvent[], string][] = [
       [[sending], "Users, a change is being applied"],

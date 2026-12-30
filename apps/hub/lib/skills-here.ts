@@ -5,8 +5,6 @@ import type { Machine, SkillsHere } from "@/lib/machines";
 const NAMED = 3;
 
 const fromWords = ({ broken, count, repos, unsourced }: SkillsHere) => {
-  const all = countWords(count, "skill");
-
   if (count === 0) {
     return broken === 0
       ? "No skills here."
@@ -14,18 +12,18 @@ const fromWords = ({ broken, count, repos, unsourced }: SkillsHere) => {
   }
 
   if (unsourced === null || repos === null) {
-    return `${all}. Where ${count === 1 ? "it" : "they"} came from cannot be read.`;
+    return `Where ${count === 1 ? "it" : "they"} came from cannot be read.`;
   }
 
-  const from = `from ${countWords(repos, "repo")}`;
-
-  if (unsourced === 0) {
-    return `${all} ${from}.`;
+  if (unsourced === count) {
+    return "Without a source.";
   }
 
-  return unsourced === count
-    ? `${all} without a source.`
-    : `${all}, ${countText(count - unsourced)} ${from} and ${countText(unsourced)} without a source.`;
+  const from = `rom ${countWords(repos, "repo")}`;
+
+  return unsourced === 0
+    ? `F${from}.`
+    : `${countText(count - unsourced)} f${from} and ${countText(unsourced)} without a source.`;
 };
 
 const nameOf = ({ accounts = [], copying }: Machine, id: string) =>
@@ -54,8 +52,8 @@ const unseenWords = (machine: Machine, { unlisted, unseen }: SkillsHere) => {
 };
 
 /**
- * How many skills a machine really has, where they came from and which accounts do not see them all,
- * or null where its devbox is too old to say.
+ * Where the skills on a machine came from and which accounts do not see them all, beside how many
+ * there are, or null where its devbox is too old to say.
  */
 export const skillsHereWords = (machine: Machine) => {
   const { skills } = machine;

@@ -51,7 +51,7 @@ To see and run the machine from a hub on Cloudflare, select **New machine**, the
 - **Agents that ship.** An agent with [a token of its own](./docs/hub.md#give-an-agent-a-token-of-its-own) deploys, reads why it failed, fixes the code and deploys again. It can do nothing else to the machine.
 - **The agents you choose.** `devbox up` installs [Claude Code, Codex, Devin, OpenCode, Antigravity CLI and Grok Build](./docs/agents.md#agent-clis).
 - **Apps, languages and skills.** Pick [apps](./docs/apps.md) such as T3 Code and Rex Server, [languages](./docs/agents.md#tools), and [skills](./docs/agents.md#skills) from any GitHub repo.
-- **Changes without ssh.** Tick an agent or an app on a machine's page and select **Apply**.
+- **Changes without ssh.** Add an agent or an app from a machine's page, or take one off.
 - **Machines from a file.** [`devbox provision`](./docs/provision.md) makes one at Hetzner, DigitalOcean or an OpenStack cloud.
 - **Backups of agent memory.** A nightly run copies threads and memory to an [encrypted restic repository](./docs/backup.md) you own. You turn it on for every machine at once on the hub's page.
 - **Disk space back.** [`devbox clean`](./docs/clean.md) takes worktrees whose work is in the default branch, and package caches. It asks first.

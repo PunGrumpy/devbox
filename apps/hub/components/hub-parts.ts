@@ -1,11 +1,17 @@
 import { Accounts } from "@/components/accounts";
-import { Ask, FocusNext } from "@/components/actions";
+import { Ask, FocusNext, RunOn, UntrustedNote } from "@/components/actions";
 import { HostMark } from "@/components/agent-place";
 import { IconTile } from "@/components/brand";
 import { SignInFirst } from "@/components/factory-sign-in";
 import {
   ACTION,
+  BusyLabel,
+  CARD,
+  CardFoot,
   EmptyCard,
+  Frame,
+  PANEL,
+  PILL,
   PRIMARY,
   QUIET_LINK,
   Section,
@@ -17,22 +23,31 @@ import {
   ChevronIcon,
   CloseIcon,
   LinkOutIcon,
+  PlusIcon,
   PullRequestIcon,
+  SearchIcon,
   TickMark,
 } from "@/components/icons";
 import { NoneShown, TabRow, TEXT_LINK, ToolSearch } from "@/components/list";
 import { Logo } from "@/components/logo";
 import { AgentMark, Refusal, RunMark, SeverityMark } from "@/components/mark";
+import { MoreMenu } from "@/components/more-menu";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RoleText } from "@/components/role";
+import { RunLog } from "@/components/run-log";
+import { ShowAll } from "@/components/show-all";
 import { Word } from "@/components/skeleton-parts";
+import { OwnerPicture } from "@/components/skills";
 import { Away } from "@/components/standing";
 import { Tip } from "@/components/tip";
 import { UpdateAction } from "@/components/update-action";
+import { HUB_ACTIONS } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
 import { askOnce } from "@/lib/ask-once";
+import { askSkills } from "@/lib/ask-skills";
 import { boardSilence, requestBoard } from "@/lib/board";
+import { isByKey } from "@/lib/by-key";
 import { isOver, isTakenElsewhere, keyOf } from "@/lib/chords";
 import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
 import { followRun } from "@/lib/follow-run";
@@ -60,6 +75,9 @@ export const HUB_PARTS = {
   AgentMark,
   Ask,
   Away,
+  BusyLabel,
+  CARD,
+  CardFoot,
   ChevronIcon,
   Clipped,
   CloseIcon,
@@ -67,23 +85,34 @@ export const HUB_PARTS = {
   EmptyCard,
   FACTORY_KEYS,
   FocusNext,
+  Frame,
+  HUB_ACTIONS,
   HostMark,
   IconTile,
   LinkOutIcon,
   Logo,
+  MoreMenu,
   NoneShown,
+  OwnerPicture,
+  PANEL,
+  PILL,
   PRIMARY,
   PageLink,
+  PlusIcon,
   PullRequestIcon,
   QUIET_LINK,
   Refusal,
   RoleContext,
   RoleText,
+  RunLog,
   RunMark,
+  RunOn,
   SMALL_ACTION,
   SMALL_ACTION_LINK,
+  SearchIcon,
   Section,
   SeverityMark,
+  ShowAll,
   SignInFirst,
   TEXT_LINK,
   TabRow,
@@ -91,16 +120,19 @@ export const HUB_PARTS = {
   Tip,
   ToolSearch,
   UNDERLINED_LINK,
+  UntrustedNote,
   UpdateAction,
   WAIT_MS,
   Word,
   askOnce,
+  askSkills,
   boardSilence,
   createPart,
   floorPreference,
   followRun,
   goneFocus,
   hrefOf,
+  isByKey,
   isOver,
   isTakenElsewhere,
   jsonIn,

@@ -1,9 +1,13 @@
+import { isSettingUp } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 import { sameSpec } from "@/lib/recipe";
 import type { Spec, ToolId } from "@/lib/recipe";
 import {
   canApply,
+  canChange,
+  canSayWhose,
   chosenSpec,
+  isWaiting,
   reportOf,
   setupReducer,
   setupStart,
@@ -34,6 +38,7 @@ type Ends = "failed" | "ok";
 type SetupStep =
   | { readonly do: "tick"; readonly tool: ToolId }
   | { readonly do: "apply" }
+  | { readonly do: "drop" }
   | { readonly do: "answer"; readonly works: boolean }
   | { readonly do: "runs-end"; readonly how: Ends }
   | { readonly count: number; readonly do: "other-runs"; readonly how: Ends }
@@ -45,6 +50,7 @@ const step = (random: Random) =>
     () => ({ do: "tick", tool: random.pick(["go", "node", "zig"]) }),
     () => ({ do: "apply" }),
     () => ({ do: "apply" }),
+    () => ({ do: "drop" }),
     () => ({ do: "answer", works: random.chance(0.8) }),
     () => ({ do: "answer", works: random.chance(0.8) }),
     () => ({ do: "runs-end", how: random.pick(["ok", "failed"]) }),
@@ -63,6 +69,7 @@ const createWorld = () => {
   let runs: readonly Run[] = [];
   let made = 0;
   let sent: Spec | null = null;
+  let hasClashed = false;
   let ours: string | null = null;
   let state: SetupState = setupStart(reportOf(told));
 
@@ -90,12 +97,31 @@ const createWorld = () => {
 
   const busy = () => runs.some(({ status }) => status === "running");
 
+  const ask = (spec: Spec) => {
+    hasClashed ||=
+      sent !== null ||
+      runs.some(({ id, status }) => id === ours && status === "running");
+    sent = spec;
+    send({ spec, isSure: canSayWhose(told), runs: told.runs, type: "sending" });
+  };
+
   const apply = () => {
     const ticks = ticksOf(state, chosenSpec(told));
 
     if (ticks !== null && canApply(told, state)) {
-      sent = ticks;
-      send({ runs: told.runs, type: "sending" });
+      ask(ticks);
+    }
+  };
+
+  const goOn = () => {
+    if (state.request.phase !== "due" || isSettingUp(told)) {
+      return;
+    }
+
+    if (state.edited !== null && isWaiting(state) && canChange(told)) {
+      ask(state.edited);
+    } else {
+      send({ type: "held" });
     }
   };
 
@@ -152,6 +178,7 @@ const createWorld = () => {
       runs: runs.slice(0, SHOWN_RUNS),
     });
     send({ ...reportOf(told), type: "reported" });
+    goOn();
   };
 
   return {
@@ -163,9 +190,14 @@ const createWorld = () => {
     at: () => ({
       going: runs.some(({ id, status }) => id === ours && status === "running"),
       chosen,
+      hasClashed,
       state,
       told,
     }),
+    drop: () => {
+      send({ type: "dropped" });
+      goOn();
+    },
     tick: (tool: ToolId) => {
       send({ tick: { id: tool, kind: "tools" }, type: "tick" });
     },
@@ -183,6 +215,11 @@ const act = (world: World, one: SetupStep) => {
 
     case "apply": {
       world.apply();
+      break;
+    }
+
+    case "drop": {
+      world.drop();
       break;
     }
 
@@ -224,10 +261,13 @@ const forgotten = ({ going, state }: At) =>
     ? "Setup let go of a run that still goes"
     : null;
 
+const clashed = ({ hasClashed }: At) =>
+  hasClashed ? "a change was sent while one was on its way" : null;
+
 const atRest = ({ chosen, state, told }: At) => {
   const ticks = ticksOf(state, chosenSpec(told));
 
-  if (["running", "sending", "sent"].includes(state.request.phase)) {
+  if (["due", "running", "sending", "sent"].includes(state.request.phase)) {
     return `Setup is ${state.request.phase} on a machine that does nothing`;
   }
 
@@ -245,8 +285,9 @@ const atRest = ({ chosen, state, told }: At) => {
 /**
  * Setup on a machine that takes one apply at a time and reports its five newest runs, with answers,
  * runs and reports that come between any two presses. Whatever happens: ticks the machine does not
- * have are never lost, Setup follows the run the hub took until it ends, and once the machine rests
- * Setup says so and Apply works for what differs.
+ * have are lost only when they are dropped, nothing is sent while a change is on its way, Setup
+ * follows the run the hub took until it ends, and once the machine rests Setup says so and Apply
+ * works for what differs.
  */
 export const setup: Search<SetupStep> = {
   steps: (random) =>
@@ -260,16 +301,20 @@ export const setup: Search<SetupStep> = {
 
       const now = world.at();
 
-      return await Promise.resolve(lostTicks(before, now) ?? forgotten(now));
+      const lost = one.do === "drop" ? null : lostTicks(before, now);
+
+      return await Promise.resolve(lost ?? forgotten(now) ?? clashed(now));
     });
 
     if (why !== null) {
       return why;
     }
 
-    world.answer(true);
-    world.end("ok");
-    world.report();
+    for (const _ of ["on its way", "waits for it"]) {
+      world.answer(true);
+      world.end("ok");
+      world.report();
+    }
 
     return atRest(world.at());
   },

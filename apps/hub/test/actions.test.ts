@@ -1224,7 +1224,7 @@ describe("requestApply", () => {
     ).toEqual({ agents: ["claude"], apps: ["herdr"], tools: [], skills: [] });
     expect(result).toEqual(
       outcome(
-        "edge-7 is setting itself up. The boxes here follow within about a minute.",
+        "edge-7 is setting itself up. This page follows within about a minute.",
         true
       )
     );

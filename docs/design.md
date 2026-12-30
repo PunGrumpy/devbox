@@ -66,6 +66,7 @@ Use the part before you draw one.
 | A list to act on | `Lines`, with a `LineGroup` for each group and a `Line` for each row | `lines.tsx` |
 | A table flush to the page | `FlushTable`, `FlushHead`, `RowName`, `MenuCell`, `AnswerRow` | `list.tsx` |
 | How bad something is | `SeverityMark` | `mark.tsx` |
+| A row that says one line and opens to the rest | `Fold` | `has-parts.tsx` |
 | Text that may not fit | `Clipped` | `popover.tsx` |
 | What a person can set, and what it is set to | `Setting` in a `SettingCard` | `setting.tsx` |
 | Nothing to show, and what would be here | `EmptyCard` | `frame.tsx` |
@@ -128,7 +129,7 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | Hover | At once, and 100 ms to leave |
 | A menu or a question | 120 ms to come, 100 to go |
 | A chevron | 150 ms |
-| Something new on the page, the sidebar's two lists as they cross | 200 ms |
+| Something new on the page, a row that opens in place, the sidebar's two lists as they cross | 200 ms |
 | The map, when it moves to what is picked or makes room for a machine that opens | 220 ms |
 | The phone's menu, a dialog from the bottom edge | 320 ms, or as fast as the finger that let it go |
 | The sidebar, beside the page or over it | 360 ms |
