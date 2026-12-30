@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { act } from "react";
 
+import { addPart } from "@/components/has-own";
 import { hasPart } from "@/components/has-part";
 import type { Machine, Run } from "@/lib/machines";
 import { SEARCH_PAUSE_MS } from "@/lib/skill-search";
@@ -15,8 +16,9 @@ import { typeIn } from "./support/type-in";
 
 const HERE = "#/machines/edge-7/users";
 
-// WARNING: only the first page of a file would show it on its way.
+// WARNING: only the first page of a file would show them on their way.
 await hasPart.ask();
+await addPart().ask();
 
 const FOUND = {
   skills: [
