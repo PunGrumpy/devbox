@@ -426,7 +426,7 @@ describe("the Look of the Factory", () => {
 
     expect(says).toEqual([
       "Night market is back as you had it.",
-      "The sign is back to ตลาดนัดเดฟบ็อกซ์.",
+      "The sign is back to devbox market.",
       "Pace is back to Lively.",
       "Light is back to As the page.",
       "edge-1 is back to its own colour.",

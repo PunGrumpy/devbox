@@ -573,13 +573,13 @@ describe("what the machine gets", () => {
     expect(document.body.textContent).toContain(
       "No machine has chosen a skill yet."
     );
-    expect(untick()?.disabled).toBe(true);
+    expect(untick()?.getAttribute("aria-disabled")).toBe("true");
 
     await press("Node.js");
 
     expect(line()).toBe("Node.js");
     expect(command()).toContain("--tools node ");
-    expect(untick()?.disabled).toBe(false);
+    expect(untick()?.getAttribute("aria-disabled")).toBe("false");
 
     await press("T3 Code");
 
@@ -591,8 +591,10 @@ describe("what the machine gets", () => {
 
     expect(document.body.textContent).not.toContain("none is ticked");
 
+    untick()?.focus();
     await press("Untick all");
 
+    expect(document.activeElement).toBe(untick() ?? null);
     expect(line()).toBe("devbox alone");
     expect(command()).toContain("--agents none --apps none --tools none");
 

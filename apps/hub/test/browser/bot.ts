@@ -256,16 +256,21 @@ const openTabs = (context: BrowserContext, stage: Stage) => {
       : `another place after a load: ${before.place} became ${later.place}`;
   };
 
+  const leave = async () => {
+    await current().page.evaluate(() => {
+      bot.onDeed();
+    });
+  };
+
   const swap = async () => {
     if (tabs.length === 1) {
       return await samePlace(async () => {
+        await leave();
         await add(current().page.url());
       });
     }
 
-    await current().page.evaluate(() => {
-      bot.onDeed();
-    });
+    await leave();
     at = 1 - at;
     await current().page.bringToFront();
 
