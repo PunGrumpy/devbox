@@ -324,7 +324,7 @@ export const Cell = ({
   name,
 }: PropsWithChildren<{ name?: string }>) => (
   <li
-    className="bg-surface relative flex min-h-11 min-w-0 items-center gap-2 py-1 pr-2 pl-3 text-sm @2xl:last:odd:col-span-2"
+    className="dense bg-surface relative flex min-h-11 min-w-0 items-center gap-2 py-1 pr-2 pl-3 text-sm @2xl:last:odd:col-span-2"
     data-row={name}
   >
     {children}

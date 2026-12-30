@@ -114,7 +114,7 @@ export const TopRefresh = ({
         aria-busy={pending}
         aria-describedby={described}
         aria-label="Refresh"
-        className="text-muted hover:bg-fg/4 hover:text-fg grid size-7.5 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ease-out [&_svg]:size-3.5"
+        className="text-muted hover:bg-fg/4 hover:text-fg grid size-(--control) cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) ease-out [&_svg]:size-3.5"
         onClick={start}
         type="button"
       >

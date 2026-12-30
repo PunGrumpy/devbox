@@ -5,7 +5,7 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { AllowList, Requests } from "@/components/access";
 import { Ask, useAnchor, useFocusNext } from "@/components/actions";
-import { ACTION, Badge, BusyLabel } from "@/components/frame";
+import { SMALL_ACTION, Badge, BusyLabel } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import { InviteForm, InviteRow } from "@/components/invites";
 import type { Copying } from "@/components/invites";
@@ -119,7 +119,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
         aria-busy={leaving}
         aria-expanded={asking !== null}
         aria-label={`Remove ${name}`}
-        className={ACTION}
+        className={SMALL_ACTION}
         disabled={sending}
         onClick={() => {
           setAsking((was) => (was === null ? { kind: "leave" } : null));

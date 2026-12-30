@@ -94,6 +94,22 @@ const STATE = ["destructive", "severity-warning"];
 
 const COLOURS = new Set([...PAGE, ...STATE]);
 
+const STANDS_ALONE = new Map([
+  ["adding.tsx size-10", "closes a dialog, from its corner"],
+  ["dotfiles-dialog.tsx size-10", "closes a dialog, from its corner"],
+  ["area-switches.tsx h-5", "is a switch"],
+  ["command.tsx size-6", "copies a command, from inside its box"],
+  ["menu.tsx size-8", "opens the menu on a phone, in the corner of the bar"],
+  ["data-toggle.tsx py-1", "is a developer's own, and not in the hub"],
+]);
+
+const LINE_HEIGHTS = new Set([
+  "h-(--control)",
+  "h-7",
+  "size-(--control)",
+  "size-7",
+]);
+
 const NOT_COLOURS = new Set([
   "balance",
   "center",
@@ -123,6 +139,7 @@ const VARIABLES = new Set([
   "anchor-width",
   "available-height",
   "bar",
+  "control",
   "drawn-row",
   "ease-out",
   "ease-open",
@@ -356,5 +373,30 @@ describe("the hub's scale", () => {
     });
 
     expect(offScale).toEqual([]);
+  });
+
+  test("gives a round button the height of its line, or the 28 px of a small one", () => {
+    const pressed = sources.flatMap(({ name, text }) =>
+      literals(text)
+        .map((literal) => literal.split(/\s+/u))
+        .filter(
+          (classes) =>
+            classes.includes("cursor-pointer") &&
+            classes.includes("rounded-full")
+        )
+        .map((classes) => ({ classes, name }))
+    );
+
+    const ownHeights = pressed.flatMap(({ classes, name }) =>
+      classes
+        .filter(
+          (word) =>
+            /^(?:h|size|min-h|py)-/u.test(word) && !LINE_HEIGHTS.has(word)
+        )
+        .map((word) => `${name} ${word}`)
+    );
+
+    expect(pressed.length).toBeGreaterThan(20);
+    expect(new Set(ownHeights)).toEqual(new Set(STANDS_ALONE.keys()));
   });
 });

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { Dispatch, PropsWithChildren } from "react";
 
-import { ACTION } from "@/components/frame";
+import { ACTION, PRIMARY } from "@/components/frame";
 import { LogView } from "@/components/log-view";
 import { pollDelay } from "@/lib/install";
 import type { Job, Log } from "@/lib/install";
@@ -66,10 +66,7 @@ export const NextSteps = ({ again, dispatch, to }: NextStepsProps) => (
       {again}
     </button>
     {to === null ? null : (
-      <a
-        className="bg-fg text-page shrink-0 rounded-full px-4 py-2 text-sm transition-[color,background-color,opacity] duration-(--speed-quick) hover:opacity-82"
-        href={hrefOf(to.route)}
-      >
+      <a className={PRIMARY} href={hrefOf(to.route)}>
         {to.label}
       </a>
     )}

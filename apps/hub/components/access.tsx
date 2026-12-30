@@ -11,7 +11,6 @@ import {
 } from "@/components/actions";
 import { FIELD } from "@/components/form";
 import {
-  ACTION,
   BusyLabel,
   PRIMARY,
   SMALL_ACTION,
@@ -193,7 +192,7 @@ const RequestRow = ({
       <button
         aria-busy={doing === "accept"}
         aria-label={`Accept ${name}`}
-        className={ACTION}
+        className={SMALL_ACTION}
         disabled={sending}
         onClick={() => {
           void letIn();
@@ -207,7 +206,7 @@ const RequestRow = ({
         aria-busy={doing === "refuse"}
         aria-expanded={isAsking}
         aria-label={`Say no to ${name}`}
-        className={ACTION}
+        className={SMALL_ACTION}
         disabled={sending}
         onClick={() => {
           setIsAsking((was) => !was);

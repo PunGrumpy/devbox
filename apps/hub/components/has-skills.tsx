@@ -558,7 +558,7 @@ const ShowThem = ({ count, filter, onFilter, which }: ShowThemProps) => {
 
   return (
     <button
-      className="text-muted hover:text-fg relative shrink-0 cursor-pointer rounded-full px-2 py-1 text-sm transition-[color] duration-(--speed-quick) last:-mr-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+      className="text-muted hover:text-fg relative h-7 shrink-0 cursor-pointer rounded-full px-2 text-sm transition-[color] duration-(--speed-quick) last:-mr-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
       onClick={() => {
         onFilter(isOn ? "all" : which);
       }}
