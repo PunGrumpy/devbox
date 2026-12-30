@@ -1,0 +1,165 @@
+import { CELL, FRONT } from "@/world/factory/floor";
+import type { Cell } from "@/world/factory/floor";
+import { shifted } from "@/world/factory/kit";
+import type { WorksKit } from "@/world/factory/kit";
+import { WORKS } from "@/world/factory/palette";
+import { NAME } from "@/world/factory/plan";
+import { TOOLS } from "@/world/factory/tools";
+import { WORDS } from "@/world/factory/words";
+import { both, mix, shade } from "@/world/town/ink";
+import type { Piece } from "@/world/town/kit";
+import { layRug, RUG } from "@/world/town/rug";
+
+const RUG_UNDER = { d: 4.5, w: 5.1, x: 0, z: 2.4 };
+const SHEET = both(0xd8_d4_c4, 0x98_9a_90);
+const WARM = 0xff_dc_a4;
+
+/** Where the lamp of a cell is, beside its name. */
+export const LAMP = { x: 1.52, y: 2.6, z: 0.6 } as const;
+
+const plate = (
+  { m, written }: WorksKit,
+  name: string,
+  {
+    at: [x, y, z],
+    ink,
+    isLit,
+  }: { at: readonly [number, number, number]; ink: number; isLit: boolean }
+) => {
+  m.box([2.66, 0.66, 0.14], WORKS.cream, { at: [x, y, z], bevel: 0.03 });
+  m.box([2.52, 0.53, 0.16], isLit ? ink : WORKS.steelDark, {
+    at: [x, y, z + 0.01],
+    glow: isLit ? 0.5 : 0,
+  });
+  written(name, {
+    at: [x, y, z + 0.096],
+    glow: isLit ? 1 : 0.2,
+    high: 0.6,
+    ink: isLit ? WORKS.white : WORKS.cream,
+    most: 2.34,
+  });
+};
+
+const square = ({ m }: WorksKit, x: number, z: number) => {
+  for (const [right, front] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const) {
+    m.box([0.34, 0.012, 0.1], WORKS.yellow, {
+      at: [x + right * 0.41, RUG + 0.004, z + front * 0.53],
+    });
+    m.box([0.1, 0.012, 0.34], WORKS.yellow, {
+      at: [x + right * 0.53, RUG + 0.005, z + front * 0.41],
+    });
+  }
+};
+
+const beacon = ({ m }: WorksKit) => {
+  const { x, y, z } = LAMP;
+
+  m.box([0.46, 0.1, 0.1], WORKS.greenDark, { at: [x - 0.12, y - 0.24, z] });
+  m.cyl(0.13, 0.12, WORKS.greenDark, { at: [x, y - 0.17, z], sides: 10 });
+  m.ball(0.17, both(0xe4_e8_d8, 0x6c_74_68), {
+    at: [x, y, z],
+    rings: 5,
+    sides: 10,
+  });
+};
+
+const covered = ({ blot, m }: WorksKit) => {
+  blot([0, 0.9], [3.6, 2.2], 0.4);
+  m.lathe(
+    [
+      [1.62, 0.02],
+      [1.5, 0.5],
+      [1.36, 1.05],
+      [0.72, 1.36],
+      [0, 1.4],
+    ],
+    14,
+    SHEET,
+    {
+      at: [0, 0, 0.95],
+      isFlat: true,
+      paint: (_, round) =>
+        shade(SHEET, Math.floor(round * 14) % 2 === 0 ? 1 : 0.9),
+      scale: [1, 1, 0.55],
+    }
+  );
+  m.hang([-1.5, 0.62, 1.55], [1.5, 0.62, 1.55], {
+    ink: WORKS.steelDark,
+    radius: 0.045,
+    sag: 0.12,
+    steps: 8,
+  });
+  m.box([0.32, 0.28, 0.12], WORKS.brass, { at: [0, 0.44, 1.84], bevel: 0.03 });
+  m.lathe(
+    [
+      [0.09, -0.02],
+      [0.12, 0],
+      [0.09, 0.02],
+    ],
+    10,
+    WORKS.steel,
+    { at: [0, 0.6, 1.84], isOpen: true, turn: [Math.PI / 2, 0, 0] }
+  );
+};
+
+const posts = (
+  { m }: WorksKit,
+  [, y, z]: readonly [number, number, number]
+) => {
+  for (const side of [-1, 1]) {
+    m.box([0.12, y, 0.1], WORKS.greenDark, {
+      at: [side * 1.05, y / 2, z - 0.1],
+    });
+  }
+};
+
+/** The cell of one machine, with a tool of its own, or one under a sheet where the machine is off. */
+export const cellPiece = (
+  { kind, name, x, z }: Cell,
+  ink: number,
+  tool: number
+) =>
+  ({
+    build: (kit) => {
+      shifted(kit, [x, 0, z], (own) => {
+        const { blot, lamp } = own;
+
+        if (kind === "open") {
+          layRug(own, RUG_UNDER, {
+            rim: ink,
+            top: mix(WORKS.concrete, ink, 0.42),
+            wide: 0.24,
+          });
+          blot([0, 0.7], [4.6, 2.2], 0.42, RUG);
+          (TOOLS[tool % TOOLS.length] ?? TOOLS[0])(own);
+          square(own, FRONT[0].x, FRONT[0].z);
+          beacon(own);
+          posts(own, NAME.open);
+          plate(own, name, { ink, at: NAME.open, isLit: true });
+          lamp([0, 2.6], 3.4, WARM, 0.5);
+        } else if (kind === "off") {
+          covered(own);
+          posts(own, NAME.off);
+          plate(own, name, { at: NAME.off, ink: SHEET, isLit: false });
+        } else {
+          posts(own, NAME.free);
+          plate(own, WORDS.free, {
+            at: NAME.free,
+            ink: WORKS.ochreDark,
+            isLit: true,
+          });
+          lamp([0, 2], 2.4, WARM, 0.7);
+        }
+      });
+    },
+    d: CELL.d,
+    key: `cell:${name}:${kind}`,
+    w: CELL.w,
+    x: x - CELL.w / 2,
+    z,
+  }) satisfies Piece<WorksKit>;
