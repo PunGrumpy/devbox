@@ -212,7 +212,7 @@ interface Put {
 }
 
 const isCrossed = (area: Area, from: Point, to: Point) =>
-  ALONG.some((part) =>
+  [...ALONG, 1].some((part) =>
     isOver(area, mixed(from.x, to.x, part), mixed(from.y, to.y, part))
   );
 

@@ -104,6 +104,22 @@ test("no label lies on the line of another", () => {
   expect(crossed).toEqual([]);
 });
 
+test("no label covers the dot of another, however close the two places are", () => {
+  const covered = Array.from({ length: 400 }, (_, at) => {
+    const near = { x: 400 + (at % 20) * 7, y: 300 + Math.floor(at / 20) * 8 };
+    const far = { x: 470, y: 380 };
+    const tags = [tagAt("merged", far), tagAt("edge-1", near)];
+    const stood = labelsIn(tags, { outline: FLOOR, room: ROOM, weights: [] });
+    const { dx, dy } = stood.get("edge-1") ?? { dx: 0, dy: 0 };
+    const x = near.x + dx - 65;
+    const y = near.y + dy;
+
+    return far.x > x && far.x < x + 130 && far.y > y && far.y < y + 28;
+  }).filter(Boolean);
+
+  expect(covered).toEqual([]);
+});
+
 const svg = (name: string) =>
   document.createElementNS("http://www.w3.org/2000/svg", name);
 
