@@ -67,6 +67,8 @@ A spoke's report lists every device on its tailnet but phones, tablets and TVs: 
 
 The Worker also keeps the last thing each machine said of [your threads, other agents and agent accounts](manage-machines.md#vitals-updates-and-pairing), with the titles. Removing the machine removes them. A machine that runs `devbox spoke` sends as many threads and agents as fit its report, and one that runs `devboxd` sends up to 50 of each.
 
+It keeps [the list of each machine's skills](manage-machines.md#the-list-of-its-skills) too, until the machine is removed. That is one more row written each time the skills change, and none while they stay as they are.
+
 Each machine writes about two rows a minute. The Free plan allows 100,000 a day, so a fleet of dozens of machines needs Workers Paid.
 
 ## Sign the hub in to Cloudflare
