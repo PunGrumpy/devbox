@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { Host, Machine } from "@/lib/machines";
+import type { ProjectsState } from "@/lib/projects-store";
 
 import { database, databaseMachine } from "./support/databases";
 import { loseFocus } from "./support/focus";
 import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
 import { backedUp } from "./support/memory-hub";
+import { project, release } from "./support/projects";
 import { settle, step } from "./support/step";
 import { typeIn } from "./support/type-in";
 
@@ -299,22 +301,42 @@ describe("the machine table", () => {
 const many = Array.from({ length: 80 }, (_, at) => backedUp(`node-${at}`));
 const stores = Array.from({ length: 80 }, (_, at) => database(`store-${at}`));
 
-const leaveByLast = async (from: string, machines: readonly Machine[]) => {
-  await show(from, machines);
+const shop = {
+  phase: "ready",
+  projects: [
+    project("shop", { releases: [release("3"), release("2"), release("1")] }),
+  ],
+} satisfies ProjectsState;
+
+const pageLinks = () => [
+  ...document.querySelectorAll<HTMLElement>("#content td a"),
+];
+
+const openShop = async (address: string) => {
+  await show(address, fleet, [], "signed-in", "owner", shop);
   await settle();
+};
 
-  const link = [...document.querySelectorAll<HTMLElement>("#content td a")].at(
-    -1
-  );
-
+const leaveBy = async (
+  link: HTMLElement | undefined,
+  machines: readonly Machine[]
+) => {
   const href = link?.getAttribute("href") ?? "";
 
   await step(() => {
     link?.focus();
   });
   await show(href, machines);
+  expect(document.activeElement?.id).toBe("content");
 
   return href;
+};
+
+const leaveByLast = async (from: string, machines: readonly Machine[]) => {
+  await show(from, machines);
+  await settle();
+
+  return await leaveBy(pageLinks().at(-1), machines);
 };
 
 describe("a page that opens", () => {
@@ -338,12 +360,53 @@ describe("a page that opens", () => {
     async (from, _, machines) => {
       const href = await leaveByLast(from, machines);
 
-      expect(document.activeElement?.id).toBe("content");
       await show(from, machines);
       await settle();
       expect(document.activeElement?.getAttribute("href")).toBe(href);
     }
   );
+
+  test("gives it back to the same one of the links that lead to one place", async () => {
+    await openShop("#/releases");
+
+    const [, link] = pageLinks();
+    const href = link?.getAttribute("href") ?? "";
+
+    expect(pageLinks().map((each) => each.getAttribute("href"))).toEqual([
+      href,
+      href,
+      href,
+    ]);
+
+    await step(() => {
+      link?.focus();
+    });
+    await openShop(href);
+    await openShop("#/releases");
+
+    expect(pageLinks().map((each) => each === document.activeElement)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  test("gives it back from another tab of what the link opened", async () => {
+    const href = await leaveByLast("#/backups", many);
+
+    await show(`${href}/logs`, many);
+    await show("#/backups", many);
+    await settle();
+    expect(document.activeElement?.getAttribute("href")).toBe(href);
+  });
+
+  test("starts at the top of a list that is opened anew", async () => {
+    await leaveByLast("#/backups", many);
+    await show("#/", many);
+    await show("#/backups", many);
+    await settle();
+    expect(document.activeElement?.id).toBe("content");
+  });
 
   test("moves nobody who goes on before a late row is there", async () => {
     await leaveByLast("#/backups", many);

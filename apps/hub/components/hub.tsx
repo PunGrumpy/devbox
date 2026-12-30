@@ -84,11 +84,12 @@ import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
 import {
-  focusLinkTo,
-  goneFocus,
+  focusFollowed,
+  goneLink,
   isFocusFree,
   noteMachine,
 } from "@/lib/page-focus";
+import type { FollowedLink } from "@/lib/page-focus";
 import { refreshParts } from "@/lib/part-refresh";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
@@ -107,6 +108,7 @@ import {
   isBackups,
   isDatabases,
   isSetups,
+  parseRoute,
   router,
   setupPageOf,
 } from "@/lib/route";
@@ -342,9 +344,12 @@ const isSamePage = (left: Route, route: Route) => {
   );
 };
 
+const isOpenedBy = (route: Route, { href }: FollowedLink) =>
+  hrefOf(route) === href || isSamePage(route, parseRoute(href));
+
 const usePlaceOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
-  const followed = useRef(new Map<string, string>());
+  const followed = useRef(new Map<string, FollowedLink>());
 
   useLayoutEffect(() => {
     const left = last.current;
@@ -355,7 +360,7 @@ const usePlaceOnRoute = (route: Route) => {
       return () => null;
     }
 
-    const link = goneFocus()?.getAttribute("href") ?? null;
+    const link = goneLink();
 
     if (left !== null && link !== null) {
       followed.current.set(hrefOf(left), link);
@@ -379,8 +384,8 @@ const usePlaceOnRoute = (route: Route) => {
     const place = row?.querySelector("a") ?? null;
     const back = followed.current.get(hrefOf(route));
 
-    if (place === null && back !== undefined) {
-      return focusLinkTo(back);
+    if (place === null && back !== undefined && isOpenedBy(left, back)) {
+      return focusFollowed(back);
     }
 
     const content = document.querySelector<HTMLElement>(`#${CONTENT}`);
