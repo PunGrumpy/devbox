@@ -405,10 +405,10 @@ const Head = ({ isOver, setup: { id, name }, walk }: HeadProps) => (
       </output>
     </div>
     <PageLink
-      className={isOver ? PRIMARY : ACTION}
+      className={`${isOver ? PRIMARY : ACTION} max-w-[min(100%,20rem)]`}
       href={hrefOf({ id, kind: "setup" })}
     >
-      {isOver ? `Back to ${name}` : "Go on later"}
+      {isOver ? <Clipped>{`Back to ${name}`}</Clipped> : "Go on later"}
     </PageLink>
   </header>
 );

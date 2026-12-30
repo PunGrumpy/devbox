@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { endIn, tellsByEnd } from "@/lib/keep-end";
+import { endIn, partAt, tellsByEnd } from "@/lib/keep-end";
 
 const LETTER_PX = 8;
 
@@ -72,4 +72,18 @@ test("a name in letters that join up is cut between them", () => {
 test("a name with spaces keeps its number, and right to left text is left alone", () => {
   expect(endOf("Aleksandra’s MacBook Pro (2)", 20)).toBe(" Pro (2)");
   expect(tellsByEnd("خادم-التطبيقات-1")).toBe(false);
+});
+
+test("a letter is found in the part it is in, whatever a search cut the name into", () => {
+  const parts = ["edge", "-", "", "7.corp"];
+  const whole = parts.join("");
+
+  expect(
+    Array.from(whole, (_, start) => {
+      const found = partAt(parts, start);
+
+      return found?.part[found.at];
+    }).join("")
+  ).toBe(whole);
+  expect(partAt(parts, whole.length)).toBeNull();
 });
