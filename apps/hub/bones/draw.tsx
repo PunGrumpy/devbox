@@ -120,10 +120,16 @@ const settled: (
 const sheets = sheetsHere();
 
 const keep = async (at: string) => {
+  const sketch = sketchOf(at);
+
+  if (sketch === null) {
+    throw new Error(`The page at #/${at} has no name to keep it by.`);
+  }
+
   window.location.hash = `#/${at}`;
   window.dispatchEvent(new Event("hashchange"));
   const page = await settled(at);
-  const file = path.join(OUT, `${sketchOf(at)}.txt`);
+  const file = path.join(OUT, `${sketch}.txt`);
 
   await mkdir(path.dirname(file), { recursive: true });
 

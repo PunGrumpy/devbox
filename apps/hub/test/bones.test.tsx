@@ -38,7 +38,7 @@ GlobalRegistrator.register({
     fetch: {
       interceptor: {
         beforeAsyncRequest: async ({ request, window }) => {
-          asked.push(new URL(request.url).pathname);
+          asked.push(request.url);
 
           return await Promise.resolve(
             isKept
@@ -64,6 +64,60 @@ const every = [
 ];
 
 const drawn = new Set(Object.values(DRAWN).flat().map(sketchOf));
+
+const fileOf = (sketch: string | null) =>
+  sketch === null ? [] : [`https://hub.example.com/bones/${sketch}.txt`];
+
+const files = new Set([...drawn].flatMap(fileOf));
+
+const CRAFTED = [
+  "../api/machines/edge-7/skills#",
+  "../../api/machines/edge-7/skills#",
+  "machines/../../api/machines/edge-7/skills#",
+  "machines/edge-7/../../../api/projects#",
+  "machines#/../../api/projects",
+  "%2e%2e/api/machines#",
+  "%2E%2E%2Fapi%2Fmachines%23",
+  "machines%23",
+  "machines/edge-7/%2e%2e/%2e%2e/%2e%2e/api/machines#",
+  "//evil.example.com/x",
+  "//evil.example.com/x#",
+  "/\\evil.example.com/x#",
+  String.raw`..\api\machines#`,
+  String.raw`machines\..\..\api\machines#`,
+  "https://evil.example.com/x",
+  "https://evil.example.com/x#",
+  "data:text/html,x",
+  ".",
+  "..",
+  "constructor",
+  "__proto__",
+];
+
+const WORDS = [
+  ...new Set([...every, ...CRAFTED].flatMap((at) => at.split(/[/#?]/u))),
+  "one",
+  "é",
+  "\u0000",
+  "\u202E",
+  "\n",
+];
+
+const BETWEEN = ["/", "/", "/", "#", "?", "%2f", "\\", "//", "", "\t"];
+const RANDOM_HASHES = 2000;
+const MOST_WORDS = 5;
+
+const pick = (from: readonly string[], seed: string) =>
+  from[Number(Bun.hash.wyhash(seed) % BigInt(from.length))] ?? "";
+
+const hashOf = (seed: number) =>
+  Array.from({ length: 1 + (seed % MOST_WORDS) }, (_, at) => [
+    at === 0 ? "" : pick(BETWEEN, `between ${seed} ${at}`),
+    pick(WORDS, `word ${seed} ${at}`),
+  ])
+    .flat()
+    .join("");
+
 let root: Root | null = null;
 
 beforeEach(() => {
@@ -142,10 +196,53 @@ describe("the blocks of a page", () => {
     async (at) => {
       const place = await early(at);
 
-      expect(place.dataset.of).toBe(sketchOf(at));
-      expect(asked).toEqual([`/bones/${sketchOf(at)}.txt`]);
+      expect(place.dataset.of).toBe(sketchOf(at) ?? undefined);
+      expect(asked).toEqual(fileOf(sketchOf(at)));
     }
   );
+
+  test.each(CRAFTED)(
+    "are not asked for at #/%j, which names no page that was drawn",
+    async (at) => {
+      const place = await early(at);
+
+      expect(asked).toEqual([]);
+      expect(place.childNodes).toHaveLength(0);
+
+      await putBones(place, at, "all");
+
+      expect(asked).toEqual([]);
+      expect(place.childNodes).toHaveLength(0);
+    }
+  );
+
+  test("are one of the files that were drawn, or none, at any address", async () => {
+    const hashes = Array.from({ length: RANDOM_HASHES }, (_, seed) =>
+      hashOf(seed)
+    );
+
+    const answers = await Array.fromAsync(hashes, async (at) => {
+      asked = [];
+      const place = await early(at);
+
+      place.remove();
+
+      return asked.map((url) => ({ at, url }));
+    });
+
+    expect(answers.flat().length).toBeGreaterThan(0);
+    expect(answers.flat().filter(({ url }) => !files.has(url))).toEqual([]);
+  });
+
+  test("leave with the page they were of, for one that has none", async () => {
+    const place = placeIn();
+
+    await putBones(place, "storage", "all");
+    await putBones(place, "nowhere", "all");
+
+    expect(place.childNodes).toHaveLength(0);
+    expect(place.dataset.of).toBeUndefined();
+  });
 
   test("are left alone once the page's own code finds them there", async () => {
     const place = await early("machines");
