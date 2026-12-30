@@ -439,11 +439,15 @@ export const MachineTop = ({
 
 const NO_SKILLS: readonly SkillRef[] = [];
 
+const NO_MACHINES: readonly Machine[] = [];
+
 interface MachineViewProps extends MachineDetailProps {
   /** Whether this is a hub on Cloudflare, which hands out join tokens and can forget a machine. */
   enroll?: boolean;
   /** The skills the fleet's machines report, which Users offers. */
   fleet?: readonly SkillRef[];
+  /** Every machine of the hub, which Users names where one of them has a skill too. */
+  machines?: readonly Machine[];
   items: readonly Item[];
   /** The page around the machine's: its top bar, given the machine's actions for its action slot. */
   layout: (actions: ReactNode, content: ReactNode) => ReactElement;
@@ -492,6 +496,7 @@ export const MachineView = ({
   latestT3os = null,
   layout,
   machine,
+  machines = NO_MACHINES,
   month = null,
   now,
   outages,
@@ -570,6 +575,7 @@ export const MachineView = ({
             hub={hub}
             hubKey={hubKey}
             machine={machine}
+            machines={machines}
             now={now}
             setup={setup}
           />

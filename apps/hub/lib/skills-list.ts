@@ -8,6 +8,18 @@ const skillSchema = z.object({
   source: z.string().nullable(),
 });
 
+const stateSchema = z.enum([
+  "asking",
+  "changing",
+  "current",
+  "no-answer",
+  "not-allowed",
+  "old-devbox",
+  "unreadable",
+  "untold",
+  "untrusted",
+]);
+
 const listSchema = z.object({
   accounts: z.array(z.string()),
   knowsSources: z.boolean(),
@@ -27,21 +39,15 @@ export const skillsAnswerSchema = z.object({
   list: listSchema.nullable(),
   others: z.array(
     z.object({
-      list: z.object({ skills: z.array(skillSchema) }).nullable(),
+      list: listSchema
+        .pick({ left: true, readAt: true })
+        .extend({ skills: z.array(skillSchema) })
+        .nullable(),
       machine: z.string(),
+      state: stateSchema,
     })
   ),
-  state: z.enum([
-    "asking",
-    "changing",
-    "current",
-    "no-answer",
-    "not-allowed",
-    "old-devbox",
-    "unreadable",
-    "untold",
-    "untrusted",
-  ]),
+  state: stateSchema,
 });
 
 /** Every skill of one machine, as `SkillsList` in packages/machine/src/skills-list.ts has it. */
