@@ -403,16 +403,21 @@ const HOSTILE = [
   "",
 ];
 
+const HARD_NAMES = new Map([
+  [0, "x"],
+  [8, "W".repeat(255)],
+  [9, "\u202Etxt.yxorp\u202C \u2066turns its direction"],
+]);
+
 const worstSkill = (at: number) => {
   const kind = at % 10;
 
   const name =
-    at === 0
-      ? "x"
-      : `${["northwindindustries", "quarterly-tax", "ตรวจคำแปล", "a"][at % 4]}-${at}-`.padEnd(
-          LONG_NAME,
-          "migrate-everything-"
-        );
+    HARD_NAMES.get(at) ??
+    `${["northwindindustries", "quarterly-tax", "ตรวจคำแปล", "a"][at % 4]}-${at}-`.padEnd(
+      LONG_NAME,
+      "migrate-everything-"
+    );
 
   if (kind === 9) {
     return unreadable(

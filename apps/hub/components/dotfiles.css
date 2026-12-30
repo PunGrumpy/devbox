@@ -236,6 +236,12 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* A dialog that a key opened or shut is there, or gone, at once. */
+.add[data-still],
+.add[data-still]::backdrop {
+  transition: none;
+}
+
 /* A dialog that a page of text stands in. */
 .dot-wide {
   width: min(57.5rem, 100vw - 2rem);
