@@ -9,6 +9,9 @@ import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
 import { settle, step } from "./support/step";
 
+// WARNING: a busy machine reads a late file slower than a test waits.
+await import("@/components/market-page");
+
 const { leave, show } = livePage(1280);
 
 const RUN = {
