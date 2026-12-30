@@ -148,10 +148,13 @@ const cardOf = (canvas: EventTarget) => {
   };
 };
 
-const penOf = () => {
+const penOf = (written: string[]) => {
   const pen = {
     font: "10px serif",
     createRadialGradient: () => ({ addColorStop: nothing }),
+    fillText: (text: string) => {
+      written.push(text);
+    },
     measureText: (text: string) => ({
       actualBoundingBoxAscent: 7,
       actualBoundingBoxDescent: 0,
@@ -174,12 +177,14 @@ const SIZE = { high: 760, wide: 1000 };
  * A window with a graphics card that draws nothing and counts what is kept on it, and with canvases
  * to paint on. Shaders are not compiled, so only a browser tells whether they are right. While
  * `state.hasCard` is off a canvas has no graphics, as in a browser without WebGL. `leftBehind` is what
- * three.js itself leaves on a card once it drew a box with a shadow and gave all of that back.
+ * three.js itself leaves on a card once it drew a box with a shadow and gave all of that back, and
+ * `written` is each text that was put on a canvas.
  */
 export const graphicsCard = () => {
   const cards: ReturnType<typeof cardOf>[] = [];
   const state = { hasCard: true };
   const contexts = new Map<EventTarget, object>();
+  const written: string[] = [];
 
   const getContext = (
     { canvas }: { readonly canvas: EventTarget },
@@ -192,7 +197,7 @@ export const graphicsCard = () => {
     }
 
     if (kind === "2d") {
-      const pen = penOf();
+      const pen = penOf(written);
 
       contexts.set(canvas, pen);
 
@@ -245,5 +250,5 @@ export const graphicsCard = () => {
     return cards.pop()?.kept() ?? [];
   };
 
-  return { cards, leftBehind, state };
+  return { cards, leftBehind, state, written };
 };

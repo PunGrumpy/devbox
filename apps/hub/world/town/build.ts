@@ -18,10 +18,13 @@ export const buildPieces = (
     });
   }
 
+  const geometry = kit.m.build();
+
   return {
+    geometry,
     built: kit.built,
     fittings: kit.fittings,
-    geometry: kit.m.build(),
+    glass: kit.m.glass(geometry),
     parts: kit.parts(),
   };
 };

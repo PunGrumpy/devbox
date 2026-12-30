@@ -18,7 +18,8 @@ const LEAST = 0.2;
 const SPARE = 220;
 const SIGN_INK = "#1f2438";
 
-type Draw = (pen: Pen, wide: number, high: number) => void;
+/** Draws in a part of the picture that is this wide and high. */
+export type Draw = (pen: Pen, wide: number, high: number) => void;
 
 /** A part of the picture with how much wider than high it is. */
 export interface Print extends Cell {
@@ -107,9 +108,13 @@ export interface Card {
  * the first time it is asked for. `keep` is for once all is drawn that never changes. `fitting` is for all
  * that comes after that, each time it is made anew: where the picture is filling up it drops what is
  * there, such as the names of machines that are gone, and where there is no room for all of it, all of it
- * is drawn smaller, with some room left for what the crowd brings. A `sign` is the font of what says no other.
+ * is drawn smaller, with some room left for what the crowd brings. A `sign` is the font of what says no other,
+ * and `masks` are what a face can have under it.
  */
-export const createAtlas = (sign: string) => {
+export const createAtlas = (
+  sign: string,
+  masks: Readonly<Record<string, Draw>> = {}
+) => {
   const canvas = document.createElement("canvas");
   const pen = canvas.getContext("2d");
 
@@ -250,8 +255,10 @@ export const createAtlas = (sign: string) => {
     dispose: () => {
       texture.dispose();
     },
-    face: (face: Face, isPale: boolean) =>
-      cell(`face:${face}:${isPale}`, 192, 128, (own, wide, high) => {
+    face: (face: Face, isPale: boolean, mask = "") =>
+      cell(`face:${face}:${isPale}:${mask}`, 192, 128, (own, wide, high) => {
+        masks[mask]?.(own, wide, high);
+
         if (isPale) {
           own.fillStyle = "#fff3ea";
           own.beginPath();
@@ -297,7 +304,7 @@ export const createAtlas = (sign: string) => {
       cell(`label:${text}`, 72, 72, (own, wide, high) => {
         own.fillStyle = "#fffaf0";
         own.beginPath();
-        own.roundRect(0, 0, wide, high, 10);
+        own.roundRect(1, 1, wide - 2, high - 2, 10);
         own.fill();
 
         if (text === "✓") {

@@ -60,6 +60,11 @@ export interface Patch {
   readonly z: number;
 }
 
+/** A floor that is paved, by its middle, and how high it lies. */
+export interface Level extends Patch {
+  readonly y: number;
+}
+
 /** The lot of one machine. `x` and `z` are its back left corner. */
 export interface Lot {
   readonly at: number;
@@ -125,6 +130,8 @@ export interface Ground {
   /** Where what takes merged work away waits. */
   readonly bay: Patch;
   readonly d: number;
+  /** The two floors that are paved, where they are not all of it and the road before it. */
+  readonly floors?: readonly [Level, Level];
   readonly lanes: readonly number[];
   readonly lots: readonly Lot[];
   readonly road: Patch;
@@ -417,7 +424,8 @@ const groundOf =
     return high;
   };
 
-const machinesOf = ({ folks, rooms }: Scene) => {
+/** The machines of a scene, each with who is on it and what they need. */
+export const machinesOf = ({ folks, rooms }: Scene) => {
   const by = Map.groupBy(folks, ({ machine }) => machine);
 
   return rooms.map((room, at) => {
@@ -543,7 +551,8 @@ const seatsLeft = (town: Town) => {
   return all;
 };
 
-const stillHolds = (scene: Scene, town: Town) => {
+/** Whether everybody and everything of `scene` has its place in `town` as that is. */
+export const isRoomFor = (scene: Scene, town: Town) => {
   const by = Map.groupBy(scene.folks, ({ machine }) => machine);
 
   const lies = (stop: "board" | "pull-request") =>
@@ -560,7 +569,6 @@ const stillHolds = (scene: Scene, town: Town) => {
 
   return (
     isSame &&
-    seatsLeft(town) <= scene.folks.length * SPARE + scene.rooms.length * 6 &&
     scene.rooms.every((room) => {
       const own = by.get(room.name) ?? [];
 
@@ -571,6 +579,10 @@ const stillHolds = (scene: Scene, town: Town) => {
     })
   );
 };
+
+const stillHolds = (scene: Scene, town: Town) =>
+  isRoomFor(scene, town) &&
+  seatsLeft(town) <= scene.folks.length * SPARE + scene.rooms.length * 6;
 
 /**
  * Lays a town of `site` out so that it fills a view of `ratio`, wide over high, as well as it can. It

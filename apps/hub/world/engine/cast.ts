@@ -281,6 +281,10 @@ export const createCast = (ride: {
     }
 
     piles.match(own, parcels, awaited(), { time, here: 0 });
+
+    if (time - rideFrom < ride.boards && !piles.hasSent(rideFrom)) {
+      rideFrom = Number.NEGATIVE_INFINITY;
+    }
   };
 
   const isRideAway = () => {
@@ -431,6 +435,7 @@ export const createCast = (ride: {
         .values()
         .some((mind) => !isAtHome(mind) || mind.leaves || mind.actor.here < 1),
     lying: piles.lying,
+    rideFrom: () => rideFrom,
     show: (scene: Scene, own: Layout, change: Change) => {
       const before = parcels;
       const isMoved = layout !== null && layout !== own;

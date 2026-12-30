@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Vector3 } from "three";
+import { Frustum, Matrix4, PerspectiveCamera, Vector3 } from "three";
 
 import { clamp } from "@/world/engine/motion";
 import type { Box, Lens, Vec3 } from "@/world/engine/types";
@@ -24,6 +24,9 @@ const MOST = { pitch: 0.2, yaw: 0.5 };
 const GIVES = { pitch: 0.0028, yaw: 0.0042 };
 const RETURNS = 3.2;
 const NARROW = 0.9;
+const SIDES = 4;
+const FURTHEST = 200;
+const WELL = 1.08;
 
 const nothing = () =>
   ({ far: 0, pitch: 0, x: 0, y: 0, yaw: 0, z: 0 }) satisfies View;
@@ -105,6 +108,8 @@ export type Sight = Box | null;
 export const createEye = (lens: Lens) => {
   const camera = new PerspectiveCamera(lens.fov, 1, 1, 600);
   const probe = new PerspectiveCamera(lens.fov, 1, 1, 600);
+  const frustum = new Frustum();
+  const matrix = new Matrix4();
   const at: View = { ...nothing(), far: 60, pitch: lens.pitch, yaw: -lens.yaw };
   const speed = nothing();
   const force = nothing();
@@ -290,6 +295,28 @@ export const createEye = (lens: Lens) => {
     look: (next: Sight) => {
       sight = next;
       aim();
+    },
+    out: (start: Vec3, way: Vec3, wide: number) => {
+      const from = new Vector3(...start);
+      const goes = new Vector3(...way);
+
+      frustum.setFromProjectionMatrix(
+        matrix.multiplyMatrices(
+          camera.projectionMatrix,
+          camera.matrixWorldInverse
+        )
+      );
+
+      return Math.min(
+        FURTHEST,
+        ...frustum.planes.slice(0, SIDES).map((plane) => {
+          const nears = -plane.normal.dot(goes);
+
+          return nears > 0
+            ? (Math.max(0, plane.distanceToPoint(from) + wide) * WELL) / nears
+            : FURTHEST;
+        })
+      );
     },
     resize: (wide: number, high: number, free: Room) => {
       size = { high: Math.max(1, high), wide: Math.max(1, wide) };

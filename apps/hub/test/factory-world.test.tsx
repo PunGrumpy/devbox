@@ -24,11 +24,11 @@ import { machine } from "./support/machine";
 import { settledStep } from "./support/step";
 import { atWork, READ_AT, thread } from "./support/work";
 
-const market = await import("@/world/market");
+const headquarters = await import("@/world/hq");
 const { floorPreference } = await import("@/lib/factory-view");
 
 const COMES_BACK_MS = 8000;
-const opening = spyOn(market, "open");
+const opening = spyOn(headquarters, "open");
 
 afterEach(async () => {
   jest.useRealTimers();
@@ -49,6 +49,11 @@ const placesOf = () =>
     textContent.replaceAll(/\s+/gu, " ").trim(),
     hash,
   ]);
+
+const marked = (mark: "calls" | "spare") =>
+  [...document.querySelectorAll<HTMLElement>(`[data-${mark}]`)].map(
+    ({ dataset }) => dataset.place
+  );
 
 const hasTabs = () => find('nav[aria-label="Station"]') !== null;
 const isBeside = () => find(".factory[data-beside]") !== null;
@@ -92,6 +97,8 @@ describe("the world on the Factory page", () => {
       ["Pull request 1", "#/agents?at=pull-request"],
       ["Merged 0", "#/agents?at=merged"],
     ]);
+    expect(marked("calls")).toEqual(["machine:edge-1"]);
+    expect(marked("spare")).toEqual(["machine:ห้องทดลอง"]);
   });
 
   test("takes no focus and says nothing itself, since the list has all of it", async () => {
@@ -230,7 +237,7 @@ const openWorld = () => {
   const [last] = opening.mock.results.slice(-1);
 
   if (last?.type !== "return") {
-    throw new Error("No market is open.");
+    throw new Error("No headquarters is open.");
   }
 
   return last.value;

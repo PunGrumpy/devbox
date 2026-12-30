@@ -31,13 +31,7 @@ import { createMaterials } from "@/world/town/material";
 import type { Heights, Patch, Town } from "@/world/town/plan";
 import { pose } from "@/world/town/poses";
 import type { Dress, Trade } from "@/world/town/trade";
-import {
-  drawGone,
-  drawLying,
-  kickOf,
-  rideFrom,
-  weighedIn,
-} from "@/world/town/work";
+import { drawGone, drawLying, kickOf, weighedIn } from "@/world/town/work";
 
 const { PI } = Math;
 const MAP = 2048;
@@ -104,14 +98,14 @@ const STANDS: Vec3 = [1, 1, 1];
  * that the pieces go to their new places from where they stood, and the geometry is built again only
  * where a lot is another one. What takes merged work away is one more, and the crowd is drawn in batches.
  */
-export const openTown = (
-  trade: Trade,
+export const openTown = <Own extends Town>(
+  trade: Trade<Own>,
   { deep: low, road: roadAt }: Heights,
   first: Choices,
   crowded: number
 ) => {
   const root = new Group();
-  const { atlas, dish, ride, things, slips, sun: shines } = trade;
+  const { acts, atlas, dish, ride, things, slips, sun: shines } = trade;
   const materials = createMaterials(atlas.texture);
   const { uniforms } = materials;
   const lampMap = createLampMap();
@@ -133,6 +127,7 @@ export const openTown = (
   const ambient = new AmbientLight();
   const sun = new DirectionalLight();
   const solid = new SkinnedMesh(new BufferGeometry(), materials.still);
+  const glass = new SkinnedMesh(new BufferGeometry(), materials.glass);
   const carrier = new SkinnedMesh(ride.geometry(), materials.still);
   const matrix = new Matrix4();
   const other = new Matrix4();
@@ -140,10 +135,10 @@ export const openTown = (
 
   let solidNow: Solid | null = null;
   let chosen = solidAsChosen(first);
-  let dressed: Dress = trade.dress(first);
+  let dressed: Dress<Own> = trade.dress(first);
   let goings: ReadonlyMap<number, Going> = new Map();
   let isPlaced = false;
-  let laid: { rooms: string; scene: Scene; town: Town } | null = null;
+  let laid: { rooms: string; scene: Scene; town: Own } | null = null;
   let leaving: readonly Piece[] = [];
   let night = -1;
   let people = crowded;
@@ -152,15 +147,17 @@ export const openTown = (
   let sizeBefore: Vec2 = [1, 1];
   let sizeNow: Vec2 = [1, 1];
 
-  for (const mesh of [solid, carrier]) {
-    mesh.castShadow = true;
+  for (const mesh of [solid, carrier, glass]) {
+    mesh.castShadow = mesh !== glass;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.boundingSphere = new Sphere();
-    root.add(mesh);
   }
 
   solid.bind(skeletonOf(1), new Matrix4());
+  glass.bind(solid.skeleton, new Matrix4());
+  glass.name = "glass";
+  glass.renderOrder = 2;
   carrier.name = "ride";
   carrier.bind(skeletonOf(ride.parts + 1), new Matrix4());
   sun.castShadow = true;
@@ -170,7 +167,7 @@ export const openTown = (
   sun.shadow.radius = 3;
   uniforms.uLamp.value = lampMap.texture;
   uniforms.uLampFrom.value.set(...lampMap.from);
-  root.add(page, spill, sky, ambient, sun, sun.target);
+  root.add(solid, carrier, page, spill, sky, ambient, sun, sun.target);
   atlas.keep();
 
   const now = (going: Going) => placedAt(going, settled);
@@ -204,7 +201,7 @@ export const openTown = (
     return { ...patch, x: x + w / 2, z: z + d / 2 } satisfies Patch;
   };
 
-  const townNow = (town: Town) =>
+  const townNow = (town: Own) =>
     settled === 1
       ? town
       : ({
@@ -212,7 +209,7 @@ export const openTown = (
           bay: patchNow("bay", town.bay),
           scale: patchNow("scale", town.scale),
           slips: patchNow("slips", town.slips),
-        } satisfies Town);
+        } satisfies Own);
 
   const place = () => {
     if (solidNow === null) {
@@ -240,9 +237,17 @@ export const openTown = (
     lay(spill, [w / 2, low - 0.012, deep / 2], [w + SPILL, deep + SPILL]);
     lay(page, [w / 2, low - 0.006, deep / 2], [w + PAGE, deep + PAGE]);
 
-    if (paving !== undefined && road !== undefined) {
-      lay(paving, [w / 2, 0.003, own / 2], [w, own]);
-      lay(road, [w / 2, roadAt + 0.003, (own + deep) / 2], [w, deep - own]);
+    const floors = laid?.town.floors ?? [
+      { w, d: own, x: w / 2, y: 0, z: own / 2 },
+      { w, d: deep - own, x: w / 2, y: roadAt, z: (own + deep) / 2 },
+    ];
+
+    for (const [index, floor] of floors.entries()) {
+      const mesh = index === 0 ? paving : road;
+
+      if (mesh !== undefined) {
+        lay(mesh, [floor.x, floor.y + 0.003, floor.z], [floor.w, floor.d]);
+      }
     }
 
     lampMap.paint(lamps, [w, deep], pointAt);
@@ -280,7 +285,7 @@ export const openTown = (
     crowd.keepGround();
   };
 
-  const build = (scene: Scene, town: Town) => {
+  const build = (scene: Scene, town: Own) => {
     const isMoved = laid !== null && laid.town !== town;
 
     const before =
@@ -330,23 +335,33 @@ export const openTown = (
       new Set(leaving.map(({ key }) => key))
     );
     solid.geometry.dispose();
+    glass.geometry.dispose();
     solid.geometry = solidNow.geometry;
+
+    if (solidNow.glass === null) {
+      root.remove(glass);
+    } else {
+      glass.geometry = solidNow.glass;
+      root.add(glass);
+    }
+
     solid.skeleton.dispose();
     solid.bind(skeletonOf(solidNow.parts + 1), new Matrix4());
+    glass.bind(solid.skeleton, new Matrix4());
     isPlaced = false;
   };
 
-  const shine = (town: Town) => {
-    const deep = town.road.z + town.road.d / 2;
-    const half = Math.hypot(town.w, deep) / 2 + 1.5;
+  const shine = ({ road: front, w }: Own) => {
+    const deep = front.z + front.d / 2;
+    const half = Math.hypot(w, deep) / 2 + 1.5;
     const { camera } = sun.shadow;
 
     sun.position.set(
-      town.w / 2 + shines[0] * FAR,
+      w / 2 + shines[0] * FAR,
       shines[1] * FAR,
       deep / 2 + shines[2] * FAR
     );
-    sun.target.position.set(town.w / 2, 0, deep / 2);
+    sun.target.position.set(w / 2, 0, deep / 2);
     camera.left = -half;
     camera.right = half;
     camera.top = half;
@@ -364,10 +379,11 @@ export const openTown = (
     const moment = { idle: at.idle, kick: kickOf(weighedIn(at)), night };
 
     for (const { at: stands, motion, on, own } of solidNow.fittings.movers) {
-      const { size = STANDS, turn } = motion(moment);
+      const { off = [0, 0, 0], size = STANDS, turn } = motion(moment);
       const base = solid.skeleton.bones[on];
+      const [x, y, z] = stands;
 
-      placed(other, stands, turn, size);
+      placed(other, [x + off[0], y + off[1], z + off[2]], turn, size);
 
       if (base !== undefined) {
         solid.skeleton.bones[own]?.matrixWorld.multiplyMatrices(
@@ -378,9 +394,8 @@ export const openTown = (
     }
   };
 
-  const drive = (town: Town, at: Now) => {
-    const began = rideFrom(at.gone, ride.boards);
-    const ridden = ride.ridden(at.time - began, town, at);
+  const drive = (town: Own, at: Now) => {
+    const ridden = ride.ridden(at.time - at.rideFrom, town, at);
     const { bones } = carrier.skeleton;
 
     placed(matrix, ridden.at, ridden.turn, ridden.size ?? STANDS);
@@ -410,7 +425,6 @@ export const openTown = (
       inRide,
       ride,
       slips,
-      from: began,
       isLoaded: ridden.isLoaded,
       print: atlas.label("✓"),
       slipAt: (index) => slips.at(town, index),
@@ -467,7 +481,7 @@ export const openTown = (
       sky.dispose();
       ambient.dispose();
 
-      for (const mesh of [solid, carrier, paving, road, page, spill]) {
+      for (const mesh of [solid, glass, carrier, paving, road, page, spill]) {
         mesh?.geometry.dispose();
       }
 
@@ -492,8 +506,10 @@ export const openTown = (
 
       moveParts(at);
 
+      const does = acts?.(town);
+
       for (const actor of at.actors) {
-        pose(crowd, actor, at, dressed.castOf);
+        pose(crowd, actor, at, dressed.castOf, does);
       }
 
       drawLying(crowd, dish(town), at);
@@ -522,7 +538,7 @@ export const openTown = (
         lit(next);
       }
     },
-    set: (scene: Scene, town: Town) => {
+    set: (scene: Scene, town: Own) => {
       const rooms = roomsAsBuilt(scene);
 
       if (laid?.town !== town || laid.rooms !== rooms) {
@@ -541,5 +557,5 @@ export const openTown = (
     simplify: () => {
       sun.castShadow = false;
     },
-  } satisfies Stage<Town>;
+  } satisfies Stage<Own>;
 };
