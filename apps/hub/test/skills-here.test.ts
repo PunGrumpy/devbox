@@ -19,12 +19,11 @@ const said = (some: Partial<SkillsHere>, over: Partial<Machine> = {}) =>
   skillsHereWords(machine("edge-7", { ...over, skills: { ...NONE, ...some } }));
 
 const account = (id: string, name: string) => ({
-  checkedAt: null,
-  color: undefined,
-  driver: "claudeAgent",
   id,
-  limits: [],
   name,
+  checkedAt: null,
+  driver: "claudeAgent",
+  limits: [],
   plan: null,
   signedIn: true,
 });

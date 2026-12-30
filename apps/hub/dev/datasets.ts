@@ -314,7 +314,7 @@ const worstSkills = {
     claudeAgent_1: 12_840,
     claudeAgent_2: 9999,
     claudeAgent_7: 12_839,
-    [`a-home-nobody-named-in-t3-code-${"x".repeat(33)}`]: 12_000,
+    ["homewithoutaname".repeat(4)]: 12_000,
   },
   unsourced: 11_556,
 } satisfies FakeMachine["skills"];

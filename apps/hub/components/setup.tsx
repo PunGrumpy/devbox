@@ -379,7 +379,14 @@ export const SetupSection = ({
       <TilePanel {...tiles} items={AGENT_TILES} kind="agents" title="Agents" />
       <TilePanel {...tiles} items={APP_TILES} kind="apps" title="Apps" />
       <TilePanel {...tiles} items={TOOL_TILES} kind="tools" title="Tools" />
-      <Frame meta={skillsHere} title="Skills">
+      <Frame
+        title="Skills"
+        tools={
+          skillsHere === null ? undefined : (
+            <p className="wrap-anywhere">{skillsHere}</p>
+          )
+        }
+      >
         {saysSkills(machine) ? (
           <Skills
             counted={skillsHere === null}
