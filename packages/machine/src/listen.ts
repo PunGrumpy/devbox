@@ -14,16 +14,22 @@ const BASE = "http://localhost";
 
 /**
  * An HTTP server on `host:port` for as long as the scope lasts. It answers 400 itself to a request
- * for what is no URL, such as `//`, so `handle` can parse the address of any request it gets.
+ * for what is no URL, such as `//`, so `handle` can parse the address of any request it gets. Every
+ * answer carries `headers`, but for those `handle` writes itself.
  */
 export const listen = (
   host: string,
   port: number,
-  handle: (req: http.IncomingMessage, res: http.ServerResponse) => void
+  handle: (req: http.IncomingMessage, res: http.ServerResponse) => void,
+  headers: Readonly<Record<string, string>> = {}
 ) =>
   Effect.acquireRelease(
     Effect.callback<http.Server, ListenFailed>((resume) => {
       const server = http.createServer((req, res) => {
+        for (const [name, value] of Object.entries(headers)) {
+          res.setHeader(name, value);
+        }
+
         if (URL.canParse(req.url ?? "/", BASE)) {
           handle(req, res);
         } else {
