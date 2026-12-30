@@ -5,6 +5,7 @@ import { act, useSyncExternalStore } from "react";
 import type { Root } from "react-dom/client";
 
 import type { Machine } from "@/lib/machines";
+import { isThing, placesOf } from "@/lib/places";
 import type { Project } from "@/lib/projects";
 
 import { agree, question } from "./support/buttons";
@@ -113,6 +114,16 @@ const NOW = Date.parse("2026-12-02T12:00:00Z");
 
 const AT = "#/projects/edge-7/shop";
 
+const markAt = (address: string) => {
+  const route = parseRoute(address);
+
+  return isThing(route)
+    ? placesOf(route, { machines: [], projects: [DEPLOYING] }).places.find(
+        ({ key }) => key === "releases"
+      )?.mark
+    : undefined;
+};
+
 const Page = ({ on }: { on: Machine }) => {
   const route = useSyncExternalStore(router.subscribe, router.getRoute);
 
@@ -148,7 +159,8 @@ const mount = async (on: Machine, at = AT) => {
 };
 
 const shown = () =>
-  document.querySelector('[role="tabpanel"]:not([hidden])') ?? document.body;
+  document.querySelector('section[id^="place-"]:not([hidden])') ??
+  document.body;
 
 const said = () => shown().textContent;
 
@@ -548,7 +560,7 @@ describe("the Logs tab", () => {
   });
 });
 
-describe("the Releases tab", () => {
+describe("a project's Releases", () => {
   test("goes back to the kept release, and then shows it on its way", async () => {
     await mount(allowing("edge-7", "deploy"), `${AT}/releases`);
     await press("Roll back");
@@ -570,16 +582,11 @@ describe("the Releases tab", () => {
     });
   });
 
-  test("has a mark on its tab while a deploy runs and another tab shows", async () => {
-    await mount(allowing("edge-7", "deploy"), `${AT}/data`);
-    await becomes(DEPLOYING);
-
-    const tab = document.querySelector('[data-tab="releases"]');
-
-    expect(tab?.textContent).toContain("a deploy is on its way");
-
-    await open(AT);
-
-    expect(tab?.textContent).not.toContain("a deploy is on its way");
+  test("have a mark in the sidebar while a deploy runs and another place shows", () => {
+    expect(markAt(`${AT}/data`)).toEqual({
+      look: "going",
+      said: "a deploy is on its way",
+    });
+    expect(markAt(AT)).toBeNull();
   });
 });

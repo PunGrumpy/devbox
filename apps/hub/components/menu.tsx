@@ -71,7 +71,8 @@ interface MenuProps extends NavProps, FootProps {
  * the page, with the same brand row, search, pages and hub foot. A finger pushes it away again. The
  * keys that open search open it too, with its field focused, and then nothing slides. They do not
  * behind an open dialog, since the menu makes the page it stands over inert, and the dialog with it.
- * What it lists stays the same while it slides away, whichever page was picked.
+ * What it lists stays the same while it slides away, whichever page was picked. On a machine, a
+ * project or a database it lists the areas, since the bar over that page has its places.
  */
 export const Menu = ({
   failing,
@@ -81,6 +82,7 @@ export const Menu = ({
   onSignOut,
   projects,
   signedInAs,
+  placesAt: _,
   status,
   ...nav
 }: MenuProps) => {

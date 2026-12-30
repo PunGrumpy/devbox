@@ -9,10 +9,12 @@ import { navLevelOf } from "@/lib/nav";
 import type { NavLevel } from "@/lib/nav";
 import type { Route } from "@/lib/route";
 
+const LEVELS = ["areas", "places", "settings"] as const satisfies NavLevel[];
+
 interface Last {
+  readonly at: Readonly<Partial<Record<NavLevel, Route>>>;
   readonly isStill: boolean;
   readonly level: NavLevel;
-  readonly settings: Route;
 }
 
 const useLast = (route: Route) => {
@@ -20,15 +22,18 @@ const useLast = (route: Route) => {
 
   const [last, setLast] = useState<Last>({
     level,
+    at: { [level]: route },
     isStill: true,
-    settings: route,
   });
 
   const isAcross = last.level !== level;
-  const settings = level === "settings" ? route : last.settings;
 
-  if (isAcross || last.settings !== settings) {
-    setLast({ level, settings, isStill: isAcross ? isByKey() : last.isStill });
+  if (isAcross || last.at[level] !== route) {
+    setLast({
+      level,
+      at: { ...last.at, [level]: route },
+      isStill: isAcross ? isByKey() : last.isStill,
+    });
   }
 
   return last;
@@ -56,7 +61,7 @@ const useFocusAcross = (
     } else {
       const from = cameFrom.current;
 
-      (from?.isConnected === true
+      (from !== null && list?.contains(from) === true
         ? from
         : list?.querySelector<HTMLElement>("[aria-current]")
       )?.focus();
@@ -93,14 +98,15 @@ interface SideListsProps {
 }
 
 /**
- * The sidebar's list for the page that shows. Settings has one of its own in the same place, and
- * going in or out of it crosses the two, which a person can turn round halfway. Each keeps where it
- * was scrolled to, and the one that goes keeps the row that was pressed or open as the current one. Where a row of the old one had focus,
- * the new one's takes it.
+ * The sidebar's list for the page that shows. Settings has one of its own in the same place, and so
+ * has a machine, a project or a database, of its places. Going from one list to another crosses the
+ * two, which a person can turn round halfway. Each keeps where it was scrolled to, and the one that
+ * goes keeps the row that was pressed or open as the current one. Where a row of the old one had
+ * focus, the new one's takes it.
  */
 export const SideLists = ({ children, route }: SideListsProps) => {
   const lists = useRef<HTMLDivElement>(null);
-  const { isStill, level, settings } = useLast(route);
+  const { at, isStill, level } = useLast(route);
 
   useFocusAcross(lists, level);
 
@@ -110,12 +116,15 @@ export const SideLists = ({ children, route }: SideListsProps) => {
       data-still={isStill ? "" : undefined}
       ref={lists}
     >
-      <List isShown={level === "areas"} level="areas">
-        {children(route, "areas")}
-      </List>
-      <List isShown={level === "settings"} level="settings">
-        {children(settings, "settings")}
-      </List>
+      {LEVELS.map((each) => {
+        const shown = each === "areas" ? route : at[each];
+
+        return (
+          <List isShown={level === each} key={each} level={each}>
+            {shown === undefined ? null : children(shown, each)}
+          </List>
+        );
+      })}
     </div>
   );
 };

@@ -8,6 +8,7 @@ import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { ChevronIcon, HubLogo, Outline, UpDownIcon } from "@/components/icons";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
+import { PlaceSign } from "@/components/place-top";
 import { Clipped } from "@/components/popover";
 import { Search } from "@/components/search";
 import { SideToggle } from "@/components/side-fold";
@@ -21,6 +22,8 @@ import { DOCS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
 import { areasFor, currentOf, navLevelOf, SETTINGS_GROUPS } from "@/lib/nav";
 import type { Area, NavLevel } from "@/lib/nav";
+import { isThing, placesOf } from "@/lib/places";
+import type { Places, ThingRoute } from "@/lib/places";
 import type { Project } from "@/lib/projects";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
@@ -104,6 +107,8 @@ const Row = ({
 export interface NavProps {
   looks?: number;
   machines: readonly Machine[];
+  /** The places of the machine, project or database at an address, which take the areas' place on its page. */
+  placesAt?: (route: ThingRoute) => Places;
   /** The pages this hub has beyond those every hub does: none when left out. */
   offers?: Offers;
   onNavigate?: () => void;
@@ -159,28 +164,78 @@ export const useRowKeys = () => {
   return nav;
 };
 
-const Back = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
+interface BackProps extends Pick<NavProps, "onNavigate"> {
+  label: string;
+  to: Route;
+}
+
+const Back = ({ label, onNavigate, to }: BackProps) => (
+  <PageLink
+    className={CLASSES.link}
+    draggable={false}
+    href={hrefOf(to)}
+    onClick={onNavigate}
+  >
+    <Outline className="size-3.5 shrink-0" name="back" />
+    {label}
+  </PageLink>
+);
+
+const BackOut = ({ onNavigate }: Pick<NavProps, "onNavigate">) => {
   const to = useSyncExternalStore(
     router.subscribe,
     router.getOutside,
     router.getServerRoute
   );
 
+  return <Back label="Back" onNavigate={onNavigate} to={to} />;
+};
+
+/**
+ * The places of one machine, project or database, in the areas' place while its page shows: the way
+ * back to the list that holds it, its name, then each place, marked where it holds trouble that the
+ * one in view does not say.
+ */
+export const PlaceNav = ({
+  shown: { current, from, name, places },
+}: {
+  shown: Places;
+}) => {
+  const list = useRowKeys();
+
   return (
-    <PageLink
-      className={CLASSES.link}
-      draggable={false}
-      href={hrefOf(to)}
-      onClick={onNavigate}
-    >
-      <Outline className="size-3.5 shrink-0" name="back" />
-      Back
-    </PageLink>
+    <nav aria-label={name} className="flex flex-col gap-4" ref={list}>
+      <Back {...from} />
+      <div>
+        <div className={SIDE_TITLE}>
+          <Clipped>{name}</Clipped>
+        </div>
+        <div className={CLASSES.group}>
+          {places.map(({ icon, key, label, mark, to }) => (
+            <PageLink
+              aria-current={key === current ? "page" : undefined}
+              className={CLASSES.link}
+              draggable={false}
+              href={hrefOf(to)}
+              key={key}
+            >
+              <Outline className="size-3.5 shrink-0" name={icon} />
+              <span className="min-w-0 truncate">{label}</span>
+              {mark === null ? null : (
+                <span className="ml-auto flex size-4 shrink-0 items-center justify-center">
+                  <PlaceSign mark={mark} />
+                </span>
+              )}
+            </PageLink>
+          ))}
+        </div>
+      </div>
+    </nav>
   );
 };
 
-interface NavListProps extends NavProps {
-  /** Which list to show: the one the page belongs to when left out. */
+interface NavListProps extends Omit<NavProps, "placesAt"> {
+  /** Which list to show: the one the page belongs to when left out, and the areas on one thing's page. */
   level?: NavLevel;
 }
 
@@ -211,7 +266,7 @@ export const Nav = ({
       className="flex flex-col gap-4"
       ref={list}
     >
-      {inSettings ? <Back onNavigate={onNavigate} /> : null}
+      {inSettings ? <BackOut onNavigate={onNavigate} /> : null}
       {(inSettings ? SETTINGS_GROUPS : areasFor(offers, listed)).map(
         ({ areas, title }) => (
           <div
@@ -432,6 +487,8 @@ const Account = ({
   );
 };
 
+const placesAlone = (route: ThingRoute) => placesOf(route);
+
 const ON_SIDE = mouseOn("side");
 
 interface SidebarProps extends NavProps, FootProps {
@@ -447,6 +504,7 @@ export const Sidebar = ({
   onJump,
   onRefresh,
   onSignOut,
+  placesAt = placesAlone,
   projects,
   shortcut,
   signedInAs,
@@ -475,7 +533,13 @@ export const Sidebar = ({
       <SideToggle />
     </div>
     <SideLists route={nav.route}>
-      {(route, level) => <Nav {...nav} level={level} route={route} />}
+      {(route, level) =>
+        level === "places" && isThing(route) ? (
+          <PlaceNav shown={placesAt(route)} />
+        ) : (
+          <Nav {...nav} level={level} route={route} />
+        )
+      }
     </SideLists>
   </aside>
 );

@@ -176,7 +176,7 @@ const NothingRead = ({
   return (
     <EmptyCard>
       {unit === undefined
-        ? "Pick a service above to read its journal, or press Logs on a row of the Services tab."
+        ? "Pick a service above to read its journal, or press Logs on a row of Services."
         : `The hub reads the journal of a unit whose name ends in .service, of letters, digits and @ _ . : -, and ${unit} is not one.`}
     </EmptyCard>
   );

@@ -292,12 +292,12 @@ describe("the way into Settings", () => {
   test("crosses the two lists for a mouse, and only the new one takes a press or a key", async () => {
     await show("#/");
 
-    expect(lists()).toEqual(["areas", "settings away"]);
+    expect(lists()).toEqual(["areas", "places away", "settings away"]);
 
     await pressWithMouse(row("#/settings"));
     await show("#/settings");
 
-    expect(lists()).toEqual(["areas away", "settings"]);
+    expect(lists()).toEqual(["areas away", "places away", "settings"]);
     expect(isCrossingStill()).toBe(false);
   });
 
@@ -322,7 +322,7 @@ describe("the way into Settings", () => {
     await show("#/settings");
     await show("#/");
 
-    expect(lists()).toEqual(["areas", "settings away"]);
+    expect(lists()).toEqual(["areas", "places away", "settings away"]);
     expect(find('[data-level="areas"]')).toBe(areas);
   });
 

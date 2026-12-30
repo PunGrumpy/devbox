@@ -475,15 +475,15 @@ describe("the crumb in the top bar", () => {
     expect(links(html)).toEqual(["#/", "#/marketplace"]);
   });
 
-  test("on a machine names it after Machines, which links to the list, and adds no title", () => {
+  test("on a machine names it after Machines, which links to the list, as the title, and then its place", () => {
     const [edge] = FLEET;
 
     const html = crumb({ kind: "machine", name: "edge-7", tab: "users" }, edge);
 
-    expect(steps(html)).toEqual(["devbox", "Machines", "edge-7"]);
+    expect(steps(html)).toEqual(["devbox", "Machines", "edge-7", "Users"]);
     expect(here(html)).toEqual(["edge-7"]);
     expect(links(html)).toEqual(["#/", "#/machines"]);
-    expect(elementsOf(html, "h1")).toEqual([]);
+    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual(["edge-7"]);
   });
 
   test("names a machine the hub does not know as the address writes it", () => {
