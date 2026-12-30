@@ -185,11 +185,14 @@ const booth = ({ lamp, m }: WorksKit) => {
     bevel: 0.05,
     top: WORKS.greenPale,
   });
-  m.cyl(0.4, 0.4, WORKS.greenDark, {
-    at: [0.7, high + 0.32, 0.5],
-    end: 0.34,
-    sides: 12,
-  });
+
+  for (const [x, z, ink] of [
+    [1.16, 0.86, 0x3c_90_d0],
+    [0.82, 1.02, WORKS.yellow],
+    [-1.18, 0.98, 0x34_a4_8c],
+  ] as const) {
+    m.cyl(0.15, 0.3, WORKS.steel, { at: [x, 0.39, z], sides: 12, top: ink });
+  }
 
   for (const [x, y, size, ink] of [
     [-0.9, 1.2, 0.4, 0x3c_90_d0],

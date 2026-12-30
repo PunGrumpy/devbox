@@ -181,31 +181,31 @@ const fails = (moment: Moment) => {
   figure.legRight = -0.5;
   figure.squash = 0.97 + breath * 0.012;
   figure.y -= 0.1 * size;
-  figure.armLeft = -0.7;
-  figure.outLeft = 0.3;
-  figure.armRight = -1.15 + 0.08 * wave(own, 2.7);
-  figure.outRight = 0.2;
+  figure.armLeft = -1.15 + 0.08 * wave(own, 2.7);
+  figure.outLeft = 0.2;
+  figure.armRight = -0.7;
+  figure.outRight = 0.3;
 
-  const [tornX, tornZ] = beside(moment, 0.5, 0.5);
-  const [signX, signZ] = beside(moment, -0.64, 0.3);
-  const [handX, handZ] = beside(moment, 0.36, 0.3);
+  const [tornX, tornZ] = beside(moment, -0.46, 0.44);
+  const [signX, signZ] = beside(moment, 0.66, 0);
+  const [handX, handZ] = beside(moment, -0.3, 0.3);
 
   crowd.tear({
     at: [tornX, actor.y, tornZ],
     size: 1.05 * size * here,
-    turn: [0, figure.yaw - 0.3, 0],
+    turn: [0, figure.yaw + 0.3, 0],
   });
   crowd.broke({
     at: [signX, actor.y, signZ],
     size: size * here,
-    turn: [0, figure.yaw, 0.04],
+    turn: [0, figure.yaw, -0.05],
   });
   crowd.prop(
     "torch",
     {
       at: [handX, actor.y + 0.62 * size, handZ],
       size: 1.2,
-      turn: [0.9, figure.yaw + 0.5, 0],
+      turn: [0.9, figure.yaw - 0.5, 0],
     },
     undefined,
     actor.here

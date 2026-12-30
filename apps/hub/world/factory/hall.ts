@@ -1,4 +1,4 @@
-import { CELL, DEEP, TOOTH, WALL } from "@/world/factory/floor";
+import { CELL, DEEP, DOOR, doorIn, TOOTH, WALL } from "@/world/factory/floor";
 import type { Hall, Site } from "@/world/factory/floor";
 import { FONTS } from "@/world/factory/fonts";
 import { shifted } from "@/world/factory/kit";
@@ -10,8 +10,8 @@ import { both } from "@/world/town/ink";
 import type { Piece } from "@/world/town/kit";
 
 const BUMPER = 2.4;
+const TALLIES = 3.8;
 const DADO = 1.15;
-const DOOR = { d: 3.7, from: 0.9, high: 2.5 } as const;
 const GLASS = both(0xbc_dc_dc, 0xff_d6_88);
 
 const floor = ({ m }: WorksKit, { main: { d, w } }: Site) => {
@@ -160,7 +160,7 @@ const sideWall = ({ m }: WorksKit, long: number) => {
 };
 
 const door = ({ lamp, m }: WorksKit) => {
-  const { d, high } = DOOR;
+  const { d, high, leaf } = DOOR;
   const over = WALL.high - high;
 
   m.box([WALL.d, over, d], WORKS.wall, {
@@ -181,7 +181,7 @@ const door = ({ lamp, m }: WorksKit) => {
     0.05,
     WORKS.steelDark
   );
-  m.box([0.1, high - 0.05, 2.7], WORKS.ochre, {
+  m.box([0.1, high - 0.05, leaf], WORKS.ochre, {
     at: [-WALL.d - 0.14, high / 2 + 0.03, -1.5],
     bevel: 0.02,
   });
@@ -209,7 +209,7 @@ export const hallPieces = ({ site }: Hall, name: string | null) => {
   const teeth = Math.max(2, Math.round(w / TOOTH.w));
   const wide = w / teeth;
   const [signX] = signIn(site);
-  const doorAt = d - DOOR.from - DOOR.d;
+  const doorAt = doorIn(site);
 
   return [
     {
@@ -279,20 +279,23 @@ export const hallPieces = ({ site }: Hall, name: string | null) => {
           z: 0,
         }) satisfies Piece<WorksKit>
     ),
-    ...Array.from({ length: Math.floor(w / BUMPER) }, (_, index) => {
-      const x = (index + 0.5) * BUMPER;
+    ...Array.from(
+      { length: Math.round((w - TALLIES) / BUMPER) },
+      (_, index) => {
+        const x = (index + 0.5) * BUMPER;
 
-      return {
-        x,
-        build: (kit) => {
-          shifted(kit, [x, 0, d], bumper);
-        },
-        d: 0.2,
-        key: `bumper:${index}`,
-        w: 0.3,
-        z: d,
-      } satisfies Piece<WorksKit>;
-    }),
+        return {
+          x,
+          build: (kit) => {
+            shifted(kit, [x, 0, d], bumper);
+          },
+          d: 0.2,
+          key: `bumper:${index}`,
+          w: 0.3,
+          z: d,
+        } satisfies Piece<WorksKit>;
+      }
+    ),
   ] satisfies readonly Piece<WorksKit>[];
 };
 

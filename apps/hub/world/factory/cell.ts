@@ -59,9 +59,16 @@ const square = ({ m }: WorksKit, x: number, z: number) => {
 const beacon = ({ m }: WorksKit) => {
   const { x, y, z } = LAMP;
 
-  m.box([0.46, 0.1, 0.1], WORKS.greenDark, { at: [x - 0.12, y - 0.24, z] });
-  m.cyl(0.13, 0.12, WORKS.greenDark, { at: [x, y - 0.17, z], sides: 10 });
-  m.ball(0.17, both(0xe4_e8_d8, 0x6c_74_68), {
+  m.box([0.5, 0.12, 0.14], WORKS.cream, {
+    at: [x - 0.16, y - 0.3, z],
+    bevel: 0.02,
+  });
+  m.cyl(0.17, 0.16, WORKS.greenDark, {
+    at: [x, y - 0.17, z],
+    end: 0.14,
+    sides: 10,
+  });
+  m.ball(0.16, both(0xd8_c8_a4, 0x7c_74_5c), {
     at: [x, y, z],
     rings: 5,
     sides: 10,
@@ -88,13 +95,13 @@ const covered = ({ blot, m }: WorksKit) => {
       scale: [1, 1, 0.55],
     }
   );
-  m.hang([-1.5, 0.62, 1.55], [1.5, 0.62, 1.55], {
+  m.hang([-1.3, 1.02, 1.42], [1.3, 1.02, 1.42], {
     ink: WORKS.steelDark,
-    radius: 0.045,
-    sag: 0.12,
+    radius: 0.05,
+    sag: 0.14,
     steps: 8,
   });
-  m.box([0.32, 0.28, 0.12], WORKS.brass, { at: [0, 0.44, 1.84], bevel: 0.03 });
+  m.box([0.42, 0.36, 0.14], WORKS.brass, { at: [0, 0.68, 1.86], bevel: 0.04 });
   m.lathe(
     [
       [0.09, -0.02],
@@ -103,8 +110,47 @@ const covered = ({ blot, m }: WorksKit) => {
     ],
     10,
     WORKS.steel,
-    { at: [0, 0.6, 1.84], isOpen: true, turn: [Math.PI / 2, 0, 0] }
+    {
+      at: [0, 0.88, 1.86],
+      isOpen: true,
+      size: 1.5,
+      turn: [Math.PI / 2, 0, 0],
+    }
   );
+};
+
+const crated = ({ blot, m }: WorksKit) => {
+  const [w, high, d] = [2.3, 1.5, 1.1];
+
+  blot([0, 0.7], [3.4, 2], 0.42);
+  m.box([w, high, d], WORKS.pine, { at: [0, high / 2 + 0.08, 0.7] });
+
+  for (let board = 0; board < 4; board += 1) {
+    m.box([w + 0.04, 0.03, d + 0.04], WORKS.pineDark, {
+      at: [0, 0.38 + board * 0.32, 0.7],
+    });
+  }
+
+  for (const x of [-1, 1]) {
+    m.box([0.22, high + 0.06, d + 0.1], WORKS.ochre, {
+      at: [x * (w / 2 - 0.14), high / 2 + 0.08, 0.7],
+      bevel: 0.02,
+    });
+  }
+
+  m.box([0.16, 1.9, 0.06], WORKS.ochre, {
+    at: [0, high / 2 + 0.08, d + 0.18],
+    turn: [0, 0, 0.98],
+  });
+  m.box([w + 0.16, 0.1, d + 0.16], WORKS.pinePale, {
+    at: [0.1, high + 0.2, 0.66],
+    bevel: 0.02,
+    turn: [0.05, 0.05, -0.05],
+  });
+  m.group({ at: [1.72, 0.02, 1.1], turn: [0, 0, 0.16] }, () => {
+    m.bar([0, 0, 0], [0, 1.2, 0], 0.045, WORKS.steelDark, { sides: 6 });
+    m.bar([0, 1.2, 0], [0.2, 1.32, 0], 0.045, WORKS.steelDark, { sides: 6 });
+  });
 };
 
 const posts = (
@@ -147,6 +193,7 @@ export const cellPiece = (
           posts(own, NAME.off);
           plate(own, name, { at: NAME.off, ink: SHEET, isLit: false });
         } else {
+          crated(own);
           posts(own, NAME.free);
           plate(own, WORDS.free, {
             at: NAME.free,

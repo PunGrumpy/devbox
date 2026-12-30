@@ -319,9 +319,8 @@ const BITS = 5;
 
 const rails = ({ m }: WorksKit, long: number) => {
   for (const side of SIDES) {
-    m.box([long, 0.1, 0.09], WORKS.steelDark, {
+    m.box([long, 0.1, 0.09], WORKS.rail, {
       at: [long / 2, TRACK.rail - 0.05, side * GAUGE],
-      top: WORKS.steel,
     });
   }
 };
@@ -343,8 +342,8 @@ const fading = ({ slab }: WorksKit, way: number) => {
           [from, TRACK.rail, front],
         ],
         "up",
-        WORKS.steel,
-        { clear: (bit + 0.5) / BITS }
+        WORKS.rail,
+        { clear: bit / BITS }
       );
     }
   }

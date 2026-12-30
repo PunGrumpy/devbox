@@ -25,6 +25,7 @@ export const WORKS = {
   pineDark: 0xc0_90_54,
   pinePale: 0xfa_de_ac,
   plinth: both(0xa4_9e_90, 0x54_52_4a),
+  rail: both(0x74_80_7e, 0xa0_ac_a8),
   steel: 0xb8_c4_c0,
   steelDark: 0x74_80_7e,
   wall: both(0xee_e8_d8, 0xa8_a8_98),

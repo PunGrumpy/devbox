@@ -40,6 +40,9 @@ export const CHUTE = {
 /** The table with rollers after the arch, by the room that a piece of work takes. */
 export const TABLE = { columns: 3, step: 0.86 } as const;
 
+/** The door in the wall on the right: how wide and high it is, and how far from the front. */
+export const DOOR = { d: 3.7, from: 0.9, high: 2.5, leaf: 2.7 } as const;
+
 /** How far the middle of the track is from the edge of the floor, and how high its rails are. */
 export const TRACK = { off: 1.02, rail: DEEP + 0.12 } as const;
 
@@ -100,9 +103,9 @@ export const BENCH = [
 
 /** Where those stand who wait, and in the last place whoever failed. */
 export const FRONT = [
-  { x: 1.2, y: RUG, yaw: 0, z: 3.86 },
-  { x: 0, y: RUG, yaw: 0, z: 3.82 },
-  { x: -1.6, y: RUG, yaw: 0, z: 3.82 },
+  { x: 1.25, y: RUG, yaw: 0, z: 3.86 },
+  { x: 0.1, y: RUG, yaw: 0, z: 3.82 },
+  { x: -1.75, y: RUG, yaw: 0, z: 3.82 },
 ] as const satisfies readonly Pose[];
 
 /** The cell of one machine, by the middle of its back. */
@@ -121,6 +124,10 @@ export interface Hall extends Town {
 /** The middle of the wagon that is loaded, on its rails. */
 export const wagonIn = ({ gate, main }: Site) =>
   [gate.x, TRACK.rail, main.d + TRACK.off] satisfies Vec3;
+
+/** Where the opening of the door begins. */
+export const doorIn = ({ main }: Pick<Site, "main">) =>
+  main.d - DOOR.from - DOOR.d;
 
 /** Where the pet of the house is: in the corner that nobody goes through, where it is warm. */
 export const petIn = (site: Site) =>

@@ -1,5 +1,5 @@
-import { WALL } from "@/world/factory/floor";
-import type { Hall } from "@/world/factory/floor";
+import { DOOR, doorIn, endOf, WALL } from "@/world/factory/floor";
+import type { Hall, Site } from "@/world/factory/floor";
 import { gapsIn } from "@/world/factory/hall";
 import { shifted } from "@/world/factory/kit";
 import type { WorksKit } from "@/world/factory/kit";
@@ -9,6 +9,7 @@ import { both, shade } from "@/world/town/ink";
 import type { Piece } from "@/world/town/kit";
 
 const { PI } = Math;
+const ROOMY = 4.6;
 
 const lockers = ({ blot, m }: WorksKit) => {
   blot([0, 0.4], [2.6, 1], 0.36);
@@ -254,10 +255,23 @@ const hungOn = (wide: number, { high, key, make, z }: Hung) =>
     x: wide - WALL.d - 0.3,
   }) satisfies Piece<WorksKit>;
 
+const hungAlong = (site: Site) => {
+  const { w } = site.main;
+  const room = doorIn(site) - DOOR.leaf - 0.4;
+
+  return room > ROOMY
+    ? [
+        hungOn(w, { high: 2.35, key: "record", make: record, z: room * 0.3 }),
+        hungOn(w, { high: 2.5, key: "clock", make: clock, z: room * 0.76 }),
+      ]
+    : [hungOn(w, { high: 2.5, key: "clock", make: clock, z: room * 0.55 })];
+};
+
 /** What stands along the walls, a few things of a middle size, each known by its outline. */
 export const wallPieces = ({ site }: Hall) => {
   const { main } = site;
   const gaps = gapsIn(site);
+  const stands = Math.min(6.9, endOf(site) - 1.45);
 
   const groups = [
     (kit: WorksKit) => {
@@ -289,17 +303,16 @@ export const wallPieces = ({ site }: Hall) => {
         z: WALL.d,
       } satisfies Piece<WorksKit>;
     }),
-    hungOn(main.w, { high: 2.5, key: "clock", make: clock, z: 5.35 }),
-    hungOn(main.w, { high: 2.35, key: "record", make: record, z: 2.7 }),
+    ...hungAlong(site),
     {
       build: (kit) => {
-        shifted(kit, [0.85, 0, 6.9], drums);
+        shifted(kit, [0.85, 0, stands], drums);
       },
       d: 2.6,
       key: "group:drums",
       w: 1.5,
       x: 0.1,
-      z: 5.6,
+      z: stands - 1.3,
     } satisfies Piece<WorksKit>,
     {
       build: (kit) => {

@@ -37,6 +37,7 @@ import type { Lot } from "@/world/town/plan";
 
 const { PI } = Math;
 const NARROW = 0.9;
+const SLIM = 1.5;
 const TIERS = 4;
 const TIER = 0.37;
 const BITS = 6;
@@ -109,14 +110,14 @@ const sizeIn = (site: Site, ratio: number) => {
 };
 
 const laidOut = (count: number, columns: number, ratio: number) => {
-  let best = siteFor(count, 1, columns);
+  let best = siteFor(count, Math.max(1, count), columns);
   let most = 0;
 
   for (let across = 1; across <= Math.max(1, count); across += 1) {
     const site = siteFor(count, across, columns);
     const size = sizeIn(site, ratio);
 
-    if (size > most) {
+    if (size > most && site.main.d < site.main.w * SLIM) {
       best = site;
       most = size;
     }
@@ -155,7 +156,7 @@ const slices = ({ max, min }: Box) =>
 
 /** Where the name of a machine is, by the middle of the back of its cell. */
 export const NAME = {
-  free: [0, 1.5, 0.75],
+  free: [0, 2.3, 0.6],
   off: [0, 1.78, 0.75],
   open: [-0.1, 2.46, 0.6],
 } as const satisfies Record<Cell["kind"], Vec3>;
@@ -398,7 +399,7 @@ const freshFor = (scene: Scene, ratio: number) => {
         }
       : null,
     d: main.d,
-    door: { x: 0.5, y: 0, yaw: PI / 2, z: rowAt(0) + 5 },
+    door: { x: main.w - 0.5, y: 0, yaw: -PI / 2, z: main.d - 1.35 },
     floors: [
       { ...main, x: main.w / 2, y: 0, z: main.d / 2 },
       { d: 0.01, w: 0.01, x: 1, y: DEEP, z: 1 },
