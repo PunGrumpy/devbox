@@ -162,7 +162,7 @@ const MachineCardView = ({
       {item === null ? (
         <LastSaid last={last} now={now} />
       ) : (
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 [&_.no-mark]:hidden">
           <SeverityMark severity={item.severity} />
           <span className="sr-only">{`${SEVERITY_LABEL[item.severity]}: `}</span>
           <Trouble item={item} />
