@@ -6,6 +6,7 @@ import { Coming } from "@/components/bones";
 import { Retry } from "@/components/list";
 import { MARKET_COLUMN } from "@/components/market-list";
 import type { MarketPage } from "@/components/market-page";
+import { entryName } from "@/lib/market-ids";
 import { createPart } from "@/lib/part";
 
 const page = createPart(async () => await import("@/components/market-page"));
@@ -38,6 +39,13 @@ export const Marketplace = (props: Parameters<typeof MarketPage>[0]) => {
   return state.kind === "there" ? (
     <state.part.MarketPage {...props} />
   ) : (
-    <Coming what="the Marketplace" />
+    <Coming
+      title={
+        props.route.entry === undefined
+          ? "Marketplace"
+          : entryName(props.route.entry)
+      }
+      what="the Marketplace"
+    />
   );
 };

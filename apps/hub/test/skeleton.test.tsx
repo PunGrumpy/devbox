@@ -7,7 +7,17 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
 
-GlobalRegistrator.register({ url: "https://hub.example.com/" });
+GlobalRegistrator.register({
+  settings: {
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async ({ window }) =>
+          await Promise.resolve(new window.Response("", { status: 404 })),
+      },
+    },
+  },
+  url: "https://hub.example.com/",
+});
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

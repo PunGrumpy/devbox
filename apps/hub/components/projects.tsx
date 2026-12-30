@@ -464,7 +464,10 @@ export const Projects = ({
         <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
       </>
     ) : (
-      <Coming what="its projects" />
+      <Coming
+        title={route.kind === "project" ? route.name : undefined}
+        what="its projects"
+      />
     );
   }
 

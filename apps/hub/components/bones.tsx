@@ -56,12 +56,14 @@ export const Bones = ({ part = "all" }: { part?: Part }) => {
 };
 
 interface ComingProps {
+  /** The page's title, where its bar has it as the name of a step and no more. */
+  title?: string;
   /** What the hub was asked for, such as `its projects`. */
   what: string;
 }
 
 /** The page's own part while the hub sends what it needs: its blocks, and after a while a way out. */
-export const Coming = ({ what }: ComingProps) => {
+export const Coming = ({ title, what }: ComingProps) => {
   const isInTab = useTab() !== null;
   const [isSlow, setIsSlow] = useState(false);
 
@@ -75,6 +77,7 @@ export const Coming = ({ what }: ComingProps) => {
 
   return (
     <div aria-busy="true" className="relative">
+      {title === undefined ? null : <h1 className="sr-only">{title}</h1>}
       <div inert>
         <Bones part={isInTab ? "under the tabs" : "under the bar"} />
       </div>
