@@ -112,6 +112,14 @@
     background-image: url("./looks/night-market-night.webp");
   }
 
+  .look-picture[data-picture="headquarters-day"] {
+    background-image: url("./looks/headquarters-day.webp");
+  }
+
+  .look-picture[data-picture="headquarters-night"] {
+    background-image: url("./looks/headquarters-night.webp");
+  }
+
   .look-picture[data-picture="neon-market-night"] {
     background-image: url("./looks/neon-market.webp");
   }
@@ -252,6 +260,14 @@
 
   .look-drawing[data-sheet="boxes-pets"] {
     background-image: url("./looks/boxes-pets.webp");
+  }
+
+  .look-drawing[data-sheet="hq-cast"] {
+    background-image: url("./looks/hq-cast.webp");
+  }
+
+  .look-drawing[data-sheet="hq-pets"] {
+    background-image: url("./looks/hq-pets.webp");
   }
 
   .look-nobody::before {

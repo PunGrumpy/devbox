@@ -6,6 +6,7 @@ import { OWN_CHOICES } from "@/lib/factory-look";
 import { boxWorks } from "@/world/boxes";
 import { BOXES_CHOICES } from "@/world/boxes/choices";
 import { createRun } from "@/world/engine/run";
+import { HQ_CHOICES } from "@/world/hq/choices";
 import { nightMarket } from "@/world/market";
 import { MARKET_CHOICES } from "@/world/market/choices";
 import { sceneOf } from "@/world/scene";
@@ -13,6 +14,7 @@ import { sceneOf } from "@/world/scene";
 import { factsOf } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
 import { atWork, thread } from "./support/work";
+import { house } from "./support/worlds";
 
 graphicsCard();
 
@@ -26,6 +28,7 @@ afterEach(() => {
 const EVERYBODY = [
   ...MARKET_CHOICES.characters.map(({ id }) => [id, nightMarket] as const),
   ...BOXES_CHOICES.characters.map(({ id }) => [id, boxWorks] as const),
+  ...HQ_CHOICES.characters.map(({ id }) => [id, house] as const),
 ];
 
 const SCENE = sceneOf(factsOf([atWork("edge-1", [thread("1")])]));
@@ -79,7 +82,11 @@ const looksAt = (face: InstancedMesh) => {
 
 test.each(EVERYBODY)("the face of a %s is in front of its body", (id, skin) => {
   const meshes = meshesOf(id, skin);
-  const body = meshes.get(id);
+
+  const [, body] =
+    [...meshes].find(([name]) => name === id || name.startsWith(`${id}:`)) ??
+    [];
+
   const face = meshes.get("faces") ?? meshes.get("flat-faces");
 
   if (body === undefined || face === undefined) {

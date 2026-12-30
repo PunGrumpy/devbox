@@ -48,21 +48,23 @@ const machineNamed = (
     (piece) => piece.machine === name && piece.at === "agent"
   );
 
+  const needs = own.filter(
+    (piece) => piece.kind === "agent" && needsYou(piece.agent)
+  ).length;
+
   const standing = accountsOn(accounts, name).map(
     (each) => `${each.account.name} ${accountSays(each)}`
   );
 
   return {
     name,
+    needs,
     accounts: standing.join(", "),
     at: null,
     count: own.length,
     id: `${MACHINE}${name}`,
-    isSpare: name.length <= LONGEST_READ,
+    isSpare: needs === 0 && name.length <= LONGEST_READ,
     machine: name,
-    needs: own.filter(
-      (piece) => piece.kind === "agent" && needsYou(piece.agent)
-    ).length,
     says: quietSaid(machine, now),
   } satisfies Named;
 };
@@ -118,6 +120,7 @@ const Name = memo(
       <PageLink
         aria-current={isPressed ? "true" : undefined}
         className="factory-name text-xs"
+        data-calls={needs > 0 ? "" : undefined}
         data-over={isOver ? "" : undefined}
         data-place={id}
         data-room={machine ?? undefined}

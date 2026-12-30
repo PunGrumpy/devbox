@@ -1,5 +1,5 @@
 import { clamp, mixed, smooth } from "@/world/engine/motion";
-import type { Gone, Lying, Now, Vec3 } from "@/world/engine/types";
+import type { Lying, Now, Vec3 } from "@/world/engine/types";
 import type { Crowd } from "@/world/town/crowd";
 import { letterOf } from "@/world/town/poses";
 import type { Ride, Slips } from "@/world/town/trade";
@@ -73,25 +73,11 @@ export const drawLying = (crowd: Crowd, dish: Vec3, now: Now) => {
   }
 };
 
-/** When the ride began that merged work is on now, by the clock of the world. */
-export const rideFrom = (gone: readonly Gone[], boards: number) => {
-  let from = Number.NEGATIVE_INFINITY;
-
-  for (const { at } of gone) {
-    if (at !== null && at - from > boards) {
-      from = at;
-    }
-  }
-
-  return from;
-};
-
 /** The merged work: what is on its way with the `ride`, as that is now, and the slips of the rest. */
 export const drawGone = (
   crowd: Crowd,
   now: Now,
   {
-    from,
     inRide,
     isLoaded,
     print,
@@ -99,7 +85,6 @@ export const drawGone = (
     slipAt,
     slips: { most, size },
   }: {
-    readonly from: number;
     readonly inRide: (at: Vec3) => Vec3;
     readonly isLoaded: boolean;
     readonly print: Parameters<Crowd["slip"]>[2];
@@ -108,13 +93,13 @@ export const drawGone = (
     readonly slips: Pick<Slips, "most" | "size">;
   }
 ) => {
-  const since = now.time - from;
+  const since = now.time - now.rideFrom;
   const isUnderWay = since < boards + away;
   const hung: { readonly grown: number }[] = [];
   let loaded = 0;
 
   for (const { at, from: start, parcel } of now.gone) {
-    const isRiding = isUnderWay && at !== null && at >= from;
+    const isRiding = isUnderWay && at !== null && at >= now.rideFrom;
 
     if (isRiding && isLoaded) {
       const lies = inRide(loadAt(loaded));

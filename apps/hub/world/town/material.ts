@@ -12,7 +12,7 @@ import {
 } from "three";
 import type { Texture, WebGLProgramParametersWithUniforms } from "three";
 
-type Kind = "crowd" | "cut" | "ground" | "still";
+type Kind = "crowd" | "cut" | "glass" | "ground" | "still";
 
 const LINEAR = `
 vec3 toLinear(vec3 ink) {
@@ -25,6 +25,7 @@ const CELL = "attribute vec4 iCell;";
 const before = {
   crowd: `attribute vec4 aDay; attribute vec4 aNight; ${CROWD}`,
   cut: `attribute vec4 aDay; attribute vec4 aNight; ${CROWD} ${CELL}`,
+  glass: "attribute vec4 aDay; attribute vec4 aNight; varying float vSolid;",
   ground: "uniform float uTile;",
   still: "attribute vec4 aDay; attribute vec4 aNight;",
 } satisfies Record<Kind, string>;
@@ -40,6 +41,7 @@ const TINTED = `${INK}
 const ink = {
   crowd: TINTED,
   cut: TINTED,
+  glass: `${INK} vSolid = aDay.a;`,
   ground: "vInk = vec3(1.0); vGlow = 0.0;",
   still: INK,
 } satisfies Record<Kind, string>;
@@ -47,6 +49,7 @@ const ink = {
 const uvs = {
   crowd: "#include <uv_vertex>",
   cut: "vMapUv = mix(iCell.xy, iCell.zw, uv);",
+  glass: "#include <uv_vertex>",
   ground: "vMapUv = (modelMatrix * vec4(position, 1.0)).xz / uTile;",
   still: "#include <uv_vertex>",
 } satisfies Record<Kind, string>;
@@ -65,6 +68,11 @@ const GHOST = `
 const RIM = `
   float edge = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.4);
   outgoingLight += uRimInk * edge * (0.35 + 0.65 * clamp(vFace.y + 0.4, 0.0, 1.0)) * uRim * 0.55;`;
+
+const SHEEN = `
+  float sheen = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.0);
+  diffuseColor.a *= clamp(vSolid + sheen * 0.3, 0.0, 1.0);
+  if (diffuseColor.a < 0.02) discard;`;
 
 const written = (
   shader: WebGLProgramParametersWithUniforms,
@@ -101,7 +109,7 @@ const written = (
       uniform float uNight; uniform sampler2D uLamp; uniform vec2 uLampFrom; uniform vec2 uLampSize;
       uniform float uLampPower; uniform float uRim; uniform vec3 uRimInk;
       varying vec3 vInk; varying float vGlow; varying vec3 vAt; varying vec3 vFace;
-      ${many ? "varying float vHere;" : ""} ${kind === "ground" ? "uniform sampler2D uDark;" : ""}`
+      ${kind === "glass" ? "varying float vSolid;" : ""} ${many ? "varying float vHere;" : ""} ${kind === "ground" ? "uniform sampler2D uDark;" : ""}`
     )
     .replace(
       "#include <map_fragment>",
@@ -131,7 +139,7 @@ const written = (
       float low = 1.0 - smoothstep(1.7, 3.1, vAt.y);
       float face = 0.62 + 0.38 * abs(vFace.y) + 0.12 * vFace.z;
       outgoingLight += diffuseColor.rgb * lamp * low * face * uLampPower;
-      ${many ? RIM : ""}
+      ${many ? RIM : ""} ${kind === "glass" ? SHEEN : ""}
       float most = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
       if (most > 0.62) outgoingLight *= (0.62 + 0.4 * (1.0 - exp((0.62 - most) / 0.4))) / most;
       #include <opaque_fragment>`
@@ -155,7 +163,8 @@ const darkOf = () => {
  * `half` is half the size of the town, for the dark on the page under it, and `warm` the light that falls
  * on the page round it. `crowd` is for people and what they carry: each has a tint and may be faint, and
  * the samples of a pixel take that share, so nothing has to be sorted. One that is more than 2 there is a grey ghost.
- * `cut` is the same with a picture cut out of the signs, and `print` is one that lies on the ground.
+ * `cut` is the same with a picture cut out of the signs, and `print` is one that lies on the ground. `glass`
+ * is what one sees through, and shines where it is seen from the side.
  */
 export const createMaterials = (map: Texture) => {
   const none: Texture = darkOf();
@@ -195,8 +204,8 @@ export const createMaterials = (map: Texture) => {
 
     material.alphaToCoverage = isOneOfMany(kind) && !isPrint;
     material.alphaTest = kind === "cut" && !isPrint ? 0.5 : 0;
-    material.transparent = isPrint;
-    material.depthWrite = !isPrint;
+    material.transparent = isPrint || kind === "glass";
+    material.depthWrite = !material.transparent;
     material.onBeforeCompile = (shader) => {
       written(shader, kind, { ...uniforms, ...more });
     };
@@ -254,6 +263,7 @@ export const createMaterials = (map: Texture) => {
         each.dispose();
       }
     },
+    glass: lit("glass"),
     ground: (tile: number) => {
       const dark = { value: none };
 

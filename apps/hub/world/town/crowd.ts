@@ -16,6 +16,9 @@ import type { Character, Things } from "@/world/town/trade";
 const FINE = 90;
 const LEAST = 12;
 const HAS_PICTURE = { blob: false, crowd: false, cut: true, print: true };
+
+type Shadow = "none" | "only" | "own";
+
 const FLAT = [-Math.PI / 2, 0, 0] satisfies Vec3;
 const WHITE = 0xff_ff_ff;
 
@@ -77,7 +80,7 @@ const ONE: Vec3 = [1, 1, 1];
 
 /**
  * All that moves with somebody: the body of its character, what they carry, and what they hold up. Each frame starts from
- * nobody, and `end` draws whoever was put down since. `reserve` makes room for more people and pieces of
+ * nobody, and `end` draws whoever was put down since. A `prop` is one of the things of this world alone. `reserve` makes room for more people and pieces of
  * work, and `undress` is for characters that look otherwise from now on. What is put on the ground between `startGround` and `keepGround` stays there.
  */
 export const createCrowd = (
@@ -94,16 +97,20 @@ export const createCrowd = (
   const limb = new Matrix4();
   let most = Math.max(LEAST, crowd);
 
+  const isSlight = (name: string) => things.slight?.has(name) === true;
+
   const add = (
     name: string,
     geometry: BufferGeometry,
-    kind: keyof typeof HAS_PICTURE
+    kind: keyof typeof HAS_PICTURE,
+    shadow: Shadow = kind === "crowd" && !isSlight(name) ? "own" : "none"
   ) => {
     const batch = createBatch(geometry, {
       most,
       name,
-      depth: kind === "crowd" ? materials.depth : undefined,
+      depth: shadow === "none" ? undefined : materials.depth,
       isCut: HAS_PICTURE[kind],
+      isShade: shadow === "only",
       material: materials[kind],
     });
 
@@ -113,8 +120,14 @@ export const createCrowd = (
     return batch;
   };
 
-  const arms = add("arms", things.arm(isFine), "crowd");
-  const legs = add("legs", things.leg(isFine), "crowd");
+  const shades =
+    things.shade === undefined
+      ? null
+      : add("shades", things.shade(), "crowd", "only");
+
+  const ofPeople = shades === null ? "own" : "none";
+  const arms = add("arms", things.arm(isFine), "crowd", ofPeople);
+  const legs = add("legs", things.leg(isFine), "crowd", ofPeople);
 
   const faces = add(
     "faces",
@@ -154,6 +167,14 @@ export const createCrowd = (
   const broken = add("broken", things.broke(), "crowd");
   const torn = add("torn", things.torn(), "crowd");
   const crates = add("crates", things.crate(), "crowd");
+
+  const more = new Map(
+    Object.entries(things.more ?? {}).map(([name, geometry]) => [
+      name,
+      add(name, geometry(), "crowd"),
+    ])
+  );
+
   const blobs = add("blobs", blobGeometry(), "blob");
   const halos = createHalos(materials.halo);
 
@@ -169,7 +190,7 @@ export const createCrowd = (
       return had;
     }
 
-    const batch = add(id, geometry(isFine), "crowd");
+    const batch = add(id, geometry(isFine), "crowd", ofPeople);
 
     bodies.set(id, batch);
 
@@ -243,19 +264,21 @@ export const createCrowd = (
     },
     person: (figure: Figure, { app, character, host }: Who) => {
       const { here, lean, roll, size, squash, x, y, yaw, z } = figure;
-      const { build, isPale = false } = character;
+      const { build, isPale = false, mask } = character;
       const { isFlat = false, limb: ink, middle, reach, slope = 0 } = build;
-      const shoulder = middle + reach[1] * 0.02;
+      const chest = build.chest ?? { middle, reach };
+      const shoulder = chest.middle + chest.reach[1] * 0.02;
 
       placed(own, [x, y, z], [lean, yaw, roll], [size, size * squash, size]);
       bodyOf(character).add(own, appInk(host), here);
+      shades?.add(own, undefined, here);
 
       for (const side of SIDES) {
         const isLeft = side < 0;
 
         placed(
           limb,
-          [side * reach[0] * 0.92, shoulder, 0.1],
+          [side * chest.reach[0] * 0.92, shoulder, 0.1],
           [
             isLeft ? figure.armLeft : figure.armRight,
             0,
@@ -279,16 +302,31 @@ export const createCrowd = (
         held,
         undefined,
         here,
-        atlas.face(figure.face, isPale)
+        atlas.face(figure.face, isPale, mask)
       );
+
+      if (build.chest !== undefined) {
+        placed(limb, [0, chest.middle, 0], [0, 0, 0], chest.reach);
+        held.multiplyMatrices(own, limb);
+      }
+
       (isFlat ? flatMarks : marks).add(held, undefined, here, atlas.mark(app));
+    },
+    prop: (name: string, spot: Spot, ink?: number, here = 1) => {
+      more.get(name)?.add(put(spot), ink, here);
     },
     reserve: (people: number, pieces: number) => {
       most = Math.max(most, people);
 
+      for (const batch of more.values()) {
+        batch.reserve(people * 4);
+      }
+
       for (const batch of bodies.values()) {
         batch.reserve(people);
       }
+
+      shades?.reserve(people);
 
       for (const batch of [arms, legs]) {
         batch.reserve(people * 2);
