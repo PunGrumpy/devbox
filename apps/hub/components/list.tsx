@@ -321,7 +321,7 @@ interface ListBarProps extends PropsWithChildren {
 export const ListBar = ({ children, said, tabs }: ListBarProps) => (
   <div className="list-bar bg-page border-line side:pr-2 -mx-(--page-x) flex items-center gap-2 border-b pr-1">
     {tabs === undefined ? (
-      <p className="text-muted min-w-0 flex-1 truncate pl-(--page-x) text-sm tabular-nums">
+      <p className="text-muted min-w-0 flex-auto truncate pl-(--page-x) text-sm tabular-nums">
         {said}
       </p>
     ) : (
@@ -329,7 +329,7 @@ export const ListBar = ({ children, said, tabs }: ListBarProps) => (
         <TabRow bare {...tabs} />
       </div>
     )}
-    <div className="list-tools flex shrink-0 items-center gap-1">
+    <div className="list-tools flex shrink-999 items-center gap-1">
       {children}
     </div>
   </div>
