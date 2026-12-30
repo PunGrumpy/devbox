@@ -2,14 +2,18 @@ import { expect, test } from "bun:test";
 
 import { OWN_CHOICES } from "@/lib/factory-look";
 import { coloursFor } from "@/world/colours";
+import type { Box, Pose } from "@/world/engine/types";
 import { nightMarket } from "@/world/market";
 import { TARP_IDS } from "@/world/market/palette";
+import { SITE } from "@/world/market/site";
 import { marketTrade } from "@/world/market/trade";
 import { sceneOf } from "@/world/scene";
 import { buildPieces } from "@/world/town/build";
+import { LENS } from "@/world/town/lens";
 
 import { crowdOn, factsOf } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
+import { atWork, thread } from "./support/work";
 
 graphicsCard();
 
@@ -58,4 +62,48 @@ test("a stall keeps its cloth when a machine before it is forgotten", () => {
 
     expect([key, inksOf(rest, key)]).toEqual([key, inksOf(MACHINES, key)]);
   }
+});
+
+test("a stall that nobody is on is smaller than one with somebody, and has one place at its bench", () => {
+  const scene = sceneOf(
+    factsOf([atWork("busy", [thread("one")]), atWork("idle", [])])
+  );
+
+  const { lots, seats } = nightMarket.plan(scene, 1.5, null);
+
+  const [busy, idle] = ["busy", "idle"].map((name) =>
+    lots.find(({ room }) => room.name === name)
+  );
+
+  expect(idle?.w).toBeLessThan((busy?.w ?? 0) * 0.7);
+  expect(idle?.d).toBeLessThan(busy?.d ?? 0);
+  expect(idle?.benches[0]?.w).toBeLessThan((busy?.benches[0]?.w ?? 0) / 3);
+  expect(seats.get("idle")?.bench).toEqual([]);
+});
+
+const hides = ({ max, min }: Box, { x, y, z }: Pose, high: number) => {
+  const ahead = max[2] - z;
+  const right = x - ahead * Math.tan(LENS.yaw);
+  const up = y + high + (ahead * Math.tan(LENS.pitch)) / Math.cos(LENS.yaw);
+  const isAcross = right > min[0] && right < max[0];
+
+  return ahead > 0 && isAcross && up > min[1] && up < max[1];
+};
+
+test("no sign of a stall stands before who failed at the stall behind it", () => {
+  const town = nightMarket.plan(sceneOf(factsOf(crowdOn(12, 144))), 1.3, null);
+  const signs = SITE.signsOf(town).slice(0, town.lots.length);
+
+  const covered = [...town.seats].flatMap(([name, { front }]) => {
+    const failed = front.at(-1);
+
+    return [0.2, 0.6, 1].flatMap((high) =>
+      failed !== undefined && signs.some((sign) => hides(sign, failed, high))
+        ? [`${name} at ${high}`]
+        : []
+    );
+  });
+
+  expect(town.rows).toBeGreaterThan(1);
+  expect(covered).toEqual([]);
 });

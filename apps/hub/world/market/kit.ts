@@ -4,7 +4,6 @@ import { MARKET } from "@/world/market/palette";
 import type { Tarp } from "@/world/market/palette";
 import { shade } from "@/world/town/ink";
 import type { Kit } from "@/world/town/kit";
-import { hangAt } from "@/world/town/mesher";
 
 const { PI } = Math;
 
@@ -23,25 +22,9 @@ const LEAF = [
   [-0.075, 0.3, 0.02],
 ] satisfies readonly Vec3[];
 
-/** How a string of bulbs hangs. `pool` is how much light it throws on the ground. */
-export interface Strung {
-  readonly every?: number;
-  readonly pool?: number;
-  readonly sag: number;
-}
-
 /** What the market is built with: what every town has, and the small things a market is full of. */
 export const createMarketKit = (kit: Kit, atlas: MarketAtlas) => {
   const { blot, halo, lamp, m } = kit;
-
-  const bulb = (at: Vec3) => {
-    m.cyl(0.028, 0.07, MARKET.ink, {
-      at: [at[0], at[1] + 0.09, at[2]],
-      sides: 4,
-    });
-    m.ball(0.066, MARKET.bulb, { at, glow: 1, rings: 4, sides: 6 });
-    halo(at, 1.05, MARKET.bulb, 0.62);
-  };
 
   const crate = (at: Vec3, ink: number, turn: number) => {
     m.group({ at, turn: [0, turn, 0] }, () => {
@@ -80,7 +63,6 @@ export const createMarketKit = (kit: Kit, atlas: MarketAtlas) => {
   return {
     ...kit,
     atlas,
-    bulb,
     crate,
     basket: (at: Vec3, ink: number) => {
       m.lathe(
@@ -214,27 +196,6 @@ export const createMarketKit = (kit: Kit, atlas: MarketAtlas) => {
         });
         stoolLegs([0, 0, 0], 0.41, shade(ink, 0.5));
       });
-    },
-    strung: (from: Vec3, to: Vec3, { every = 0.85, pool = 1, sag }: Strung) => {
-      const long = Math.hypot(to[0] - from[0], to[2] - from[2]);
-      const count = Math.max(2, Math.round(long / every));
-
-      m.hang(from, to, {
-        sag,
-        ink: MARKET.wire,
-        radius: 0.011,
-        steps: Math.max(4, count),
-      });
-
-      for (let index = 1; index < count; index += 1) {
-        const [x, y, z] = hangAt(from, to, sag, index / count);
-
-        bulb([x, y - 0.12, z]);
-
-        if (pool > 0) {
-          lamp([x, z], 1.5, 0xff_b2_5e, 0.46 * pool);
-        }
-      }
     },
   };
 };

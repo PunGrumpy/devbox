@@ -43,8 +43,12 @@ export const petAt = ({ bay, road }: Ground) =>
     z: road.z + 0.92,
   }) satisfies Patch;
 
-const overLot = ({ d, standing, w, x, z }: Lot) => {
-  const middle = x + w / 2;
+/** Where the sign of a stall is, from left to right: clear of who failed at the stall behind it. */
+export const signOf = ({ w, x }: Lot) => x + Math.min(w / 2, 2.4);
+
+const overLot = (lot: Lot) => {
+  const { d, standing, w, x, z } = lot;
+  const middle = signOf(lot);
 
   return (
     standing === "open"
@@ -60,8 +64,9 @@ const overLot = ({ d, standing, w, x, z }: Lot) => {
   ) satisfies readonly Anchor[];
 };
 
-const lotSign = ({ counter, d, standing, w, x, z }: Lot) => {
-  const middle = x + w / 2;
+const lotSign = (lot: Lot) => {
+  const { counter, d, standing, w, z } = lot;
+  const middle = signOf(lot);
 
   return standing === "open"
     ? plate([middle, 2.62 + SIGN.lift, z + counter + 0.2], {
@@ -139,8 +144,7 @@ const hullOf = ({ road, w }: Ground) => {
     [0, DEEP, 0],
     [w * 0.16, 4.5, 0.3],
     [w * 0.66, 4.4, 0.3],
-    [w - 0.4, 4.9, 0.4],
-    [-1.4, DEEP, deep - 0.4],
+    [w - 0.2, 3.6, 0.6],
   ] satisfies readonly Vec3[];
 };
 
