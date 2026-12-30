@@ -1,5 +1,3 @@
-import { OWN_CHOICES } from "@/lib/factory-look";
-import { boxWorks } from "@/world/boxes";
 import type { Skin } from "@/world/engine/types";
 import { headquarters } from "@/world/hq";
 import { nightMarket } from "@/world/market";
@@ -46,15 +44,5 @@ export const house = amongTowns(headquarters);
 /** Each world a person can open. */
 export const SKINS = [
   ["the night market", nightMarket],
-  ["Box works", boxWorks],
   ["the headquarters", house],
-] as const;
-
-/** Each world in each of its tones. */
-export const TOWNS = [
-  ["the night market", nightMarket, OWN_CHOICES],
-  ["the neon market", nightMarket, { ...OWN_CHOICES, tone: "neon" }],
-  ["Box works", boxWorks, OWN_CHOICES],
-  ["the blueprint", boxWorks, { ...OWN_CHOICES, tone: "blueprint" }],
-  ["the headquarters", house, OWN_CHOICES],
 ] as const;
