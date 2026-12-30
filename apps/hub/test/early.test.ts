@@ -82,8 +82,10 @@ test("an early answer that nobody took is old after ten seconds", async () => {
 test("who gives up on the hub gives up on an early answer too", async () => {
   await openPage("const fetch=()=>new Promise(()=>{});");
 
-  const answer = askOnce("/api/login", { signal: AbortSignal.timeout(5) });
+  const [answer] = await Promise.allSettled([
+    askOnce("/api/login", { signal: AbortSignal.timeout(5) }),
+  ]);
 
-  expect(await answer.catch(() => "gave up")).toBe("gave up");
+  expect(answer.status).toBe("rejected");
   expect(asked).toEqual([]);
 });
