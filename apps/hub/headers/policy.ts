@@ -40,7 +40,9 @@ export const hashOf = (script: string) =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
 
 const pagePolicy = (pages: readonly string[]) => {
-  const hashes = new Set(pages.flatMap(inlineScripts).map(hashOf));
+  const hashes = new Set(
+    pages.flatMap((page) => inlineScripts(page).map(hashOf))
+  );
 
   return policyOf([
     "default-src 'none'",

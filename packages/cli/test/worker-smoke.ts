@@ -414,8 +414,9 @@ const drivePage = async () => {
     "an address with no file gets the page that says so"
   );
 
-  const [, script = ""] =
-    /src="(\/_next\/static\/[^"]+\.js)"/u.exec(html) ?? [];
+  const { script = "" } =
+    /src="(?<script>\/_next\/static\/[^"]+\.js)"/u.exec(html)?.groups ?? {};
+
   const asset = await fetch(`${BASE}${script}`);
 
   check(

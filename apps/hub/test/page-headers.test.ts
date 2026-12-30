@@ -17,9 +17,9 @@ const INDEX = `<!doctype html><html><head>
 const NOT_FOUND = `<!doctype html><script>${SECOND}</script><script>3</script>`;
 
 const policyFor = (...pages: readonly string[]) => {
-  const { "content-security-policy": policy = "" } = {
-    ...pageHeaders(pageHeadersFile(pages)),
-  };
+  const { "content-security-policy": policy } = pageHeaders(
+    pageHeadersFile(pages)
+  );
 
   return new Map(
     policy.split("; ").map((directive) => {

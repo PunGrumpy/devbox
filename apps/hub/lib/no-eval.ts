@@ -1,4 +1,4 @@
 import { z } from "zod";
 
-// Zod tries `new Function` before its first schema, which the hub's policy refuses and reports.
+// WARNING: import this before any schema. Zod tries `new Function` at its first one, which the hub's policy refuses.
 z.config({ jitless: true });

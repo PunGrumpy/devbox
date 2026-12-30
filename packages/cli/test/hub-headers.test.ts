@@ -139,10 +139,15 @@ describe("devbox hub", () => {
   });
 
   test("sends every file of the page with the headers its build wrote", async () => {
-    for (const file of ["", "app.js", "index.txt"]) {
-      const answer = await fetch(`${built.base}/${file}`);
+    const answers = await Promise.all(
+      ["", "app.js", "index.txt"].map(
+        async (file) => await fetch(`${built.base}/${file}`)
+      )
+    );
 
-      expect(answer.status).toBe(200);
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+
+    for (const answer of answers) {
       expect(saidBy(answer)).toEqual(PAGE_HEADERS);
     }
   });
