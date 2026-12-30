@@ -209,7 +209,10 @@ describe("the pages of a hub with something wrong everywhere", () => {
     expect(
       tabs.map(
         ({ to }) =>
-          elementsOf(draw(to), "main tbody tr, main li a[data-row]").length
+          elementsOf(
+            draw(to),
+            "main tbody tr, main li a[data-row], main [data-line]"
+          ).length
       )
     ).toEqual(tabs.map(({ text }) => countIn(text)));
   });
@@ -225,10 +228,12 @@ describe("the pages of a hub with something wrong everywhere", () => {
   test("Projects and Needs a look count the same projects", () => {
     const troubled = elementsOf(
       draw("#/look"),
-      "main li h3, main li p"
-    ).flatMap(({ text }, at, all) =>
-      all[at + 1]?.text.startsWith("Project on ") === true ? [text] : []
-    );
+      "main [data-line] .line-name"
+    ).flatMap(({ text }) => {
+      const [name, on] = text.split("Project on ");
+
+      return on === undefined ? [] : [name];
+    });
 
     expect(new Set(troubled).size).toBe(2);
     expect(tab("#/projects", "look")).toBe(2);
