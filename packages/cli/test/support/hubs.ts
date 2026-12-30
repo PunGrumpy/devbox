@@ -31,6 +31,7 @@ import { HubStore } from "../../src/hub/store.ts";
 import { keyFrom } from "../search/keys.ts";
 import { noDotfiles } from "./dotfiles-store.ts";
 import { readJson } from "./json.ts";
+import { memoryKv } from "./kv.ts";
 import { nobody } from "./people.ts";
 import { noNoticePlaces } from "./places.ts";
 import { emptyRecord } from "./record.ts";
@@ -311,6 +312,7 @@ export const machineHub = (
       by: askerOf(request.caller),
       machines: [{ name: KNOWN_MACHINE }],
       secrets: SIGNER,
+      skillLists: memoryKv(),
       spokePort: 3782,
       t3Port: 3773,
     };
@@ -330,7 +332,13 @@ export const machineHub = (
 
     const routed = route(
       request,
-      { now, snapshot, month: emptyMonth(now), settings: NOTHING_SET },
+      {
+        now,
+        snapshot,
+        month: emptyMonth(now),
+        skillLists: memoryKv(),
+        settings: NOTHING_SET,
+      },
       asset
     );
 

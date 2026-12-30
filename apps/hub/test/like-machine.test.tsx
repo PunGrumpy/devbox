@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 
 import type { Machine } from "@/lib/machines";
-import { DEFAULTS } from "@/lib/recipe";
 
 import { account, edge, setUp } from "./support/copying";
 import type { Asked } from "./support/live-page";
@@ -123,7 +122,7 @@ describe("A machine like one you have", () => {
     ]);
   });
 
-  test("starts on devbox's defaults, and offers each machine that said what it has", async () => {
+  test("starts with nothing, and offers first each machine that said what it has", async () => {
     await see(edge(), machine("edge-8"));
 
     expect(steps()).toEqual([
@@ -133,13 +132,23 @@ describe("A machine like one you have", () => {
     ]);
     expect(said()).toContain("edge-7Ubuntu 26.04, 3 accounts, 2 skills");
     expect(said()).not.toContain("edge-8");
-    expect(chosen()).toEqual([
-      "devbox’s defaultsClaude Code, Codex and 2 more",
+    expect(chosen()).toEqual(["Start with nothingdevbox alone"]);
+    expect(
+      [
+        ...(main()?.querySelectorAll(
+          "form > div > ol > li:first-child button"
+        ) ?? []),
+      ].map(({ textContent }) => textContent)
+    ).toEqual([
+      "edge-7Ubuntu 26.04, 3 accounts, 2 skills",
+      "Start with nothingdevbox alone",
     ]);
 
     await nameIt("build-2");
 
-    expect(command()).toContain(`--agents ${DEFAULTS.agents.join(",")}`);
+    expect(command()).toContain(
+      "--agents none --apps none --tools none --skills none "
+    );
   });
 
   test("fills what the command installs, which Change still changes and Reset brings back", async () => {
@@ -166,7 +175,7 @@ describe("A machine like one you have", () => {
 
     expect(command()).toContain("--agents claude,codex");
 
-    await press("devbox’s defaults");
+    await press("Start with nothing");
 
     expect(command()).not.toContain("--apps t3");
     expect(said()).not.toContain("of edge-7 come");

@@ -4,7 +4,7 @@
 
 - A flag such as `--agents claude,codex` names the whole list. When it leaves out what the machine has, `devbox up` [asks first](machine.md#what-stays-when-you-run-it-again). `--remove codex` takes one off and keeps the rest.
 - `pick` asks, with the saved list ticked. `none` installs none.
-- Without the flag, a run keeps the saved list and asks nothing.
+- Without the flag, a run keeps the saved list and asks nothing. A machine nobody chose anything for gets nothing.
 - devbox removes only what it installed. What you installed yourself stays, except an app on [a machine from an older devbox](apps.md).
 - An install or a removal that fails prints a line and does not fail `devbox up`. The next run tries again.
 
@@ -25,7 +25,7 @@ You can also change them [from the hub](manage-machines.md#change-what-a-machine
 devbox up --agents claude,codex,devin
 ```
 
-The first `devbox up` on a terminal asks which you want. Without a terminal it installs Claude Code and Codex.
+The first `devbox up` on a terminal asks which you want, with none ticked. Without a terminal it installs none, and says how to add some. T3 Code and the other [apps](apps.md) bring no agent of their own, so `devbox up` says so when an app that needs one has none.
 
 Sign in to each yourself, with the command in the table. A dropped agent keeps its settings and its login. If T3 Code lists an agent as off, turn it on in T3 Code's settings.
 
@@ -103,7 +103,7 @@ devbox up --tools node,python,uv
 | Terraform | `terraform`  | `terraform@latest` |
 | kubectl   | `kubectl`    | `kubectl@latest`   |
 
-With nothing saved and no flag, a machine gets Go and Rust. [mise](https://mise.jdx.dev) installs them once T3 Code runs, with [Starship](machine.md#shell), and `gh` when the machine has none.
+[mise](https://mise.jdx.dev) installs them once T3 Code runs, with [Starship](machine.md#shell), and `gh` when the machine has none.
 
 devbox writes only to mise's global `config.toml`. A tool that a file in mise's `conf.d` names is yours: devbox neither installs nor removes it. Node.js stays while Board, agent-browser or devbox's own npm runs on it, and `devbox up` says so.
 

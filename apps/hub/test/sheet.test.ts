@@ -3,12 +3,14 @@ import { describe, expect, test } from "bun:test";
 import { EMPTY_LOG } from "@/lib/install";
 import type { Job } from "@/lib/install";
 import type { Machine } from "@/lib/machines";
-import { DEFAULTS, INSTALL_URL, sameSpec } from "@/lib/recipe";
+import { INSTALL_URL, NOTHING, sameSpec } from "@/lib/recipe";
+import type { Spec } from "@/lib/recipe";
 import {
   arrivalOf,
   failureOf,
   getsOf,
   installerOf,
+  meansOf,
   mintedOf,
   runOf,
   sheetReducer,
@@ -70,12 +72,13 @@ const opsIn = (sheet: Sheet) =>
   commandOf(sheet, true).split(" --ops ").at(-1)?.split(",");
 
 describe("the sheet", () => {
-  test("starts with devbox's defaults ticked: Claude Code and Codex, Go and Rust, and no app", () => {
+  test("starts with nothing ticked", () => {
     expect(startSheet("edge-7")).toMatchObject({
-      agents: ["claude", "codex"],
+      agents: [],
       apps: [],
       name: "edge-7",
-      tools: ["go", "rust"],
+      skills: [],
+      tools: [],
     });
   });
 
@@ -91,46 +94,43 @@ describe("the sheet", () => {
     expect(commandOf(after())).toStartWith("curl");
   });
 
-  test("a chip makes the choice the person's own, and Reset to defaults ticks them again", () => {
+  test("a chip makes the choice the person's own, and Untick all takes each away", () => {
     const edited = after(
       { tick: { id: "node", kind: "tools" }, type: "tick" },
       { tick: { id: "herdr", kind: "apps" }, type: "tick" }
     );
 
-    expect(sameSpec(edited, DEFAULTS)).toBe(false);
+    expect(sameSpec(edited, NOTHING)).toBe(false);
 
     const back = sheetReducer(edited, {
       like: null,
-      spec: DEFAULTS,
+      spec: NOTHING,
       type: "like",
     });
 
-    expect(back).toMatchObject({
-      agents: ["claude", "codex"],
-      apps: [],
-      tools: ["go", "rust"],
-    });
+    expect(back).toMatchObject({ agents: [], apps: [], tools: [] });
   });
 
-  test("unticking everything says none in the command, so devbox installs nothing more", () => {
-    const bare = after(
-      { tick: { id: "go", kind: "tools" }, type: "tick" },
-      { tick: { id: "rust", kind: "tools" }, type: "tick" }
-    );
+  test("with nothing ticked the command says none of each list, so an older devbox gives no defaults either", () => {
+    const go = { tick: { id: "go", kind: "tools" }, type: "tick" } as const;
 
-    expect(commandOf(bare)).toContain(
-      "--agents claude,codex --apps none --tools none"
-    );
+    for (const bare of [after(), after(go, go)]) {
+      expect(commandOf(bare)).toContain(
+        " --agents none --apps none --tools none --skills none "
+      );
+    }
   });
 
   test("a chip toggles, and the list keeps the catalog's order", () => {
     const sheet = after(
       { tick: { id: "grok", kind: "agents" }, type: "tick" },
       { tick: { id: "claude", kind: "agents" }, type: "tick" },
+      { tick: { id: "claude", kind: "agents" }, type: "tick" },
       { tick: { id: "agy", kind: "agents" }, type: "tick" },
+      { tick: { id: "codex", kind: "agents" }, type: "tick" },
       { tick: { id: "orca", kind: "apps" }, type: "tick" },
       { tick: { id: "rex", kind: "apps" }, type: "tick" },
-      { tick: { id: "rust", kind: "tools" }, type: "tick" },
+      { tick: { id: "go", kind: "tools" }, type: "tick" },
       { tick: { id: "node", kind: "tools" }, type: "tick" }
     );
 
@@ -144,7 +144,7 @@ describe("the sheet", () => {
 
   test("starts with no skill ticked, and the ticked refs go into the command in the order ticked", () => {
     expect(commandOf(startSheet("edge-7"))).toContain(
-      "--tools go,rust --skills none --spoke"
+      "--tools none --skills none --spoke"
     );
 
     const sheet = after(
@@ -156,13 +156,13 @@ describe("the sheet", () => {
     );
 
     expect(commandOf(sheet)).toContain(
-      "--tools go,rust --skills vercel/turborepo,acme/skills@grill-me --spoke"
+      "--tools none --skills vercel/turborepo,acme/skills@grill-me --spoke"
     );
   });
 
   test("a hub on a machine has a command at once, which trusts its key and joins nothing", () => {
     expect(commandOf(after())).toBe(
-      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents claude,codex --apps none --tools go,rust --skills none --spoke --trust=${KEY}`
+      `curl -fsSL ${INSTALL_URL} | sh -s -- up --name edge-7 --agents none --apps none --tools none --skills none --spoke --trust=${KEY}`
     );
   });
 
@@ -264,7 +264,7 @@ describe("the sheet", () => {
         }),
         true
       )
-    ).toContain(`--agents claude,codex,devin --apps`);
+    ).toContain("--agents devin --apps");
   });
 
   test("a failure shows until the next try", () => {
@@ -351,16 +351,15 @@ describe("installing from one of your machines", () => {
   });
 
   test("asks the hub for exactly what the sheet says: no command, port 22 when empty", () => {
-    const sheet = fromAMachine({
-      field: "jump",
-      type: "target",
-      value: "bastion.example.com",
-    });
+    const sheet = fromAMachine(
+      { field: "jump", type: "target", value: "bastion.example.com" },
+      { tick: { id: "codex", kind: "agents" }, type: "tick" }
+    );
 
     expect(runOf(sheet, KEY, true, ["edge-1", "edge-2"])).toEqual({
       kind: "install",
       request: {
-        agents: ["claude", "codex"],
+        agents: ["codex"],
         apps: [],
         host: "edge-8.example.com",
         installer: "edge-1",
@@ -368,7 +367,7 @@ describe("installing from one of your machines", () => {
         name: "edge-8",
         port: 22,
         skills: [],
-        tools: ["go", "rust"],
+        tools: [],
         user: "pun",
       },
     });
@@ -654,7 +653,7 @@ describe("installing from one of your machines", () => {
         { field: "host", type: "target", value: "edge-9" },
         { type: "installer", value: "edge-2" },
         { tick: { id: "go", kind: "tools" }, type: "tick" },
-        { like: null, spec: DEFAULTS, type: "like" },
+        { like: null, spec: NOTHING, type: "like" },
         { type: "starting" },
         { type: "back" },
       ] as const) {
@@ -912,7 +911,7 @@ describe("watching for a pasted machine", () => {
 
     for (const event of [
       { tick: { id: "node", kind: "tools" }, type: "tick" },
-      { like: null, spec: DEFAULTS, type: "like" },
+      { like: null, spec: NOTHING, type: "like" },
       { type: "way", value: "install" },
     ] as const) {
       expect(copied(event).phase).toEqual({ kind: "minted", minted: MINTED });
@@ -943,26 +942,30 @@ describe("watching for a pasted machine", () => {
 });
 
 describe("what the machine gets, in one line", () => {
-  test("names devbox's defaults by their first two, then counts the rest", () => {
-    expect(getsOf(DEFAULTS)).toBe("Claude Code, Codex and 2 more");
+  const FOUR = {
+    ...NOTHING,
+    agents: ["claude", "codex"],
+    tools: ["go", "rust"],
+  } satisfies Spec;
+
+  test("names four by their first two, then counts the rest", () => {
+    expect(getsOf(FOUR)).toBe("Claude Code, Codex and 2 more");
   });
 
   test("names up to three in full, and says when nothing is ticked", () => {
-    const none = { agents: [], apps: [], skills: [], tools: [] } as const;
-
-    expect(getsOf(none)).toBe("devbox alone");
-    expect(getsOf({ ...none, tools: ["go"] })).toBe("Go");
-    expect(getsOf({ ...none, agents: ["codex"], tools: ["go"] })).toBe(
+    expect(getsOf(NOTHING)).toBe("devbox alone");
+    expect(getsOf({ ...NOTHING, tools: ["go"] })).toBe("Go");
+    expect(getsOf({ ...NOTHING, agents: ["codex"], tools: ["go"] })).toBe(
       "Codex and Go"
     );
     expect(
-      getsOf({ ...none, apps: ["rex"], agents: ["codex"], tools: ["go"] })
+      getsOf({ ...NOTHING, apps: ["rex"], agents: ["codex"], tools: ["go"] })
     ).toBe("Rex, Codex and Go");
   });
 
   test("counts single skills, and names a whole repo", () => {
     const spec = {
-      ...DEFAULTS,
+      ...FOUR,
       skills: [
         refOf("vercel/turborepo@turborepo"),
         refOf("acme-tools/agent-skills@grill-me"),
@@ -970,9 +973,45 @@ describe("what the machine gets, in one line", () => {
     };
 
     expect(getsOf(spec)).toBe("Claude Code, Codex and 2 more, 2 skills");
-    expect(getsOf({ ...DEFAULTS, skills: [refOf("acme/skills")] })).toBe(
+    expect(getsOf({ ...FOUR, skills: [refOf("acme/skills")] })).toBe(
       "Claude Code, Codex and 2 more, every skill in acme/skills"
     );
+  });
+});
+
+const means = (spec: Partial<Spec>) => meansOf({ ...NOTHING, ...spec });
+
+describe("what comes of what is ticked", () => {
+  test("nothing leaves devbox and its reports, and more can be added any time", () => {
+    expect(meansOf(NOTHING)).toBe(
+      "The machine gets devbox and its shell, and reports to this hub. You can add agents, apps, tools and skills from here at any time."
+    );
+  });
+
+  test("an app or a skill that waits for an agent says so, until one is ticked", () => {
+    const skills = [refOf("acme/skills")];
+
+    const rest =
+      " a coding agent, and none is ticked. Tick one under Change, or add one from here at any time.";
+
+    expect(means({ apps: ["t3"] })).toBe(`T3 Code needs${rest}`);
+    expect(means({ skills })).toBe(`Skills need${rest}`);
+    expect(means({ apps: ["t3", "rex", "board"] })).toBe(
+      `T3 Code and Board need${rest}`
+    );
+    expect(means({ skills, apps: ["herdr"] })).toBe(
+      `herdr and skills need${rest}`
+    );
+
+    for (const spec of [
+      { agents: ["grok"], apps: ["t3"], skills },
+      { apps: ["rex", "capy"] },
+      { tools: ["go"] },
+    ] as const) {
+      expect(means(spec)).toBe(
+        "The machine gets these beside devbox and its shell. You can add more, or take any of it off, from here at any time."
+      );
+    }
   });
 });
 

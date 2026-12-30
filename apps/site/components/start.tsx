@@ -52,17 +52,18 @@ export const Start = () => (
           >
             gets less
           </a>
-          . You get Claude Code, Codex, Go and Rust unless you{" "}
+          . You get what the command names, here Claude Code and Codex. Name{" "}
           <a
             className={LINK}
-            href={doc("machine.md")}
+            href={doc("agents.md")}
             rel="noreferrer"
             target="_blank"
           >
-            name others
-          </a>
-          . Run <code className="text-fg font-mono text-sm">devbox update</code>{" "}
-          to update.
+            other agents and tools
+          </a>{" "}
+          to get those, and add more at any time. Run{" "}
+          <code className="text-fg font-mono text-sm">devbox update</code> to
+          update.
         </p>
       </Card>
     </ul>

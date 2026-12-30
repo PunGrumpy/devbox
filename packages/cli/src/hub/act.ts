@@ -153,7 +153,8 @@ import { Option, Result, Schema } from "effect";
 import { json, refuse, signedIn, signedOut } from "./login.ts";
 import type { Caller, HubRequest, Reply } from "./login.ts";
 
-export type Action = Do;
+/** What a page may ask of a machine. The hub alone asks for `skills`, when the machine's list changed. */
+export type Action = Exclude<Do, "skills">;
 
 interface Methods {
   readonly [method: string]: Action;
@@ -1332,7 +1333,7 @@ const MAY_HAVE_RUN =
 const MAY_HAVE_DEPLOYED =
   "it may have started the deploy. The project's releases show whether it did.";
 
-const MAY_HAVE: Partial<Record<Action, string>> = {
+const MAY_HAVE: Partial<Record<Do, string>> = {
   update: MAY_HAVE_RUN,
   apply: MAY_HAVE_RUN,
   copy: MAY_HAVE_RUN,
@@ -1369,7 +1370,7 @@ const MAY_HAVE: Partial<Record<Action, string>> = {
  * `why`, such as `edge-7 did not answer`, and what may have come of it. Only an action that
  * changes nothing is safe to just try again.
  */
-export const lost = (action: Action, why: string, fields: Fields = {}) => {
+export const lost = (action: Do, why: string, fields: Fields = {}) => {
   const isRead = action === "clean" && fields.act !== "clear";
   const mayHave = isRead ? undefined : MAY_HAVE[action];
 
@@ -1380,7 +1381,8 @@ export const lost = (action: Action, why: string, fields: Fields = {}) => {
 
 const Refused = Schema.fromJsonString(Schema.Struct({ error: Schema.String }));
 
-const UNKNOWN_TO_AN_OLDER_SPOKE = "this spoke does not do that";
+/** What a spoke or an agent answers, with 400, to a request it is too old to know. */
+export const UNKNOWN_TO_AN_OLDER_SPOKE = "this spoke does not do that";
 
 const BAD_REQUEST = 400;
 
@@ -1409,7 +1411,8 @@ interface Refusal {
   readonly error: string;
 }
 
-const refusalOf = (answered: Option.Option<Answer>) =>
+/** Why a machine refused a request, when it says so. */
+export const refusalOf = (answered: Option.Option<Answer>) =>
   Option.flatMap(answered, (a) =>
     Option.map(
       Schema.decodeUnknownOption(Refused)(a.body),

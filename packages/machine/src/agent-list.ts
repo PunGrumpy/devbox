@@ -18,7 +18,6 @@ export interface Agent {
   /** The `npx skills --agent` name. Undefined means the agent takes no skills. */
   readonly skills: string | undefined;
   readonly login: string;
-  readonly byDefault: boolean;
 }
 
 /** The one list of agents. Its order is the display order and the order of agents.json. */
@@ -30,7 +29,6 @@ export const AGENTS = [
     install: Install.Script({ url: "https://claude.ai/install.sh" }),
     skills: "claude-code",
     login: "claude auth login",
-    byDefault: true,
   },
   {
     id: "codex",
@@ -39,7 +37,6 @@ export const AGENTS = [
     install: Install.Npm({ pkg: "@openai/codex" }),
     skills: "codex",
     login: "codex login --device-auth",
-    byDefault: true,
   },
   {
     id: "devin",
@@ -48,7 +45,6 @@ export const AGENTS = [
     install: Install.Script({ url: "https://cli.devin.ai/install.sh" }),
     skills: "devin",
     login: "devin configure",
-    byDefault: false,
   },
   {
     id: "opencode",
@@ -57,7 +53,6 @@ export const AGENTS = [
     install: Install.Npm({ pkg: "opencode-ai" }),
     skills: "opencode",
     login: "opencode auth login",
-    byDefault: false,
   },
   {
     id: "agy",
@@ -68,7 +63,6 @@ export const AGENTS = [
     }),
     skills: "antigravity-cli",
     login: "agy",
-    byDefault: false,
   },
   {
     id: "grok",
@@ -77,7 +71,6 @@ export const AGENTS = [
     install: Install.Script({ url: "https://x.ai/cli/install.sh" }),
     skills: "grok",
     login: "grok login --device-auth",
-    byDefault: false,
   },
 ] as const satisfies readonly Agent[];
 

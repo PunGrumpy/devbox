@@ -102,6 +102,7 @@ const hubAnswer = async (gate: Gate, sent: Received) => {
       snapshot: SNAPSHOT,
       now: NOW,
       month: emptyMonth(NOW),
+      skillLists: memoryKv(),
       settings: NOTHING_SET,
     },
     () => {}

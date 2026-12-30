@@ -101,18 +101,16 @@ describe("A machine I code on", () => {
     expect(html).not.toContain("On this machine the hub may");
   });
 
-  test("a hub on a machine shows the command at once: install, name, devbox's defaults, and trust in its key", () => {
+  test("a hub on a machine shows the command at once: install, name, nothing else to install, and trust in its key", () => {
     const html = sheet(false);
 
-    for (const word of [
-      INSTALL_URL,
-      "edge-7",
-      "claude,codex",
-      "go,rust",
-      `--trust=${KEY}`,
-    ]) {
+    for (const word of [INSTALL_URL, "edge-7", `--trust=${KEY}`]) {
       expect(html).toContain(word);
     }
+
+    expect(textOf(html)).toContain(
+      "--agents none --apps none --tools none --skills none"
+    );
 
     expect(html).not.toContain("--join");
     expect(html).toContain("Copy command");
@@ -121,11 +119,14 @@ describe("A machine I code on", () => {
   test("says in one line what the machine gets, with the picker closed", () => {
     const html = sheet(false);
 
-    expect(html).toContain("Claude Code, Codex and 2 more");
+    expect(html).toContain("devbox alone");
+    expect(html).toContain(
+      "The machine gets devbox and its shell, and reports to this hub."
+    );
     expect(html).not.toContain("T3 Code");
     expect(html).toMatch(/aria-expanded="false"[^>]*>Change</u);
     expect(html).not.toContain("aria-pressed");
-    expect(html).not.toContain("Reset to defaults");
+    expect(html).not.toContain("Untick all");
   });
 
   test("never asks for a password", () => {
@@ -537,6 +538,11 @@ const line = () =>
 
 const command = () => document.querySelector("code")?.textContent ?? "";
 
+const untick = () =>
+  [...document.querySelectorAll("button")].find(
+    ({ textContent }) => textContent === "Untick all"
+  );
+
 describe("what the machine gets", () => {
   beforeAll(() => {
     GlobalRegistrator.register({ url: "https://hub.example.com/" });
@@ -555,35 +561,40 @@ describe("what the machine gets", () => {
     await GlobalRegistrator.unregister();
   });
 
-  test("Change opens every agent, app and tool in place, devbox's defaults pressed, and a tick changes the line and the command", async () => {
+  test("Change opens every agent, app and tool in place, none pressed, and a tick changes the line and the command", async () => {
     await mount([waiting]);
     await press("Change");
 
-    expect(document.querySelectorAll('[aria-pressed="true"]')).toHaveLength(4);
+    expect(document.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
     expect(document.querySelectorAll('[aria-pressed="false"]')).toHaveLength(
-      20
+      24
     );
-    expect(
-      [...document.querySelectorAll('[aria-pressed="true"]')].some(
-        ({ textContent }) => textContent?.startsWith("T3 Code")
-      )
-    ).toBe(false);
     expect(command()).toContain(" --apps none ");
     expect(document.body.textContent).toContain(
       "No machine has chosen a skill yet."
     );
-    expect(document.body.textContent).not.toContain("Reset to defaults");
+    expect(untick()?.disabled).toBe(true);
 
     await press("Node.js");
 
-    expect(line()).toBe("Claude Code, Codex and 3 more");
-    expect(command()).toContain("--tools node,go,rust");
-    expect(document.body.textContent).toContain("Reset to defaults");
+    expect(line()).toBe("Node.js");
+    expect(command()).toContain("--tools node ");
+    expect(untick()?.disabled).toBe(false);
 
-    await press("Reset to defaults");
+    await press("T3 Code");
 
-    expect(line()).toBe("Claude Code, Codex and 2 more");
-    expect(command()).toContain("--apps none --tools go,rust");
+    expect(document.body.textContent).toContain(
+      "T3 Code needs a coding agent, and none is ticked."
+    );
+
+    await press("Codex");
+
+    expect(document.body.textContent).not.toContain("none is ticked");
+
+    await press("Untick all");
+
+    expect(line()).toBe("devbox alone");
+    expect(command()).toContain("--agents none --apps none --tools none");
 
     await press("Done");
 

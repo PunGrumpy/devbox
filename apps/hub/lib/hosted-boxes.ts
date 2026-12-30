@@ -22,7 +22,7 @@ export const HOSTED_BOXES: Readonly<Record<HostedBoxId, HostedBox>> = {
     doc: `${DOCS}/hosted-boxes.md#instabox`,
     name: "instabox",
     steps:
-      "Create a machine with T3 Code turned on, then run this on it. Run it again to update.",
+      "Create a machine with T3 Code turned on, then run this on it. It asks which agents to install. Run it again to update.",
   },
   upstash: {
     command:
@@ -30,6 +30,7 @@ export const HOSTED_BOXES: Readonly<Record<HostedBoxId, HostedBox>> = {
     doc: `${DOCS}/hosted-boxes.md#upstash-box`,
     icon: "upstash",
     name: "Upstash Box",
-    steps: "Paste this in the Upstash Console, under Settings → Init Command.",
+    steps:
+      "Paste this in the Upstash Console, under Settings → Init Command. The box gets T3 Code and no agent: run devbox up --agents claude,codex on it for those two, or name others.",
   },
 };

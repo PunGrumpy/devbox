@@ -38,6 +38,12 @@ import {
   RUN_NOT_STARTED,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
+import {
+  SKILLS_CHANGED,
+  SKILLS_REFUSED,
+  skillsAskOf,
+} from "@devbox/machine/skills-list.ts";
+import type { SkillsPage } from "@devbox/machine/skills-list.ts";
 import type { CleanPage, Storage } from "@devbox/machine/storage.ts";
 import { userManagerEnv } from "@devbox/machine/systemd.ts";
 import {
@@ -91,6 +97,7 @@ import type { LogChunk } from "./log.ts";
 import { looksHere } from "./looks.ts";
 import { anyRunning, beginRun, dataOf, runsDir } from "./runs.ts";
 import type { RunFiles } from "./runs.ts";
+import type { SkillsReader } from "./skills.ts";
 
 /** What a spoke or a workspace agent answers a request with, as JSON. */
 export type ReplyBody =
@@ -106,6 +113,7 @@ export type ReplyBody =
   | { readonly looking: true }
   | { readonly looked: string }
   | CleanPage
+  | SkillsPage
   | {
       readonly kind: SelfKind;
       readonly vitals: Vitals;
@@ -176,6 +184,7 @@ export interface ActionsOptions {
   /** Stops trusting `key` here, once a leave it signed forgot its hub. */
   readonly untrust: (key: string) => void;
   readonly cleanReader: CleanReader;
+  readonly skillsReader: SkillsReader;
 }
 
 const saveToken = (home: string, token: string) =>
@@ -222,14 +231,16 @@ const UNFIT = {
  * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
  * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
  * add what another machine has, read a run's log or the Board, back up what agents remember, look at
- * what can be cleared, list it and clear what of it a person picked, and leave. One run at a time: a
- * second while one goes is refused. One that was taken goes to its end, though the socket it came over
- * drops. For as long as the scope lasts, the machine also looks by itself, as `looksHere` says.
+ * what can be cleared, list it and clear what of it a person picked, list the skills, and leave. One
+ * run at a time: a second while one goes is refused. One that was taken goes to its end, though the
+ * socket it came over drops. For as long as the scope lasts, the machine also looks by itself, as
+ * `looksHere` says.
  */
 export const actionsHere = ({
   cleanReader,
   home,
   who,
+  skillsReader,
   untrust,
 }: ActionsOptions) =>
   Effect.gen(function* () {
@@ -684,6 +695,26 @@ export const actionsHere = ({
         },
       });
 
+    const skills = ({ fields, hasMore }: Asked) =>
+      Result.match(
+        hasMore ? Result.fail(SKILLS_REFUSED) : skillsAskOf(fields),
+        {
+          onFailure: (why) => Effect.succeed(refuse(400, why)),
+          onSuccess: (asked) =>
+            Effect.map(
+              Effect.provideService(
+                skillsReader.page(home, asked),
+                Output,
+                out
+              ),
+              Option.match({
+                onNone: () => refuse(409, SKILLS_CHANGED),
+                onSome: (page) => reply(200, page),
+              })
+            ),
+        }
+      );
+
     const canLook = computer.platform === "linux";
 
     if (canLook) {
@@ -782,6 +813,7 @@ export const actionsHere = ({
       ["leave", leave],
       ["backup-memory", backupMemory],
       ["copy", copy],
+      ["skills", skills],
       ...(canLook ? ([["clean", clean]] as const) : []),
     ]) satisfies ReadonlyMap<string, Action>;
   });

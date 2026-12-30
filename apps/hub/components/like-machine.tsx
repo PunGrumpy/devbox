@@ -24,7 +24,7 @@ import { accountsLike, followingOf, specLike, takesPlaceOf } from "@/lib/like";
 import type { Following } from "@/lib/like";
 import { osOf } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { DEFAULTS } from "@/lib/recipe";
+import { NOTHING } from "@/lib/recipe";
 import { editable, getsOf } from "@/lib/sheet";
 import type { Sheet, SheetEvent } from "@/lib/sheet";
 
@@ -33,7 +33,7 @@ const LEAST_SEARCHED = 8;
 
 const Comes = ({ from, sheet }: { from: Machine; sheet: Sheet }) => {
   const coming = accountsLike(from, sheet).length;
-  const all = accountsLike(from, specLike(from) ?? DEFAULTS).length;
+  const all = accountsLike(from, specLike(from) ?? NOTHING).length;
 
   if (all === 0) {
     return null;
@@ -73,7 +73,7 @@ const T3osFirst = ({ from }: { from: Machine }) =>
 
 interface LikeStepProps {
   dispatch: Dispatch<SheetEvent>;
-  /** The machine picked, or null for devbox's defaults. */
+  /** The machine picked, or null to start with nothing. */
   from: Machine | null;
   /** The machines that said what they have, so that a new one can start out like them. */
   machines: readonly Machine[];
@@ -146,11 +146,11 @@ export const LikeStep = ({
           <Pick
             on={from === null}
             onToggle={() => {
-              dispatch({ like: null, spec: DEFAULTS, type: "like" });
+              dispatch({ like: null, spec: NOTHING, type: "like" });
             }}
           >
-            <span>devbox’s defaults</span>
-            <span className="text-muted text-xs">{getsOf(DEFAULTS)}</span>
+            <span>Start with nothing</span>
+            <span className="text-muted text-xs">{getsOf(NOTHING)}</span>
           </Pick>
         </PickList>
       </fieldset>

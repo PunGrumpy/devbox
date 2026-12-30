@@ -7,6 +7,7 @@ import type {
 } from "@cloudflare/workers-types";
 import { Http } from "@devbox/machine/http.ts";
 import { MAX_SETUP_BYTES } from "@devbox/machine/setup.ts";
+import type { SkillsHere } from "@devbox/machine/vitals.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
 import { isAccess, MAX_ACCESS_BYTES } from "./access-ask.ts";
@@ -47,7 +48,7 @@ import { hookOf, notify } from "./notify.ts";
 import { membersIn } from "./people.ts";
 import { recordIn } from "./record.ts";
 import type { HubDatabase } from "./record.ts";
-import { Calls, signerOf } from "./relay.ts";
+import { Calls, signerOf, tell as tellMachine } from "./relay.ts";
 import {
   Attachment,
   keepHalf,
@@ -62,6 +63,7 @@ import {
 import { sealerOf } from "./sealed.ts";
 import { settingsOf } from "./settings.ts";
 import { isSetups } from "./setups-ask.ts";
+import { newSkillsAsker, PAGE_MS } from "./skill-lists.ts";
 import type { Notice } from "./watch.ts";
 
 /** What the hub uses of a socket a machine holds. */
@@ -336,6 +338,7 @@ export class Hub {
   readonly #edge: Edge;
   readonly #gate: Gate;
   readonly #now: () => number;
+  readonly #skillsOf: ReturnType<typeof newSkillsAsker>;
   #toldUnsaved: number | null = null;
 
   constructor(state: HubState, env: HubEnv, now: () => number = Date.now) {
@@ -344,6 +347,7 @@ export class Hub {
     this.#env = env;
     const { kv, reread } = listsOnce(kvOf(state));
     this.#kv = kv;
+    this.#skillsOf = newSkillsAsker(kv, now);
     this.#atomically = (write) => {
       try {
         return state.storage.transactionSync(write);
@@ -507,6 +511,11 @@ export class Hub {
         });
         this.#state.waitUntil(this.#keepAlarm());
         socket.send(meant.reply);
+        this.#askSkills(
+          socket,
+          meant.attachment,
+          meant.attachment.latest?.report.skills
+        );
       } else {
         this.#end(socket, TOO_LONG_FRAME.code, TOO_LONG_FRAME.reason);
       }
@@ -522,6 +531,7 @@ export class Hub {
       this.#stored(() => {
         keepHalf(this.#kv, attachment.value.name, meant.half, meant.receivedAt);
       });
+      this.#askSkills(socket, attachment.value, meant.half.skills);
     } else if (meant.kind === "half-passed-over") {
       this.#stored(() => {
         passOverHalf(this.#kv, attachment.value.name, meant.why);
@@ -531,6 +541,54 @@ export class Hub {
     } else if (meant.kind === "refused") {
       this.#end(socket, meant.code, meant.reason);
     }
+  }
+
+  #askSkills(
+    socket: HubSocket,
+    { latest, name }: Attachment,
+    told: SkillsHere | undefined
+  ) {
+    const { signer } = this.#edge;
+
+    if (
+      told === undefined ||
+      signer === null ||
+      latest?.report.trusts.includes(signer.fingerprint) !== true
+    ) {
+      return;
+    }
+
+    const asked = this.#skillsOf({
+      name,
+      rev: told.rev,
+      ask: (fields) =>
+        Effect.map(
+          Effect.promise(
+            async () =>
+              await tellMachine(
+                this.#calls,
+                () => [socket],
+                { name, fields, signer, action: "skills", timeoutMs: PAGE_MS },
+                this.#now
+              )
+          ),
+          (asking) =>
+            asking.kind === "answered" ? asking.answer : Option.none()
+        ),
+      isKept: () => stillJoined(this.#kv, [{ name }]).length > 0,
+    });
+
+    this.#state.waitUntil(
+      Effect.runPromise(
+        asked.pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              console.error(error);
+            })
+          )
+        )
+      )
+    );
   }
 
   #end(socket: HubSocket, code: number, reason: string) {

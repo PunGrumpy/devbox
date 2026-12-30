@@ -116,6 +116,7 @@ import type { HubSettings } from "./settings.ts";
 import { answerSetups } from "./setups-answer.ts";
 import { isSetups, isSetupsAsk, setupsAsk } from "./setups-ask.ts";
 import type { SetupsAsk } from "./setups-ask.ts";
+import { isSkillsOf, skillsReply } from "./skill-lists.ts";
 import { searchSkills, SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import {
@@ -498,6 +499,15 @@ const signedInRoute = (request: HubRequest, hub: EdgeHub, pathname: string) => {
 
   if (pathname === "/api/enroll") {
     return method === "POST" ? enrolling(request, hub) : onlyPost;
+  }
+
+  if (isSkillsOf(pathname)) {
+    return skillsReply(
+      { method, pathname },
+      hub.kv,
+      servedNow(hub.kv, hub.attachments(), hub.now, hub.signer, hub.saved)
+        .machines
+    );
   }
 
   const wanted = machineAction(pathname, method);

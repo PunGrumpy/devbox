@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { recordChosen } from "@devbox/machine/choice.ts";
+import { currentTools } from "@devbox/machine/had.ts";
 import { Output } from "@devbox/machine/output.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { isSettingUp, whileSettingUp } from "@devbox/machine/setting-up.ts";
@@ -14,7 +15,6 @@ import {
 } from "@devbox/machine/skills.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
-  currentTools,
   normalizeTools,
   TOOL_REGISTRY,
   toolsFile,
@@ -22,7 +22,6 @@ import {
   toolsOnDisk,
 } from "@devbox/machine/tools.ts";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
-import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Option } from "effect";
 
 import {
@@ -33,7 +32,7 @@ import {
   removeDroppedTools,
 } from "../../src/machine/setup.ts";
 import { makeMachine, SELF } from "../support/host.ts";
-import { capture, machineLayer, runWith } from "../support/run.ts";
+import { capture, madeUpLayer, runWith } from "../support/run.ts";
 import { launch } from "./process.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -92,7 +91,7 @@ const upNow = (
     );
 
     const ready = yield* toolsOnDisk(home, home);
-    const toolsHad = yield* currentTools(home);
+    const toolsHad = yield* currentTools(home, home);
     const skillsHad = yield* currentSkills(home);
     yield* recordChosen(TOOL_REGISTRY, home, { chosen, before: toolsHad });
     yield* recordChosenSkills(home, { chosen: refs, before: skillsHad });
@@ -258,10 +257,7 @@ class World {
         },
       },
       step.kind === "up" ? upNow(step, m.home) : serveNow(m.home),
-      Layer.succeed(Output, capture().output).pipe(
-        Layer.merge(machineLayer(m)),
-        Layer.provideMerge(BunServices.layer)
-      )
+      Layer.succeed(Output, capture().output).pipe(Layer.merge(madeUpLayer(m)))
     );
 
     const untilGone = async () => {
@@ -334,7 +330,7 @@ class World {
       return "the machine still sets itself up once every process is gone";
     }
 
-    const { value: tools } = await runWith(m, currentTools(home));
+    const { value: tools } = await runWith(m, currentTools(home, home));
     const { value: refs } = await runWith(m, currentSkills(home));
     const skills = refs.flatMap(({ skill }) => (skill === null ? [] : [skill]));
     await this.start({ kind: "up", tools, skills });
