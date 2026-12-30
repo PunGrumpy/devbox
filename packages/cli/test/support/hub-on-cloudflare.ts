@@ -44,6 +44,7 @@ export const hubOnCloudflare = () => {
     tokens: NO_TOKENS,
     settings: NOTHING_SET,
     attachments: () => [],
+    listSkills: () => Effect.void,
     linesOf: () => [],
     close: (name) => {
       closed.push(name);

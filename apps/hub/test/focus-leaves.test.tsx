@@ -42,13 +42,13 @@ const focusedId = async () => {
   return document.activeElement?.id;
 };
 
-test("the page takes the keyboard from a filter that leaves with the last machine it filters", async () => {
+test("the page takes the keyboard from the way back when the machine seen from near leaves", async () => {
   await factoryPart.ask();
   await show("#/agents?machine=edge-7", [
     machine("edge-7", { rex: REX }),
     machine("edge-9"),
   ]);
-  await focusOn(".factory-chips a", "edge-7");
+  await focusOn(".factory-near a", "Floor");
   await show("#/agents?machine=edge-7", [machine("edge-9")]);
 
   expect(await focusedId()).toBe("content");

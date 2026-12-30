@@ -27,6 +27,7 @@ export const WAIT_MS = {
   forget: SHORT_MS,
   install: SHORT_MS,
   journal: LONG_MS,
+  link: SHORT_MS,
   log: SHORT_MS,
   "notice-places": SHORT_MS,
   pair: LONG_MS,

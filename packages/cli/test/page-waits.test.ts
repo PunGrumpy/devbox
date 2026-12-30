@@ -14,6 +14,7 @@ import type { Ask } from "../src/hub/ask.ts";
 import { askerOf } from "../src/hub/record.ts";
 import { Calls, relay, signerOf } from "../src/hub/relay.ts";
 import type { Asked, Line } from "../src/hub/relay.ts";
+import { LIST_WAIT_MS } from "../src/hub/skill-lists.ts";
 import { HubStore } from "../src/hub/store.ts";
 import { SIGNED_IN } from "./support/callers.ts";
 import {
@@ -129,6 +130,7 @@ const slowestHere = async (
       privateKey: PRIVATE_KEY,
     },
     skillLists: memoryKv(),
+    listSkills: () => Effect.void,
     spokePort: 3774,
     t3Port: 3773,
     tunnels: Semaphore.makeUnsafe(1),
@@ -205,6 +207,7 @@ const PRESSED = [
   ["install", "install"],
   ["journal", "journal"],
   ["leave", "remove"],
+  ["link", "link"],
   ["log", "log"],
   ["pair", "pair"],
   ["project", "project"],
@@ -227,6 +230,15 @@ describe("how long the page waits for the hub", () => {
     expect(PRESSED.map<string>(([action]) => action).toSorted()).toEqual(
       Object.keys(SPOKE_ACTIONS).toSorted()
     );
+  });
+
+  test("covers a press that links skills and the list the hub then asks for", async () => {
+    const hub = Math.max(
+      await slowestHere(asking("link")),
+      await slowestThere("link")
+    );
+
+    expect(WAIT_MS.link).toBeGreaterThan(hub + LIST_WAIT_MS);
   });
 
   test.each(PRESSED)(

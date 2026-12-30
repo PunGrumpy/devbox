@@ -42,6 +42,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RoleText } from "@/components/role";
 import { RunLog } from "@/components/run-log";
+import { Select } from "@/components/select";
 import { ShowAll } from "@/components/show-all";
 import { Word } from "@/components/skeleton-parts";
 import { OwnerPicture } from "@/components/skills";
@@ -55,7 +56,12 @@ import { askSkills } from "@/lib/ask-skills";
 import { boardSilence, requestBoard } from "@/lib/board";
 import { isByKey } from "@/lib/by-key";
 import { isOver, isTakenElsewhere, keyOf } from "@/lib/chords";
-import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
+import {
+  FACTORY_KEYS,
+  floorPreference,
+  labelsPreference,
+  motionPreference,
+} from "@/lib/factory-view";
 import { followRun } from "@/lib/follow-run";
 import { DOCS } from "@/lib/integrations";
 import { createListStore } from "@/lib/list-store";
@@ -120,6 +126,7 @@ export const HUB_PARTS = {
   SMALL_ACTION_LINK,
   SearchIcon,
   Section,
+  Select,
   SeverityMark,
   ShowAll,
   SignInFirst,
@@ -147,9 +154,11 @@ export const HUB_PARTS = {
   isTakenElsewhere,
   jsonIn,
   keyOf,
+  labelsPreference,
   markSignedOut,
   may,
   monogramOf,
+  motionPreference,
   newestRun,
   opPath,
   requestBoard,

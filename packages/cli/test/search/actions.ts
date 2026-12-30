@@ -646,6 +646,7 @@ const world = async () => {
         kv,
         [...open.values()].map(({ attachment }) => attachment)
       ),
+    listSkills: () => Effect.void,
     linesOf: (name) => {
       const held = open.get(name);
 
@@ -889,6 +890,7 @@ const world = async () => {
         {
           secrets: SIGNER,
           skillLists: memoryKv(),
+          listSkills: () => Effect.void,
           spokePort: 3782,
           t3Port: 3773,
           tunnels: edge.tunnels,

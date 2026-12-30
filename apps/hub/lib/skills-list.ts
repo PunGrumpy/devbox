@@ -2,7 +2,9 @@ import { z } from "zod";
 
 const skillSchema = z.object({
   broken: z.string().nullable(),
+  canLink: z.boolean().optional(),
   hashes: z.array(z.string()),
+  linkedFor: z.array(z.number()).optional(),
   name: z.string(),
   seenBy: z.array(z.number()),
   source: z.string().nullable(),
@@ -60,10 +62,13 @@ export type SkillsList = z.infer<typeof listSchema>;
  */
 export type SkillsAnswer = z.infer<typeof skillsAnswerSchema>;
 
-const SOON_MS = 3000;
+/** How soon the page asks again for a list that is about to come. */
+export const SOON_MS = 3000;
 const LATER_MS = 60_000;
 
 interface Held {
+  /** The `rev` of each list the page had before this one. */
+  readonly past?: readonly string[];
   readonly rows: Pick<SkillsAnswer, "list" | "state"> | null;
   readonly why: string | null;
 }
@@ -71,9 +76,13 @@ interface Held {
 /**
  * How long an open list waits before it asks the hub again, or null where nothing new can come or
  * the first answer is on its way. `rev` is what the machine says of its skills now, or null where it
- * says nothing.
+ * says nothing. After a press the list is the newer of the two for up to a minute, and the machine
+ * still says one of the `past`.
  */
-export const nextAskMs = ({ rows, why }: Held, rev: string | null) => {
+export const nextAskMs = (
+  { past = [], rows, why }: Held,
+  rev: string | null
+) => {
   if (rows === null) {
     return why === null ? null : LATER_MS;
   }
@@ -85,7 +94,11 @@ export const nextAskMs = ({ rows, why }: Held, rev: string | null) => {
   const { list, state } = rows;
 
   if (state === "current") {
-    return list?.rev === rev ? null : SOON_MS;
+    if (list?.rev === rev) {
+      return null;
+    }
+
+    return past.includes(rev) ? LATER_MS : SOON_MS;
   }
 
   return state === "asking" || state === "changing" || state === "untold"

@@ -14,20 +14,25 @@ import {
 import type { FocusEvent, ReactNode, RefObject } from "react";
 
 import { hub } from "@/components/has-hub";
+import { LinkAct, LinkLines, LinkSaid } from "@/components/has-link";
+import type { Links } from "@/components/has-link";
 import { skillPart } from "@/components/has-own";
 import { Cell, Face, GRID, Note, OffMenu, Opens } from "@/components/has-parts";
 import type { Head, TakeOff } from "@/components/has-parts";
 import type { Opened } from "@/components/has-skill";
 import { useLeaving } from "@/components/use-leaving";
+import { isSamePlace, useLinks } from "@/components/use-links";
 import { useOneStop } from "@/components/use-one-stop";
 import type { StopAt } from "@/components/use-one-stop";
 import { countText } from "@/lib/count";
 import type { HereSkill } from "@/lib/has";
 import type { Machine } from "@/lib/machines";
 import { remember } from "@/lib/same";
+import { linkable, linkWayOf, NO_WAY } from "@/lib/skill-link";
+import type { Linkable, LinkWay } from "@/lib/skill-link";
 import { ownerOf, repoOf, skillOf } from "@/lib/skills";
 import { accountName, unreadWords } from "@/lib/skills-here";
-import { nextAskMs, skillsAnswerSchema } from "@/lib/skills-list";
+import { nextAskMs, skillsAnswerSchema, SOON_MS } from "@/lib/skills-list";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 import {
   aboutWords,
@@ -158,15 +163,29 @@ export const useSkills = (name: string) => {
 
 type Asked = ReturnType<typeof useSkills>;
 
+const NO_REVS: readonly string[] = [];
+
+const usePastRevs = (rev: string | null) => {
+  const [had, setHad] = useState({ rev, past: NO_REVS });
+
+  if (rev !== null && rev !== had.rev) {
+    setHad({
+      rev,
+      past: had.rev === null ? had.past : [...had.past, had.rev],
+    });
+  }
+
+  return had.past;
+};
+
 const useNews = (
   { refresh, rows, why }: Asked,
   isOpen: boolean,
   rev: string | null
 ) => {
-  const wait = isOpen ? nextAskMs({ rows, why }, rev) : null;
-
-  const isOld =
-    isOpen && rows?.state === "current" && rev !== null && wait !== null;
+  const past = usePastRevs(rows?.list?.rev ?? null);
+  const wait = isOpen ? nextAskMs({ past, rows, why }, rev) : null;
+  const isOld = rows?.state === "current" && wait === SOON_MS;
 
   useEffect(() => {
     if (isOld) {
@@ -196,16 +215,20 @@ const lookAt = remember(
     lookOf(list, others, names.split("\n"))
 );
 
+const linkAt = remember((list: SkillsList, names: string) =>
+  linkable(list, names.split("\n"))
+);
+
+const namesIn = ({ accounts }: SkillsList, machine: Machine) =>
+  accounts.map((id) => plainLine(accountName(machine, id))).join("\n");
+
 const lookIn = ({ list, others }: SkillsAnswer, machine: Machine) =>
-  list === null
-    ? null
-    : lookAt(
-        list,
-        others,
-        list.accounts
-          .map((id) => plainLine(accountName(machine, id)))
-          .join("\n")
-      );
+  list === null ? null : lookAt(list, others, namesIn(list, machine));
+
+const NO_LINKS: Linkable = { count: 0, lines: [], linked: 0, why: null };
+
+const linkIn = ({ list }: SkillsAnswer, machine: Machine) =>
+  list === null ? NO_LINKS : linkAt(list, namesIn(list, machine));
 
 const Repo = ({ repo }: { repo: string }) => {
   const { Clipped } = hub();
@@ -508,41 +531,166 @@ const GroupsView = ({ groups, look, ...acts }: GroupsProps) => {
 
 const Groups = memo(GroupsView);
 
-interface FactsProps {
+const EVERY = { account: null, skill: null } as const;
+
+const linkedWords = ({ lines, linked }: Linkable) => {
+  const whose = lines.filter((line) => line.linked > 0);
+  const [only] = whose;
+  const many = `${countText(linked)} ${linked === 1 ? "skill is" : "skills are"}`;
+
+  return whose.length === 1 && only !== undefined
+    ? `${many} linked for ${only.name}.`
+    : `${many} linked for ${countText(whose.length)} accounts.`;
+};
+
+const LINE_OF_FACT =
+  "flex min-h-11 flex-wrap items-center justify-end gap-x-4 px-4 py-2 text-sm";
+
+interface ShowThemProps {
+  count: number;
   filter: SkillFilter;
-  look: SkillsLook;
   onFilter: (filter: SkillFilter) => void;
+  which: SkillFilter;
+}
+
+const ShowThem = ({ count, filter, onFilter, which }: ShowThemProps) => {
+  const isOn = filter === which;
+
+  return (
+    <button
+      className="text-muted hover:text-fg relative shrink-0 cursor-pointer rounded-full px-2 py-1 text-sm transition-[color] duration-(--speed-quick) last:-mr-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+      onClick={() => {
+        onFilter(isOn ? "all" : which);
+      }}
+      type="button"
+    >
+      {isOn ? "Show all" : `Show ${count === 1 ? "it" : "them"}`}
+    </button>
+  );
+};
+
+interface UnseenProps extends Omit<ShowThemProps, "which"> {
+  link: Linkable;
+  links: Links;
+  words: string | null;
+}
+
+const unseenWords = ({
+  count,
+  link,
+  words,
+}: Pick<UnseenProps, "count" | "link" | "words">) => {
+  if (words === null) {
+    return null;
+  }
+
+  return link.lines.length > 1
+    ? `Some accounts do not see ${countText(count)} ${count === 1 ? "skill" : "skills"}.`
+    : words;
+};
+
+const Unseen = ({
+  count,
+  filter,
+  link,
+  links,
+  onFilter,
+  words,
+}: UnseenProps) => {
+  const { lines, linked, why } = link;
+  const hasFew = lines.filter((line) => line.linked > 0).length < 2;
+  const isSaid = links.answers.some((each) => isSamePlace(each.of, EVERY));
+
+  const hasLines =
+    lines.length > 1 || lines.some((line) => line.count > 0 && line.linked > 0);
+
+  return (
+    <li className={LINE_OF_FACT}>
+      <span className="min-w-0 flex-[1_1_16rem] leading-normal wrap-anywhere">
+        {unseenWords({ count, link, words }) ??
+          (isSaid || linked === 0 ? null : linkedWords(link))}{" "}
+        {why === null ? null : <span className="text-muted">{`${why} `}</span>}
+        <LinkSaid className="block empty:hidden" links={links} of={EVERY} />
+      </span>
+      <span className="flex max-w-full flex-wrap items-center justify-end gap-2">
+        {words === null && filter !== "unseen" ? null : (
+          <ShowThem
+            count={count}
+            filter={filter}
+            onFilter={onFilter}
+            which="unseen"
+          />
+        )}
+        <LinkAct
+          count={link.count}
+          linked={link.count > 0 && hasFew ? 0 : linked}
+          links={links}
+          of={EVERY}
+          who={null}
+        />
+      </span>
+      {hasLines ? (
+        <div className="mt-2 basis-full pb-1">
+          <LinkLines
+            label="Accounts to link skills for"
+            lines={lines}
+            links={links}
+            skill={null}
+          />
+        </div>
+      ) : null}
+    </li>
+  );
+};
+
+interface FactsProps extends Pick<ShowThemProps, "filter" | "onFilter"> {
+  link: Linkable;
+  links: Links;
+  look: SkillsLook;
 }
 
 const factsIn = remember((look: SkillsLook) => factsOf(look));
 
-const Facts = ({ filter, look, onFilter }: FactsProps) => (
-  <ul className="divide-line border-line divide-y border-y">
-    {factsIn(look).map(({ count, filter: which, words }) => {
-      const isOn = filter === which;
+const Facts = ({ filter, link, links, look, onFilter }: FactsProps) => {
+  const facts = factsIn(look);
+  const unseen = facts.find((fact) => fact.filter === "unseen") ?? null;
 
-      return (
-        <li
-          className="flex min-h-11 flex-wrap items-center justify-end gap-x-4 py-2 pr-2 pl-4 text-sm"
-          key={which}
-        >
+  const hasPress =
+    (links.can !== "no" && link.lines.length > 0) ||
+    links.answers.some((each) => isSamePlace(each.of, EVERY));
+
+  const shown = facts.filter(
+    (fact) => look.groups !== null && !(hasPress && fact.filter === "unseen")
+  );
+
+  return shown.length === 0 && !hasPress ? null : (
+    <ul className="divide-line border-line divide-y border-y">
+      {hasPress ? (
+        <Unseen
+          count={unseen?.count ?? 0}
+          filter={filter}
+          link={links.can === "no" ? NO_LINKS : link}
+          links={links}
+          onFilter={onFilter}
+          words={unseen?.words ?? null}
+        />
+      ) : null}
+      {shown.map(({ count, filter: which, words }) => (
+        <li className={LINE_OF_FACT} key={which}>
           <span className="min-w-0 flex-[1_1_8rem] leading-normal wrap-anywhere">
             {words}
           </span>
-          <button
-            className="text-muted hover:text-fg relative shrink-0 cursor-pointer rounded-full px-2 py-1 text-sm transition-[color] duration-(--speed-quick) pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
-            onClick={() => {
-              onFilter(isOn ? "all" : which);
-            }}
-            type="button"
-          >
-            {isOn ? "Show all" : `Show ${count === 1 ? "it" : "them"}`}
-          </button>
+          <ShowThem
+            count={count}
+            filter={filter}
+            onFilter={onFilter}
+            which={which}
+          />
         </li>
-      );
-    })}
-  </ul>
-);
+      ))}
+    </ul>
+  );
+};
 
 const useFocusKept = (box: RefObject<HTMLElement | null>) => {
   const focused = useRef<Element | null>(null);
@@ -595,10 +743,12 @@ const useAfterPause = (typed: string) => {
 
 interface LookProps extends Acts {
   box: RefObject<HTMLElement | null>;
+  link: Linkable;
+  links: Links;
   look: SkillsLook;
 }
 
-const Look = ({ box, look, ...acts }: LookProps) => {
+const Look = ({ box, link, links, look, ...acts }: LookProps) => {
   const { ListBar, NoneShown, TEXT_LINK, ToolSearch } = hub();
   const { accounts, counts, groups, skills } = look;
   const kept = useFocusKept(box);
@@ -626,30 +776,30 @@ const Look = ({ box, look, ...acts }: LookProps) => {
       tabIndex={-1}
       {...kept}
     >
+      <Facts
+        filter={filter}
+        link={link}
+        links={links}
+        look={look}
+        onFilter={setFilter}
+      />
       {groups === null ? null : (
-        <>
-          <Facts filter={filter} look={look} onFilter={setFilter} />
-          <ListBar
-            inPanel
-            said={`${countText(skills.length)} skills`}
-            tabs={
-              filters.length === 0
-                ? undefined
-                : {
-                    current: filter,
-                    label: "Which skills",
-                    onChoose: choose,
-                    tabs: filters,
-                  }
-            }
-          >
-            <ToolSearch
-              label="Search skills"
-              onChange={setTyped}
-              value={typed}
-            />
-          </ListBar>
-        </>
+        <ListBar
+          inPanel
+          said={`${countText(skills.length)} skills`}
+          tabs={
+            filters.length === 0
+              ? undefined
+              : {
+                  current: filter,
+                  label: "Which skills",
+                  onChoose: choose,
+                  tabs: filters,
+                }
+          }
+        >
+          <ToolSearch label="Search skills" onChange={setTyped} value={typed} />
+        </ListBar>
       )}
       {groups === null || isNarrow ? (
         <div className={`px-3 pb-3 ${groups === null ? "pt-1" : "pt-3"}`}>
@@ -721,7 +871,7 @@ const Mend = ({ mend, name }: { mend: SkillsMend; name: string }) => {
         rel="noreferrer"
         target="_blank"
       >
-        Update devboxd
+        {mend === "let-hub-act" ? "Let the hub act" : "Update devboxd"}
       </a>{" "}
       there.
     </>
@@ -820,9 +970,10 @@ interface SaidProps {
   look: SkillsLook | null;
   machine: Machine;
   now: number;
+  way: LinkWay;
 }
 
-const Said = ({ answer, look, machine, now }: SaidProps) => {
+const Said = ({ answer, look, machine, now, way }: SaidProps) => {
   const { name } = machine;
   const standing = standingWords(answer, machine, now);
   const left = answer.list === null ? null : leftWords(name, answer.list);
@@ -847,6 +998,11 @@ const Said = ({ answer, look, machine, now }: SaidProps) => {
         >{`Where they came from cannot be read on ${name}.`}</p>
       ) : null}
       {unread === null ? null : <p className={LINE}>{unread}</p>}
+      {way.said === null ? null : (
+        <p className={LINE}>
+          {way.said.why} <Mend mend={way.said.mend} name={name} />
+        </p>
+      )}
       {left === null ? null : <p className={LINE}>{left}</p>}
       {look?.skills.length === 0 ? (
         <p className={LINE}>{`No skills are in the folders of ${name}.`}</p>
@@ -933,6 +1089,21 @@ export const SkillsHere = ({
   useNews(asked, isOpen, machine.skills?.rev ?? null);
 
   const look = answer === null ? null : lookIn(answer, machine);
+  const way = answer === null ? NO_WAY : linkWayOf(answer, machine);
+  const { answers, press, sending } = useLinks(name, refresh);
+
+  const links = {
+    answers,
+    sending,
+    can: way.can,
+    onPress: (pressed) => {
+      const list = answer?.list ?? null;
+
+      if (list !== null && look !== null) {
+        void press(list, look.accounts, pressed);
+      }
+    },
+  } satisfies Links;
 
   const { onClose, onOpen, opened, part } = useOpened(box, look !== null);
 
@@ -955,13 +1126,21 @@ export const SkillsHere = ({
         </div>
       ) : null}
       {answer === null ? null : (
-        <Said answer={answer} look={look} machine={machine} now={now} />
+        <Said
+          answer={answer}
+          look={look}
+          machine={machine}
+          now={now}
+          way={way}
+        />
       )}
       {look === null || look.skills.length === 0 ? null : (
         <Look
           box={box}
           chosen={rows}
           head={head}
+          link={answer === null ? NO_LINKS : linkIn(answer, machine)}
+          links={links}
           look={look}
           onOpen={onOpen}
           takeOff={takeOff}
@@ -978,6 +1157,7 @@ export const SkillsHere = ({
           box={box}
           chosen={rows}
           key={opened.name}
+          links={links}
           look={look}
           machine={machine}
           machines={machines}

@@ -222,6 +222,7 @@ export type Do =
   | "sign-in"
   | "clean"
   | "skills"
+  | "link"
   | RootOp;
 
 const SignedFields = Schema.Struct({
@@ -285,7 +286,9 @@ const SignedFields = Schema.Struct({
  * One about what a machine can clear says what to do in `act`, as `clean-ask.ts` reads it: to list, the
  * line to begin at in `from`, and to clear, the name of the list the person saw in `list` and what goes
  * from it in `lines`. One for the skills a machine has carries what `skills-list.ts` reads: the place to
- * begin at in `from`, and the hash of the list it goes on with in `list`.
+ * begin at in `from`, and the hash of the list it goes on with in `list`. One to link skills for accounts
+ * carries what `skill-link.ts` reads: what to do in `act`, the hash of the list the person saw in `list`,
+ * and the places in it of the skills in `lines` and of the accounts in `accounts`.
  */
 export type Fields = typeof SignedFields.Type;
 

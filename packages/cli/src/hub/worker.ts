@@ -7,7 +7,6 @@ import type {
 } from "@cloudflare/workers-types";
 import { Http } from "@devbox/machine/http.ts";
 import { MAX_SETUP_BYTES } from "@devbox/machine/setup.ts";
-import type { SkillsHere } from "@devbox/machine/vitals.ts";
 import { Effect, Option, Result, Schema, Semaphore } from "effect";
 
 import { isAccess, MAX_ACCESS_BYTES } from "./access-ask.ts";
@@ -385,6 +384,10 @@ export class Hub {
       attachments: () => this.#attachments(),
       calls: this.#calls,
       linesOf: (name) => this.#open(tagOf(name)),
+      listSkills: (name) =>
+        Effect.promise(async () => {
+          await this.#listSkills(name);
+        }),
       close: (name) => {
         for (const socket of this.#open(tagOf(name))) {
           this.#end(socket, 1000, "This machine left the hub.");
@@ -522,10 +525,10 @@ export class Hub {
         });
         this.#state.waitUntil(this.#keepAlarm());
         socket.send(meant.reply);
-        this.#askSkills(
+        void this.#askSkills(
           socket,
           meant.attachment,
-          meant.attachment.latest?.report.skills
+          meant.attachment.latest?.report.skills?.rev
         );
       } else {
         this.#end(socket, TOO_LONG_FRAME.code, TOO_LONG_FRAME.reason);
@@ -542,7 +545,7 @@ export class Hub {
       this.#stored(() => {
         keepHalf(this.#kv, attachment.value.name, meant.half, meant.receivedAt);
       });
-      this.#askSkills(socket, attachment.value, meant.half.skills);
+      void this.#askSkills(socket, attachment.value, meant.half.skills?.rev);
     } else if (meant.kind === "half-passed-over") {
       this.#stored(() => {
         passOverHalf(this.#kv, attachment.value.name, meant.why);
@@ -554,15 +557,28 @@ export class Hub {
     }
   }
 
-  #askSkills(
+  async #listSkills(name: string) {
+    const [socket] = this.#open(tagOf(name));
+
+    const attachment = Option.flatMap(
+      Option.fromUndefinedOr(socket),
+      attachmentOf
+    );
+
+    if (socket !== undefined && Option.isSome(attachment)) {
+      await this.#askSkills(socket, attachment.value, null);
+    }
+  }
+
+  async #askSkills(
     socket: HubSocket,
     { latest, name }: Attachment,
-    told: SkillsHere | undefined
+    rev: string | null | undefined
   ) {
     const { signer } = this.#edge;
 
     if (
-      told === undefined ||
+      rev === undefined ||
       signer === null ||
       latest?.report.trusts.includes(signer.fingerprint) !== true
     ) {
@@ -571,7 +587,7 @@ export class Hub {
 
     const asked = this.#skillsOf({
       name,
-      rev: told.rev,
+      rev,
       ask: (fields) =>
         Effect.map(
           Effect.promise(
@@ -589,17 +605,18 @@ export class Hub {
       isKept: () => stillJoined(this.#kv, [{ name }]).length > 0,
     });
 
-    this.#state.waitUntil(
-      Effect.runPromise(
-        asked.pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              console.error(error);
-            })
-          )
+    const kept = Effect.runPromise(
+      asked.pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            console.error(error);
+          })
         )
       )
     );
+
+    this.#state.waitUntil(kept);
+    await kept;
   }
 
   #end(socket: HubSocket, code: number, reason: string) {

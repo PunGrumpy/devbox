@@ -176,6 +176,7 @@ const hubOf = ({
     tokens: NO_TOKENS,
     settings: NOTHING_SET,
     attachments: () => [reporting(joinedAs), reporting("edge-8", false)],
+    listSkills: () => Effect.void,
     linesOf: (name) => (name === "edge-8" ? [] : [line]),
     close: () => {},
     atomically: (write) => write(),

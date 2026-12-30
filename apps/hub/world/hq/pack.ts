@@ -8,7 +8,7 @@ const LEANS = 1.2;
 const APART = 0.25;
 const OUTWARD = 0.03;
 
-const CLEAR = { nook: 0.55, suite: 2.8, wall: 0.9 } as const;
+const CLEAR = { nook: 0.55, room: 1.35, suite: 2.8, wall: 0.9 } as const;
 
 type Kind = Suite["kind"];
 
@@ -92,7 +92,7 @@ export const packed = (
 
   heights.raise(0, lift, belt);
   heights.raise(lift, room, wall);
-  heights.raise(room - 0.1, w, ROOM.z + ROOM.d + CLEAR.wall);
+  heights.raise(room - 0.1, w, ROOM.z + ROOM.d + CLEAR.room);
 
   const order = kinds
     .map((kind, at) => ({ at, kind }))
