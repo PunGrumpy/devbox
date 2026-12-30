@@ -28,7 +28,7 @@ import {
   useIsNew,
 } from "@/components/show-all";
 import { PersonMark } from "@/components/sidebar";
-import { TOOL_SELECT } from "@/components/tab-parts";
+import { SMALL_SELECT, TOOL_SELECT } from "@/components/tab-parts";
 import {
   aboutAllowed,
   aboutWaiting,
@@ -179,7 +179,7 @@ const RequestRow = ({
       name={name}
     >
       <Select
-        className={TOOL_SELECT}
+        className={SMALL_SELECT}
         disabled={sending}
         label={`What ${name} may do once in`}
         labelShown={false}

@@ -22,7 +22,7 @@ import {
 } from "@/components/show-all";
 import { PersonMark } from "@/components/sidebar";
 import { useStillRows } from "@/components/still-rows";
-import { TOOL_SELECT } from "@/components/tab-parts";
+import { SMALL_SELECT } from "@/components/tab-parts";
 import { aboutAllowed, aboutWaiting, ALLOW_FORM, DOOR } from "@/lib/access";
 import { accessStore } from "@/lib/access-store";
 import type { SignedIn } from "@/lib/auth";
@@ -95,7 +95,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
   return (
     <>
       <Select
-        className={TOOL_SELECT}
+        className={SMALL_SELECT}
         disabled={sending}
         label={`What ${name} may do`}
         labelShown={false}
