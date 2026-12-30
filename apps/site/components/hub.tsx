@@ -20,6 +20,18 @@ export const Panel = ({ children, className = "" }: Styled) => (
   </div>
 );
 
+interface BandProps extends PropsWithChildren {
+  count: number;
+}
+
+/** The head of a group in one of the hub's lists: its title and how many rows it holds. */
+export const Band = ({ children, count }: BandProps) => (
+  <p className="bg-fg/4 rounded-chip mb-1 flex h-9 items-center gap-2 px-3 font-medium">
+    {children}
+    <span className="text-muted font-normal tabular-nums">{count}</span>
+  </p>
+);
+
 const PILLS = {
   primary: "bg-fg text-page data-pressed:bg-fg/80",
   quiet: "text-fg ring-line ring-1 ring-inset data-pressed:bg-fg/8",

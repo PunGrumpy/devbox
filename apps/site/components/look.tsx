@@ -1,87 +1,110 @@
 import { Feature } from "@/components/feature";
-import { Dot, Monogram, Panel, Press } from "@/components/hub";
+import { Band, Dot, Monogram, Panel, Press } from "@/components/hub";
 import type { Severity } from "@/components/hub";
+import { Outline } from "@/components/icons";
 import { Section } from "@/components/layout";
 
 const LOOKS: readonly {
   readonly act: string;
+  readonly band: string;
   readonly on: string;
   readonly name: string;
   readonly said: string;
   readonly severity: Severity;
   readonly so: string;
+  readonly when: string;
 }[] = [
   {
     act: "Deploy",
+    band: "Needs you now",
     name: "docs",
     on: "Project on edge-7",
     said: "Release 3 failed at check.",
     severity: "bad",
     so: "Visitors still get release 2, as before.",
+    when: "59m ago",
   },
   {
     act: "Add its key",
+    band: "When you have a moment",
     name: "intranet",
     on: "Project on edge-7",
     said: "edge-7 cannot read its repo yet.",
     severity: "warn",
     so: "Add its deploy key to the repo, read only.",
+    when: "2h ago",
   },
 ];
 
 const LooksMock = () => (
-  <Panel>
-    <p className="border-line flex h-11 items-center gap-2 border-b px-4 font-medium">
-      Needs a look <span className="text-muted font-normal">2</span>
-    </p>
-    {LOOKS.map(({ act, name, on, said, severity, so }) => (
-      <div className="grid gap-3 p-4 md:grid-cols-[2fr_3fr]" key={name}>
-        <span className="flex gap-3">
+  <Panel className="p-1">
+    {LOOKS.map(({ act, band, name, on, said, severity, so, when }) => (
+      <div key={name}>
+        <Band count={1}>{band}</Band>
+        <div className="flex gap-3 px-3 py-2">
           <Monogram name={name} />
-          <span>
-            {name}
-            <span className="text-muted block text-xs">{on}</span>
-          </span>
-        </span>
-        <span className="flex gap-2">
-          <span className="flex h-5 items-center">
-            <Dot severity={severity} />
-          </span>
-          <span>
-            {said}
-            <span className="text-muted block text-xs">{so}</span>
+          <div className="min-w-0 flex-1">
+            <p className="flex items-baseline gap-2">
+              <span>{name}</span>
+              <span className="text-muted truncate text-xs">{on}</span>
+              <span className="text-muted ml-auto shrink-0 text-xs">
+                {when}
+              </span>
+            </p>
+            <p className="flex gap-2">
+              <span className="flex h-5 items-center">
+                <Dot severity={severity} />
+              </span>
+              <span>
+                {said} <span className="text-muted">{so}</span>
+              </span>
+            </p>
             <Press className="mt-2">{act}</Press>
-          </span>
-        </span>
+          </div>
+        </div>
       </div>
     ))}
   </Panel>
 );
 
 const CHANGES = [
-  { on: "edge-7", what: "Deploy shop", who: "you" },
-  { on: "edge-7", what: "Restart caddy.service", who: "you" },
-  { on: "build-2", what: "Change agents, apps, tools and skills", who: "you" },
-  { on: "edge-7", what: "Deploy docs", who: "Codex" },
-  { on: "core-4", what: "Install system updates", who: "you" },
+  { on: "edge-7", what: "Deploy shop", when: "4m ago", who: "you" },
+  {
+    on: "build-2",
+    what: "Change agents, apps, tools and skills",
+    when: "42m ago",
+    who: "you",
+  },
+  { on: "edge-7", what: "Deploy docs", when: "1h ago", who: "Codex" },
+  { on: "core-4", what: "Install system updates", when: "7h ago", who: "you" },
 ] as const;
 
-const COLUMNS =
-  "grid h-11 grid-cols-[1fr_2.75rem_3.5rem] items-center gap-2 px-3 sm:grid-cols-[1fr_3.5rem_4rem] sm:gap-3 sm:px-4";
-
 const ActivityMock = () => (
-  <Panel>
-    <p className={`${COLUMNS} text-muted border-line border-b`}>
-      <span>What</span>
-      <span>Who</span>
-      <span>Machine</span>
-    </p>
-    {CHANGES.map(({ on, what, who }) => (
-      <p className={COLUMNS} key={what}>
-        <span className="truncate">{what}</span>
-        <span>{who}</span>
-        <span>{on}</span>
-      </p>
+  <Panel className="p-1">
+    <Band count={CHANGES.length}>Today</Band>
+    {CHANGES.map(({ on, what, when, who }) => (
+      <div className="flex gap-3 px-3 py-2" key={what}>
+        <span className="grid size-6 shrink-0 place-items-center">
+          <Outline
+            className="text-muted size-4"
+            name={who === "you" ? "user" : "agents"}
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="flex items-baseline gap-2">
+            <span className="truncate">{what}</span>
+            <span className="text-muted ml-auto shrink-0 text-xs tabular-nums">
+              {when}
+            </span>
+          </p>
+          <p className="text-muted flex gap-2">
+            <span>Done</span>
+            <span>
+              {who} on {on}
+            </span>
+          </p>
+        </div>
+      </div>
     ))}
   </Panel>
 );
