@@ -7,7 +7,6 @@ import { AgentTokens } from "@/components/agent-tokens";
 import {
   ACTION,
   Choice,
-  COLUMN,
   EmptyCard,
   PILL,
   UNDERLINED_LINK,
@@ -32,7 +31,7 @@ import { DOCS } from "@/lib/integrations";
 import { areasFor, mayHide } from "@/lib/nav";
 import { createPart } from "@/lib/part";
 import { peopleStore } from "@/lib/people-store";
-import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
+import { hrefOf } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offers } from "@/lib/search";
 import { isFolded, sidebar, toggleSide } from "@/lib/side";
@@ -450,8 +449,7 @@ export const Settings = (props: SettingsProps) => {
   const { section, user } = props;
 
   return (
-    <div className={`${COLUMN} gap-6 pt-8`}>
-      <h1 className="font-heading text-lg">{SETTINGS_LABEL[section]}</h1>
+    <div className="side:pt-2 mx-auto flex w-full max-w-160 flex-col gap-6">
       {isHubSection(section) ? (
         <HubOwn section={section} user={user} />
       ) : (

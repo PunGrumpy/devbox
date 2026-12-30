@@ -14,31 +14,35 @@ import type { Beat } from "@/lib/story";
 
 const HELD = {
   Machines: { from: "naming", to: "joined" },
-  Projects: { from: "repo", to: "menu" },
+  Projects: { from: "repo", to: "read" },
 } as const;
 
 const isHeld = (label: string): label is keyof typeof HELD =>
   Object.hasOwn(HELD, label);
 
-const Sidebar = () => (
-  <div className="hidden w-52 shrink-0 flex-col gap-4 p-3 xl:flex">
-    <span className="flex h-8 items-center gap-2 px-2 text-sm font-semibold">
-      <Mark className="size-[18px]" />
-      devbox
-    </span>
+const PLACES = [
+  { icon: "gauge", label: "Overview" },
+  { icon: "releases", label: "Releases" },
+  { icon: "file", label: "Logs" },
+  { icon: "database", label: "Data" },
+  { icon: "settings", label: "Settings" },
+] as const;
+
+const ROW = "relative flex h-7 items-center gap-2 px-2 text-sm font-medium";
+const LIT = "bg-fg/8 rounded-chip absolute inset-0";
+
+const Areas = () => (
+  <div className="flex flex-col gap-4" {...during("naming", "read")}>
     {AREAS.map(({ areas, title }) => (
       <div className="flex flex-col" key={title ?? "first"}>
         {title === null ? null : (
           <span className="text-muted px-2 pb-1 text-xs">{title}</span>
         )}
         {areas.map(({ icon, label }) => (
-          <span
-            className="text-muted relative flex h-7 items-center gap-2 px-2 text-sm font-medium"
-            key={label}
-          >
+          <span className={`text-muted ${ROW}`} key={label}>
             {isHeld(label) ? (
               <span
-                className="bg-fg/8 rounded-chip absolute inset-0"
+                className={LIT}
                 {...during(HELD[label].from, HELD[label].to)}
               />
             ) : null}
@@ -51,11 +55,55 @@ const Sidebar = () => (
   </div>
 );
 
+const Places = () => (
+  <div className="flex flex-col gap-4" {...during("build", "menu")}>
+    <span className={`text-muted ${ROW}`}>
+      <Outline className="size-3.5 shrink-0" name="back" />
+      Projects
+    </span>
+    <div className="flex flex-col">
+      <span className="text-muted px-2 pb-1 text-xs">shop</span>
+      {PLACES.map(({ icon, label }, index) => (
+        <span
+          className={`${ROW} ${index === 0 ? "" : "text-muted"}`}
+          key={label}
+        >
+          {index === 0 ? <span className={LIT} /> : null}
+          <Outline className="relative size-3.5 shrink-0" name={icon} />
+          <span className="relative">{label}</span>
+        </span>
+      ))}
+    </div>
+  </div>
+);
+
+const Sidebar = () => (
+  <div className="hidden w-52 shrink-0 flex-col gap-4 p-3 xl:flex">
+    <span className="flex h-8 items-center gap-2 px-2 text-sm font-semibold">
+      <Mark className="size-[18px]" />
+      devbox
+    </span>
+    <div className="grid *:col-start-1 *:row-start-1">
+      <Areas />
+      <Places />
+    </div>
+  </div>
+);
+
 const CRUMBS = [
-  { from: "naming", names: ["Machines", "New machine"], to: "joined" },
-  { from: "repo", names: ["Projects", "New project"], to: "read" },
-  { from: "build", names: ["Projects", "shop"], to: "menu" },
+  { area: "Machines", from: "naming", page: "New machine", to: "joined" },
+  { area: "Projects", from: "repo", page: "New project", to: "read" },
 ] as const;
+
+const Under = ({ children }: { children: ReactNode }) => (
+  <>
+    <Mark className="text-muted size-4 max-[22rem]:hidden" />
+    <span className="text-muted hidden xl:inline">devbox</span>
+    <ArrowIcon className="text-muted size-3 max-[22rem]:hidden" />
+    <span className="text-muted">{children}</span>
+    <ArrowIcon className="text-muted size-3" />
+  </>
+);
 
 const MENU = [
   {
@@ -76,19 +124,25 @@ const MENU = [
 const TopBar = () => (
   <div className="border-line wide:px-4 wide:h-12 relative z-10 flex h-14 shrink-0 items-center border-b px-3">
     <span className="grid flex-1 text-sm *:col-start-1 *:row-start-1">
-      {CRUMBS.map(({ from, names: [area, page], to }) => (
+      {CRUMBS.map(({ area, from, page, to }) => (
         <span
           className="flex items-center gap-2"
           key={page}
           {...during(from, to)}
         >
-          <Mark className="text-muted size-4 max-[22rem]:hidden" />
-          <ArrowIcon className="text-muted size-3 max-[22rem]:hidden" />
-          <span className="text-muted">{area}</span>
-          <ArrowIcon className="text-muted size-3" />
+          <Under>{area}</Under>
           <span className="font-medium">{page}</span>
         </span>
       ))}
+      <span className="flex items-center gap-2" {...during("build", "menu")}>
+        <Under>Projects</Under>
+        <Monogram name="shop" />
+        <span className="font-medium">shop</span>
+        <span className="hidden items-center gap-2 xl:flex">
+          <ArrowIcon className="text-muted size-3" />
+          <span className="font-medium">Overview</span>
+        </span>
+      </span>
     </span>
     <Press target="new">+ New</Press>
     <div
@@ -331,8 +385,6 @@ const Steps = () => (
   </div>
 );
 
-const TABS = ["Overview", "Releases", "Logs", "Data", "Settings"] as const;
-
 const Titled = ({
   children,
   title,
@@ -340,7 +392,7 @@ const Titled = ({
   children: ReactNode;
   title: ReactNode;
 }) => (
-  <div className="wide:gap-3 flex flex-col gap-2">
+  <div className="wide:gap-3 wide:pt-3 wide:border-t border-line wide:before:block wide:before:absolute wide:before:-top-px wide:before:left-0 wide:before:h-px wide:before:w-2 wide:before:bg-fg relative flex flex-col gap-2">
     <span className="font-medium">{title}</span>
     {children}
   </div>
@@ -348,76 +400,13 @@ const Titled = ({
 
 const Newest = () => (
   <div className={`${CARD} flex h-12 items-center gap-3 px-4`}>
-    <span className="tabular-nums">Release 1</span>
-    <span className="text-muted font-mono text-xs">9f3c1e7</span>
+    <span className="whitespace-nowrap tabular-nums">Release 1</span>
+    <span className="text-muted font-mono text-xs max-[22rem]:hidden">
+      9f3c1e7
+    </span>
     <Chip>Live</Chip>
     <span className="text-muted ml-auto text-xs">you, now</span>
   </div>
-);
-
-const Project = () => (
-  <Screen from="build" to="menu">
-    <div className="flex flex-col gap-1">
-      <span className="flex items-center gap-3">
-        <Monogram name="shop" />
-        <span className="font-heading wide:text-2xl text-lg">shop</span>
-        <span className="grid items-center justify-items-start *:col-start-1 *:row-start-1">
-          <span {...during("live", "menu")}>
-            <Chip>Live</Chip>
-          </span>
-          <span {...during("build", "settle")}>
-            <Chip>
-              <Working />
-              Deploying
-            </Chip>
-          </span>
-        </span>
-      </span>
-      <span className="text-muted truncate">
-        On edge-9, from github.com/example/shop, main
-      </span>
-    </div>
-    <div className="border-line wide:flex -mt-2 -ml-6 hidden w-[60rem] gap-1 border-b px-4 pb-3">
-      {TABS.map((tab, index) => (
-        <span
-          className={`rounded-full px-3 py-1 ${index === 0 ? "bg-fg/8" : "text-muted"}`}
-          key={tab}
-        >
-          {tab}
-        </span>
-      ))}
-    </div>
-    <Titled title="What visitors get">
-      <div className={CARD}>
-        <div className="grid p-4 *:col-start-1 *:row-start-1">
-          <div {...during("build", "switch")}>
-            <span className="block text-lg">Nothing yet</span>
-            <span className="text-muted">No release is live.</span>
-          </div>
-          <div {...during("settle", "menu")}>
-            <span className="block text-lg tabular-nums">Release 1</span>
-            <span className="text-muted">Asked for by you, now</span>
-          </div>
-        </div>
-      </div>
-    </Titled>
-    <div className="grid items-start *:col-start-1 *:row-start-1">
-      <div {...during("build", "settle")}>
-        <Titled title="Deploying release 1">
-          <Steps />
-        </Titled>
-      </div>
-      <div {...during("live", "menu")}>
-        <Titled title="Newest releases">
-          <Newest />
-        </Titled>
-        <span className="mt-4 flex xl:hidden">
-          <span className="text-muted w-20">Domains</span>
-          {DOMAIN}
-        </span>
-      </div>
-    </div>
-  </Screen>
 );
 
 const FACTS = [
@@ -427,16 +416,89 @@ const FACTS = [
 ] as const;
 
 const Facts = () => (
-  <div
-    className="absolute top-44 right-0 hidden w-72 flex-col gap-3 text-sm xl:flex"
-    {...during("build", "menu")}
-  >
+  <div className="hidden w-72 shrink-0 flex-col gap-3 pt-3 xl:flex">
     {FACTS.map(([name, value]) => (
       <span className="flex" key={name}>
         <span className="text-muted w-20">{name}</span>
         {value}
       </span>
     ))}
+  </div>
+);
+
+const STANDS = [
+  { from: "live", said: "Live", to: "menu" },
+  { from: "build", said: "Deploying", to: "settle" },
+] as const;
+
+const Standing = () => (
+  <>
+    <div className="border-line wide:h-11 flex h-12 shrink-0 items-center overflow-hidden border-b px-1 xl:hidden">
+      {PLACES.map(({ label }, index) => (
+        <span
+          className={`rounded-full px-3 py-1 ${index === 0 ? "bg-fg/8" : "text-muted"}`}
+          key={label}
+        >
+          {label}
+        </span>
+      ))}
+    </div>
+    <div className="border-line wide:h-11 wide:border-b wide:px-4 wide:pt-0 flex shrink-0 items-center gap-3 px-3 pt-3 xl:px-6">
+      <span className="grid min-w-0 flex-1 *:col-start-1 *:row-start-1">
+        {STANDS.map(({ from, said, to }) => (
+          <span className="truncate" key={said} {...during(from, to)}>
+            <span className="mr-3 font-medium">{said}</span>
+            <span className="text-muted">
+              On edge-9, from github.com/example/shop, main
+            </span>
+          </span>
+        ))}
+      </span>
+    </div>
+  </>
+);
+
+const Project = () => (
+  <div
+    className="absolute inset-0 flex flex-col text-sm"
+    {...during("build", "menu")}
+  >
+    <Standing />
+    <div className="wide:p-6 flex gap-12 p-3">
+      <div className="wide:max-w-[552px] wide:gap-6 flex min-w-0 flex-1 flex-col gap-4">
+        <Titled title="What visitors get">
+          <div className={CARD}>
+            <div className="grid p-4 *:col-start-1 *:row-start-1">
+              <div {...during("build", "switch")}>
+                <span className="block text-lg">Nothing yet</span>
+                <span className="text-muted">No release is live.</span>
+              </div>
+              <div {...during("settle", "menu")}>
+                <span className="block text-lg tabular-nums">Release 1</span>
+                <span className="text-muted">Asked for by you, now</span>
+              </div>
+            </div>
+          </div>
+        </Titled>
+        <div className="grid items-start *:col-start-1 *:row-start-1">
+          <div {...during("build", "settle")}>
+            <Titled title="Deploying release 1">
+              <Steps />
+            </Titled>
+          </div>
+          <div {...during("live", "menu")}>
+            <Titled title="Newest releases">
+              <Newest />
+            </Titled>
+            <span className="mt-4 flex xl:hidden">
+              <span className="text-muted w-20">Domains</span>
+              {DOMAIN}
+            </span>
+          </div>
+        </div>
+      </div>
+      <Facts />
+    </div>
   </div>
 );
 
@@ -452,7 +514,6 @@ const Window = () => (
         <NewMachine />
         <NewProject />
         <Project />
-        <Facts />
       </div>
     </div>
   </div>

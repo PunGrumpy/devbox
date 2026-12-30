@@ -11,10 +11,10 @@ import {
 import type { KeyboardEvent as KeyPress, PointerEvent, RefObject } from "react";
 
 import { TAP } from "@/components/frame";
-import { NoneShown, ToolSearch } from "@/components/list";
+import { ListBar, NoneShown, ToolSearch } from "@/components/list";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { TopologySkeleton } from "@/components/skeleton";
-import { FIND_LABEL, MapBar } from "@/components/topology-frame";
 import { Legend } from "@/components/topology-legend";
 import { TopologyMap } from "@/components/topology-map";
 import { PickedPanel } from "@/components/topology-panel";
@@ -149,23 +149,25 @@ const Sum = ({ graph, id }: { graph: Graph; id: string | null }) => {
     wanted[wanted.findIndex((each) => each.id === id) + 1] ?? wanted[0];
 
   return (
-    <p className="text-muted flex min-w-0 flex-wrap gap-x-1 text-sm tabular-nums">
-      <span>
+    <span className="flex gap-1">
+      <Clipped className="shrink-999">
         {[
           countWords(all, "machine"),
           ...(others === 0 ? [] : [countWords(others, "other device")]),
         ].join(", ")}
-        {next === undefined ? "" : ","}
-      </span>
+        {next === undefined ? "" : ", "}
+      </Clipped>
       {next === undefined ? null : (
         <PageLink
-          className={`underline-offset-3 hover:underline ${TROUBLE_TONE[wanted.some(({ trouble }) => trouble === "failed") ? "failed" : "look"]} ${TAP}`}
+          className={`min-w-0 underline-offset-3 hover:underline ${TROUBLE_TONE[wanted.some(({ trouble }) => trouble === "failed") ? "failed" : "look"]} ${TAP}`}
           href={pickHref(next)}
         >
-          {`${countText(wanted.length)} ${wanted.length === 1 ? "needs" : "need"} a look`}
+          <Clipped>
+            {`${countText(wanted.length)} ${wanted.length === 1 ? "needs" : "need"} a look`}
+          </Clipped>
         </PageLink>
       )}
-    </p>
+    </span>
   );
 };
 
@@ -409,10 +411,9 @@ const Drawn = ({
       data-picked={id === null ? undefined : ""}
       ref={frame}
     >
-      <MapBar>
-        <Sum graph={graph} id={id} />
+      <ListBar said={<Sum graph={graph} id={id} />}>
         <ToolSearch
-          label={FIND_LABEL}
+          label="Find on the map"
           onChange={(next) => {
             setQuery(next);
             letGo();
@@ -426,9 +427,9 @@ const Drawn = ({
           }}
           value={query}
         />
-      </MapBar>
+      </ListBar>
       {phase === "failed" && projects === null ? (
-        <p className="text-muted mb-3 text-sm">
+        <p className="text-muted mt-4 text-sm">
           The hub could not list its projects, so they are not on the map.
         </p>
       ) : null}

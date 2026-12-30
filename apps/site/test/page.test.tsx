@@ -80,6 +80,8 @@ const WORDS_AND_THEIR_HUB_FILE = [
   ["cannot read its repo yet.", "lib/look.ts"],
   ["Add its deploy key to the repo", "lib/look.ts"],
   ["Add its key", "components/project-acts.tsx"],
+  ["Needs you now", "lib/look.ts"],
+  ["When you have a moment", "lib/look.ts"],
   ["Install system updates", "lib/record.ts"],
   ["Change agents, apps, tools and skills", "lib/record.ts"],
 ] as const;
@@ -157,9 +159,10 @@ describe("what the page says", () => {
   });
 
   test("shows an agent changing only what the hub lets one change", () => {
-    const byAgent = [...page.querySelectorAll("#look p")].flatMap(
-      ({ children: [what, who] }) =>
-        who?.textContent === "Codex" ? [what?.textContent ?? ""] : []
+    const byAgent = [...page.querySelectorAll("#look p")].flatMap((said) =>
+      said.lastElementChild?.textContent.startsWith("Codex on ") === true
+        ? [said.previousElementSibling?.firstElementChild?.textContent ?? ""]
+        : []
     );
 
     expect(byAgent.length).toBeGreaterThan(0);

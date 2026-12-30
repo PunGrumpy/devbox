@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from "react";
 
 import { PANEL, Section, WHOLE_LINK } from "@/components/frame";
 import { TickMark } from "@/components/icons";
-import { TabRow, TEXT_LINK } from "@/components/list";
+import { ListBar, TEXT_LINK } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -17,9 +17,9 @@ import {
 import type { EntryId, MarketKind, MarketShow } from "@/lib/market-ids";
 import { hrefOf } from "@/lib/route";
 
-/** The Marketplace's column, as wide as three cards and a size container for all that is in it. */
+/** The Marketplace's column, a size container for all that is in it. */
 export const MARKET_COLUMN =
-  "@container mx-auto flex w-full max-w-272 flex-col side:pt-2";
+  "@container mx-auto flex w-full max-w-400 flex-col";
 
 export const MARKET_SEARCH = "Search the Marketplace";
 
@@ -37,7 +37,7 @@ const showHref = (show: MarketShow) =>
   );
 
 interface HeadProps {
-  /** The page's search, in its own place at the title's right. */
+  /** The page's search, at the bar's right. */
   children: ReactNode;
   /** How many entries this hub has, or null while the page does not know. */
   count: number | null;
@@ -47,20 +47,13 @@ interface HeadProps {
   show: MarketShow | null;
 }
 
-/** The Marketplace's title, its search, and one row of what it can show, each at an address. */
+/** The bar over the Marketplace: what it can show, each at an address, and its search. */
 export const MarketHead = ({ children, count, hasNeeds, show }: HeadProps) => (
-  <div className="flex flex-col gap-3">
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <h1 className="font-heading flex-1 text-lg">Marketplace</h1>
-      <div className="flex flex-[0_1_16.25rem] @max-sm:flex-[1_0_100%] @max-sm:*:max-w-none">
-        {children}
-      </div>
-    </div>
-    <TabRow
-      bare
-      current={show ?? ""}
-      label="Show"
-      tabs={MARKET_SHOWS.map(({ key, label }) => ({
+  <ListBar
+    tabs={{
+      current: show ?? "",
+      label: "Show",
+      tabs: MARKET_SHOWS.map(({ key, label }) => ({
         key,
         href: showHref(key),
         label:
@@ -81,9 +74,11 @@ export const MarketHead = ({ children, count, hasNeeds, show }: HeadProps) => (
               <span className="sr-only">, something needs you</span>
             </>
           ) : undefined,
-      }))}
-    />
-  </div>
+      })),
+    }}
+  >
+    {children}
+  </ListBar>
 );
 
 const Mark = ({ mark: { isWell, text } }: { mark: CardMark }) => (
