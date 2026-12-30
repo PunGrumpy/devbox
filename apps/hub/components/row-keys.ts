@@ -40,11 +40,12 @@ const stopNear = (
 export type Show = Filled<unknown>["show"];
 
 /**
- * Moves the focus between the rows of what the returned ref is given to, a list of `Lines` or a
- * `FlushTable`. J and K do from anywhere on the page, and the arrows, Home, End and the Page keys
- * from a row's lead or what stands beside it. A row that is not drawn yet is, by `show`.
+ * Moves the focus between the rows of what the returned ref is given to, a list of `Lines`, a
+ * `FlushTable` or the two sides of Home. J and K do from anywhere on the page, and the arrows, Home,
+ * End and the Page keys from a row's lead or what stands beside it. A row that is not drawn yet is, by
+ * `show`, which a list that draws all of its rows does without.
  */
-export const useRowKeys = (show: Show) => {
+export const useRowKeys = (show?: Show) => {
   const holder = useRef<HTMLDivElement>(null);
   const wanted = useRef<number | null>(null);
 
@@ -92,7 +93,7 @@ export const useRowKeys = (show: Show) => {
 
       if (isGap(places[stop])) {
         wanted.current = stop;
-        show(stop, stop + 1);
+        show?.(stop, stop + 1);
       } else {
         leadOf(places[stop])?.focus();
       }

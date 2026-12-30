@@ -1,6 +1,6 @@
 import { newestRun, runStatus, runTitle } from "@/lib/activity";
 import { machineAgents, waitingCount } from "@/lib/agents";
-import { saidOf, worstOf } from "@/lib/attention";
+import { worstOf } from "@/lib/attention";
 import type { Item } from "@/lib/attention";
 import { sizeText } from "@/lib/disk-size";
 import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
@@ -16,48 +16,26 @@ import type { Level, Machine } from "@/lib/machines";
 import type { Route } from "@/lib/route";
 import type { Row } from "@/lib/table";
 
-/** A machine as Home's row shows it. */
+/** A machine as Home's card shows it. */
 export interface Card {
   /** The most urgent thing about it, or null when nothing needs a look. */
   readonly item: Item | null;
-  /**
-   * Another thing about it that the hub itself can do something about, when the most urgent one
-   * only leads somewhere, or null.
-   */
-  readonly act: Item | null;
-  /** What it did last, or null when that is nothing, or what needs a look already says it. */
+  /** What it did last, or null when that is nothing, or something about it needs a look. */
   readonly last: Last | null;
   /** How many other things about it need a look. */
   readonly more: number;
   readonly row: Row;
 }
 
-const leadsAway = (item: Item) => saidOf(item).action.kind === "link";
+const isOffline = ({ row }: Card) => row.machine.state === "offline";
 
-const actOf = (items: readonly Item[], worst: Item) =>
-  leadsAway(worst)
-    ? (items.find(
-        (item) => item.machine === worst.machine && !leadsAway(item)
-      ) ?? null)
-    : null;
-
-const lastBeside = (machine: Machine, items: readonly Item[], worst: Item) => {
-  const last = lastOf(machine);
-
-  const said =
-    last?.kind === "backup"
-      ? items.some(
-          (item) => item.kind === "backup" && item.machine === machine.name
-        )
-      : last?.kind === worst.kind;
-
-  return said ? null : last;
-};
+const answeringFirst = (cards: readonly Card[]) =>
+  cards.toSorted((a, b) => Number(isOffline(a)) - Number(isOffline(b)));
 
 /**
- * A row for every machine, as Home shows them: those that need a look first, in the order
+ * A card for every machine, as Home shows them: those that need a look first, in the order
  * `items` raises them, which `attention` gives most urgent first, then the rest, in the order of
- * `rows`.
+ * `rows`. In both, those that are offline come after the ones that answer.
  */
 export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
   const byName = new Map(rows.map((row) => [row.machine.name, row]));
@@ -76,8 +54,7 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
       ? []
       : [
           {
-            act: actOf(items, item),
-            last: lastBeside(row.machine, items, item),
+            last: null,
             more: (counts.get(name) ?? 1) - 1,
             item,
             row,
@@ -90,7 +67,6 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
       ? []
       : [
           {
-            act: null,
             item: null,
             last: lastOf(row.machine),
             more: 0,
@@ -99,31 +75,8 @@ export const homeFleet = (rows: readonly Row[], items: readonly Item[]) => {
         ]
   );
 
-  return [...flagged, ...fine];
+  return [...answeringFirst(flagged), ...answeringFirst(fine)];
 };
-
-const BANDS = [
-  { key: "look", title: "Needs a look" },
-  { key: "fine", title: "Nothing needs a look" },
-] as const;
-
-const isOffline = ({ row }: Card) => row.machine.state === "offline";
-
-/**
- * Home's rows in the bands that hold any: the machines that need a look, with those that are
- * offline after the ones that answer, then the rest, each in the order `homeFleet` gives. A project
- * that needs a look keeps the first band there with no machine in it.
- */
-export const homeBands = (cards: readonly Card[], others = false) =>
-  BANDS.flatMap(({ key, title }) => {
-    const held = cards
-      .filter(({ item }) => (item === null) === (key === "fine"))
-      .toSorted((a, b) => Number(isOffline(a)) - Number(isOffline(b)));
-
-    return held.length === 0 && !(others && key === "look")
-      ? []
-      : [{ cards: held, key, title }];
-  });
 
 /** What a machine's agents are at, such as `1 agent waiting, 2 working`, or null when none is. */
 export const agentsAtWork = (machine: Machine) => {
@@ -142,11 +95,10 @@ export const agentsAtWork = (machine: Machine) => {
   return working === 0 ? first : `${first}, ${working} working`;
 };
 
-/** The newest thing a machine did, as Home's row says it under what needs a look. */
+/** The newest thing a machine did, as Home's card says it where nothing needs a look. */
 export interface Last {
   /** When it happened, or null for what is happening now. */
   readonly at: string | null;
-  /** Which of an item's kinds says the same thing, so a row says it once. */
   readonly kind: "agent" | "backup" | "run";
   readonly said: string;
 }
@@ -214,10 +166,8 @@ export const latelyOf = (machine: Machine) => ({
           .slice(0, LATELY),
 });
 
-/** One question about the whole fleet, answered in a number at the top of Home. */
+/** One question about the whole fleet, answered in a number on Home. */
 export interface Figure {
-  /** How full its bar is, as a percent, or null for a count that has no whole. */
-  readonly fill: number | null;
   readonly label: string;
   readonly level: Level;
   /** What the number leaves out, such as which machine it is about. */
@@ -230,8 +180,6 @@ export interface Figure {
   readonly value: string;
 }
 
-const PERCENT = 100;
-
 const onlineFigure = (machines: readonly Machine[]) => {
   const { all, offline, online } = machineCounts(machines);
   const first = machines.find(({ state }) => state === "offline");
@@ -242,7 +190,6 @@ const onlineFigure = (machines: readonly Machine[]) => {
       : `${offline} are offline`;
 
   return {
-    fill: (online / all) * PERCENT,
     label: "Machines",
     level: "ok",
     note: first === undefined ? "None is offline" : named,
@@ -264,7 +211,6 @@ const agentsFigure = (machines: readonly Machine[]) => {
 
   return [
     {
-      fill: null,
       label: "Factory",
       level: "ok",
       note:
@@ -330,11 +276,10 @@ const fullestFigure = (
     return [];
   }
 
-  const { fill, level, percent } = meter(key, fullest.share);
+  const { level, percent } = meter(key, fullest.share);
 
   return [
     {
-      fill,
       level,
       label: FULLEST[key],
       note:
@@ -350,7 +295,7 @@ const fullestFigure = (
 };
 
 /**
- * What Home says of the fleet before its rows: how many machines are online, what the agents are
+ * What Home says of the fleet beside its machines: how many machines are online, what the agents are
  * at, and which machine's memory and disk are closest to full. The disk is the fullest disk of any
  * machine, named by where it is mounted on a machine that has more than one. A figure nothing
  * reports is left out.

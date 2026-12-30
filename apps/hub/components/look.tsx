@@ -3,12 +3,7 @@ import type { ReactNode } from "react";
 
 import { ItemAct } from "@/components/attention";
 import { DatabaseMending } from "@/components/database-acts";
-import {
-  EmptyCard,
-  ROW_GRID,
-  SMALL_ACTION,
-  WHOLE_LINK,
-} from "@/components/frame";
+import { EmptyCard, SMALL_ACTION, WHOLE_LINK } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import {
   Line,
@@ -145,27 +140,6 @@ const LookMark = ({ look }: { look: Look }) =>
     <SubjectMark className="size-5" subject={subjectOf(look)} />
   );
 
-const Subject = ({ look }: { look: Look }) => {
-  const [name, about] = namesOf(look);
-
-  return (
-    <div className="flex min-w-0 items-center gap-3 @max-4xl:pr-10">
-      <LookMark look={look} />
-      <div className="min-w-0 flex-1">
-        <h3 className="font-heading text-sm leading-5.25">
-          <Clipped>{name}</Clipped>
-        </h3>
-        <p className="text-muted text-xs leading-normal wrap-anywhere">
-          {about}
-        </p>
-      </div>
-    </div>
-  );
-};
-
-const MENU_CELL =
-  "relative z-1 flex @max-4xl:absolute @max-4xl:top-3 @max-4xl:right-3";
-
 interface ShellProps {
   act: ReactNode;
   look: Look;
@@ -174,35 +148,28 @@ interface ShellProps {
   now: number;
 }
 
-const CardShell = ({ act, look, menu, notice, now }: ShellProps) => {
-  const { detail, href, sentence } = saysOf(look);
+const SideShell = ({ act, look }: ShellProps) => {
+  const { href, sentence } = saysOf(look);
+  const [name] = namesOf(look);
 
   return (
-    <li className={`hover:bg-fg/4 relative items-start ${ROW_GRID}`}>
-      <Subject look={look} />
-      <div className="flex min-w-0 gap-2 wrap-anywhere">
-        <SeverityMark severity={look.severity} />
-        <div className="min-w-0">
-          <p>
-            <span className="sr-only">{`${SEVERITY_LABEL[look.severity]}: `}</span>
-            <PageLink className={WHOLE_LINK} href={href}>
-              {sentence}
-            </PageLink>
-          </p>
-          {detail === null ? null : (
-            <p className="text-muted max-w-(--measure) text-xs">{detail}</p>
-          )}
-          {act}
-        </div>
+    <li
+      className="hover:bg-fg/4 relative flex min-h-15 flex-wrap items-center gap-x-3 px-4 py-2 text-sm"
+      data-line={idOf(look)}
+    >
+      <SeverityMark severity={look.severity} />
+      <div className="min-w-0 flex-1">
+        <h3 className="font-heading">
+          <Clipped>{name}</Clipped>
+        </h3>
+        <p className="text-muted text-xs">
+          <span className="sr-only">{`${SEVERITY_LABEL[look.severity]}: `}</span>
+          <PageLink className={`line-lead block ${WHOLE_LINK}`} href={href}>
+            <Clipped under="li">{sentence}</Clipped>
+          </PageLink>
+        </p>
       </div>
-      <time
-        className="text-muted text-xs leading-5.25 whitespace-nowrap tabular-nums empty:hidden @max-4xl:pl-4.5 @4xl:col-start-3"
-        dateTime={look.at ?? undefined}
-      >
-        {look.at === null ? null : ago(look.at, now)}
-      </time>
-      <span className={`${MENU_CELL} @4xl:col-start-4`}>{menu}</span>
-      <div className="relative z-1 col-span-full empty:hidden">{notice}</div>
+      {act}
     </li>
   );
 };
@@ -244,11 +211,13 @@ const LineShell = ({ act, look, menu, notice, now }: ShellProps) => {
   );
 };
 
-const CARD = {
-  act: "relative z-1 mt-2 flex empty:hidden",
-  note: "relative z-1 mt-2 empty:hidden",
-  Shell: CardShell,
-  saidUnder: "relative z-1 empty:hidden [&>*]:mt-2",
+const SIDE_NOTE = "relative z-1 basis-full pb-1 pl-4 empty:hidden";
+
+const SIDE = {
+  act: "relative z-1 flex shrink-0 empty:hidden",
+  note: SIDE_NOTE,
+  Shell: SideShell,
+  saidUnder: SIDE_NOTE,
 };
 
 const LINE = {
@@ -256,10 +225,10 @@ const LINE = {
   note: LINE_NOTE,
   Shell: LineShell,
   saidUnder: LINE_NOTE,
-} satisfies typeof CARD;
+} satisfies typeof SIDE;
 
 interface FramedProps {
-  frame: typeof CARD;
+  frame: typeof SIDE;
 }
 
 type Of<Kind extends Look["kind"]> = Extract<Look, { readonly kind: Kind }>;
@@ -401,11 +370,11 @@ const isSame = saysTheSame(({ look, now }: LookRowProps) => [
 ]);
 
 /**
- * One thing that needs a look, as Home has it: what it is about, what is wrong, since when, the one
- * act that mends it best, and a menu of everything else that can be done to what it names.
+ * One thing that needs a look, as Home has it beside its machines: what it is about, what is wrong,
+ * and the one act that mends it best. The page of what needs a look says the rest.
  */
 export const LookRow = memo(
-  (row: LookRowProps) => <Framed {...row} frame={CARD} />,
+  (row: LookRowProps) => <Framed {...row} frame={SIDE} />,
   isSame
 );
 

@@ -104,13 +104,23 @@ describe("the page of what needs a look", () => {
 
 const all = (html: string) => textsOf(html, 'main section a[href="#/look"]');
 
+const lookRowsOf = (html: string) => {
+  const rows = textsOf(html, "main section li");
+
+  return rows.slice(
+    0,
+    rows.findIndex((row) => row.startsWith("Machines"))
+  );
+};
+
 describe("Home", () => {
   test("shows a project that failed though every machine is well", () => {
     const html = at("#/", [FAILED]);
 
     expect(textsOf(html, "main h2")).toEqual([
       "Needs a look1",
-      "Nothing needs a look1",
+      "The fleet",
+      "Machines",
     ]);
     expect(textsOf(html, "main li").join("")).toContain(
       "Release 2 failed at check."
@@ -137,7 +147,7 @@ describe("Home", () => {
 
     const html = at("#/", [waits], [machine("edge-7"), OFFLINE, TWICE]);
 
-    const said = textsOf(html, "main section:first-of-type li")
+    const said = lookRowsOf(html)
       .map((row) => LABELS.findIndex((label) => row.includes(`${label}: `)))
       .filter((rank) => rank !== -1);
 
@@ -146,26 +156,25 @@ describe("Home", () => {
   });
 
   test("leads to the page of them all only when that holds more", () => {
-    expect(all(at("#/", [FAILED]))).toEqual([]);
-    expect(all(at("#/", [FAILED], [TWICE]))).toEqual(["See all"]);
+    const many = Array.from({ length: 4 }, (_, index) => ({
+      ...TWICE,
+      name: `lab-${index}`,
+    }));
+
+    expect(all(at("#/", [FAILED], [TWICE]))).toEqual([]);
+    expect(all(at("#/", [FAILED], many))).toEqual(["See all"]);
   });
 
-  test("the sidebar, Home and the page say one number, the sum of what Home's rows hold", () => {
+  test("the sidebar, Home and the page say one number, which is every thing Home's list and its machines hold", () => {
     const machines = [machine("edge-7"), TWICE, OFFLINE];
     const home = at("#/", [FAILED], machines);
     const page = at("#/look", [FAILED], machines);
-    const rows = textsOf(home, "main section:first-of-type li");
-
-    const held = rows.map(
-      (row) =>
-        1 + Number(/ and (?<more>\d+) more/u.exec(row)?.groups?.more ?? 0)
-    );
 
     expect(textsOf(home, 'aside a[href="#/look"]')).toEqual([
       "Needs a look4 waiting",
     ]);
     expect(textsOf(home, "main h2")[0]).toBe("Needs a look4");
+    expect(lookRowsOf(home)).toHaveLength(4);
     expect(textsOf(page, "main section li")).toHaveLength(4);
-    expect(held.reduce((sum, each) => sum + each, 0)).toBe(4);
   });
 });

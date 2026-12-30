@@ -3,14 +3,13 @@ import { describe, expect, test } from "bun:test";
 import type { Item, Severity } from "@/lib/attention";
 import {
   agentsAtWork,
-  homeBands,
   homeFigures,
   homeFleet,
   lastOf,
   latelyOf,
 } from "@/lib/home";
 import type { Machine } from "@/lib/machines";
-import { tableRows, usageOf } from "@/lib/table";
+import { usageOf } from "@/lib/table";
 import type { Row } from "@/lib/table";
 
 import { machine } from "./support/machine";
@@ -49,7 +48,7 @@ describe("the fleet on Home", () => {
   test("gives every machine a card, those that need a look first in the order their worst things come", () => {
     const cards = homeFleet(rows, items);
 
-    expect(namesOf(cards)).toEqual(["edge-7", "lab-3", "build-2", "mini-5"]);
+    expect(namesOf(cards)).toEqual(["edge-7", "build-2", "lab-3", "mini-5"]);
     expect(cards.at(-1)?.item).toBeNull();
   });
 
@@ -60,17 +59,17 @@ describe("the fleet on Home", () => {
     expect(cards.map(({ more }) => more)).toEqual([1, 0, 0, 0]);
   });
 
-  test("puts each machine in one band, those offline after those that answer, and leaves out a band that holds none", () => {
-    const bands = homeBands(homeFleet(rows, items));
+  test("puts those that are offline after the ones that answer, both among what needs a look and in the rest", () => {
+    const more = [...rows, row("lab-9", { state: "offline" }), row("node-1")];
 
-    expect(bands.map(({ cards, title }) => [title, namesOf(cards)])).toEqual([
-      ["Needs a look", ["edge-7", "build-2", "lab-3"]],
-      ["Nothing needs a look", ["mini-5"]],
+    expect(namesOf(homeFleet(more, items))).toEqual([
+      "edge-7",
+      "build-2",
+      "lab-3",
+      "mini-5",
+      "node-1",
+      "lab-9",
     ]);
-
-    expect(
-      homeBands(homeFleet([row("mini-5")], [])).map(({ title }) => title)
-    ).toEqual(["Nothing needs a look"]);
   });
 });
 
@@ -166,51 +165,18 @@ describe("what a machine did last", () => {
   });
 });
 
-describe("what Home's row says a machine did last", () => {
+describe("what Home's card says a machine did last", () => {
   const backedUp = row("node-8", {
     backup: { at: "2026-12-01T00:00:00Z", last: "ok" },
   });
 
-  const stale = {
-    at: null,
-    isAskable: true,
-    kind: "backup",
-    machine: "node-8",
-    severity: "warning",
-    trouble: "stale",
-    why: null,
-    worked: "4d",
-  } satisfies Item;
+  const lastWith = (items: readonly Item[]) =>
+    homeFleet([backedUp], items)[0]?.last?.said;
 
-  const lastWith = (items: readonly Item[], shown: Row = backedUp) =>
-    homeFleet([shown], items)[0]?.last?.said;
-
-  test("is its last backup, but not while its backups need a look, whatever needs one more", () => {
-    const urgent = restarting("node-8", "urgent");
-
-    expect(lastWith([urgent])).toBe("Backed up");
-    expect(lastWith([urgent, stale])).toBeUndefined();
-    expect(lastWith([urgent, { ...stale, machine: "node-9" }])).toBe(
-      "Backed up"
-    );
-  });
-
-  test("is not what the row already says needs a look", () => {
-    const ran = row("node-8", { runs: [run("3", "failed")] });
-
-    const failed = {
-      at: "2026-12-03T08:00:00Z",
-      kind: "run",
-      lastLine: null,
-      machine: "node-8",
-      severity: "urgent",
-      what: "update",
-    } satisfies Item;
-
-    expect(lastWith([failed], ran)).toBeUndefined();
-    expect(lastWith([restarting("node-8", "urgent"), failed], ran)).toBe(
-      "Updated devbox: Failed"
-    );
+  test("is its last backup, but not while something about it needs a look", () => {
+    expect(lastWith([])).toBe("Backed up");
+    expect(lastWith([restarting("node-9", "urgent")])).toBe("Backed up");
+    expect(lastWith([restarting("node-8", "urgent")])).toBeUndefined();
   });
 });
 
@@ -230,78 +196,6 @@ describe("what a machine's Overview lists beside its facts", () => {
   });
 });
 
-const missing = (name: string) =>
-  ({
-    at: null,
-    count: 1,
-    detail: null,
-    kind: "missing",
-    machine: name,
-    retry: true,
-    severity: "warning",
-  }) satisfies Item;
-
-describe("what Home's row can do about a machine", () => {
-  test("is another item the hub can act on, when the most urgent only leads somewhere", () => {
-    const [card] = homeFleet(
-      [row("edge-7")],
-      [restarting("edge-7", "urgent"), missing("edge-7")]
-    );
-
-    expect(card?.item?.kind).toBe("unit");
-    expect(card?.act?.kind).toBe("missing");
-  });
-
-  test("is nothing more when the most urgent item is itself what the hub can act on", () => {
-    const [card] = homeFleet([row("edge-7")], [missing("edge-7")]);
-
-    expect(card?.item?.kind).toBe("missing");
-    expect(card?.act).toBeNull();
-  });
-});
-
-const minutes = (value: number | null) =>
-  Array.from({ length: 1440 }, () => value);
-
-const rowsWith = (cpu: (number | null)[]) =>
-  tableRows(
-    {
-      history: {
-        latency: {},
-        sampleSeconds: 60,
-        startedAt: "2026-12-01T00:00:00Z",
-        states: {},
-        vitals: {
-          "edge-7": { cpu, disk: [], load: [], memory: [], network: [] },
-        },
-      },
-      machines: [machine("edge-7"), machine("lab-3")],
-      outages: [],
-      watched: {},
-    },
-    Date.parse("2026-12-02T00:00:00Z")
-  );
-
-describe("a row's last day of readings", () => {
-  test("is a point an hour, each the mean of what the hub sampled in it", () => {
-    const [edge] = rowsWith([
-      ...minutes(20).slice(0, 720),
-      ...minutes(60).slice(0, 720),
-    ]);
-
-    expect(edge?.day?.cpu).toHaveLength(24);
-    expect(edge?.day?.cpu.at(0)).toBe(20);
-    expect(edge?.day?.cpu.at(-1)).toBe(60);
-  });
-
-  test("is absent for a machine the hub holds no sample of", () => {
-    const [edge, lab] = rowsWith(minutes(null));
-
-    expect(edge?.day).toBeUndefined();
-    expect(lab?.day).toBeUndefined();
-  });
-});
-
 const GIB = 1024 ** 3;
 
 const using = (memory: number, disk: number) =>
@@ -318,7 +212,7 @@ const using = (memory: number, disk: number) =>
 const figureOf = (machines: readonly Machine[], label: string) =>
   homeFigures(machines).find((figure) => figure.label === label);
 
-describe("the figures over Home's rows", () => {
+describe("the figures on Home", () => {
   test("count the machines online, and lead to the one that is not", () => {
     const fleet = [machine("edge-7"), machine("lab-3", { state: "offline" })];
 
