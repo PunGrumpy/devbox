@@ -8,6 +8,7 @@ import {
   idsJson,
   parseIdsFlag,
   pickIds,
+  readInstalled,
   readSavedIds,
   recordChosen,
   removeUnchosen,
@@ -16,7 +17,7 @@ import type { Had, Registry } from "./choice.ts";
 import { Host } from "./host.ts";
 import { Output } from "./output.ts";
 import { exists } from "./paths.ts";
-import { processEnv } from "./settings.ts";
+import { processEnv, shellQuote } from "./settings.ts";
 
 const agentOf = (id: AgentId) => {
   const agent: Agent | undefined = AGENTS.find(
@@ -338,13 +339,42 @@ const leaveAgent = (data: string, id: AgentId) =>
     return 0;
   });
 
+const shellWord = (word: string) =>
+  /^[\w./@:+-]+$/u.test(word) ? word : shellQuote(word);
+
+const byHand = (data: string, npm: string, id: AgentId) =>
+  Effect.gen(function* () {
+    const { install } = agentOf(id);
+    const own = path.join(data, ".local");
+
+    const isFromNpm =
+      Install.$is("Npm")(install) &&
+      (yield* exists(path.join(own, "lib", "node_modules", install.pkg)));
+
+    return isFromNpm
+      ? `${shellWord(npm)} rm -g --prefix ${shellWord(own)} ${install.pkg}`
+      : `rm ${shellWord(agentBin(data, id))}`;
+  });
+
+const noteStaying = (data: string, npm: string, id: AgentId) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (yield* exists(agentBin(data, id))) {
+      yield* out.note(
+        `${agentName(id)} is not devbox's to take off, so it stays. \`${yield* byHand(data, npm, id)}\` takes it off`
+      );
+    }
+  });
+
 /**
  * Takes off each agent CLI the machine has and no longer chooses: `npm rm -g` for one from npm,
  * and the launcher its install script put in `<data>/.local/bin` for the others. Its settings and
  * login, and a copy devbox did not install, stay. `dropped` is the agents this run was told to take
- * off, or asked about, and `seen` the ones there when this run chose. An agent in neither was not
- * known to this run: it stays, and is the person's from then on. One that fails prints a failed check
- * and the rest go on. Returns how many things changed.
+ * off, or asked about, and it says so of each of them that stays as it is not devbox's. `seen` is the
+ * ones there when this run chose. An agent in neither was not known to this run: it stays, and is the
+ * person's from then on. One that fails prints a failed check and the rest go on. Returns how many
+ * things changed.
  */
 export const removeDroppedAgents = (
   data: string,
@@ -364,7 +394,7 @@ export const removeDroppedAgents = (
 
     const isKnown = (id: AgentId) => dropped.includes(id) || seen.includes(id);
 
-    return yield* removeUnchosen(
+    const changes = yield* removeUnchosen(
       AGENT_REGISTRY,
       data,
       { chosen, before: dropped },
@@ -378,4 +408,14 @@ export const removeDroppedAgents = (
             : `${error.message}: ${error.hint}`
         )
     );
+
+    const stuck = yield* readInstalled(AGENT_REGISTRY, data, []);
+
+    for (const id of dropped) {
+      if (!stuck.includes(id)) {
+        yield* noteStaying(data, npm, id);
+      }
+    }
+
+    return changes;
   });

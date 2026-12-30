@@ -412,6 +412,53 @@ describe("a list that leaves out an agent that is not there", () => {
   });
 });
 
+describe("--remove of an agent that is not devbox's", () => {
+  const files = {
+    "agents.json": '{"agents":["claude","opencode"]}',
+    "installed-agents.json": '{"agents":["claude"]}',
+    "tools.json": '{"tools":["go","rust"]}',
+  };
+
+  test("says that it stays, and how to take it off by hand", async () => {
+    const m = leftByAnOlderDevbox({ agents: ["claude", "opencode"], files });
+    const { code, err } = await up(m, "--remove", "opencode");
+
+    expect(code).toBe(0);
+    expect(err).toContain(
+      `OpenCode is not devbox's to take off, so it stays. \`rm ${launcher(m.home, "opencode")}\` takes it off`
+    );
+    expect(existsSync(launcher(m.home, "opencode"))).toBe(true);
+    expect(nowIn(m.home, "agents")).toBe('{"agents":["claude"]}');
+
+    const second = await up(m);
+
+    expect(second.err).toContain("No changes.");
+    expect(second.err).not.toContain("OpenCode");
+  });
+
+  test("names npm for one that npm put there", async () => {
+    const m = leftByAnOlderDevbox({ agents: ["claude", "opencode"], files });
+    const own = path.join(m.home, ".local");
+    write(path.join(own, "lib/node_modules/opencode-ai/package.json"), "{}");
+    const { err } = await up(m, "--remove", "opencode");
+
+    expect(err).toContain(
+      `\`npm rm -g --prefix ${own} opencode-ai\` takes it off`
+    );
+  });
+
+  test("says nothing of one that came off", async () => {
+    const m = leftByAnOlderDevbox({
+      files: { "installed-agents.json": '{"agents":["claude","codex"]}' },
+    });
+
+    const { err } = await up(m, "--remove", "codex");
+
+    expect(err).toContain("removed Codex");
+    expect(err).not.toContain("so it stays");
+  });
+});
+
 describe("a logs folder on a machine where devbox up never ran", () => {
   test("brings no agent, though the image has two", async () => {
     const { m, data } = withLogs("start.log");
