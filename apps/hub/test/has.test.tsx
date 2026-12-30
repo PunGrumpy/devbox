@@ -223,6 +223,11 @@ describe("what a machine has", () => {
     expect(lines()).toEqual([]);
     expect(said()).toContain("Nothing but devbox. edge-7 shows its numbers");
     expect(button("Add")).toBeDefined();
+    expect(said()).toContain("Add an agent, a tool or a skill");
+
+    await show(HERE, [{ ...bare, chosen: none, spoke: "untrusted" }]);
+
+    expect(said()).not.toContain("Add an agent");
 
     await show(HERE, [
       {
