@@ -234,9 +234,9 @@ const Accounts = ({ current, isHeld, onGo, skipped, stops }: AccountsProps) => {
               <span className="flex min-w-0 flex-1">
                 <Clipped>{calledOf(thing)}</Clipped>
               </span>
-              <span className="text-muted max-w-1/2 shrink-0 truncate text-xs tabular-nums">
+              <Clipped className="text-muted max-w-1/2 shrink-0 text-xs tabular-nums">
                 {walkWords(each, skipped)}
-              </span>
+              </Clipped>
             </button>
           </li>
         );

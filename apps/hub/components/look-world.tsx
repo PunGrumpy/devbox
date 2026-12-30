@@ -10,6 +10,7 @@ import {
   Segments,
 } from "@/components/look-parts";
 import { ANY_OTHER, nameIn, NOBODY, PACES } from "@/components/look-words";
+import { Clipped } from "@/components/popover";
 import { useLook } from "@/components/use-look";
 import { useMedia } from "@/components/use-media";
 import type { Piece } from "@/lib/factory";
@@ -253,7 +254,7 @@ export const CastPart = ({ asked, kept, of, pieces }: CastPartProps) => {
               sheet={`${kept.world}-cast`}
             />
             {id === NOBODY ? null : <Logo fit id={id} name={name} size={14} />}
-            <span className="truncate text-xs">{name}</span>
+            <Clipped className="text-xs">{name}</Clipped>
           </>
         )}
       </Radios>

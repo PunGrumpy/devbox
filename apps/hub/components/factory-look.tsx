@@ -13,6 +13,7 @@ import {
   PetPart,
   SignPart,
 } from "@/components/look-world";
+import { Clipped } from "@/components/popover";
 import { useLit } from "@/components/use-lit";
 import { useKeptLook } from "@/components/use-look";
 import type { Camera } from "@/components/use-looking";
@@ -42,7 +43,7 @@ const Card = ({ isOwn, now, preset: { id, look, name } }: CardProps) => {
         data-picture={`${id}-${isNight ? "night" : "day"}`}
       />
       <span className="look-name text-xs">
-        <span className="font-heading truncate">{name}</span>
+        <Clipped className="font-heading">{name}</Clipped>
         {isOwn ? <span className="text-muted shrink-0">Yours</span> : null}
       </span>
     </>
