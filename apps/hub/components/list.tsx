@@ -430,7 +430,7 @@ export const SortMenu = <Key extends string>({
         <span className="tool-word">{chosen?.label}</span>
       </MenuTrigger>
       <MenuContent
-        align="start"
+        align="end"
         className={`${POPUP} outline-none`}
         sideOffset={4}
       >
