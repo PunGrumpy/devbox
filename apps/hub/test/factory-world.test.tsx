@@ -354,6 +354,10 @@ describe("the tour of the floor", () => {
   test.each([
     ["press", new Event("pointerdown", { bubbles: true })],
     ["key", new KeyboardEvent("keydown", { bubbles: true, key: "x" })],
+    [
+      "press of Escape",
+      new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
+    ],
     ["turn of the wheel", new Event("wheel", { bubbles: true })],
   ])(
     "ends at a %s where it is, which is a place with an address",
@@ -373,6 +377,19 @@ describe("the tour of the floor", () => {
       expect(look).toHaveBeenCalledTimes(1);
     }
   );
+
+  test("keeps the Escape that ends it from the page, which would leave the place", async () => {
+    const heard = jest.fn();
+
+    await showOpen();
+    window.addEventListener("keydown", heard);
+    await key("t");
+    heard.mockClear();
+    await key("Escape");
+    window.removeEventListener("keydown", heard);
+    expect(told()).toBeUndefined();
+    expect(heard).not.toHaveBeenCalled();
+  });
 
   test("ends by its own key and does not start again", async () => {
     await showOpen();

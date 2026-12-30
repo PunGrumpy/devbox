@@ -67,9 +67,15 @@ export const useTour = <Stop extends { readonly id: string }>({
       window.addEventListener(
         kind,
         (event) => {
-          if (!isOnTool(event) && !isKeyOfTour(event, key)) {
-            end();
+          if (isOnTool(event) || isKeyOfTour(event, key)) {
+            return;
           }
+
+          if (event instanceof KeyboardEvent && event.key === "Escape") {
+            event.stopImmediatePropagation();
+          }
+
+          end();
         },
         { capture: true, passive: true, signal: leaving.signal }
       );

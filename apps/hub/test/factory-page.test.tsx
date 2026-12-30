@@ -96,7 +96,7 @@ describe("the card on the Factory page", () => {
     expect(textOf(card)).toContain("Waiting for you");
     expect(textOf(card)).toContain("Pick a name");
     expect(textOf(card)).toContain(
-      "What it asks stays on edge-1, so you read it there."
+      "What it asks stays on its machine, so you read it there."
     );
     expect(elementsOf(card, "a")).toHaveLength(1);
     expect(card).toContain('href="https://app.t3.codes/threads/env-edge-1/1"');

@@ -85,11 +85,11 @@ const said = (
   }
 
   if (agent.status === "blocked") {
-    return `What it asks stays on ${agent.machine}, so you read it there.`;
+    return "What it asks stays on its machine, so you read it there.";
   }
 
   if (stopped === null || account === null) {
-    return `Why it failed stays on ${agent.machine}, so you read it there.`;
+    return "Why it failed stays on its machine, so you read it there.";
   }
 
   const other = roomiest(accounts, agent.machine, account);

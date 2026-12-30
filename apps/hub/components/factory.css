@@ -145,6 +145,13 @@
     }
   }
 
+  /* Text at twice its size leaves room for the count or for the worlds, which Look has as well. */
+  @media (width < 18rem) {
+    .factory-world-now {
+      display: none;
+    }
+  }
+
   /* From near it has the ways to the next place, and the worlds are under Look. */
   @media (width < 40rem) {
     .factory-steps ~ .factory-world-now {
@@ -280,6 +287,11 @@
     align-items: center;
     gap: 0.75rem 1rem;
     min-width: 0;
+
+    /* With large text on a phone a button wraps its words before it leaves the card. */
+    > * {
+      max-width: 100%;
+    }
   }
 
   .factory-step {
