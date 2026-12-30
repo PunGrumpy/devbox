@@ -6,6 +6,7 @@ import { useId } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { StateMark } from "@/components/mark";
+import { countText } from "@/lib/count";
 import { isSettingUp } from "@/lib/drift";
 import { lastSeen, STATE_LABEL } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -115,7 +116,7 @@ export const Choice = <Key extends string>({
         {option.label}
         {option.count === undefined ? null : (
           <span className="text-muted text-xs tabular-nums">
-            {option.count}
+            {countText(option.count)}
           </span>
         )}
       </SegmentedControlItem>

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -230,6 +231,7 @@ const Repo = ({ repo }: { repo: string }) => {
           {owner}
         </span>
         <span className="max-w-full min-w-0 shrink-0 truncate" data-part>
+          {owner === "" ? null : <span className="text-muted">/</span>}
           {own}
         </span>
       </span>
@@ -239,17 +241,40 @@ const Repo = ({ repo }: { repo: string }) => {
 
 interface SomeProps<Row> {
   children: (rows: readonly Row[]) => ReactNode;
+  keyOf: (row: Row) => string;
   of: string;
   rows: readonly Row[];
   what: string;
 }
 
-const Some = <Row,>({ children, of, rows, what }: SomeProps<Row>) => {
+const countStill = (
+  before: readonly string[],
+  now: readonly string[],
+  count: number
+) => {
+  const drawn = new Set(before.slice(0, count));
+
+  return Math.max(count, now.findLastIndex((key) => drawn.has(key)) + 1);
+};
+
+const Some = <Row,>({ children, keyOf, of, rows, what }: SomeProps<Row>) => {
   const { SMALL_ACTION } = hub();
   const box = useRef<HTMLDivElement>(null);
   const before = useRef<ReadonlySet<HTMLElement> | null>(null);
-  const [asked, setAsked] = useState({ count: FEW, of });
-  const count = asked.of === of ? asked.count : FEW;
+  const [asked, setAsked] = useState({ count: FEW, of, rows });
+
+  if (asked.of !== of || asked.rows !== rows) {
+    setAsked({
+      of,
+      rows,
+      count:
+        asked.of === of
+          ? countStill(asked.rows.map(keyOf), rows.map(keyOf), asked.count)
+          : FEW,
+    });
+  }
+
+  const { count } = asked;
   const left = rows.length - count;
 
   useLayoutEffect(() => {
@@ -272,7 +297,11 @@ const Some = <Row,>({ children, of, rows, what }: SomeProps<Row>) => {
           className={`${SMALL_ACTION} self-start`}
           onClick={() => {
             before.current = new Set(rowsIn(box.current));
-            setAsked({ of, count: left > MORE ? count + MORE : rows.length });
+            setAsked({
+              of,
+              rows,
+              count: left > MORE ? count + MORE : rows.length,
+            });
           }}
           type="button"
         >
@@ -317,12 +346,15 @@ const Skill = ({
       {hasRepo ? <Face repo={repo} /> : null}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-3">
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 shrink-3">
             <Clipped>
               <bdi>{title}</bdi>
             </Clipped>
           </span>
-          <Note words={[ours?.note ?? null, oddWords(skill, accounts)]} />
+          <Note
+            shares
+            words={[ours?.note ?? null, oddWords(skill, accounts)]}
+          />
         </span>
         <button
           className="min-w-0 cursor-default text-left"
@@ -357,13 +389,23 @@ interface SkillRowsProps extends Acts {
   skills: readonly LookSkill[];
 }
 
-const SkillRows = ({ hasRepo, label, of, skills, ...rest }: SkillRowsProps) => (
-  <Some of={of} rows={skills} what="skills">
+const nameOf = ({ name }: LookSkill) => name;
+
+const SkillRowsView = ({
+  hasRepo,
+  label,
+  of,
+  skills,
+  ...rest
+}: SkillRowsProps) => (
+  <Some keyOf={nameOf} of={of} rows={skills} what="skills">
     {(shown) => (
       <Shown hasRepo={hasRepo} label={label} shown={shown} {...rest} />
     )}
   </Some>
 );
+
+const SkillRows = memo(SkillRowsView);
 
 interface ShownProps extends Omit<SkillRowsProps, "of" | "skills"> {
   shown: readonly LookSkill[];
@@ -421,17 +463,20 @@ const GroupTitle = ({ group }: { group: SkillGroup }) => {
   );
 };
 
-const Groups = ({
-  groups,
-  look,
-  ...acts
-}: Acts & { groups: readonly SkillGroup[]; look: SkillsLook }) => {
+const keyOf = ({ key }: SkillGroup) => key;
+
+interface GroupsProps extends Acts {
+  groups: readonly SkillGroup[];
+  look: SkillsLook;
+}
+
+const GroupsView = ({ groups, look, ...acts }: GroupsProps) => {
   const { accounts, counts, knowsSources } = look;
   const first = groups.find(({ kind }) => kind === "loose");
   const hasWords = groups.some(({ key }) => key.startsWith("word "));
 
   return (
-    <Some of="groups" rows={groups} what="groups">
+    <Some keyOf={keyOf} of="groups" rows={groups} what="groups">
       {(shown) => (
         <ul
           aria-label={knowsSources ? "Where they came from" : "By name"}
@@ -473,15 +518,19 @@ const Groups = ({
   );
 };
 
+const Groups = memo(GroupsView);
+
 interface FactsProps {
   filter: SkillFilter;
   look: SkillsLook;
   onFilter: (filter: SkillFilter) => void;
 }
 
+const factsIn = remember((look: SkillsLook) => factsOf(look));
+
 const Facts = ({ filter, look, onFilter }: FactsProps) => (
   <ul className="divide-line border-line divide-y border-t">
-    {factsOf(look).map(({ count, filter: which, words }) => {
+    {factsIn(look).map(({ count, filter: which, words }) => {
       const isOn = filter === which;
 
       return (
@@ -549,13 +598,18 @@ const Look = ({ box, look, ...acts }: LookProps) => {
   const [typed, setTyped] = useState("");
   const query = useDeferredValue(typed);
   const isNarrow = filter !== "all" || query.trim() !== "";
-  const found = isNarrow ? skillsFound(skills, filter, query) : skills;
+
+  const found = useMemo(
+    () => (isNarrow ? skillsFound(skills, filter, query) : skills),
+    [filter, isNarrow, query, skills]
+  );
+
   const filters = filtersOf(counts, filter);
 
   return (
     <section
       aria-label="Skills"
-      className="outline-none"
+      className="border-line outline-none not-last:border-b"
       ref={box}
       tabIndex={-1}
       {...kept}
@@ -654,6 +708,8 @@ const Mend = ({ mend, name }: { mend: SkillsMend; name: string }) => {
 
 const LINE = "text-muted px-4 py-2 text-sm leading-normal wrap-anywhere";
 
+const refOf = ({ ref }: HereSkill) => ref;
+
 const Chosen = ({
   chosen,
   head,
@@ -666,9 +722,9 @@ const Chosen = ({
   const { Clipped, OwnerPicture, PANEL } = hub();
 
   return chosen.length === 0 ? null : (
-    <div className="flex flex-col gap-2 px-3 pt-1 pb-3">
+    <div className="flex flex-col gap-2 px-3 py-3">
       <p className="text-muted px-1 text-sm wrap-anywhere">{words}</p>
-      <Some of="chosen" rows={chosen} what="skills">
+      <Some keyOf={refOf} of="chosen" rows={chosen} what="skills">
         {(shown) => (
           <ul aria-label="Chosen skills" className={`${PANEL} ${GRID}`}>
             {shown.map(({ note, ref, tick }) => (
@@ -803,10 +859,13 @@ export const SkillsHere = ({
 
   const look = answer === null ? null : lookIn(answer, machine);
 
-  const { missing, rows } =
-    look === null
-      ? { missing: chosen, rows: new Map<string, HereSkill>() }
-      : chosenIn(look, chosen);
+  const { missing, rows } = useMemo(
+    () =>
+      look === null
+        ? { missing: chosen, rows: new Map<string, HereSkill>() }
+        : chosenIn(look, chosen),
+    [chosen, look]
+  );
 
   return (
     <>

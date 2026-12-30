@@ -258,13 +258,20 @@ export const Cell = ({
   </li>
 );
 
-/** What stands out about a row, at its right end. */
-export const Note = ({ words }: { words: readonly (string | null)[] }) => {
+interface NoteProps {
+  shares?: boolean;
+  words: readonly (string | null)[];
+}
+
+/** What stands out about a row, at its right end. It holds to half of the row, or shares it with what comes before it. */
+export const Note = ({ shares = false, words }: NoteProps) => {
   const { Clipped } = hub();
   const said = words.filter((word) => word !== null).join(", ");
 
   return said === "" ? null : (
-    <span className="text-muted max-w-1/2 shrink-0 text-xs tabular-nums last:pr-1">
+    <span
+      className={`text-muted text-xs tabular-nums last:pr-1 ${shares ? "ml-auto min-w-0" : "max-w-1/2 shrink-0"}`}
+    >
       <Clipped>{said}</Clipped>
     </span>
   );

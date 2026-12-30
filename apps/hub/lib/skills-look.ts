@@ -58,9 +58,9 @@ const repoFrom = (source: string | null) => {
 
 /** A repo in two parts, so that what tells it from others of one owner is the last to be cut. */
 export const partsOf = (repo: string) => {
-  const at = repo.lastIndexOf("/") + 1;
+  const at = repo.lastIndexOf("/");
 
-  return { own: repo.slice(at), owner: repo.slice(0, at) };
+  return { own: repo.slice(at + 1), owner: repo.slice(0, Math.max(at, 0)) };
 };
 
 const foundAs = (text: string) => text.normalize("NFKC").toLowerCase();

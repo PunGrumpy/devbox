@@ -374,6 +374,24 @@ describe("a list that changes while a person reads", () => {
     expect(rows("marlowe/kit")).toEqual(["charts", "knots", "tides"]);
   });
 
+  test("still draws the last one that was drawn, under the new ones", async () => {
+    const many = Array.from({ length: 40 }, (_, at) =>
+      told(`sheet-${at + 10}`)
+    );
+
+    says(listOf(many));
+    await show(HERE, [has()]);
+    await open();
+    await choose("No source");
+
+    expect(rows().at(-1)).toBe("sheet-33");
+
+    await change([told("aa-one"), told("aa-two"), ...many]);
+
+    expect(rows().slice(0, 2)).toEqual(["aa-one", "aa-two"]);
+    expect(rows().at(-1)).toBe("sheet-33");
+  });
+
   test("keeps the filter that is now empty, with the focus on it", async () => {
     says(listOf(KNOTS));
     await show(HERE, [has()]);

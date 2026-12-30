@@ -288,7 +288,7 @@ describe("text by other people", () => {
   test("keeps the end of a repo apart from its owner", () => {
     expect(partsOf("git.example.com/a/one")).toEqual({
       own: "one",
-      owner: "git.example.com/a/",
+      owner: "git.example.com/a",
     });
     expect(
       look([told("a", { source: "https://git.example.com/a/one" })]).skills[0]
