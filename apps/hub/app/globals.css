@@ -121,16 +121,6 @@
 
   --measure: clamp(38rem, calc(38rem + (100vw - 90rem) * 0.2667), 46rem);
 
-  /* The two bars that stay at the top of a page: its own, and the one of its list. */
-  --bar: 3.5rem;
-  --list-bar: 3rem;
-  --bars: var(--bar);
-
-  @media (width >= 60rem) {
-    --bar: 2.75rem;
-    --list-bar: 2.75rem;
-  }
-
   /*
    * The page's five colours. The dark theme is the site's; the light one is a warm off-white of
    * the same family. Text is fg or muted, and each reads 4.5:1 on the page and on a surface.
@@ -346,10 +336,18 @@
     -webkit-font-smoothing: antialiased;
     -webkit-text-size-adjust: 100%;
 
-    /* How much the bars that stay at the top take, so that focus never lands under them. */
-    scroll-padding-top: var(--bar);
+    /* The two bars that stay at the top of a page: its own, and the one of its list. */
+    --bar: 3.5rem;
+    --list-bar: 3rem;
+    --bars: var(--bar);
+
+    /* How much they take, so that focus never lands under them. */
+    scroll-padding-top: var(--bars);
 
     @media (width >= 60rem) {
+      --bar: 2.75rem;
+      --list-bar: 2.75rem;
+
       scrollbar-gutter: stable;
     }
   }
