@@ -619,6 +619,62 @@ const useRows = (snapshot: Snapshot) =>
     [snapshot]
   );
 
+interface OneMachineProps extends Pick<
+  Parameters<typeof MachineView>[0],
+  "items" | "layout" | "now"
+> {
+  picked: ReturnType<typeof usePlaces>["picked"];
+  route: MachineRoute;
+  rows: ReturnType<typeof tableRows>;
+  snapshot: Snapshot;
+  viewing: Machine | null;
+}
+
+const OneMachine = ({
+  items,
+  layout,
+  now,
+  picked,
+  route: { name, tab },
+  rows,
+  snapshot,
+  viewing,
+}: OneMachineProps) => {
+  const { cloudflare, enroll, key: hubKey, latest, machines } = snapshot;
+
+  const day = useMemo(
+    () => (viewing === null ? null : dayOf(snapshot, viewing, rows)),
+    [rows, snapshot, viewing]
+  );
+
+  if (viewing === null || day === null) {
+    return layout(null, <NoSuchMachine name={name} />);
+  }
+
+  return (
+    <MachineView
+      {...day}
+      cloudflare={cloudflare}
+      enroll={enroll}
+      fleet={fleetSkills(machines)}
+      hubKey={hubKey}
+      items={items.filter(({ machine }) => machine === viewing.name)}
+      key={viewing.name}
+      latest={latest.t3}
+      latestT3os={latest.t3os}
+      layout={layout}
+      machine={viewing}
+      machines={machines}
+      now={now}
+      outages={snapshot.outages}
+      tab={tab}
+      unit={picked.unit}
+      user={picked.user}
+      usage={machineUsage(snapshot, viewing.name)}
+    />
+  );
+};
+
 interface HubPageProps extends PageProps {
   /** What the hub deploys, or that it deploys nothing when left out. */
   projects?: ProjectsState;
@@ -659,11 +715,6 @@ export const HubPage = ({
     route.kind === "agents" && route.machine !== null
       ? machineNamed(machines, route.machine)
       : viewing;
-
-  const day = useMemo(
-    () => (viewing === null ? null : dayOf(snapshot, viewing, rows)),
-    [rows, snapshot, viewing]
-  );
 
   usePlaceOnRoute(route);
   useChords();
@@ -868,35 +919,6 @@ export const HubPage = ({
     </main>
   );
 
-  const machinePage = ({ name, tab }: MachineRoute) => {
-    if (viewing === null || day === null) {
-      return layout(null, <NoSuchMachine name={name} />);
-    }
-
-    return (
-      <MachineView
-        {...day}
-        cloudflare={snapshot.cloudflare}
-        enroll={snapshot.enroll}
-        fleet={fleetSkills(machines)}
-        hubKey={snapshot.key}
-        items={items.filter(({ machine }) => machine === viewing.name)}
-        key={viewing.name}
-        latest={snapshot.latest.t3}
-        latestT3os={snapshot.latest.t3os}
-        layout={layout}
-        machine={viewing}
-        machines={machines}
-        now={now}
-        outages={snapshot.outages}
-        tab={tab}
-        unit={picked.unit}
-        user={picked.user}
-        usage={machineUsage(snapshot, viewing.name)}
-      />
-    );
-  };
-
   return (
     <Shell>
       <SkipLink />
@@ -914,16 +936,27 @@ export const HubPage = ({
         now={now}
         onJump={jump}
       />
-      {route.kind === "machine"
-        ? machinePage(route)
-        : layout(
-            <ProjectActions
-              machines={machines}
-              projects={projects.projects}
-              route={route}
-            />,
-            page()
-          )}
+      {route.kind === "machine" ? (
+        <OneMachine
+          items={items}
+          layout={layout}
+          now={now}
+          picked={picked}
+          route={route}
+          rows={rows}
+          snapshot={snapshot}
+          viewing={viewing}
+        />
+      ) : (
+        layout(
+          <ProjectActions
+            machines={machines}
+            projects={projects.projects}
+            route={route}
+          />,
+          page()
+        )
+      )}
       <AddDialogs now={now} projects={projects} snapshot={snapshot} />
     </Shell>
   );
