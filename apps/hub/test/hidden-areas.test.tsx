@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
 import { SET_SHELL } from "@/lib/first-paint";
-import { AREA_GROUPS, isListed, mayHide } from "@/lib/nav";
+import { AREA_GROUPS, isListed, mayHide, navLevelOf } from "@/lib/nav";
 import { FIRST_WORDS, hrefOf, parseRoute, router } from "@/lib/route";
 import { hiddenAreas } from "@/lib/view";
 
@@ -257,8 +257,31 @@ const painted = async () => {
     groups: [...document.querySelectorAll(".side [data-guess] > div")].filter(
       (group) => gone === "" || !group.matches(gone)
     ).length,
+    level:
+      document.querySelector<HTMLElement>(".shell")?.dataset.elsewhere ===
+      "places"
+        ? "places"
+        : "areas",
   };
 };
+
+const THINGS_AND_FORMS = [
+  "projects/new",
+  "projects/new?machine=edge-7",
+  "projects/newton/api",
+  "projects/new/api",
+  "projects/edge-7",
+  "projects/edge-7/shop",
+  "projects/edge-7/shop?x=/change",
+  "projects/edge-7/shop/logs?release=3",
+  "projects/edge-7/shop/change",
+  "projects/edge-7/shop/changes",
+  "projects/edge-7/changelog",
+  "projects/edge-7/change",
+  "databases/new",
+  "databases/newton/orders",
+  "machines/newton",
+];
 
 describe("before the hub has answered", () => {
   test("the page lists the same areas as after", async () => {
@@ -310,6 +333,21 @@ describe("before the hub has answered", () => {
       expect(rows).toEqual(
         AREAS.filter((to) => isListed(to, ALL_GONE, open)).map(hrefOf)
       );
+    }
+  );
+
+  test.each(
+    [...new Set([...ADDRESSES, ...THINGS_AND_FORMS])].filter(
+      (at) => navLevelOf(parseRoute(`#/${at}`)) !== "settings"
+    )
+  )(
+    "the HTML's guess at #/%s has the sidebar's list the page has there",
+    async (at) => {
+      await go(`#/${at}`);
+
+      const { level } = await painted();
+
+      expect<string>(level).toBe(navLevelOf(parseRoute(`#/${at}`)));
     }
   );
 

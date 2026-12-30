@@ -388,7 +388,7 @@
       margin-top: 1rem;
     }
 
-    .topology-room:has(+ .topology-panel) .topology-tile {
+    .topology-room:has(+ .topology-panel) :is(.topology-tile, .topology-title) {
       scroll-margin-bottom: 50dvh;
     }
 
@@ -491,11 +491,11 @@
     }
 
     .topology-panel {
-      top: 0.75rem;
+      top: calc(var(--bars) + 0.75rem);
       bottom: auto;
       place-self: start end;
       width: 20rem;
-      max-height: calc(max(38.75rem, 100dvh - 10.125rem) - 1.5rem);
+      max-height: calc(max(38.75rem, 100dvh - 9.625rem) - 1.5rem);
     }
 
     .topology-parts {
