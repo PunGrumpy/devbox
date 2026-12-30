@@ -500,14 +500,19 @@
 }
 
 .list-tools {
-  /* What has an edge of its own stands in from a phone's by the page's inset, and a glyph by less. */
-  @media (width < 60rem) {
-    &
-      > :last-child:not(
-        .tool-button,
-        .tool-search:not(:focus-within, :has(input:not(:placeholder-shown)))
-      ) {
-      margin-right: 0.75rem;
+  /* The last tool's glyph is on the page's edge, and its hover past it. One with a line of its own ends there. */
+  & > .tool-button:last-child,
+  &
+    > .tool-search:last-child:not(
+      :focus-within,
+      :has(input:not(:placeholder-shown))
+    ) {
+    margin-right: -0.5rem;
+  }
+
+  @media (pointer: coarse) {
+    & > .tool-button:last-child {
+      margin-right: -0.75rem;
     }
   }
 
@@ -1463,8 +1468,13 @@
 
 .bones-light {
   position: absolute;
-  inset: calc(-1 * var(--page-y, 0px)) calc(-1 * var(--page-x, 0px));
+  inset: calc(-1 * var(--page-y)) calc(-1 * var(--page-x));
   overflow: clip;
+
+  /* The blocks of the whole page, bars and all, reach the sheet's edges themselves. */
+  main > .bones > & {
+    inset: 0;
+  }
 
   &::after {
     @apply passing-light;

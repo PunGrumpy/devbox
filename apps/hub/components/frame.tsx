@@ -20,9 +20,12 @@ export const TAP =
  * The page's sheet: beside the sidebar it stands 8 px in from the window, a hairline round it, and
  * takes the surface's colour, so everything on it that paints the page's colour paints the sheet's.
  * On a phone there is no sidebar to stand off from, and it is the page.
+ *
+ * `--page-x` is how far everything on it stands in from its sides, the bars too: what has an edge
+ * has that edge there, and a quiet button has its glyph there and its hover past it.
  */
 export const SHEET =
-  "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:overflow-clip side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
+  "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:overflow-clip side:border side:[--page:var(--surface)] side:[--page-x:1.5rem] min-h-dvh min-w-0 [--page-x:1rem]";
 
 /** A page of text in one column of the measure, in the middle of the sheet. */
 export const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
