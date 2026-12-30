@@ -388,7 +388,7 @@
       margin-top: 1rem;
     }
 
-    .topology-room:has(+ .topology-panel) .topology-tile {
+    .topology-room:has(+ .topology-panel) :is(.topology-tile, .topology-title) {
       scroll-margin-bottom: 50dvh;
     }
 
