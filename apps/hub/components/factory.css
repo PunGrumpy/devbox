@@ -624,6 +624,11 @@
     }
   }
 
+  /* From near the floor comes first, and starts at the foot of the bar as it does beside the panel. */
+  .factory:not([data-beside]) > .factory-gauge + .factory-side {
+    margin-top: -1.5rem;
+  }
+
   .factory-place {
     position: relative;
     container-type: inline-size;
@@ -748,22 +753,34 @@
     }
   }
 
-  /* The one line of the tour, over the tools where there is no room beside them. */
+  /* The one line of the tour. On a phone only the tool that ends it stays beside it, so that the line
+     lies on nobody. */
   .factory-told {
     position: absolute;
-    bottom: 1rem;
-    left: 50%;
+    inset: auto var(--page-x) 1rem;
     z-index: 3;
-    max-width: calc(100% - 2 * var(--page-x));
+    width: fit-content;
     padding: 0.5rem 1rem;
+    margin-inline: auto;
     color: var(--page);
     background: var(--fg);
     border-radius: 999px;
-    translate: -50%;
     animation: factory-says var(--speed-enter) var(--ease-out) backwards;
 
     @container (width < 40rem) {
-      bottom: 5rem;
+      left: calc(var(--page-x) + 3.5rem);
+      margin-left: 0;
+
+      [data-full] > & {
+        bottom: 4rem;
+        left: var(--page-x);
+      }
+    }
+  }
+
+  @container (width < 40rem) {
+    .factory-world:has(> .factory-told) .factory-tool-row > :not([data-tour]) {
+      display: none;
     }
   }
 
