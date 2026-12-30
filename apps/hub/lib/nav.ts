@@ -1,5 +1,6 @@
 import type { OutlineName } from "@/components/icons";
 import { needsText } from "@/lib/agents";
+import { isThing } from "@/lib/places";
 import { hrefOf, SETTINGS_LABEL } from "@/lib/route";
 import type { Route, SettingsSection } from "@/lib/route";
 import type { Offer, Offers } from "@/lib/search";
@@ -149,12 +150,17 @@ export const areasFor = (
     return has.length === 0 ? [] : [{ areas: has, title } satisfies AreaGroup];
   });
 
-/** Which of its two lists the sidebar shows: the hub's areas, or the parts of Settings. */
-export type NavLevel = "areas" | "settings";
+/** Which of its lists the sidebar shows: the hub's areas, the places of one thing, or the parts of Settings. */
+export type NavLevel = "areas" | "places" | "settings";
 
 /** The list that a page belongs to. */
-export const navLevelOf = (route: Route | null) =>
-  (route?.kind === "settings" ? "settings" : "areas") satisfies NavLevel;
+export const navLevelOf = (route: Route | null) => {
+  if (route?.kind === "settings") {
+    return "settings" satisfies NavLevel;
+  }
+
+  return (isThing(route) ? "places" : "areas") satisfies NavLevel;
+};
 
 interface Waiting {
   /** How many agents need the person. */

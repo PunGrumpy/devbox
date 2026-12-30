@@ -1,57 +1,70 @@
 import { expect, test } from "bun:test";
 
+import type { ReactNode } from "react";
+
+import { TabPanel } from "@/components/page-tabs";
+
 import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
+import { step } from "./support/step";
 
 const { show } = livePage(1440);
 
+const { createRoot } = await import("react-dom/client");
+
 const panel = () => {
-  const found = document.querySelector<HTMLElement>(
-    'section[role="tabpanel"]:not([hidden])'
-  );
+  const found = document.querySelector<HTMLElement>("section:not([hidden])");
 
   if (found === null) {
-    throw new Error("no tab panel shows");
+    throw new Error("no panel shows");
   }
 
   return found;
 };
 
-const runs = [
-  {
-    endedAt: "2026-12-02T09:48:00Z",
-    id: "20261202T094600000Z-aaa",
-    startedAt: "2026-12-02T09:46:00Z",
-    status: "ok",
-    tail: ["Done"],
-    what: "apply",
-  },
-];
+const panelOf = () => {
+  const host = document.createElement("div");
 
-test("Tab goes from a machine's tabs to the first control under them, with no stop on the panel around it", async () => {
-  await show("#/machines/edge-7/activity", [machine("edge-7", { runs })]);
+  document.body.append(host);
 
-  expect(panel().querySelector("button")).not.toBeNull();
-  expect(panel().tabIndex).toBe(-1);
+  const root = createRoot(host);
+
+  return async (inside: ReactNode) => {
+    await step(() => {
+      root.render(
+        <TabPanel base="setup" current="files" tab="files">
+          {inside}
+        </TabPanel>
+      );
+    });
+  };
+};
+
+test("Tab goes from a machine's places to the first control under them, with no stop on what is around it", async () => {
+  await show("#/machines/edge-7/activity", [machine("edge-7")]);
+
+  expect(document.querySelector<HTMLElement>("#place-activity")?.tabIndex).toBe(
+    -1
+  );
 });
 
 test("a panel with nothing in it to press is a stop itself, until it has something", async () => {
-  await show("#/machines/edge-7/activity");
+  const draw = panelOf();
 
-  expect(panel().querySelector("a, button, input")).toBeNull();
+  await draw(<p>Nothing yet</p>);
   expect(panel().tabIndex).toBe(0);
 
-  await show("#/machines/edge-7/activity", [machine("edge-7", { runs })]);
-
+  await draw(<button type="button">Open</button>);
+  await step(() => {});
   expect(panel().tabIndex).toBe(-1);
 });
 
 test("a panel that has the keyboard keeps it when something to press arrives", async () => {
-  await show("#/machines/edge-7/activity");
-  panel().focus();
-  expect(document.activeElement).toBe(panel());
+  const draw = panelOf();
 
-  await show("#/machines/edge-7/activity", [machine("edge-7", { runs })]);
+  await draw(<p>Nothing yet</p>);
+  panel().focus();
+  await draw(<button type="button">Open</button>);
 
   expect(panel().hasAttribute("tabindex")).toBe(true);
   expect(document.activeElement).toBe(panel());

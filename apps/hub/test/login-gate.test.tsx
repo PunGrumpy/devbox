@@ -82,7 +82,7 @@ describe("the sign-in gate", () => {
     });
 
     expect(document.querySelector('[role="alert"]')?.textContent).toStartWith(
-      "blog deploys without DATABASE_URL. Your session ended. Sign in again. Its Settings tab takes them once you are in."
+      "blog deploys without DATABASE_URL. Your session ended. Sign in again. Its Settings take them once you are in."
     );
     expect(document.querySelector("a")).toBeNull();
 

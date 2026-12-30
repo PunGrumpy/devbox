@@ -54,6 +54,7 @@ import { Switcher } from "@/components/switcher";
 import { HubActivity } from "@/components/timeline";
 import { TopologyPage } from "@/components/topology-page";
 import { UnwrittenSecrets } from "@/components/unwritten";
+import { usePlaces } from "@/components/use-places";
 import { accessStore } from "@/lib/access-store";
 import { reachOf } from "@/lib/actions";
 import { addingStore } from "@/lib/adding";
@@ -93,6 +94,8 @@ import {
 import type { FollowedLink } from "@/lib/page-focus";
 import { refreshParts } from "@/lib/part-refresh";
 import { peopleStore } from "@/lib/people-store";
+import { isThing, placeLabelOf } from "@/lib/places";
+import { PlacesContext } from "@/lib/places-around";
 import { isProject } from "@/lib/projects";
 import {
   getServerProjects,
@@ -276,14 +279,23 @@ const roomFor = ({ href }: Step, index: number) => {
 
 /**
  * Where the page sits, in the top bar: the hub's tile and devbox, then the section, then on a
- * machine, a project or a database its mark and name and a way to the next one. On a phone what is under a section starts at
- * the section, since the menu beside it leads Home and the name needs the room. The section's name is the page's one title; a machine's page has
- * its own, in its header, so its step is not a heading.
+ * machine, a project or a database its mark and name, a way to another one, and which of its places
+ * shows. On a phone what is under a section starts at the section, since the menu beside it leads
+ * Home and the name needs the room, and the bar under it says the place. The section's or the
+ * thing's name is the page's one title.
  */
 export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
   const siblings = siblingsOf(route, fleet);
-  const steps = stepsOf(route, viewing, { ...fleet, sets: useSetNames() });
+
+  const steps: readonly Step[] = stepsOf(route, viewing, {
+    ...fleet,
+    sets: useSetNames(),
+  });
+
   const deep = steps.length > 1;
+
+  const place =
+    isThing(route) && steps.at(-1)?.title === true ? placeLabelOf(route) : null;
 
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
@@ -311,6 +323,15 @@ export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
         {siblings.length === 0 ? null : (
           <li className="-ml-1 flex shrink-0">
             <Switcher of={route.kind} siblings={siblings} />
+          </li>
+        )}
+        {place === null ? null : (
+          <li
+            className="max-side:hidden flex shrink-0 items-center gap-2"
+            data-place
+          >
+            <ChevronIcon className="text-muted size-3 shrink-0 rotate-90" />
+            {place}
           </li>
         )}
       </ol>
@@ -670,6 +691,13 @@ export const HubPage = ({
 
   const offers = useMemo(() => offersOf({ deploys }, role), [deploys, role]);
 
+  const { picked, placesAt } = usePlaces(route, items, projects, snapshot);
+  const fleet = { machines, marks, projects: projects.projects };
+
+  const around = isThing(route)
+    ? { shown: placesAt(route), siblings: siblingsOf(route, fleet) }
+    : null;
+
   const nav = {
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
     status: statusText(snapshot, status, now),
@@ -680,6 +708,7 @@ export const HubPage = ({
     offers,
     onRefresh,
     onSignOut,
+    placesAt,
     route,
   };
 
@@ -808,13 +837,9 @@ export const HubPage = ({
       id={CONTENT}
       tabIndex={-1}
     >
-      <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 bg-page side:group-has-[.page-top]/page:static sticky top-0 z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
+      <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 bg-page sticky top-0 z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12">
         <SideOpener {...nav} />
-        <Crumb
-          fleet={{ machines, marks, projects: projects.projects }}
-          route={route}
-          viewing={scoped}
-        />
+        <Crumb fleet={fleet} route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <TopRefresh onRefresh={onRefresh} status={nav.status} />
           {actions}
@@ -835,7 +860,7 @@ export const HubPage = ({
       <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
         <UnwrittenSecrets />
         {strays.length === 0 ? null : <Strays tunnels={strays} />}
-        {content}
+        <PlacesContext value={around}>{content}</PlacesContext>
         {status === "not-answering" ? (
           <Stale checked={ago(snapshot.generatedAt, now)} />
         ) : null}
@@ -843,7 +868,7 @@ export const HubPage = ({
     </main>
   );
 
-  const machinePage = ({ name, tab, unit, user: picked }: MachineRoute) => {
+  const machinePage = ({ name, tab }: MachineRoute) => {
     if (viewing === null || day === null) {
       return layout(null, <NoSuchMachine name={name} />);
     }
@@ -865,8 +890,8 @@ export const HubPage = ({
         now={now}
         outages={snapshot.outages}
         tab={tab}
-        unit={unit}
-        user={picked}
+        unit={picked.unit}
+        user={picked.user}
         usage={machineUsage(snapshot, viewing.name)}
       />
     );
