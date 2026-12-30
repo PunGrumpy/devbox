@@ -583,10 +583,6 @@
       }
     }
 
-    .factory-words {
-      min-height: 0;
-    }
-
     .factory-card:not([data-quiet]) {
       flex-direction: row;
       gap: 3rem;
@@ -608,6 +604,10 @@
   }
 
   @container (width >= 60rem) {
+    .factory-words {
+      min-height: 0;
+    }
+
     .factory-request {
       width: 11rem;
     }
