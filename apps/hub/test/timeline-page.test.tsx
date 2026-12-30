@@ -83,14 +83,12 @@ const show = async (
   });
 };
 
-const cellsShown = () =>
-  [...document.querySelectorAll("tbody tr")].flatMap((row) => {
-    const cells = [...row.querySelectorAll("td")];
+const PARTS = [".line-name", ".line-words"];
 
-    return cells.length === 0
-      ? []
-      : [cells.slice(1).map((cell) => cell.textContent)];
-  });
+const cellsShown = () =>
+  [...document.querySelectorAll("[data-line]")].map((line) =>
+    PARTS.map((part) => line.querySelector(part)?.textContent)
+  );
 
 const rowsOf = async (...rows: readonly Change[]) => {
   await show({ rows });
@@ -137,6 +135,16 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
+const press = async (key: string) => {
+  await step(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key })
+    );
+  });
+
+  return document.activeElement?.getAttribute("href");
+};
+
 describe("the Activity page", () => {
   test("says who asked for what, where, and how it ended", async () => {
     expect(
@@ -152,12 +160,12 @@ describe("the Activity page", () => {
         change(1, { action: "reboot", machine: "gone-1", outcome: "failed" })
       )
     ).toEqual([
-      ["Deploy shop", "made-up-user", "edge-7", "Done"],
-      ["Let example-dev in as a viewer", "An agent", "The hub", "Refused"],
-      ["Reboot", "made-up-user", "gone-1", "Failed"],
+      ["Deploy shop", "Donemade-up-user on edge-7"],
+      ["Let example-dev in as a viewer", "RefusedAn agent on the hub"],
+      ["Reboot", "Failedmade-up-user on gone-1"],
     ]);
     expect(
-      [...document.querySelectorAll("tbody a")].map((link) =>
+      [...document.querySelectorAll("[data-line] a")].map((link) =>
         link.getAttribute("href")
       )
     ).toEqual([
@@ -167,18 +175,32 @@ describe("the Activity page", () => {
     ]);
   });
 
+  test("goes by key past a row that leads nowhere", async () => {
+    await rowsOf(
+      change(3, { about: { project: "shop" }, action: "deploy" }),
+      change(2, { action: "reboot", machine: "gone-1" }),
+      change(1, { action: "add-person", machine: null })
+    );
+
+    expect(await press("j")).toBe("#/projects/edge-7/shop/releases");
+    expect(await press("j")).toBe("#/settings/people");
+    expect(await press("k")).toBe("#/projects/edge-7/shop/releases");
+  });
+
   test("says that a machine may have done what no clear answer came to, and marks it as no failure", async () => {
     await rowsOf(change(1, { outcome: "unknown" }));
 
     expect(document.body.textContent).toContain(
       "Not known means that no clear answer came to the hub, so the machine may have done it."
     );
-    expect(document.querySelector("tbody .bg-destructive")).toBeNull();
+    expect(document.querySelector("[data-line] .bg-destructive")).toBeNull();
 
     await rowsOf(change(1, { outcome: "failed" }));
 
     expect(document.body.textContent).not.toContain("Not known");
-    expect(document.querySelector("tbody .bg-destructive")).not.toBeNull();
+    expect(
+      document.querySelector("[data-line] .bg-destructive")
+    ).not.toBeNull();
   });
 
   test("says how many rows show, not how many changes it read", async () => {
@@ -202,7 +224,7 @@ describe("the Activity page", () => {
 
     await search("nothing like it");
 
-    expect(document.querySelector("table")).toBeNull();
+    expect(document.querySelector("[data-line]")).toBeNull();
     expect(document.body.textContent).toContain(
       "This looks through the 1 change read so far."
     );
@@ -262,7 +284,7 @@ describe("the Activity page", () => {
     expect(document.body.textContent).toContain(
       "The hub is not answering. This is what it said last."
     );
-    expect(document.querySelectorAll("tbody td")).toHaveLength(5);
+    expect(document.querySelectorAll("[data-line]")).toHaveLength(1);
   });
 
   test("says what would be here when nobody asked for anything", async () => {
@@ -279,9 +301,7 @@ describe("the Activity page", () => {
     );
 
     expect(document.body.textContent).toContain("This hub keeps no record.");
-    expect(cellsShown()).toEqual([
-      ["Update devbox", "–Unknown", "edge-7", "Done1m 48s"],
-    ]);
+    expect(cellsShown()).toEqual([["Update devbox", "Done1m 48sOn edge-7"]]);
   });
 });
 
@@ -296,16 +316,11 @@ describe("a change that started a run", () => {
     );
 
     expect(cellsShown()).toEqual([
-      [
-        "Update devboxerror: disk full",
-        "made-up-user",
-        "edge-7",
-        "Failed1m 48s",
-      ],
+      ["Update devboxerror: disk full", "Failed1m 48smade-up-user on edge-7"],
     ]);
     expect(
       document
-        .querySelector('tbody a[href^="#/machines"]')
+        .querySelector('[data-line] a[href^="#/machines"]')
         ?.getAttribute("href")
     ).toBe("#/machines/edge-7/activity");
   });
@@ -383,7 +398,7 @@ describe("the tabs of the Activity page", () => {
   test("Failed says when nothing did, and leads back to everything", async () => {
     await show({ rows }, { machines: fleet, tab: "failed" });
 
-    expect(document.querySelector("table")).toBeNull();
+    expect(document.querySelector("[data-line]")).toBeNull();
     expect(document.body.textContent).toContain("Nothing failed.");
     expect(
       [...document.querySelectorAll("a")]

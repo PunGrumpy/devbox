@@ -130,7 +130,7 @@ interface ActivityProps {
   runs: readonly Run[];
 }
 
-export const WhyFailed = ({
+const WhyFailed = ({
   className = "",
   run: { status, tail },
 }: {
@@ -221,23 +221,3 @@ export const RowTime = ({ at, now }: { at: string; now: number }) => {
     </span>
   );
 };
-
-interface DayHeadProps {
-  /** Such as `7 runs`. */
-  count: string;
-  columns: number;
-  label: string;
-}
-
-export const DayHead = ({ columns, count, label }: DayHeadProps) => (
-  <tr>
-    <th
-      className="bg-fg/4 text-fg [tbody+tbody_&]:border-line h-8 text-sm [tbody+tbody_&]:border-t"
-      colSpan={columns}
-      scope="rowgroup"
-    >
-      {label}
-      <span className="text-muted font-normal">{` · ${count}`}</span>
-    </th>
-  </tr>
-);

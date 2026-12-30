@@ -7,24 +7,24 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { DayHead, RowTime, WhyFailed } from "@/components/activity";
+import { RowTime } from "@/components/activity";
 import { Coming } from "@/components/bones";
-import { SystemMark } from "@/components/brand";
-import { EmptyCard, PILL, Unknown } from "@/components/frame";
+import { EmptyCard, PILL } from "@/components/frame";
 import { ChevronIcon, Outline } from "@/components/icons";
 import {
-  FlushHead,
-  FlushTable,
-  LONG_WIDTH,
-  NAME_WIDTH,
+  Line,
+  LINE_LEAD,
+  LINE_NOTE,
+  LineGroup,
+  LineName,
+  Lines,
+} from "@/components/lines";
+import {
+  ListBar,
   NoneShown,
   Retry,
-  RowName,
   TEXT_LINK,
   ToolSearch,
-  ListRows,
-  WidestRows,
-  ListBar,
 } from "@/components/list";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -57,7 +57,6 @@ import type { RecordState } from "@/lib/record-store";
 import { hrefOf } from "@/lib/route";
 import { saysTheSame } from "@/lib/same";
 import {
-  ACTIVITY_HEADS,
   ACTIVITY_SHOWS,
   ACTIVITY_TABS,
   detailOf,
@@ -68,21 +67,8 @@ import {
   machineOf,
   timeline,
   titleOf,
-  happeningWords,
 } from "@/lib/timeline";
 import type { ActivityShow, Happening } from "@/lib/timeline";
-
-const Who = ({ change }: { change: Change }) => (
-  <span className="flex items-center gap-2">
-    <Outline
-      className="text-muted size-4 shrink-0"
-      name={change.by.kind === "agent" ? "agents" : "user"}
-    />
-    <Clipped className="max-w-[max(7rem,min(14rem,11cqw))]">
-      {askerName(change)}
-    </Clipped>
-  </span>
-);
 
 const Ended = ({ each, now }: { each: Happening; now: number }) => {
   const { change, ran } = each;
@@ -90,7 +76,7 @@ const Ended = ({ each, now }: { each: Happening; now: number }) => {
 
   return (
     <span
-      className={`flex items-center gap-2 ${hasFailed(each) ? "text-fg" : "text-muted"}`}
+      className={`flex shrink-0 items-center gap-2 ${hasFailed(each) ? "text-fg" : "text-muted"}`}
     >
       <RunMark status={ran === null ? change.outcome : ran.run.status} />
       {endedOf(each)}
@@ -109,77 +95,72 @@ interface WhereProps {
 
 const Where = ({ hasRun, machines, name }: WhereProps) => {
   if (name === null) {
-    return <span className="text-muted">The hub</span>;
+    return "the hub";
   }
 
   const machine = machineNamed(machines, name);
 
-  const shown = (
-    <Clipped className="max-w-[max(7rem,min(12rem,11cqw))]">{name}</Clipped>
-  );
-
   return machine === null ? (
-    <span className="text-muted">{shown}</span>
+    name
   ) : (
-    <span className="flex items-center gap-2">
-      <SystemMark machine={machine} />
-      <PageLink
-        className="text-fg hover:text-muted relative z-1 transition-[color] duration-(--speed-quick) ease-out pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
-        href={hrefOf({
-          kind: "machine",
-          name: machine.name,
-          tab: hasRun ? "activity" : "overview",
-        })}
-      >
-        {shown}
-      </PageLink>
-    </span>
+    <PageLink
+      className="hover:text-fg relative z-1 transition-[color] duration-(--speed-quick) ease-out pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
+      href={hrefOf({
+        kind: "machine",
+        name: machine.name,
+        tab: hasRun ? "activity" : "overview",
+      })}
+    >
+      {name}
+    </PageLink>
   );
 };
 
-const OPENS =
-  "group text-fg flex cursor-pointer items-center gap-2 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
-
 interface RunNameProps {
-  about: string | null;
   log: string;
   name: string;
   open: boolean;
   ran: FleetRun;
 }
 
-const RunName = ({
-  about,
-  log,
-  name,
-  open,
-  ran: { machine, run },
-}: RunNameProps) => (
-  <span className="flex min-w-0 flex-col">
-    <button
-      aria-controls={open ? log : undefined}
-      aria-expanded={open}
-      className={OPENS}
-      onClick={() => {
-        openTails.setOpen(runKey(machine, run), !open);
-      }}
-      type="button"
-    >
-      <Clipped className={LONG_WIDTH} under="tr">
-        {name}
-      </Clipped>
-      <ChevronIcon className="text-muted group-hover:text-fg size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-180 motion-reduce:transition-none" />
-    </button>
-    {run.status === "failed" && run.tail.length > 0 ? (
-      <WhyFailed className={LONG_WIDTH} run={run} />
-    ) : null}
-    {run.status === "failed" || about === null ? null : (
-      <Clipped className={`text-muted text-xs ${NAME_WIDTH}`} under="tr">
-        {about}
-      </Clipped>
-    )}
-  </span>
+const RunName = ({ log, name, open, ran: { machine, run } }: RunNameProps) => (
+  <button
+    aria-controls={open ? log : undefined}
+    aria-expanded={open}
+    className={`group flex items-center gap-2 ${LINE_LEAD}`}
+    onClick={() => {
+      openTails.setOpen(runKey(machine, run), !open);
+    }}
+    type="button"
+  >
+    <Clipped under=".line">{name}</Clipped>
+    <ChevronIcon className="text-muted group-hover:text-fg size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+  </button>
 );
+
+const MARK = "text-muted size-4";
+
+const AskerMark = ({ change }: { change: Change | null }) =>
+  change === null ? (
+    <Outline className={MARK} name="machines" />
+  ) : (
+    <Outline
+      className={MARK}
+      name={change.by.kind === "agent" ? "agents" : "user"}
+    />
+  );
+
+const aboutOf = (each: Happening) => {
+  const run = each.ran?.run;
+
+  if (run?.status !== "failed") {
+    return detailOf(each);
+  }
+
+  const last = run.tail.at(-1);
+
+  return last === undefined ? null : <span className="font-mono">{last}</span>;
+};
 
 const placeOf = ({ change, ran }: Happening, known: Known) =>
   change === null
@@ -196,62 +177,47 @@ const RowView = ({ each, machines, now, open, projects }: RowProps) => {
   const log = useId();
   const { change, ran } = each;
   const to = placeOf(each, { machines, projects });
-  const about = detailOf(each);
-  const hasAbout = about !== null || ran?.run.status === "failed";
   const withLog = ran !== null && hasLog(ran.run) ? ran : null;
 
   return (
-    <>
-      <tr
-        className={`relative ${to === null && withLog === null ? "" : "hover:bg-fg/6 transition-[background-color] duration-(--speed-quick)"}`}
-      >
-        <td data-narrow="fact">
-          <RowTime at={each.at} now={now} />
-        </td>
-        <td data-narrow="name">
-          {withLog === null ? (
-            <RowName
-              about={about ?? undefined}
-              href={to === null ? null : hrefOf(to)}
-              isLong
-              name={titleOf(each)}
-            />
-          ) : (
-            <RunName
-              about={about}
-              log={log}
-              name={titleOf(each)}
-              open={open}
-              ran={withLog}
-            />
-          )}
-        </td>
-        <td>{change === null ? <Unknown /> : <Who change={change} />}</td>
-        <td data-narrow={hasAbout ? undefined : "about"}>
-          <Where
-            hasRun={ran !== null}
-            machines={machines}
-            name={machineOf(each)}
-          />
-        </td>
-        <td className="@min-[40rem]:w-full" data-narrow="state">
+    <Line
+      about={aboutOf(each)}
+      end={<RowTime at={each.at} now={now} />}
+      id={each.key}
+      mark={<AskerMark change={change} />}
+      name={
+        withLog === null ? (
+          <LineName href={to === null ? null : hrefOf(to)}>
+            {titleOf(each)}
+          </LineName>
+        ) : (
+          <RunName log={log} name={titleOf(each)} open={open} ran={withLog} />
+        )
+      }
+      words={
+        <>
           <Ended each={each} now={now} />
-        </td>
-      </tr>
+          <Clipped className="text-muted" under=".line">
+            {change === null ? "On " : `${askerName(change)} on `}
+            <Where
+              hasRun={ran !== null}
+              machines={machines}
+              name={machineOf(each)}
+            />
+          </Clipped>
+        </>
+      }
+    >
       {withLog !== null && open ? (
-        <tr>
-          <td className="py-3" colSpan={ACTIVITY_HEADS.length} id={log}>
-            <div className="sticky left-(--page-x) w-[calc(100cqw-2*var(--page-x))]">
-              <RunLog
-                machine={withLog.machine}
-                run={withLog.run.id}
-                tail={withLog.run.tail}
-              />
-            </div>
-          </td>
-        </tr>
+        <div className={LINE_NOTE} id={log}>
+          <RunLog
+            machine={withLog.machine}
+            run={withLog.run.id}
+            tail={withLog.run.tail}
+          />
+        </div>
       ) : null}
-    </>
+    </Line>
   );
 };
 
@@ -405,7 +371,7 @@ export const ActivityList = ({
   const isOpen = ({ ran }: Happening) =>
     ran !== null && open.has(runKey(ran.machine, ran.run));
 
-  const fill = useFilled(found, { isTall: isOpen, words: happeningWords });
+  const fill = useFilled(found, { isTall: isOpen });
 
   const draw = (each: Happening) => (
     <Row
@@ -421,8 +387,6 @@ export const ActivityList = ({
   if (rows === null && why === null) {
     return <Coming what="its record" />;
   }
-
-  const days = happeningDays(found, now);
 
   const trouble =
     why === null ? null : (
@@ -458,27 +422,18 @@ export const ActivityList = ({
           </a>
         </NoneShown>
       ) : (
-        <FlushTable label="Activity">
-          <FlushHead heads={ACTIVITY_HEADS} />
-          {days.map((day) => (
-            <ListRows
-              className="[--row:2.8125rem]"
+        <Lines className="lines-clocked" show={fill.show}>
+          {happeningDays(found, now).map((day) => (
+            <LineGroup
               fill={fill}
-              head={
-                <DayHead
-                  columns={ACTIVITY_HEADS.length}
-                  count={changeCount(day.rows.length)}
-                  label={day.label}
-                />
-              }
               key={day.key}
               of={day.rows}
+              title={day.label}
             >
               {draw}
-            </ListRows>
+            </LineGroup>
           ))}
-          <WidestRows of={fill.widest}>{draw}</WidestRows>
-        </FlushTable>
+        </Lines>
       )}
       {found.some(
         ({ change, ran }) => ran === null && change.outcome === "unknown"

@@ -24,6 +24,9 @@ The hub is for people who run servers. A page that says something is wrong and l
 - **Settings is a place of its own.** Its parts take the place of the sidebar's rows, under a way back to the page it was opened from. The two lists cross, in from the right on the way in and from the left on the way back. The person's own come first and are kept in the browser. How the hub is set up is only shown, with where to change it, since that is in the hub's environment.
 - **A list says it across the whole hub.** Releases, Domains and Backups each show one part of every project or machine, and a row leads to the tab of the one it is about.
 - **A list has two bars over it and no third.** The page's own has its name, and the list's has the tabs that filter it, or how many it holds, with the search, the sort and the page's button at the right. Both stay while the list scrolls. The search is its glyph alone until a person goes to it, and stays open while it holds words.
+- **A list to act on is rows on one line, in groups.** Needs a look, Backups, Releases and Activity have no column heads. A group's head names what its rows have in common, counts them and stays under the bars while they scroll. A row is 44 px: a mark, its name, how it stands in words, then its one button, its date and its menu, each in the same place in every row. What does not fit is cut and shows whole in a tooltip. On a phone a row is two lines, and its button has a line of its own.
+- **A table is for figures that are compared down a column.** It keeps its heads.
+- **`J` and `K` go from row to row** in a list to act on, from anywhere on its page, and nothing moves for it but the focus. A row that leaves hands its focus to the one that takes its place.
 - **The top bar goes from one thing to the next.** The `Switcher` after a name lists the other machines or projects with how each stands, and keeps the tab.
 - **Each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
 - **Overview says how the thing is now and what to do next.** It shows the newest few of a list and leads to the tab that has them all. What a person sets once goes in Settings.
@@ -60,6 +63,7 @@ Use the part before you draw one.
 | The name and the tabs of one thing's page | `PageTop`, `PageTabs`, `TabPanel` | `page-tabs.tsx` |
 | A mark on a tab | `Failed`, `Going`, `Waiting` | `page-tabs.tsx` |
 | The bar over a list, with its tabs and tools | `ListBar`, with `ToolSearch` and `SortMenu` in it | `list.tsx` |
+| A list to act on | `Lines`, with a `LineGroup` for each group and a `Line` for each row | `lines.tsx` |
 | A table flush to the page | `FlushTable`, `FlushHead`, `RowName`, `MenuCell`, `AnswerRow` | `list.tsx` |
 | How bad something is | `SeverityMark` | `mark.tsx` |
 | A row that says one line and opens to the rest | `Fold` | `has-parts.tsx` |

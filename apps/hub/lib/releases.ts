@@ -3,15 +3,6 @@ import type { Project, Release } from "@/lib/projects";
 import type { ReleaseFilter } from "@/lib/route";
 import { remember } from "@/lib/same";
 
-/** The columns of the list of releases. */
-export const RELEASE_HEADS = [
-  "Project",
-  "State",
-  "Built from",
-  "Asked by",
-  "When",
-] as const;
-
 /** The tabs of the list of releases, in order. */
 export const RELEASE_LIST_TABS = [
   { key: "all", label: "All" },

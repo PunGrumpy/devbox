@@ -195,7 +195,10 @@ const Shortcuts = ({ offers, search }: ShortcutsProps) => (
           <Keys keys={["↑"]} /> <Keys keys={["↓"]} />
         </Pressed>
       </Setting>
-      <Setting about="On the Factory page." name="Next or previous">
+      <Setting
+        about="In Machines, Needs a look, Activity, Releases, Backups and Factory."
+        name="Next or previous row"
+      >
         <Pressed>
           <Keys keys={["J"]} /> <Keys keys={["K"]} />
         </Pressed>

@@ -29,15 +29,7 @@ const { show } = livePage(
     )
 );
 
-const LISTS = [
-  "machines",
-  "projects",
-  "releases",
-  "domains",
-  "databases",
-  "backups",
-  "activity",
-];
+const LISTS = ["machines", "projects", "domains", "databases"];
 
 const SHOP = project("shop", {
   releases: [release("2"), release("1", { outcome: "failed", step: "build" })],

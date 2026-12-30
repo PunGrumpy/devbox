@@ -18,7 +18,7 @@ const DOT = {
 const Drawn = ({ look }: { look: Look }) => (
   <span
     aria-hidden="true"
-    className="inline-flex h-lh w-2.5 shrink-0 items-center justify-center gap-px"
+    className={`inline-flex h-lh w-2.5 shrink-0 items-center justify-center gap-px ${look === "none" ? "no-mark" : ""}`}
     ref={look === "working" ? workInStep : undefined}
   >
     {look === "working"

@@ -6,18 +6,14 @@ import { DatabaseMending, RefusedOr } from "@/components/database-acts";
 import { DocsLink } from "@/components/docs-link";
 import { EmptyCard, PRIMARY, SMALL_ACTION_LINK } from "@/components/frame";
 import {
-  AnswerRow,
-  FlushHead,
-  FlushTable,
-  MenuCell,
-  NoneShown,
-  Retry,
-  RowName,
-  ToolSearch,
-  ListRows,
-  WidestRows,
-  ListBar,
-} from "@/components/list";
+  Line,
+  LINE_ACT,
+  LINE_NOTE,
+  LineGroup,
+  LineName,
+  Lines,
+} from "@/components/lines";
+import { ListBar, NoneShown, Retry, ToolSearch } from "@/components/list";
 import { RunMark, SeverityMark } from "@/components/mark";
 import {
   MemoryMending,
@@ -27,6 +23,7 @@ import {
   useTurnings,
 } from "@/components/memory-acts";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import {
   Mending,
   ProjectMenu,
@@ -39,13 +36,12 @@ import { SubjectMark } from "@/components/subject-mark";
 import { When } from "@/components/when";
 import { addingStore } from "@/lib/adding";
 import {
-  BACKUP_HEADS,
+  BACKUP_GROUPS,
   BACKUP_TEXT,
   backupRows,
   backupsFound,
   memoryMendOf,
   troubleIn,
-  backupWords,
 } from "@/lib/backups";
 import type { BackupRow, BackupState } from "@/lib/backups";
 import type { FleetDatabase } from "@/lib/databases";
@@ -86,56 +82,58 @@ const StateMark = ({ state }: { state: BackupState }) => {
 
 interface ShellProps {
   act?: ReactNode;
+  children?: ReactNode;
   menu?: ReactNode;
   now: number;
   row: BackupRow;
   said?: string;
+  why?: string | null;
 }
 
-const Standing = ({
-  act,
-  said,
-  state,
-}: Pick<ShellProps, "act" | "said"> & Pick<BackupRow, "state">) => (
-  <span className="flex items-center gap-4 @max-[40rem]:contents">
-    <span
-      className={`flex items-center gap-2 ${isTrouble(state) ? "text-fg" : "text-muted"}`}
-    >
-      <StateMark state={state} />
-      {said ?? BACKUP_TEXT[state]}
-    </span>
-    <span className="row-act relative z-1 flex empty:hidden">{act}</span>
-  </span>
-);
+const lastWorked = ({ state, worked }: BackupRow, now: number) => {
+  if (worked === null) {
+    return state === "failed" || state === "stale" ? "None worked" : null;
+  }
 
-const Shell = ({ act, menu, now, row, said }: ShellProps) => (
-  <tr className="group hover:bg-fg/6 relative transition-[background-color] duration-(--speed-quick)">
-    <td data-narrow="name">
-      <RowName
-        about={row.about}
-        href={hrefOf(row.to)}
-        mark={<SubjectMark subject={row.subject} />}
-        name={row.name}
-      />
-    </td>
-    <td data-narrow="state">
-      <Standing act={act} said={said} state={row.state} />
-    </td>
-    <td className="text-muted @min-[40rem]:w-full" data-narrow="fact">
-      {row.worked === null ? (
-        <span className="@max-[40rem]:after:content-['_worked_yet']">None</span>
-      ) : (
-        <span className="@max-[40rem]:before:content-['Worked_']">
-          <When at={row.worked} now={now} />
-        </span>
-      )}
-      {row.size === undefined || row.size === null ? null : (
-        <span className="tabular-nums">{`, ${row.size}`}</span>
-      )}
-    </td>
-    <MenuCell>{menu}</MenuCell>
-  </tr>
-);
+  return (
+    <>
+      <span className={state === "ok" ? "sr-only" : undefined}>Worked </span>
+      <When at={worked} now={now} />
+    </>
+  );
+};
+
+const Shell = ({ act, children, menu, now, row, said, why }: ShellProps) => {
+  const detail = why ?? row.size ?? null;
+
+  return (
+    <Line
+      about={row.about}
+      act={<span className={LINE_ACT}>{act}</span>}
+      end={lastWorked(row, now)}
+      id={hrefOf(row.to)}
+      mark={<SubjectMark subject={row.subject} />}
+      menu={menu ?? null}
+      name={<LineName href={hrefOf(row.to)}>{row.name}</LineName>}
+      words={
+        <>
+          <StateMark state={row.state} />
+          <Clipped
+            className={isTrouble(row.state) ? "text-fg" : "text-muted"}
+            under=".line"
+          >
+            {said ?? BACKUP_TEXT[row.state]}
+            {detail === null ? null : (
+              <span className="text-muted tabular-nums">{` · ${detail}`}</span>
+            )}
+          </Clipped>
+        </>
+      }
+    >
+      {children}
+    </Line>
+  );
+};
 
 interface ProjectRowProps extends Pick<ShellProps, "now" | "row"> {
   project: Project;
@@ -148,30 +146,29 @@ const ProjectRow = ({ now, project, row }: ProjectRowProps) => {
   const mend = trouble === null ? null : mendOf(trouble, acts, row.machine);
 
   return (
-    <>
-      <Shell
-        act={
-          <Mending control={control} mend={mend} now={now} project={project} />
-        }
-        menu={
-          <ProjectMenu
-            acts={acts}
-            canChange={allowedOps(row.machine).has("project")}
-            control={control}
-            now={now}
-            project={project}
-            shown={acts.find((act) => act === mend)}
-          />
-        }
-        now={now}
-        row={row}
-      />
+    <Shell
+      act={
+        <Mending control={control} mend={mend} now={now} project={project} />
+      }
+      menu={
+        <ProjectMenu
+          acts={acts}
+          canChange={allowedOps(row.machine).has("project")}
+          control={control}
+          now={now}
+          project={project}
+          shown={acts.find((act) => act === mend)}
+        />
+      }
+      now={now}
+      row={row}
+    >
       {control.refused === null ? null : (
-        <AnswerRow columns={BACKUP_HEADS.length + 1}>
+        <div className={LINE_NOTE}>
           <Refused control={control} />
-        </AnswerRow>
+        </div>
       )}
-    </>
+    </Shell>
   );
 };
 
@@ -203,18 +200,13 @@ const whyOf = ({ backup, backupSetup, name }: Machine) => {
 
   const why = backupSetup?.why ?? null;
 
-  return {
-    at: backup.at,
-    why:
-      why === null
-        ? `Run devbox backup run on ${name} to see why.`
-        : whyText(why),
-  };
+  return why === null
+    ? `Run devbox backup run on ${name} to see why.`
+    : whyText(why);
 };
 
 interface MemoryAnswerProps {
   machine: Machine;
-  now: number;
   refused: string | null;
   row: BackupRow;
   turning: Turning | undefined;
@@ -222,7 +214,6 @@ interface MemoryAnswerProps {
 
 const MemoryAnswer = ({
   machine,
-  now,
   refused,
   row,
   turning,
@@ -235,8 +226,6 @@ const MemoryAnswer = ({
       ? turningShown(turning, machine).trouble
       : null;
 
-  const failed = row.state === "failed" ? whyOf(machine) : null;
-
   if (refused !== null) {
     return (
       <p className="text-sm">
@@ -245,28 +234,19 @@ const MemoryAnswer = ({
     );
   }
 
-  if (trouble !== null) {
-    return (
-      <p className="text-sm">
-        <RefusedOr
-          refused={[
-            ...(turning?.phase === "stopped" ? ["The setup stopped."] : []),
-            trouble.why,
-            trouble.next,
-          ]
-            .join(" ")
-            .trim()}
-        >
-          {null}
-        </RefusedOr>
-      </p>
-    );
-  }
-
-  return failed === null ? null : (
-    <p className="text-muted text-sm leading-normal wrap-anywhere">
-      It failed <When at={failed.at} now={now} />
-      {`. ${failed.why}`}
+  return trouble === null ? null : (
+    <p className="text-sm">
+      <RefusedOr
+        refused={[
+          ...(turning?.phase === "stopped" ? ["The setup stopped."] : []),
+          trouble.why,
+          trouble.next,
+        ]
+          .join(" ")
+          .trim()}
+      >
+        {null}
+      </RefusedOr>
     </p>
   );
 };
@@ -285,51 +265,47 @@ const MachineRow = ({ machine, now, row }: MachineRowProps) => {
   const hasAnswer =
     acts.refused !== null ||
     turning?.phase === "refused" ||
-    turning?.phase === "stopped" ||
-    row.state === "failed";
+    turning?.phase === "stopped";
 
   return (
-    <>
-      <Shell
-        act={
-          <MemoryMending
-            acts={acts}
-            machine={machine}
-            mend={isGoing ? null : mend}
-          />
-        }
-        menu={
-          <MemoryMenu
-            acts={acts}
-            isAnswering={panel !== null}
-            machine={machine}
-            onRestore={handleRestore}
-            shown={mend}
-          />
-        }
-        now={now}
-        row={isGoing ? { ...row, state: "running" } : row}
-        said={
-          turning !== undefined && isGoing
-            ? turningShown(turning, machine).said
-            : undefined
-        }
-      />
+    <Shell
+      act={
+        <MemoryMending
+          acts={acts}
+          machine={machine}
+          mend={isGoing ? null : mend}
+        />
+      }
+      menu={
+        <MemoryMenu
+          acts={acts}
+          isAnswering={panel !== null}
+          machine={machine}
+          onRestore={handleRestore}
+          shown={mend}
+        />
+      }
+      now={now}
+      row={isGoing ? { ...row, state: "running" } : row}
+      said={
+        turning !== undefined && isGoing
+          ? turningShown(turning, machine).said
+          : undefined
+      }
+      why={row.state === "failed" ? whyOf(machine) : null}
+    >
       {hasAnswer && !isGoing ? (
-        <AnswerRow columns={BACKUP_HEADS.length + 1}>
+        <div className={LINE_NOTE}>
           <MemoryAnswer
             machine={machine}
-            now={now}
             refused={acts.refused}
             row={row}
             turning={turning}
           />
-        </AnswerRow>
+        </div>
       ) : null}
-      {panel === null ? null : (
-        <AnswerRow columns={BACKUP_HEADS.length + 1}>{panel}</AnswerRow>
-      )}
-    </>
+      {panel === null ? null : <div className={LINE_NOTE}>{panel}</div>}
+    </Shell>
   );
 };
 
@@ -376,7 +352,7 @@ interface BackupListProps {
 
 const BackupList = ({ now, onClear, query, rows }: BackupListProps) => {
   const found = backupsFound(rows, query);
-  const fill = useFilled(found, { words: backupWords });
+  const fill = useFilled(found);
 
   const draw = (row: BackupRow) => (
     <Kept key={hrefOf(row.to)} now={now} row={row} />
@@ -393,11 +369,18 @@ const BackupList = ({ now, onClear, query, rows }: BackupListProps) => {
       searched="project, database, machine or state"
     />
   ) : (
-    <FlushTable label="Backups">
-      <FlushHead heads={BACKUP_HEADS} menu />
-      <ListRows fill={fill}>{draw}</ListRows>
-      <WidestRows of={fill.widest}>{draw}</WidestRows>
-    </FlushTable>
+    <Lines show={fill.show}>
+      {BACKUP_GROUPS.map(({ holds, title }) => (
+        <LineGroup
+          fill={fill}
+          key={title}
+          of={found.filter(({ state }) => holds.some((held) => held === state))}
+          title={title}
+        >
+          {draw}
+        </LineGroup>
+      ))}
+    </Lines>
   );
 };
 

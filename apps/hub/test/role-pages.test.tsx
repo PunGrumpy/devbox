@@ -189,7 +189,7 @@ describe("a run's log", () => {
     await shown("#/activity", "viewer");
     await step(() => {
       document
-        .querySelector<HTMLElement>("main tbody [aria-expanded=false]")
+        .querySelector<HTMLElement>("main [data-line] [aria-expanded=false]")
         ?.click();
     });
 

@@ -309,7 +309,7 @@ const shop = {
 } satisfies ProjectsState;
 
 const pageLinks = () => [
-  ...document.querySelectorAll<HTMLElement>("#content td a"),
+  ...document.querySelectorAll<HTMLElement>("#content :is(td, [data-line]) a"),
 ];
 
 const openShop = async (address: string) => {
