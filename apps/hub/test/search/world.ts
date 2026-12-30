@@ -10,6 +10,7 @@ import type {
   Search,
 } from "../../../../packages/cli/test/search/search";
 import { factsOf, taskOn } from "../support/facts";
+import { wrongAmong } from "../support/few";
 import { atWork, thread } from "../support/work";
 import type { Thread } from "../support/work";
 import type { SKINS } from "../support/worlds";
@@ -298,11 +299,13 @@ const watched = (skin: (typeof SKINS)[number][1]) => {
       return "somebody never comes to rest";
     }
 
-    if (
-      wordsOf(folks.map(({ key, status }) => `${key} ${status}`)) !==
-      wordsOf(actors.map(({ folk, key }) => `${key} ${folk.status}`))
-    ) {
-      return "somebody else is in the world than on the page";
+    const [among] = wrongAmong(
+      folks,
+      actors.map(({ folk }) => folk)
+    );
+
+    if (among !== undefined) {
+      return `somebody else is in the world than on the page: ${among}`;
     }
 
     if (

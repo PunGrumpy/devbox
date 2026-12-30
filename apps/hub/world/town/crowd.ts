@@ -8,9 +8,13 @@ import { createBatch, createHalos } from "@/world/town/batch";
 import type { Batch } from "@/world/town/batch";
 import type { Face } from "@/world/town/faces";
 import { flatGeometry, patchGeometry } from "@/world/town/figures";
-import { ALARM } from "@/world/town/ink";
 import type { Materials } from "@/world/town/material";
-import { blobGeometry, labelGeometry, slipGeometry } from "@/world/town/props";
+import {
+  blobGeometry,
+  countGeometry,
+  labelGeometry,
+  slipGeometry,
+} from "@/world/town/props";
 import type { Character, Things } from "@/world/town/trade";
 
 const FINE = 90;
@@ -20,7 +24,9 @@ const HAS_PICTURE = { blob: false, crowd: false, cut: true, print: true };
 type Shadow = "none" | "only" | "own";
 
 const FLAT = [-Math.PI / 2, 0, 0] satisfies Vec3;
+const UPRIGHT = [0, 0, 0] satisfies Vec3;
 const WHITE = 0xff_ff_ff;
+const COUNT = { at: [0, 0.74, 0.07], isRound: false, size: 0.86 } as const;
 
 /**
  * How somebody holds itself at this moment. A pose fills it in. `here` is from 0 to 1, and 2 more than
@@ -60,7 +66,6 @@ export interface Spot {
 }
 
 const turner = new Euler();
-const point = new Vector3();
 const large = new Vector3();
 
 /** Fills `matrix` in. It turns round y first, so that a lean is always to the front. */
@@ -81,7 +86,7 @@ const ONE: Vec3 = [1, 1, 1];
 /**
  * All that moves with somebody: the body of its character, what they carry, and what they hold up. Each frame starts from
  * nobody, and `end` draws whoever was put down since. A `prop` is one of the things of this world alone. `reserve` makes room for more people and pieces of
- * work, and `undress` is for characters that look otherwise from now on. What is put on the ground between `startGround` and `keepGround` stays there.
+ * work, `ask` puts up a sign with the number of all who wait where that is more than one, and `undress` is for characters that look otherwise from now on. What is put on the ground between `startGround` and `keepGround` stays there.
  */
 export const createCrowd = (
   { atlas, things }: { readonly atlas: Atlas; readonly things: Things },
@@ -164,6 +169,7 @@ export const createCrowd = (
   const slips = add("slips", slipGeometry(atlas), "cut");
   const prints = add("prints", slipGeometry(atlas), "print");
   const asks = add("asks", things.ask(), "crowd");
+  const counts = add("counts", countGeometry(atlas), "cut");
   const broken = add("broken", things.broke(), "crowd");
   const torn = add("torn", things.torn(), "crowd");
   const crates = add("crates", things.crate(), "crowd");
@@ -181,6 +187,7 @@ export const createCrowd = (
   blobs.mesh.renderOrder = 1;
   prints.mesh.renderOrder = 1;
   blobs.mesh.receiveShadow = false;
+  prints.mesh.removeFromParent();
   parent.add(halos.mesh);
 
   const bodyOf = ({ geometry, id }: Character) => {
@@ -200,21 +207,6 @@ export const createCrowd = (
   const put = ({ at, size, turn }: Spot) =>
     placed(own, at, turn, [size, size, size]);
 
-  const glowOver = (
-    matrix: Matrix4,
-    up: number,
-    size: number,
-    power: number
-  ) => {
-    point.set(0, up, 0.2).applyMatrix4(matrix);
-    halos.add([point.x, point.y, point.z], {
-      power,
-      size,
-      always: true,
-      hex: ALARM.signal,
-    });
-  };
-
   for (const face of ["calm", "blink", "busy", "glad", "asleep"] as const) {
     atlas.face(face, false);
     atlas.face(face, true);
@@ -222,9 +214,20 @@ export const createCrowd = (
 
   return {
     halos,
-    ask: (spot: Spot) => {
+    ask: (spot: Spot, count: number) => {
+      const { at, isRound, size } = things.count ?? COUNT;
+
       asks.add(put(spot));
-      glowOver(own, 0.74, 3.1 * spot.size, 0.5);
+
+      if (count > 1) {
+        placed(limb, at, UPRIGHT, [size, size, 1]);
+        counts.add(
+          held.multiplyMatrices(own, limb),
+          undefined,
+          1,
+          atlas.count(count, isRound)
+        );
+      }
     },
     blob: (
       [x, y, z]: Vec3,
@@ -239,7 +242,6 @@ export const createCrowd = (
     },
     broke: (spot: Spot) => {
       broken.add(put(spot));
-      glowOver(own, 1.02, 1.9 * spot.size, 0.32);
     },
     crate: (spot: Spot) => {
       crates.add(put(spot));
@@ -335,6 +337,7 @@ export const createCrowd = (
       for (const batch of [
         asks,
         broken,
+        counts,
         crates,
         faces,
         flatFaces,
@@ -356,6 +359,11 @@ export const createCrowd = (
     startGround: (dark: number, letters: number) => {
       blobs.reserve(dark);
       prints.reserve(letters);
+
+      if (letters > 0) {
+        parent.add(prints.mesh);
+      }
+
       blobs.start();
       prints.start();
     },

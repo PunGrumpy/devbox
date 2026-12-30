@@ -67,13 +67,8 @@ export interface Pose {
 /** What a place of a machine is for: at work, up where a person sees it, or at rest. */
 export type SeatKind = "bench" | "front" | "rest";
 
-export interface Seat extends Pose {
-  /** The app whose bench it is at, where that matters. */
-  readonly host: string | null;
-}
-
 /** The free and the taken places of one machine, each kind in the order they fill up. */
-export type Seats = Readonly<Record<SeatKind, readonly Seat[]>>;
+export type Seats = Readonly<Record<SeatKind, readonly Pose[]>>;
 
 export interface Box {
   readonly max: Vec3;
@@ -132,6 +127,11 @@ export type Act = "act" | "stand" | "walk";
 /** Somebody in the world, as it is at this moment. */
 export interface Actor {
   act: Act;
+  /**
+   * How many of its machine wait for a person or failed, for the one of them who holds up the sign, and
+   * 0 for everybody else.
+   */
+  asks: number;
   /** The work in its hands. */
   carry: Parcel | null;
   /** When it took up what it does now, by the clock of the world. */

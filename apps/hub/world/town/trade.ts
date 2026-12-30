@@ -20,8 +20,7 @@ export interface Light {
   readonly sky: number;
   readonly skyFrom: number;
   readonly skyPower: number;
-  /** The light that falls from the town on the page round it. */
-  readonly spill: number;
+  readonly spill?: number;
   readonly sun: number;
   readonly sunPower: number;
 }
@@ -42,6 +41,12 @@ export interface Things {
   readonly arm: (isFine: boolean) => BufferGeometry;
   readonly ask: () => BufferGeometry;
   readonly broke: () => BufferGeometry;
+  /** Where on what `ask` makes the number stands of all that wait on a machine, how large, and on what. */
+  readonly count?: {
+    readonly at: Vec3;
+    readonly isRound: boolean;
+    readonly size: number;
+  };
   readonly crate: () => BufferGeometry;
   readonly leg: (isFine: boolean) => BufferGeometry;
   /** What else the people of a world have about them, by the name their poses put it down under. */

@@ -5,7 +5,8 @@ import type { Crowd, Figure } from "@/world/town/crowd";
 import type { Character } from "@/world/town/trade";
 
 const TURN = Math.PI * 2;
-const HELPER = 0.66;
+const LARGE = 1.33;
+const HELPER = 0.7;
 const STEP = 4.1;
 
 /** Goes from -1 to 1 and back in `every` seconds. */
@@ -25,7 +26,7 @@ export const hop = (time: number, every: number) => {
     : 0;
 };
 
-const sizeOf = ({ folk }: Actor) => (folk.isHelper ? HELPER : 1);
+const sizeOf = ({ folk }: Actor) => LARGE * (folk.isHelper ? HELPER : 1);
 
 /** The letter work of a project is marked with. */
 export const letterOf = (project: string) =>
@@ -149,6 +150,12 @@ const waits = (moment: Moment) => {
     turn: [0, now.yaw + 0.12, 0],
   });
   hands(figure, -2.86, 0.12 + 0.1 * up);
+
+  if (actor.asks === 0) {
+    figure.armLeft = -0.3;
+    figure.outLeft = 0.3;
+  }
+
   figure.face = "ask";
   figure.legLeft = -0.25 * up;
   figure.legRight = 0.2 * up;
@@ -157,13 +164,18 @@ const waits = (moment: Moment) => {
   figure.y += 0.315 * size + up * 0.24;
   figure.yaw = now.yaw;
 
-  const [x, z] = beside(moment, -Math.sin(swing) * 0.4, 0.24);
+  if (actor.asks > 0) {
+    const [x, z] = beside(moment, -Math.sin(swing) * 0.4, 0.24);
 
-  crowd.ask({
-    at: [x, figure.y + 1.02 * size, z],
-    size: size * Math.max(0.01, actor.here),
-    turn: [0.04, figure.yaw, swing],
-  });
+    crowd.ask(
+      {
+        at: [x, figure.y + 1.32 * size, z],
+        size: 0.8 * size * Math.max(0.01, actor.here),
+        turn: [0.04, figure.yaw, swing],
+      },
+      actor.asks
+    );
+  }
 };
 
 const fails = (moment: Moment) => {
@@ -182,7 +194,7 @@ const fails = (moment: Moment) => {
   figure.yaw = now.yaw * 0.6;
 
   const [tornX, tornZ] = beside(moment, 0.18, 0.72);
-  const [signX, signZ] = beside(moment, -0.44, -0.16);
+  const [signX, signZ] = beside(moment, 0.4, -0.2);
 
   crowd.tear({
     at: [tornX, actor.y, tornZ],
@@ -322,7 +334,7 @@ const carries = ({
   crowd.parcel(
     {
       at: [figure.x, top, figure.z],
-      size: 1.75 * size,
+      size: 1.15 * size,
       turn: [figure.roll * 0.5, figure.yaw + figure.roll, 0],
     },
     letterOf(carry.project),

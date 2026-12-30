@@ -22,6 +22,15 @@ export const labelGeometry = (atlas: Atlas) => {
   return m.build();
 };
 
+/** The face of a sign, with the number on it of those who wait. */
+export const countGeometry = (atlas: Atlas) => {
+  const m = createMesher(atlas.white);
+
+  m.sign(1, 1, WHOLE, { shine: 0.9 });
+
+  return m.build();
+};
+
 /** A slip of paper on a board, and letters painted on the ground: a picture that lies flat. */
 export const slipGeometry = (atlas: Atlas) => {
   const m = createMesher(atlas.white);

@@ -10,7 +10,7 @@ import {
   turned,
 } from "@/world/engine/motion";
 import { createPiles } from "@/world/engine/piles";
-import { kindOf, poseAt, seated } from "@/world/engine/seating";
+import { poseAt, seated } from "@/world/engine/seating";
 import type { Post } from "@/world/engine/seating";
 import type {
   Actor,
@@ -44,10 +44,24 @@ const poseOf = ({ x, y, yaw, z }: Pose) => ({ x, y, yaw, z }) satisfies Pose;
 const byKey = ({ parcels }: Scene) =>
   new Map(parcels.map((parcel) => [parcel.key, parcel]));
 
-const postOf = (folk: Folk) =>
-  ({ at: 0, kind: kindOf(folk.status), machine: folk.machine }) satisfies Post;
+const NOBODY: ReadonlySet<string> = new Set();
+
+const needsYou = ({ status }: Folk) =>
+  status === "blocked" || status === "failed";
 
 const isAtHome = ({ goals }: Mind) => goals.length === 0;
+
+const LOOKS = 8;
+const TURN = 0.382;
+
+const nearest = (seed: number, others: readonly number[]) =>
+  Math.min(
+    ...others.map((other) => {
+      const off = Math.abs(seed - other);
+
+      return Math.min(off, 1 - off);
+    })
+  );
 
 const face = (actor: Actor, yaw: number, dt: number) => {
   actor.yaw = turned(actor.yaw, yaw, 1 - Math.exp(-dt * TURNS));
@@ -57,13 +71,21 @@ const climb = (actor: Actor, y: number, dt: number) => {
   actor.y = mixed(actor.y, y, 1 - Math.exp(-dt * CLIMBS));
 };
 
+const drawn = ({ folks }: Scene, posts: ReadonlyMap<string, Post>) =>
+  folks.flatMap((folk) => {
+    const post = posts.get(folk.key);
+
+    return post === undefined ? [] : [[folk, post] as const];
+  });
+
 /** How a scene is shown: with everybody at once where they belong, or with the pieces in `walks` brought there. */
 export type Change = "cut" | { readonly walks: ReadonlySet<string> };
 
 /**
  * Who is where, and how they get there. It is told what is true and where the places are, and has
- * people walk there from what was true before. `homeOf` is where somebody is once it has done all it
- * is out to do.
+ * people walk there from what was true before. Only a few of each machine are in it, and among them
+ * always whoever brings work and whoever a person `wants` to see. `homeOf` is where somebody is once it
+ * has done all it is out to do.
  */
 export const createCast = (ride: {
   readonly away: number;
@@ -72,11 +94,12 @@ export const createCast = (ride: {
   const minds = new Map<string, Mind>();
   const piles = createPiles();
   let actors: readonly Actor[] = [];
-  let layout: Layout | null = null;
+  let laid: { readonly layout: Layout; readonly scene: Scene } | null = null;
   let parcels: ReadonlyMap<string, Parcel> = new Map();
   let rideFrom = Number.NEGATIVE_INFINITY;
   let settling = GLIDE;
   let time = 0;
+  let wanted = NOBODY;
 
   const settled = () => smooth(0, GLIDE, settling);
 
@@ -118,6 +141,27 @@ export const createCast = (ride: {
     does(actor, "act");
   };
 
+  const seedFor = ({ app, key, machine }: Folk) => {
+    const beside = [...minds.values()].flatMap(({ actor: { folk, seed } }) =>
+      folk.machine === machine && folk.app === app ? [seed] : []
+    );
+
+    const own = seedOf(key);
+
+    const tries = Array.from(
+      { length: LOOKS * 2 },
+      (_, index) => (own + index * TURN) % 1
+    );
+
+    return (
+      tries.find((seed) => nearest(seed, beside) >= 1 / LOOKS) ??
+      tries.toSorted(
+        (one, other) => nearest(other, beside) - nearest(one, beside)
+      )[0] ??
+      own
+    );
+  };
+
   const born = (own: Layout, folk: Folk, post: Post) => {
     const { x, y, yaw, z } = own.door;
 
@@ -128,12 +172,13 @@ export const createCast = (ride: {
       yaw,
       z,
       act: "walk",
+      asks: 0,
       carry: null,
       changed: time,
       here: 0,
       isPointed: false,
       key: folk.key,
-      seed: seedOf(folk.key),
+      seed: seedFor(folk),
       walked: 0,
     };
 
@@ -181,8 +226,7 @@ export const createCast = (ride: {
       }
     }
 
-    for (const folk of scene.folks) {
-      const post = posts.get(folk.key) ?? postOf(folk);
+    for (const [folk, post] of drawn(scene, posts)) {
       const mind = minds.get(folk.key) ?? born(own, folk, post);
 
       mind.post = post;
@@ -249,9 +293,8 @@ export const createCast = (ride: {
       mind.leaves = !posts.has(key);
     }
 
-    const tell = (folk: Folk) => {
+    const tell = (folk: Folk, post: Post) => {
       const { key } = folk;
-      const post = posts.get(key) ?? postOf(folk);
       const isNew = !minds.has(key);
       const mind = minds.get(key) ?? born(own, folk, post);
       const { actor } = mind;
@@ -259,7 +302,8 @@ export const createCast = (ride: {
       const was = before.get(key)?.at ?? null;
       const isChanged = isNew || actor.folk.status !== folk.status;
       const isSent = isNew || was !== (now?.at ?? null);
-      const isUp = isSent || mind.post.kind !== post.kind;
+      const isMoved = mind.post.kind !== post.kind || mind.post.at !== post.at;
+      const isUp = isSent || isMoved;
       const claim = isChanged ? claimOf(folk) : null;
 
       mind.post = post;
@@ -276,8 +320,8 @@ export const createCast = (ride: {
       }
     };
 
-    for (const folk of scene.folks) {
-      tell(folk);
+    for (const [folk, post] of drawn(scene, posts)) {
+      tell(folk, post);
     }
 
     piles.match(own, parcels, awaited(), { time, here: 0 });
@@ -416,16 +460,80 @@ export const createCast = (ride: {
     face(actor, seat.yaw, dt);
   };
 
+  const raise = ({ folks }: Scene) => {
+    const needs = Map.groupBy(folks.filter(needsYou), ({ machine }) => machine);
+
+    const waiting = [...minds.values()].filter(
+      ({ actor, leaves }) => !leaves && actor.folk.status === "blocked"
+    );
+
+    const holders = new Map<string, Mind>();
+
+    for (const mind of waiting.toSorted(
+      (one, other) =>
+        Number(other.actor.asks > 0) - Number(one.actor.asks > 0) ||
+        one.post.at - other.post.at
+    )) {
+      const { machine } = mind.actor.folk;
+
+      if (!holders.has(machine)) {
+        holders.set(machine, mind);
+      }
+    }
+
+    for (const mind of minds.values()) {
+      const { actor } = mind;
+      const { machine } = actor.folk;
+
+      actor.asks =
+        holders.get(machine) === mind ? (needs.get(machine)?.length ?? 0) : 0;
+    }
+  };
+
+  const show = (scene: Scene, own: Layout, change: Change) => {
+    const before = parcels;
+    const isMoved = laid !== null && laid.layout !== own;
+    const walks = change === "cut" ? NOBODY : change.walks;
+
+    const posts = seated(
+      scene.folks,
+      own,
+      new Map(
+        [...minds].flatMap(([key, { leaves, post }]) =>
+          leaves ? [] : [[key, post] as const]
+        )
+      ),
+      wanted.union(walks)
+    );
+
+    laid = { layout: own, scene };
+    parcels = byKey(scene);
+
+    if (change === "cut") {
+      cut(own, scene, posts);
+    } else {
+      if (isMoved) {
+        hold(own, posts);
+      }
+
+      act(own, scene, posts, { before, walks });
+    }
+
+    raise(scene);
+    list();
+  };
+
   return {
     settled,
+    show,
     actors: () => actors,
     gone: piles.gone,
     homeOf: (key: string) => {
       const mind = minds.get(key);
 
-      return layout === null || mind === undefined
+      return laid === null || mind === undefined
         ? null
-        : poseAt(layout, mind.post);
+        : poseAt(laid.layout, mind.post);
     },
     isBusy: () =>
       settling < GLIDE ||
@@ -436,35 +544,12 @@ export const createCast = (ride: {
         .some((mind) => !isAtHome(mind) || mind.leaves || mind.actor.here < 1),
     lying: piles.lying,
     rideFrom: () => rideFrom,
-    show: (scene: Scene, own: Layout, change: Change) => {
-      const before = parcels;
-      const isMoved = layout !== null && layout !== own;
-
-      const posts = seated(
-        scene.folks,
-        own,
-        new Map([...minds].map(([key, { post }]) => [key, post]))
-      );
-
-      layout = own;
-      parcels = byKey(scene);
-
-      if (change === "cut") {
-        cut(own, scene, posts);
-      } else {
-        if (isMoved) {
-          hold(own, posts);
-        }
-
-        act(own, scene, posts, { before, walks: change.walks });
-      }
-
-      list();
-    },
     step: (dt: number) => {
-      if (layout === null) {
+      if (laid === null) {
         return;
       }
+
+      const { layout } = laid;
 
       time += dt;
       settling = Math.min(GLIDE, settling + dt);
@@ -491,6 +576,19 @@ export const createCast = (ride: {
       }
     },
     time: () => time,
+    want: (keys: ReadonlySet<string>, isStill: boolean) => {
+      const isNew = [...keys].some(
+        (key) =>
+          minds.get(key)?.leaves !== false &&
+          laid?.scene.folks.some((folk) => folk.key === key) === true
+      );
+
+      wanted = keys;
+
+      if (isNew && laid !== null) {
+        show(laid.scene, laid.layout, isStill ? "cut" : { walks: NOBODY });
+      }
+    },
   };
 };
 

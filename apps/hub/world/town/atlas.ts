@@ -8,14 +8,16 @@ import {
 import { markOf, monogramOf } from "@/lib/marks";
 import { drawFace } from "@/world/town/faces";
 import type { Face } from "@/world/town/faces";
+import { ALARM, cssOf } from "@/world/town/ink";
 import type { Cell } from "@/world/town/mesher";
-import { line, ROUND, sizeFor, write } from "@/world/town/pen";
+import { dot, line, ROUND, sizeFor, write } from "@/world/town/pen";
 import type { Pen } from "@/world/town/pen";
 
 const SIZE = 2048;
 const APART = 4;
 const LEAST = 0.2;
 const SPARE = 220;
+const MOST_SAID = 99;
 const SIGN_INK = "#1f2438";
 
 /** Draws in a part of the picture that is this wide and high. */
@@ -251,6 +253,28 @@ export const createAtlas = (
             }),
           });
         }
+      }),
+    count: (count: number, isRound: boolean) =>
+      cell(`count:${count}`, 128, 128, (own, wide, high) => {
+        const text = count > MOST_SAID ? `${MOST_SAID}+` : String(count);
+        const back = cssOf(ALARM.signal);
+
+        if (isRound) {
+          dot(own, [wide / 2, high / 2, wide / 2, high / 2], back);
+        } else {
+          own.fillStyle = back;
+          own.fillRect(0, 0, wide, high);
+        }
+
+        write(own, text, [wide / 2, high * 0.53], {
+          font: sign,
+          ink: "#fff",
+          size: sizeFor(own, text, {
+            font: sign,
+            most: high * 0.86,
+            wide: wide * 0.76,
+          }),
+        });
       }),
     dispose: () => {
       texture.dispose();
