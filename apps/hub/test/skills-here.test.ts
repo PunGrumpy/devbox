@@ -79,12 +79,17 @@ describe("the accounts that do not see every skill", () => {
       copying: {
         off: [],
         rest: [
-          { driver: "claudeAgent", id: "claudeAgent_new", name: "New one" },
+          {
+            driver: "claudeAgent",
+            id: "claudeAgent_new",
+            name: "New one",
+            signedIn: true,
+          },
         ],
         signsIn: true,
         unlisted: 0,
       },
-    } as const;
+    };
 
     const unseen = { claudeAgent_new: 2, claudeAgent_team: 7 };
 
