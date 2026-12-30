@@ -1,28 +1,23 @@
-/**
- * Every word on a sign of the market, in one place, so that a person who reads Thai can check them all
- * at once.
- */
+/** Every word on a sign of the market, in one place. */
 export const WORDS = {
-  /** "Quick question", on the sign of somebody who waits for you. */
-  ask: "ถามหน่อย",
-  /** "Work comes in". In an office it also means "here comes trouble". */
-  board: "งานเข้า",
+  /** On the sign of somebody who waits for you. */
+  ask: "Got a sec?",
+  board: "Orders",
   /** The scale every market has by its gate, where anyone may check what a seller weighed. */
-  check: "ตาชั่งกลาง",
-  city: "กรุงเทพมหานคร",
-  emptyLot: "ล็อกว่าง",
-  free: "ว่าง",
-  kilos: "กก.",
-  lot: "ล็อก",
-  market: "ตลาดนัดเดฟบ็อกซ์",
-  /** "No credit", and under it "tired of asking for it". */
-  noCredit: "งดเซ็น",
-  noCreditWhy: "เบื่อทวง",
-  /** On the back of the tuk-tuk, where a truck has its saying: "sent, no returns". */
-  noReturns: "ส่งแล้วไม่รับคืน",
-  plate: "กข 200",
-  scan: "รับโอน",
-  sent: "ส่งแล้ว",
-  shut: "ปิดร้าน",
+  check: "Public scale",
+  city: "devbox city",
+  emptyLot: "To let",
+  free: "Vacant",
+  kilos: "kg",
+  lot: "Lot",
+  market: "devbox market",
+  noCredit: "No credit",
+  noCreditWhy: "Tired of asking",
+  /** On the back of the tuk-tuk, where a truck has its saying. */
+  noReturns: "Sent. No returns.",
+  plate: "DB 200",
+  scan: "Pay here",
+  sent: "Sent",
+  shut: "Closed",
   taxi: "TAXI",
 } as const;
