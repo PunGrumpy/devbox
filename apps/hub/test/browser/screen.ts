@@ -43,6 +43,7 @@ const TYPED = "input:not([type=checkbox], [type=radio], [type=file]), textarea";
 
 const POPUPS = "[role=dialog], [role=menu], [role=listbox], dialog";
 const QUESTIONS = "[role=dialog], dialog";
+const TIPS = "[role=tooltip]";
 const MAIN = ".bg-fg";
 const BUSY = "[aria-busy=true]";
 const UNREAD = "script, style, template, noscript";
@@ -326,7 +327,12 @@ const isCovered = (element: Element) => {
   const { x, y } = middleOf(element);
   const over = document.elementFromPoint(x, y);
 
-  return over !== null && !element.contains(over) && !over.contains(element);
+  return (
+    over !== null &&
+    over.closest(TIPS) === null &&
+    !element.contains(over) &&
+    !over.contains(element)
+  );
 };
 
 const isCoveredInView = (element: Element) => {
@@ -354,12 +360,29 @@ const covered = () =>
       )
     : [];
 
+const seenWhole = new WeakMap<Element, string>();
+
+const viewOf = () =>
+  [window.scrollY, window.innerWidth, window.innerHeight].join(" ");
+
 const offScreen = () =>
   [...document.querySelectorAll(QUESTIONS)].flatMap((element) => {
-    const { bottom, top } = element.getBoundingClientRect();
-    const isAll = top >= -1 && bottom <= window.innerHeight + 1;
+    const { bottom, height, top } = element.getBoundingClientRect();
 
-    return isAll || !isShown(element)
+    if (!isShown(element)) {
+      return [];
+    }
+
+    if (top >= -1 && bottom <= window.innerHeight + 1) {
+      seenWhole.set(element, viewOf());
+
+      return [];
+    }
+
+    const before = seenWhole.get(element);
+    const isLeftBehind = before !== undefined && before !== viewOf();
+
+    return isLeftBehind && height <= window.innerHeight
       ? []
       : [`off the screen: ${aboutOf(element)}`];
   });
