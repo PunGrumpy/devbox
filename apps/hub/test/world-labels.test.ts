@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { OWN_CHOICES } from "@/lib/factory-look";
 import { labelsIn } from "@/world/engine/labels";
-import type { Point, Tag } from "@/world/engine/labels";
+import type { Ground, Point, Tag } from "@/world/engine/labels";
 import { createRun } from "@/world/engine/run";
 import { sceneOf } from "@/world/scene";
 
@@ -104,20 +104,73 @@ test("no label lies on the line of another", () => {
   expect(crossed).toEqual([]);
 });
 
-test("no label covers the dot of another, however close the two places are", () => {
-  const covered = Array.from({ length: 400 }, (_, at) => {
-    const near = { x: 400 + (at % 20) * 7, y: 300 + Math.floor(at / 20) * 8 };
-    const far = { x: 470, y: 380 };
-    const tags = [tagAt("merged", far), tagAt("edge-1", near)];
-    const stood = labelsIn(tags, { outline: FLOOR, room: ROOM, weights: [] });
-    const { dx, dy } = stood.get("edge-1") ?? { dx: 0, dy: 0 };
-    const x = near.x + dx - 65;
-    const y = near.y + dy;
+const NARROW = {
+  outline: FLOOR.map(({ x, y }) => ({ x: x - 400, y: y - 100 })),
+  room: { h: 384, w: 320, x: 8, y: 8 },
+  weights: [],
+} satisfies Ground;
 
-    return far.x > x && far.x < x + 130 && far.y > y && far.y < y + 28;
-  }).filter(Boolean);
+const pairs = Array.from({ length: 400 }, (_, step) => [
+  { x: 135, y: 140 },
+  { x: 120 + (step % 20) * 7, y: 120 + Math.floor(step / 20) * 8 },
+]);
+
+const standOf = (places: readonly Point[]) => {
+  const stood = labelsIn(
+    places.map((at, id) => tagAt(`${id}`, at)),
+    NARROW
+  );
+
+  return places.map((at, id) => {
+    const { dx, dy } = stood.get(`${id}`) ?? { dx: 0, dy: -28 };
+    const x = at.x + dx - 65;
+    const y = at.y + dy;
+
+    return {
+      at,
+      from: { x: Math.min(x + 118, Math.max(x + 12, at.x)), y: y + 28 },
+      x,
+      y,
+    };
+  });
+};
+
+test("no label comes near the dot of another, however close the two places are", () => {
+  const covered = pairs.filter((places) =>
+    standOf(places).some(({ x, y }, id, all) =>
+      all.some(
+        ({ at }, other) =>
+          other !== id &&
+          at.x > x - 5 &&
+          at.x < x + 135 &&
+          at.y > y - 5 &&
+          at.y < y + 33
+      )
+    )
+  );
 
   expect(covered).toEqual([]);
+});
+
+const sideOf = (one: Point, two: Point, at: Point) =>
+  Math.sign(
+    (two.x - one.x) * (at.y - one.y) - (two.y - one.y) * (at.x - one.x)
+  );
+
+test("the lines of two labels do not meet", () => {
+  const met = pairs.filter((places) => {
+    const [one, two] = standOf(places);
+
+    return (
+      one !== undefined &&
+      two !== undefined &&
+      sideOf(one.from, one.at, two.from) * sideOf(one.from, one.at, two.at) <
+        0 &&
+      sideOf(two.from, two.at, one.from) * sideOf(two.from, two.at, one.at) < 0
+    );
+  });
+
+  expect(met).toEqual([]);
 });
 
 const svg = (name: string) =>

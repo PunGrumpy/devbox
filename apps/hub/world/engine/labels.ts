@@ -68,6 +68,7 @@ const SIDES = [0, -0.3, 0.3, -0.62, 0.62, -1, 1, -1.5, 1.5];
 const ALONG = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95];
 const TOUCHED = [0, 0.5, 1];
 const CORNER = 4;
+const DOT = 6;
 const NEAR_BY = 52;
 const EDGE = 12;
 const UPRIGHT = 0.5;
@@ -212,18 +213,32 @@ interface Put {
 }
 
 const isCrossed = (area: Area, from: Point, to: Point) =>
-  [...ALONG, 1].some((part) =>
+  overlap(area, { h: 0, w: 0, ...to }, DOT) > 0 ||
+  ALONG.some((part) =>
     isOver(area, mixed(from.x, to.x, part), mixed(from.y, to.y, part))
   );
+
+const turn = (one: Point, two: Point, three: Point) =>
+  Math.sign(
+    (two.x - one.x) * (three.y - one.y) - (two.y - one.y) * (three.x - one.x)
+  );
+
+const doMeet = (from: Point, to: Point, start: Point, end: Point) =>
+  turn(from, to, start) * turn(from, to, end) < 0 &&
+  turn(start, end, from) * turn(start, end, to) < 0;
 
 const crossings = (area: Area, perch: Perch, others: readonly Put[]) => {
   const own = lineFrom(area, perch);
 
-  return others.filter(
-    (other) =>
+  return others.filter((other) => {
+    const line = lineFrom(other.area, other.perch);
+
+    return (
       isCrossed(other.area, own, perch) ||
-      isCrossed(area, lineFrom(other.area, other.perch), other.perch)
-  ).length;
+      isCrossed(area, line, other.perch) ||
+      doMeet(own, perch, line, other.perch)
+    );
+  }).length;
 };
 
 const placed = (
