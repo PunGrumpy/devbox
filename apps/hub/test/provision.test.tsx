@@ -4,6 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { helpPart } from "@/components/help-part";
 import { NewMachine } from "@/components/new-machine";
 import { hubProblem } from "@/lib/blueprint";
 import type { Machine } from "@/lib/machines";
@@ -43,6 +44,9 @@ GlobalRegistrator.register({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
+
+// WARNING: a busy machine reads a late file slower than a test waits.
+await helpPart.ask();
 
 const after = (...events: readonly ProvisionEvent[]) => {
   let state = START;

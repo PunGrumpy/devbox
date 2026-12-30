@@ -10,6 +10,9 @@ import { machine } from "./support/machine";
 import { backedUp, bare, hoursAgo, memoryHub } from "./support/memory-hub";
 import { settle, step } from "./support/step";
 
+// WARNING: a busy machine reads a late file slower than a test waits.
+await import("@/components/add-dialog");
+
 const hub = memoryHub();
 const { show } = livePage(1440, 900, hub.answers);
 

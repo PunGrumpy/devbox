@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { helpPart } from "@/components/help-part";
 import { LoginGate, SignIn } from "@/components/login";
 
 import { settle, settledStep } from "./support/step";
@@ -28,6 +29,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import("react-dom/client");
 const { unwrittenStore } = await import("@/lib/unwritten");
+
+// WARNING: a busy machine reads a late file slower than a test waits.
+await helpPart.ask();
 
 afterAll(async () => {
   await GlobalRegistrator.unregister();
