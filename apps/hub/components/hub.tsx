@@ -807,7 +807,7 @@ export const HubPage = ({
       id={CONTENT}
       tabIndex={-1}
     >
-      <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 max-side:bg-page max-side:sticky max-side:top-0 max-side:z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
+      <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 bg-page side:group-has-[.page-top]/page:static sticky top-0 z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12 group-has-data-stuck/page:static">
         <SideOpener {...nav} />
         <Crumb
           fleet={{ machines, marks, projects: projects.projects }}

@@ -14,10 +14,10 @@ import {
   Retry,
   RowName,
   TEXT_LINK,
-  Toolbar,
   ToolSearch,
   ListRows,
   WidestRows,
+  ListBar,
 } from "@/components/list";
 import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
@@ -37,6 +37,7 @@ import {
 } from "@/lib/databases";
 import type { FleetDatabase } from "@/lib/databases";
 import { useFilled } from "@/lib/filled";
+import { foundWords } from "@/lib/found-words";
 import { useKeptWords } from "@/lib/kept";
 import { ago, machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -202,13 +203,13 @@ const DatabaseList = ({ machines, now }: ListProps) => {
 
   return (
     <>
-      <Toolbar>
+      <ListBar said={foundWords(found, databases, "database")}>
         <ToolSearch
           label="Search databases"
           onChange={setQuery}
           value={query}
         />
-      </Toolbar>
+      </ListBar>
       {found.length === 0 ? (
         <NoneShown
           onClear={() => {

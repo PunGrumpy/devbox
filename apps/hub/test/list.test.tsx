@@ -5,9 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   FlushHead,
   FlushTable,
+  ListBar,
   NoneShown,
   TabRow,
-  Toolbar,
   ToolSearch,
 } from "@/components/list";
 import type { Tab } from "@/components/list";
@@ -98,11 +98,11 @@ describe("a tab row", () => {
   });
 });
 
-describe("a list page's toolbar and table", () => {
+describe("a list page's bar and table", () => {
   test("names its search and its table by their words", () => {
     const html = renderToStaticMarkup(
       <>
-        <Toolbar end="Live">
+        <ListBar said="9 machines">
           <ToolSearch
             label="Search machines"
             onChange={() => {
@@ -110,13 +110,16 @@ describe("a list page's toolbar and table", () => {
             }}
             value=""
           />
-        </Toolbar>
+        </ListBar>
         <FlushTable label="Machines">
           <FlushHead heads={["CPU"]} />
         </FlushTable>
       </>
     );
 
+    expect(elementsOf(html, "p").map(({ text }) => text)).toEqual([
+      "9 machines",
+    ]);
     expect(elementsOf(html, "label").map(({ text }) => text)).toEqual([
       "Search machines",
     ]);

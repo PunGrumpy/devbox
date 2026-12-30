@@ -184,11 +184,11 @@ export const TAB_RULE =
 
 /** The line of tabs in it, which scrolls sideways where they do not fit. */
 export const TAB_LINE =
-  "side:px-3 relative flex h-12 [scrollbar-width:none] items-center gap-1 overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-10px),transparent)] px-1";
+  "tab-line side:px-3 relative flex h-12 [scrollbar-width:none] items-center gap-1 overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,transparent,black_10px,black_calc(100%-10px),transparent)] px-1";
 
 /** One tab's pill. */
 export const TAB_PILL =
-  "relative inline-flex h-8 items-center gap-2 rounded-full px-3";
+  "tab-pill relative inline-flex h-8 items-center gap-2 rounded-full px-3";
 
 /** Keeps the tab called `current` in view in a `TAB_LINE`, by its `data-tab`. */
 export const useVisibleTab = (current: string) => {
@@ -301,23 +301,31 @@ export const TabRow = ({
   );
 };
 
-interface ToolbarProps extends PropsWithChildren {
-  /** What sits at the right end, such as when the list last changed. */
-  end?: ReactNode;
+interface ListBarProps extends PropsWithChildren {
+  /** What the list holds, such as `12 domains`, where it has no tabs to say it. */
+  said?: string;
+  /** The tabs that filter the list. */
+  tabs?: Pick<TabRowProps, "current" | "label" | "tabs">;
 }
 
 /**
- * The 56 px row under a `TabRow`, its 32 px controls 12 px clear of the rows on either side: a
- * `ToolSearch`, then a `SortMenu`, and `end` at the right.
+ * The one bar over a list, under the page's own, where both stay while the list scrolls: what shows
+ * at the left, and at the right the tools, a `ToolSearch`, then a `SortMenu`, then the page's button.
  */
-export const Toolbar = ({ children, end }: ToolbarProps) => (
-  <div className="-my-1 flex min-h-8 flex-wrap items-center gap-2">
-    {children}
-    {end === undefined ? null : (
-      <div className="text-muted ml-auto flex shrink-0 items-center gap-2 text-sm">
-        {end}
+export const ListBar = ({ children, said, tabs }: ListBarProps) => (
+  <div className="list-bar bg-page border-line side:pr-2 -mx-(--page-x) flex items-center gap-2 border-b pr-1">
+    {tabs === undefined ? (
+      <p className="text-muted min-w-0 flex-1 truncate pl-(--page-x) text-sm tabular-nums">
+        {said}
+      </p>
+    ) : (
+      <div className="min-w-0 flex-1 [--page-x:0rem]">
+        <TabRow bare {...tabs} />
       </div>
     )}
+    <div className="list-tools flex shrink-0 items-center gap-1">
+      {children}
+    </div>
   </div>
 );
 
@@ -330,7 +338,11 @@ interface ToolSearchProps {
   value: string;
 }
 
-/** A toolbar's search field, 260 by 32 and narrower where the row has less, with Rex's search glyph. Enter in it sends no form. */
+/**
+ * A search field, 260 by 32 and narrower where the row has less, with Rex's search glyph. In a
+ * `ListBar` it is the glyph alone until a person goes to it or it holds words. Enter in it sends no
+ * form.
+ */
 export const ToolSearch = ({
   label,
   onChange,
@@ -340,7 +352,7 @@ export const ToolSearch = ({
   const id = useId();
 
   return (
-    <div className="relative max-w-65 min-w-0 flex-[1_1_9rem]">
+    <div className="tool-search relative max-w-65 min-w-0 flex-[1_1_9rem]">
       <label
         className="absolute inset-0 pointer-coarse:-inset-y-2"
         htmlFor={id}
@@ -351,7 +363,7 @@ export const ToolSearch = ({
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"
-        className="edge placeholder:text-muted relative h-8 w-full rounded-full pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--surface)]"
+        className="tool-field edge placeholder:text-muted relative h-8 w-full rounded-full pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--surface)]"
         data-tool-search
         id={id}
         onChange={(event) => {
@@ -373,7 +385,7 @@ export const ToolSearch = ({
   );
 };
 
-const TOOL_BUTTON = `shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+const TOOL_BUTTON = `tool-button shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 type Direction = "ascending" | "descending";
 
@@ -396,8 +408,8 @@ const RADIO =
   "grid-cols-[minmax(0,1fr)_0.875rem] data-checked:text-fg text-muted";
 
 /**
- * A toolbar's Sort button, which names the sort the list has, as ServerOS's does, and opens a menu
- * of every sort, then the direction. A new sort opens on its own first direction.
+ * A `ListBar`'s Sort button, its glyph alone, which opens a menu of every sort, then the direction.
+ * A screen reader hears the sort the list has. A new sort opens on its own first direction.
  * It closes on a choice, so the next press lands where it is made.
  */
 export const SortMenu = <Key extends string>({
@@ -415,10 +427,10 @@ export const SortMenu = <Key extends string>({
       <MenuTrigger className={TOOL_BUTTON}>
         <Solid className="text-muted size-4 shrink-0" name="sort" />
         <span className="sr-only">{`${label} `}</span>
-        {chosen?.label}
+        <span className="tool-word">{chosen?.label}</span>
       </MenuTrigger>
       <MenuContent
-        align="start"
+        align="end"
         className={`${POPUP} outline-none`}
         sideOffset={4}
       >
@@ -550,7 +562,7 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
 
   return (
     <div
-      className="scroll-fade-x border-line @container relative -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t"
+      className="flush-box scroll-fade-x border-line @container relative isolate -mx-(--page-x) overflow-x-auto overscroll-x-contain border-t"
       onFocus={({ currentTarget, target }) => {
         if (target.matches(":focus-visible")) {
           bringClear(currentTarget, target);

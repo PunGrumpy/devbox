@@ -271,7 +271,7 @@ const Side = (props: SideProps) => {
 
   return (
     <form
-      className={`${PANEL} flex flex-col gap-4 p-4 @3xl:sticky @3xl:top-4`}
+      className={`${PANEL} flex flex-col gap-4 p-4 @3xl:sticky @3xl:top-[calc(var(--bar)+1rem)]`}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
