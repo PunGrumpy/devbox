@@ -305,7 +305,7 @@ export const Crumb = ({ fleet = NO_FLEET, route, viewing }: CrumbProps) => {
             className={`${STEP_LINK} relative flex items-center gap-2 after:absolute after:-inset-1 pointer-coarse:after:-inset-4`}
             href={hrefOf({ kind: "overview" })}
           >
-            <HubLogo className="size-4" />
+            <HubLogo className="-ml-px size-4" />
             <span className="max-side:sr-only">devbox</span>
           </PageLink>
         </li>
@@ -426,7 +426,7 @@ interface StillSignedInProps {
 
 const StillSignedIn = ({ known, notice, onAgain }: StillSignedInProps) => (
   <div
-    className="edge rounded-panel side:mx-6 side:mt-6 side:scroll-mt-6 mx-4 mt-4 flex scroll-mt-18 flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]"
+    className="edge rounded-panel side:mt-6 side:scroll-mt-6 mx-(--page-x) mt-4 flex scroll-mt-18 flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-3 pl-4 text-sm [--fill:var(--hover)]"
     ref={notice}
     role="alert"
   >
@@ -888,7 +888,7 @@ export const HubPage = ({
       id={CONTENT}
       tabIndex={-1}
     >
-      <div className="border-line side:h-11 side:pr-2 side:pl-4 pointer-fine:side:group-data-[side=folded]/shell:pl-2 bg-page sticky top-0 z-20 flex h-14 items-center gap-2 border-b pr-4 pl-12">
+      <div className="border-line side:h-11 side:pl-(--page-x) bg-page sticky top-0 z-20 flex h-14 items-center gap-2 border-b pr-(--page-x) pl-12">
         <SideOpener {...nav} />
         <Crumb fleet={fleet} route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -908,7 +908,7 @@ export const HubPage = ({
           onAgain={leave}
         />
       ) : null}
-      <div className="side:[--page-x:1.5rem] side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-x:1rem] [--page-y:1rem]">
+      <div className="side:[--page-y:1.5rem] side:pb-8 flex w-full flex-col gap-4 px-(--page-x) pt-(--page-y) pb-4 [--page-y:1rem]">
         <UnwrittenSecrets />
         {strays.length === 0 ? null : <Strays tunnels={strays} />}
         <PlacesContext value={around}>{content}</PlacesContext>

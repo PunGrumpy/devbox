@@ -155,7 +155,7 @@ const Card = ({
           }}
         />
       </div>
-      <footer className="border-line flex min-h-13 items-center justify-between gap-2 border-t px-2 py-2">
+      <footer className="border-line flex min-h-13 items-center justify-between gap-2 border-t px-1 py-2">
         <button
           aria-disabled={isHeld || !hasNext}
           aria-label={`Skip ${calledOf(thing)} on ${machine.name}`}

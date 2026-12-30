@@ -66,7 +66,7 @@ const Steps = ({ siblings }: { siblings: readonly Sibling[] }) => {
   const beside = besideOf(siblings);
 
   return beside === null ? null : (
-    <div className="ml-auto flex shrink-0 items-center">
+    <div className="-mr-3 ml-auto flex shrink-0 items-center pointer-coarse:-mr-4">
       <span className="text-muted mr-2 text-xs tabular-nums">
         {`${beside.nth} / ${siblings.length}`}
       </span>
@@ -105,7 +105,7 @@ export const PlaceTop = ({
 
   return (
     <div
-      className="page-top side:sticky side:top-11 side:z-20 side:bg-page side:-mx-6 max-side:contents"
+      className="page-top side:sticky side:top-11 side:z-20 side:bg-page side:-mx-(--page-x) max-side:contents"
       ref={top}
     >
       {around === null ? null : (
@@ -128,7 +128,7 @@ export const PlaceTop = ({
           </div>
         </div>
       )}
-      <div className="side:h-11 side:pr-2 side:pl-6 side:border-line side:border-b max-side:flex-wrap flex items-center gap-x-3 gap-y-1 text-sm">
+      <div className="side:h-11 side:px-(--page-x) side:border-line side:border-b max-side:flex-wrap flex items-center gap-x-3 gap-y-1 text-sm">
         <div className="side:shrink-0 [&>.text-muted:only-child]:text-fg flex min-w-0 items-center gap-2 whitespace-nowrap">
           {state}
         </div>
