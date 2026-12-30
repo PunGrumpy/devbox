@@ -131,6 +131,9 @@ export const SMALL_PRIMARY = `bg-fg text-xs text-page font-button inline-block h
 /** The one of a dense row's buttons to press last, in words alone. */
 export const SMALL_QUIET = `text-xs text-muted hover:text-fg font-button h-7 shrink-0 cursor-pointer rounded-full px-3 whitespace-nowrap disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,opacity] duration-(--speed-quick) ${TAP}`;
 
+/** The same at the end of a row, with its words on the row's edge. */
+export const SMALL_QUIET_END = `${SMALL_QUIET} -mr-3 [&>.busy-label]:justify-items-end`;
+
 /** A `SMALL_ACTION` that leads to where the act is done. */
 export const SMALL_ACTION_LINK = `${SMALL_ACTION} inline-flex items-center`;
 

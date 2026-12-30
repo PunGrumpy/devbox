@@ -19,7 +19,7 @@ import {
   Section,
   SMALL_ACTION,
   SMALL_PRIMARY,
-  SMALL_QUIET,
+  SMALL_QUIET_END,
   UNDERLINED_LINK,
 } from "@/components/frame";
 import { Help } from "@/components/help";
@@ -564,7 +564,7 @@ const RemovePlace = ({
         aria-busy={sending}
         aria-expanded={phase === "asking"}
         aria-label={`Remove ${place.name}`}
-        className={`${SMALL_QUIET} -mr-3 ml-auto [&>.busy-label]:justify-items-end`}
+        className={`${SMALL_QUIET_END} ml-auto`}
         disabled={sending}
         onClick={() => {
           setPhase((was) => (was === "idle" ? "asking" : "idle"));

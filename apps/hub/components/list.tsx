@@ -805,7 +805,7 @@ export const MenuCell = ({ children }: PropsWithChildren) => (
   <td
     className={`${PINNED} group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
   >
-    <span className="flex w-[1.8rem] justify-end">{children}</span>
+    <span className="ml-auto flex w-[1.8rem] justify-end">{children}</span>
   </td>
 );
 
