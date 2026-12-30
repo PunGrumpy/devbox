@@ -263,6 +263,9 @@ const openTabs = (context: BrowserContext, stage: Stage) => {
       });
     }
 
+    await current().page.evaluate(() => {
+      bot.onDeed();
+    });
     at = 1 - at;
     await current().page.bringToFront();
 
