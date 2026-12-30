@@ -1,6 +1,5 @@
-import { IconTile } from "@/components/brand";
 import { Card, EmptyCard, Frame, PANEL, Section } from "@/components/frame";
-import { Logo } from "@/components/logo";
+import { FOLD_LINE, FOLD_ROW } from "@/components/has-parts";
 import { SettingWords } from "@/components/setting";
 import { AccountWords } from "@/components/skeleton-factory";
 import {
@@ -16,7 +15,6 @@ import { FilterRow, FrameTable, TabSection } from "@/components/tab-parts";
 import { USER_COLUMNS, USER_ROW } from "@/components/users";
 import { PROCESS_COLUMNS, PROCESS_HIDES } from "@/lib/host";
 import { READINGS } from "@/lib/readings";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import { MACHINE_TABS, TAB_LABEL } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
 import { SERVICE_HIDES } from "@/lib/services";
@@ -123,38 +121,30 @@ const Logs = ({ unit }: { unit: string | undefined }) => (
 
 const ACCOUNTS = 4;
 
-const TILES = [
-  ["Agents", AGENTS],
-  ["Apps", APPS],
-  ["Tools", TOOLS],
+const HAS_ROWS = [
+  ["Agents", 24],
+  ["Apps", 30],
+  ["Tools", 27],
+  ["Skills", 44],
 ] as const;
 
-const Installed = () => (
+const Installed = ({ machine }: { machine: string }) => (
   <>
     <AccountWords count={ACCOUNTS} />
-    {TILES.map(([title, items]) => (
-      <Frame key={title} title={title}>
-        <div className="edge rounded-panel min-w-0 p-2">
-          <div className="grid grid-cols-1 gap-1 @2xl:grid-cols-2 @5xl:grid-cols-3">
-            {items.map(({ id, name }) => (
-              <span
-                className="text-muted flex min-h-12 items-center gap-3 px-3 py-2 text-sm"
-                key={id}
-              >
-                <IconTile>
-                  <Logo id={id} name={name} size={20} />
-                </IconTile>
-                {name}
+    <Frame action={<span className="h-8" />} title={`What ${machine} has`}>
+      <Card className="divide-line divide-y" flush>
+        {HAS_ROWS.map(([label, letters]) => (
+          <span className={FOLD_ROW} key={label}>
+            <span className="size-3 shrink-0" />
+            <span className={FOLD_LINE}>
+              <span className="font-heading min-w-20 shrink-0">{label}</span>
+              <span className="min-w-0 flex-[1_1_16rem]">
+                <Word letters={letters} />
               </span>
-            ))}
-          </div>
-        </div>
-      </Frame>
-    ))}
-    <Frame title="Skills">
-      <div className={`${PANEL} px-4 py-2`}>
-        <Lines className="min-h-12 text-sm" />
-      </div>
+            </span>
+          </span>
+        ))}
+      </Card>
     </Frame>
   </>
 );
@@ -174,7 +164,7 @@ const NotPicked = () => (
   </div>
 );
 
-const Users = ({ user }: Pick<MachineRoute, "user">) => (
+const Users = ({ name, user }: Pick<MachineRoute, "name" | "user">) => (
   <div className="@container">
     <div className={`grid gap-6 ${USER_COLUMNS}`}>
       <div className="flex flex-col gap-px">
@@ -186,7 +176,7 @@ const Users = ({ user }: Pick<MachineRoute, "user">) => (
       </div>
       <div className="flex min-w-0 flex-col gap-6">
         {user === undefined ? (
-          <Installed />
+          <Installed machine={name} />
         ) : (
           <SettingWords names={FEW.slice(0, 2)} />
         )}
@@ -212,10 +202,11 @@ const Runs = () => (
 );
 
 const TabContent = ({
+  name,
   tab,
   unit,
   user,
-}: Pick<MachineRoute, "tab" | "unit" | "user">) => {
+}: Pick<MachineRoute, "name" | "tab" | "unit" | "user">) => {
   switch (tab) {
     case "activity": {
       return <Runs />;
@@ -262,7 +253,7 @@ const TabContent = ({
     }
 
     case "users": {
-      return <Users user={user} />;
+      return <Users name={name} user={user} />;
     }
 
     default: {
@@ -294,7 +285,7 @@ export const MachineSkeleton = ({ name, tab, unit, user }: MachineRoute) => (
       <TabWords current={tab} tabs={TABS} />
     </div>
     <div className="flex flex-col gap-6 pt-2">
-      <TabContent tab={tab} unit={unit} user={user} />
+      <TabContent name={name} tab={tab} unit={unit} user={user} />
     </div>
   </>
 );

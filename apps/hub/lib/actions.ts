@@ -414,7 +414,7 @@ const OLD_HUB = fail(
 
 const applyAccepted: ReplyHandler = (name, reply) => ({
   ...ok(
-    `${name} is setting itself up. The boxes here follow within about a minute.`
+    `${name} is setting itself up. This page follows within about a minute.`
   ),
   run: reply.run ?? null,
 });

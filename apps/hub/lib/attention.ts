@@ -3,7 +3,7 @@ import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { fullestDisk, mountNamed, storageOf } from "@/lib/disks";
 import type { MachineDisk } from "@/lib/disks";
-import { countOf, driftOf, driftSentences, isSettingUp } from "@/lib/drift";
+import { countOf, driftOf, isSettingUp, lackingWords } from "@/lib/drift";
 import {
   allowedOps,
   countWords,
@@ -396,7 +396,7 @@ const missing = (machine: Machine) => {
     {
       ...about(machine, "missing"),
       count: countOf(drift.missing),
-      detail: driftSentences(machine, drift).missing,
+      detail: lackingWords(machine, drift),
       kind: "missing",
       retry: canApply(machine, setupStart(reportOf(machine))),
     } satisfies Item,

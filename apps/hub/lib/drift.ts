@@ -1,9 +1,10 @@
 import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
+import { listed } from "@/lib/count";
 import type { Machine } from "@/lib/machines";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import type { AppId, Spec, Tick } from "@/lib/recipe";
-import { covers } from "@/lib/skills";
+import { refWords } from "@/lib/skills";
 
 type Judged = Omit<Spec, "skills">;
 
@@ -113,135 +114,76 @@ const NAMES = new Map<string, string>(
 
 const nameOf = (id: string) => NAMES.get(id) ?? id;
 
-const namesOf = (spec: Judged, skills: readonly string[] = []) =>
-  [...spec.agents, ...spec.apps, ...spec.tools, ...skills].map(nameOf);
-
-const inWords = (words: readonly string[]) =>
-  words.length < 2
-    ? words.join("")
-    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
-
-const dropped = <Id extends string>(
-  items: readonly { readonly id: Id }[],
-  had: readonly Id[],
-  ticks: readonly Id[]
-) => {
-  const has = new Set(had);
-  const ticked = new Set(ticks);
-
-  return kept(items, (id) => has.has(id) && !ticked.has(id));
-};
-
-const RULE = "Unticking something removes it from the machine.";
+const namesOf = (spec: Judged) =>
+  [...spec.agents, ...spec.apps, ...spec.tools].map(nameOf);
 
 const NODE_APPS = new Set<AppId>(["board", "agent-browser"]);
 
 const nodeLine = (users: readonly string[]) =>
   users.length === 0
     ? "Node.js comes off unless devbox's own npm runs on it."
-    : `Node.js stays, since ${inWords(users)} ${users.length === 1 ? "runs" : "run"} on it.`;
+    : `Node.js stays, since ${listed(users)} ${users.length === 1 ? "runs" : "run"} on it.`;
 
 /**
- * The line beside Apply: what sending `ticks` takes off the machine, which is everything it chose
- * that the ticks no longer name, agents, apps and tools in catalog order and then skills as refs,
- * or the rule itself while the ticks drop nothing.
- * Node.js is never among the names and gets its own sentence, since `devbox up` keeps it while a
- * ticked app runs on it, and while devbox's own npm is mise's, which the page cannot see.
+ * What the page asks before it takes one thing off a machine. Node.js stays while an app in `ticks`
+ * runs on it, and while devbox's own npm does, which the page cannot see.
  */
-export const removalSentence = (machine: Machine, ticks: Spec) => {
-  const { chosen, name } = machine;
-
-  if (chosen === null) {
-    return RULE;
-  }
-
-  const tools = dropped(TOOLS, chosen.tools, ticks.tools);
-
-  const node = tools.includes("node")
-    ? nodeLine(
-        kept(APPS, (id) => NODE_APPS.has(id) && ticks.apps.includes(id)).map(
-          nameOf
-        )
-      )
-    : null;
-
-  const names = namesOf(
-    {
-      agents: dropped(AGENTS, chosen.agents, ticks.agents),
-      apps: dropped(APPS, chosen.apps, ticks.apps),
-      tools: tools.filter((id) => id !== "node"),
-    },
-    (chosen.skills ?? []).filter((ref) => !covers(ticks.skills, ref))
-  );
-
-  if (names.length === 0) {
-    return node ?? RULE;
-  }
-
-  const removes = `Apply removes ${inWords(names)} from ${name}. ${names.length === 1 ? "Its" : "Their"} settings and data stay.`;
-
-  const sessions =
-    chosen.apps.includes("t3") && !ticks.apps.includes("t3")
-      ? `That ends every agent session on ${name}.`
-      : null;
-
-  return [removes, sessions, node].filter((part) => part !== null).join(" ");
-};
-
-const isStopped = (machine: Machine, id: string) =>
-  appsOf(machine).some((app) => app.id === id && app.state === "stopped");
-
-/** What a chip that is ticked says about a choice the machine does not have, or null when it has it. */
-export const missingNote = (machine: Machine, drift: Drift, tick: Tick) => {
+export const takeOffWords = (name: string, ticks: Spec, tick: Tick) => {
   if (tick.kind === "skills") {
-    return null;
+    return `Take ${refWords(tick.id)} off ${name}? Add can bring it back.`;
   }
 
-  const missing: readonly string[] = drift.missing[tick.kind];
+  const asked = `Take ${nameOf(tick.id)} off ${name}?`;
 
-  if (!missing.includes(tick.id)) {
-    return null;
+  if (tick.id === "node") {
+    const users = ticks.apps.flatMap((id) =>
+      NODE_APPS.has(id) ? [nameOf(id)] : []
+    );
+
+    return `${asked} ${nodeLine(users)}`;
   }
 
-  return isStopped(machine, tick.id) ? "not running" : "not installed";
+  return [
+    asked,
+    tick.id === "t3" ? `That ends every agent session on ${name}.` : null,
+    "Its settings and data stay.",
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
 };
+
+/** Whether an app is on a machine and not running, though devbox keeps it running. */
+export const isStoppedApp = (machine: Machine, id: string) =>
+  appsOf(machine).some((app) => app.id === id && app.state === "stopped");
 
 const lacking = (name: string, names: readonly string[]) =>
   names.length === 0
     ? null
-    : `${name} chose ${inWords(names)} but does not have ${names.length === 1 ? "it" : "them"}.`;
+    : `${name} chose ${listed(names)} but does not have ${names.length === 1 ? "it" : "them"}.`;
 
 const notRunning = (names: readonly string[]) =>
   names.length === 0
     ? null
-    : `${inWords(names)} ${names.length === 1 ? "is" : "are"} installed but not running.`;
+    : `${listed(names)} ${names.length === 1 ? "is" : "are"} installed but not running.`;
 
 /**
- * The sentences under the chips: what the machine chose and does not have, apart from the apps it
- * has that are not running, and the quiet line for what it no longer chose and still has.
+ * What a machine chose and does not have, in a sentence, and then the apps it has that are not
+ * running. Null where it lacks nothing.
  */
-export const driftSentences = (machine: Machine, drift: Drift) => {
+export const lackingWords = (machine: Machine, { missing }: Drift) => {
   const stopped = new Set(
-    drift.missing.apps.filter((id) => isStopped(machine, id))
+    missing.apps.filter((id) => isStoppedApp(machine, id))
   );
 
   const absent = namesOf({
-    ...drift.missing,
-    apps: drift.missing.apps.filter((id) => !stopped.has(id)),
+    ...missing,
+    apps: missing.apps.filter((id) => !stopped.has(id)),
   });
 
-  const missing = [
+  const said = [
     lacking(machine.name, absent),
     notRunning([...stopped].map(nameOf)),
   ].filter((sentence) => sentence !== null);
 
-  const extra = namesOf(drift.extra);
-
-  return {
-    extra:
-      extra.length === 0
-        ? null
-        : `Still installed, no longer chosen: ${extra.join(", ")}.`,
-    missing: missing.length === 0 ? null : missing.join(" "),
-  };
+  return said.length === 0 ? null : said.join(" ");
 };

@@ -59,11 +59,12 @@ export interface SetupState {
   readonly message: { readonly ok: boolean; readonly text: string } | null;
   /** What the machine reported last, so a new report is noticed once. */
   readonly seen: Report;
-  /** The skills the machine had chosen when the section opened, whose rows Skills shows first. */
-  readonly started: Spec["skills"];
+  /** What the machine had chosen when the change that is on its way was sent. */
+  readonly before: Spec | null;
 }
 
 export type SetupEvent =
+  | { readonly type: "dropped" }
   | { readonly type: "tick"; readonly tick: Tick }
   | { readonly type: "sending"; readonly runs: readonly Run[] | null }
   | {
@@ -75,33 +76,39 @@ export type SetupEvent =
     }
   | ({ readonly type: "reported" } & Report);
 
+const WORKING = new Set<Request["phase"]>(["sending", "sent", "running"]);
+
+/** Whether a change is on its way, from the press that sends it until the run it starts ends. */
+export const isWorking = ({ request }: Pick<SetupState, "request">) =>
+  WORKING.has(request.phase);
+
 const IDLE = { phase: "idle" } satisfies Request;
 
 export const setupStart = ({ chosen, runs }: Report) =>
   ({
+    before: null,
     edited: null,
     message: null,
     request: IDLE,
     seen: { chosen, runs },
-    started: chosen?.skills ?? [],
   }) satisfies SetupState;
 
 /**
  * Whether the hub finds T3 Code on a machine whose spoke leaves it out of the apps it chose: a
- * devbox from before T3 Code was one of the apps. That devbox refuses `t3` in an apply, so Setup
- * shows T3 Code ticked, lets no one untick it, and sends the ticks without it.
+ * devbox from before T3 Code was one of the apps. That devbox refuses `t3` in an apply, so the
+ * page shows T3 Code, lets no one take it off, and sends the ticks without it.
  */
 export const isT3Locked = ({ chosen, t3 }: Machine) =>
   chosen !== null && !chosen.apps.includes("t3") && t3 !== null;
 
-/** The ticks the chips show: `ticks`, with T3 Code ticked where it is locked. */
+/** What a page shows as chosen: `ticks`, with T3 Code ticked where it is locked. */
 export const shownTicks = (machine: Machine, ticks: Spec) => {
   const apps: readonly AppId[] = ["t3", ...ticks.apps];
 
   return isT3Locked(machine) ? { ...ticks, apps } : ticks;
 };
 
-/** Whether a chip can be toggled on this machine. */
+/** Whether nothing here can take a thing off this machine. */
 export const isLockedTick = (machine: Machine, { id }: Tick) =>
   id === "t3" && isT3Locked(machine);
 
@@ -119,6 +126,12 @@ const runsKey = (runs: readonly Run[] | null) =>
 export const isNewReport = (state: SetupState, report: Report) =>
   !sameOrBothNull(state.seen.chosen, report.chosen) ||
   runsKey(state.seen.runs) !== runsKey(report.runs);
+
+/** Whether the page holds a change that the machine did not take, and that nothing carries there now. */
+export const isUnsent = (state: SetupState) =>
+  !isWorking(state) &&
+  state.edited !== null &&
+  !sameOrBothNull(state.edited, state.seen.chosen);
 
 const newestId = (runs: readonly Run[] | null) =>
   runs
@@ -215,9 +228,14 @@ export const setupReducer: (
         : { ...state, edited: toggled(ticks, event.tick), message: null };
     }
 
+    case "dropped": {
+      return { ...state, edited: null, message: null, request: IDLE };
+    }
+
     case "sending": {
       return {
         ...state,
+        before: isWorking(state) ? state.before : state.seen.chosen,
         message: null,
         request: { after: newestId(event.runs), phase: "sending" },
       };
@@ -266,7 +284,7 @@ const stillSettingUp = (machine: Machine) =>
       }
     : null;
 
-/** The line under Apply: what is being sent, how the machine's run of it goes, or the hub's answer. */
+/** The line under what a machine has: what is being sent, how the machine's run of it goes, or the hub's answer. */
 export const setupStatus = (
   machine: Machine,
   { message, request }: SetupState
@@ -301,21 +319,19 @@ export const setupStatus = (
   }
 };
 
-const WORKING = new Set<Request["phase"]>(["sending", "sent", "running"]);
-
 /**
  * What the machine chose and does not have, or null while that is unknown or the machine is known
  * to be working on it: from the click on Apply until its run ends, and while its newest run goes.
  */
 export const shownDrift = (machine: Machine, { request }: SetupState) =>
-  WORKING.has(request.phase) || isSettingUp(machine) ? null : driftOf(machine);
+  isWorking({ request }) || isSettingUp(machine) ? null : driftOf(machine);
 
 /**
  * What the Users tab marks, so another tab shows it too: a change on its way from the click on
  * Apply until its run ends, or the last one failed, whether the hub refused it or the run did.
  */
 export const applyMark = ({ message, request }: SetupState) => {
-  if (WORKING.has(request.phase)) {
+  if (isWorking({ request })) {
     return "applying";
   }
 
@@ -371,19 +387,4 @@ export const canApply = (machine: Machine, state: SetupState) => {
       return request satisfies never;
     }
   }
-};
-
-/**
- * What Apply says it does: send the ticks, or send what the machine already chose once more.
- * While the hub is asked, the button says `HUB_ACTIONS.apply.busyLabel` instead.
- */
-export const applyLabel = (machine: Machine, state: SetupState) => {
-  const chosen = chosenSpec(machine);
-  const ticks = ticksOf(state, chosen);
-
-  const resends = ticks !== null && chosen !== null && sameSpec(ticks, chosen);
-
-  return resends && canApply(machine, state)
-    ? "Try again"
-    : HUB_ACTIONS.apply.label;
 };

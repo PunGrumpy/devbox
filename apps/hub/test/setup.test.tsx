@@ -1,13 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { renderToStaticMarkup } from "react-dom/server";
-
-import { SetupSection, useApply } from "@/components/setup";
-import { removalSentence } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import {
-  applyLabel,
   applyRequestOf,
   canApply,
   chosenSpec,
@@ -20,10 +15,8 @@ import {
 } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 import { refsOf } from "@/lib/skills";
-import type { SkillRef } from "@/lib/skills";
 
 import { machine as machineNamed } from "./support/machine";
-import { textOf } from "./support/markup";
 import { refOf } from "./support/skills";
 
 type Chosen = NonNullable<Machine["chosen"]> & Spec;
@@ -62,7 +55,7 @@ const ADD_HERDR: SetupEvent = {
 const WANTS: Chosen = { ...HAS, apps: ["herdr"] };
 
 const TAKEN =
-  "edge-7 is setting itself up. The boxes here follow within about a minute.";
+  "edge-7 is setting itself up. This page follows within about a minute.";
 
 describe("the Users tab's state", () => {
   test("starts from what the machine has, and a tick changes only the page", () => {
@@ -152,185 +145,6 @@ describe("canApply", () => {
   });
 });
 
-const TICK_PATH = "M2 6.4l2.6 2.6L10 3.4";
-
-const NO_SKILLS: readonly SkillRef[] = [];
-const HUB = { key: "k".repeat(43), url: "https://hub.example.com" };
-
-const Section = ({ fleet, m }: { fleet: readonly SkillRef[]; m: Machine }) => (
-  <SetupSection
-    fleet={fleet}
-    hub={HUB}
-    hubKey="-pub-key-123"
-    machine={m}
-    setup={useApply(m)}
-  />
-);
-
-const render = (m: Machine, fleet = NO_SKILLS) =>
-  renderToStaticMarkup(<Section fleet={fleet} m={m} />);
-
-describe("SetupSection", () => {
-  test("ticks what the machine has, one button per chip, and Apply off until something changes", () => {
-    const html = render(machine());
-
-    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
-    expect(html.match(/aria-pressed="false"/gu)?.length).toBe(21);
-    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*type="submit"/u);
-    expect(html).toContain("Unticking something removes it from the machine.");
-  });
-
-  test("draws a check on each chosen chip and nothing on the others, as Rex's pickers do", () => {
-    const chips = [
-      ...render(machine()).matchAll(
-        /<button aria-pressed="(?<pressed>true|false)"(?:(?!<\/button>)[^])*<\/button>/gu
-      ),
-    ].map((chip) => `${chip.groups?.pressed} ${chip[0].includes(TICK_PATH)}`);
-
-    expect(chips.filter((chip) => chip === "true true")).toHaveLength(3);
-    expect(chips.filter((chip) => chip === "false false")).toHaveLength(21);
-  });
-
-  test("T3 Code is the first app, ticked where the machine chose it, and can be unticked", () => {
-    const html = render(machine({ chosen: { ...HAS, apps: ["t3"] } }));
-    const apps = html.slice(html.indexOf(">Apps<"));
-
-    const first = /<button[^>]*>(?:(?!<\/button>)[^])*<\/button>/u.exec(
-      apps
-    )?.[0];
-
-    expect(first).toContain('aria-pressed="true"');
-    expect(first).toContain("T3 Code");
-    expect(first).not.toContain('disabled=""');
-
-    const state = after([{ tick: { id: "t3", kind: "apps" }, type: "tick" }], {
-      ...HAS,
-      apps: ["t3"],
-    });
-
-    expect(ticksOf(state, null)?.apps).toEqual([]);
-  });
-
-  test("on a spoke too old to know T3 Code as an app, T3 Code shows ticked and locked, and Apply sends no t3", () => {
-    const old = machine({
-      t3: {
-        environmentId: "env-1",
-        label: "edge-7",
-        latencyMs: 12,
-        link: null,
-        url: null,
-        version: "0.9.4",
-      },
-    });
-
-    const html = render(old);
-
-    const chip =
-      /<button aria-pressed="true"[^>]*disabled=""[^>]*>(?:(?!<\/button>)[^])*T3 Code(?:(?!<\/button>)[^])*<\/button>/u.exec(
-        html
-      )?.[0];
-
-    expect(chip).toContain("update devbox first");
-    expect(textOf(html)).toContain(
-      "edge-7 runs a devbox from before T3 Code was one of its apps. Run devbox update on edge-7, then T3 Code can be unticked here."
-    );
-
-    const state = after([ADD_HERDR]);
-
-    expect(ticksOf(state, chosenSpec(old))?.apps).toEqual(["herdr"]);
-    expect(canApply(old, state)).toBe(true);
-  });
-
-  test("a machine on an older devbox gets a sentence to update it, and no form", () => {
-    const html = render(machine({ chosen: null }));
-
-    expect(textOf(html)).toContain(
-      "edge-7 runs an older devbox. Run devbox update on edge-7, then its users, and what is installed for them, show here."
-    );
-    expect(html).not.toContain("--trust");
-    expect(html).not.toContain("aria-pressed");
-    expect(html).not.toContain("<form");
-  });
-
-  test("a machine on an older devbox that does not trust the hub also says how to trust it", () => {
-    const text = textOf(render(machine({ chosen: null, spoke: "untrusted" })));
-
-    expect(text).toContain("Run devbox update on edge-7, then");
-    expect(text).toContain(
-      "Run devbox up --spoke --trust=-pub-key-123 on edge-7 to update it from here."
-    );
-  });
-
-  test("a machine whose daemon has not answered gets no command, since the hub cannot tell what it lacks", () => {
-    const text = textOf(render(machine({ chosen: null, spoke: null })));
-
-    expect(text).toContain("once its daemon answers the hub.");
-    expect(text).not.toContain("Run devbox");
-  });
-
-  test("a machine that does not trust the hub says how to trust it", () => {
-    const html = render(machine({ spoke: "untrusted" }));
-
-    expect(html).toContain("does not trust this hub yet");
-    expect(html).toContain("--trust=-pub-key-123");
-  });
-
-  test("a machine devboxd carries says the enroll that makes it trust the hub, since devbox up leaves that alone there", () => {
-    const carried = machine({
-      host: {
-        disks: [],
-        ops: ["journal"],
-        ports: [],
-        processes: [],
-        receivedAt: "2026-12-09T11:00:00.000Z",
-        root: true,
-        services: [],
-        swap: { total: 0, used: 0 },
-        updates: null,
-      },
-      spoke: "untrusted",
-      workspace: { heardAt: null, missing: null, user: "dev" },
-    });
-
-    const text = textOf(render(carried));
-
-    expect(text).toContain(
-      `Run sudo devboxd enroll --hub ${HUB.url} --trust=${HUB.key} --name edge-7 --ops journal,workspace --workspace dev on edge-7 to update it from here.`
-    );
-    expect(text).not.toContain("devbox up --spoke");
-  });
-
-  test("shows the run log as soon as an accepted Apply names its run", () => {
-    let state: SetupState = setupStart({ chosen: HAS, runs: null });
-    state = setupReducer(state, { runs: null, type: "sending" });
-    state = setupReducer(state, {
-      ok: true,
-      run: "20261202T102000000Z-new000",
-      sent: WANTS,
-      text: TAKEN,
-      type: "answered",
-    });
-
-    const html = renderToStaticMarkup(
-      <SetupSection
-        fleet={NO_SKILLS}
-        hub={HUB}
-        hubKey="-pub-key-123"
-        machine={machine()}
-        setup={{
-          apply: async () => {},
-          dispatch: () => {},
-          state,
-        }}
-      />
-    );
-
-    expect(html).toContain("edge-7 is setting itself up.");
-    expect(html).toContain('aria-label="Log of the run"');
-    expect(html).toContain("Waiting for the first line…");
-  });
-});
-
 const applyRun = (fields: Partial<Run>) =>
   ({
     endedAt: null,
@@ -394,118 +208,7 @@ const TICK_GRILL_ME: SetupEvent = {
 
 const SAYS_NO_SKILLS = machine({ chosen: { ...HAS, skills: null } });
 
-const skillsOf = (html: string) => html.slice(html.indexOf(">Skills<"));
-
-const rowsOf = (html: string) =>
-  skillsOf(html)
-    .split("<li")
-    .slice(1)
-    .map((row) => textOf(`<li${row}`));
-
-const toggleOf = (html: string, name: string) =>
-  new RegExp(
-    `<button aria-pressed="(?:true|false)"[^>]*>(?:(?!</button>)[^])*>${name}<(?:(?!</button>)[^])*</button>`,
-    "u"
-  ).exec(skillsOf(html))?.[0] ?? "";
-
-describe("the skills in the Users tab", () => {
-  test("come after the tools, one row per repo, from what the machine chose and then the fleet", () => {
-    const html = render(
-      machine({
-        chosen: { ...HAS, skills: refsOf(["vercel/turborepo@turborepo"]) },
-      }),
-      [
-        refOf("acme/skills"),
-        GRILL_ME,
-        refOf("Vercel/Turborepo@turborepo"),
-        refOf("vercel/turborepo"),
-      ]
-    );
-
-    const skills = skillsOf(html);
-
-    expect(html.indexOf(">Tools<")).toBeLessThan(html.indexOf(">Skills<"));
-    const rows = rowsOf(html);
-
-    expect(
-      rows.findIndex((row) => row.startsWith("vercel/turborepo"))
-    ).toBeLessThan(rows.findIndex((row) => row.startsWith("acme/skills")));
-    expect(
-      rows.filter((row) => row.startsWith("vercel/turborepo"))
-    ).toHaveLength(1);
-    expect(skills).toContain('src="https://github.com/vercel.png?size=40"');
-    expect(skills).toContain('referrerPolicy="no-referrer"');
-    expect(skills).toContain('alt=""');
-    expect(toggleOf(html, "turborepo")).toContain('aria-pressed="true"');
-    expect(toggleOf(html, "grill-me")).toContain('aria-pressed="false"');
-    expect(skills.match(/>Every skill</gu)).toHaveLength(2);
-    expect(skills.indexOf(toggleOf(html, "Every skill"))).toBeLessThan(
-      skills.indexOf(toggleOf(html, "turborepo"))
-    );
-  });
-
-  test("while every skill in a repo is ticked, its single skills show ticked and cannot be toggled", () => {
-    const html = render(
-      machine({ chosen: { ...HAS, skills: refsOf(["acme/skills"]) } }),
-      [GRILL_ME]
-    );
-
-    expect(toggleOf(html, "grill-me")).toContain('aria-pressed="true"');
-    expect(toggleOf(html, "grill-me")).toContain('disabled=""');
-    expect(toggleOf(html, "Every skill")).not.toContain('disabled=""');
-  });
-
-  test("says how many skills are chosen, and how many of a repo's when it has several", () => {
-    const html = render(
-      machine({
-        chosen: {
-          ...HAS,
-          skills: refsOf([
-            "acme/skills@grill-me",
-            "vercel/turborepo@turborepo",
-          ]),
-        },
-      }),
-      [refOf("acme/skills@write-tests")]
-    );
-
-    const words = textOf(`<legend${skillsOf(html)}`);
-
-    expect(words).toContain("2 chosen");
-    expect(words).toContain("1 of 2 skills chosen");
-    expect(words.match(/ of \d+ skills chosen/gu)).toHaveLength(1);
-  });
-
-  test("says how many the machine has in place of how many are chosen, once it can say", () => {
-    const chosen = { ...HAS, skills: refsOf(["acme/skills@tide-tables"]) };
-
-    const skills = {
-      broken: 0,
-      count: 124,
-      repos: 9,
-      unlisted: 0,
-      unread: 0,
-      unseen: {},
-      unsourced: 78,
-    };
-
-    const older = textOf(`<h2${skillsOf(render(machine({ chosen })))}`);
-    const now = textOf(`<h2${skillsOf(render(machine({ chosen, skills })))}`);
-
-    expect(older).toContain("1 chosen");
-    expect(older).not.toContain("without a source");
-    expect(now).toContain(
-      "124 skills, 46 from 9 repos and 78 without a source."
-    );
-    expect(now).not.toContain("1 chosen");
-  });
-
-  test("with no skill anywhere, says so", () => {
-    expect(skillsOf(render(machine()))).toContain(
-      "No machine has chosen a skill yet."
-    );
-  });
-
+describe("the skills a machine chose", () => {
   test("ticking one lets Apply send it, with the agents, apps and tools as they were", () => {
     const m = machine();
     const state = after([TICK_GRILL_ME]);
@@ -518,36 +221,7 @@ describe("the skills in the Users tab", () => {
     });
   });
 
-  test("unticking one names it among what Apply removes", () => {
-    const m = machine({
-      chosen: {
-        ...HAS,
-        skills: refsOf(["vercel/turborepo", "acme/skills@grill-me"]),
-      },
-    });
-
-    const state = after([TICK_GRILL_ME], chosenSpec(m));
-    const ticks = ticksOf(state, chosenSpec(m));
-
-    expect(ticks?.skills).toEqual(refsOf(["vercel/turborepo"]));
-    expect(ticks === null ? null : removalSentence(m, ticks)).toBe(
-      "Apply removes acme/skills@grill-me from edge-7. Its settings and data stay."
-    );
-  });
-
-  test("a machine whose devbox does not name its skills by repo offers none to tick, says why, and keeps its other ticks", () => {
-    const html = render(SAYS_NO_SKILLS, [GRILL_ME]);
-    const skills = skillsOf(html);
-
-    expect(textOf(`<h2${skills}`)).toContain(
-      "edge-7 runs a devbox from before skills were named by repo. Run devbox update on edge-7, then its skills can be chosen here."
-    );
-    expect(skills).not.toContain("aria-pressed");
-    expect(skills).not.toContain("grill-me");
-    expect(html.match(/aria-pressed="true"/gu)?.length).toBe(3);
-  });
-
-  test("Apply sends such a machine no skills, so it keeps the ones it saved", () => {
+  test("a machine that does not name its skills by repo is sent none, so it keeps the ones it saved", () => {
     const state = after([ADD_HERDR], chosenSpec(SAYS_NO_SKILLS));
     const ticks = ticksOf(state, chosenSpec(SAYS_NO_SKILLS));
 
@@ -703,12 +377,6 @@ describe("the Users tab after Apply, as a devbox up runs it", () => {
     expect(setupStatus(on(WANTS), settled)).toBeNull();
     expect(settled.edited).toBeNull();
   });
-
-  test("an apply that failed before this page sent anything is left to Activity", () => {
-    const html = render(machine({ runs: [failed(OURS)] }));
-
-    expect(html).not.toContain("could not set itself up");
-  });
 });
 
 const LACKS_CHOSEN: Chosen = {
@@ -723,90 +391,8 @@ const LACKS = machine({
   installed: { agents: ["claude", "codex"], tools: ["go", "rust"] },
 });
 
-const LACKS_SENTENCE =
-  "edge-7 chose herdr and Node.js but does not have them. Orca is installed but not running.";
-
-const MARK = /, not (?:installed|running)/u;
-
-const submitOf = (html: string) => {
-  const groups =
-    /<button(?<attrs>[^>]*)type="submit">(?<inner>.*?)<\/button>/u.exec(
-      html
-    )?.groups;
-
-  return groups === undefined
-    ? undefined
-    : { attrs: groups.attrs, label: textOf(groups.inner ?? "") };
-};
-
-describe("the Users tab when a machine does not have what it chose", () => {
-  test("marks each ticked chip it lacks, says what is missing, and offers to try again", () => {
-    const html = render(LACKS);
-    const text = textOf(html);
-
-    expect(text).toContain("Node.js, not installed");
-    expect(text).toContain("herdr, not installed");
-    expect(text).toContain("Orca, not running");
-    expect(text).not.toContain("Go, not");
-    expect(text).toContain(LACKS_SENTENCE);
-    expect(submitOf(html)?.label).toBe("Try again");
-    expect(submitOf(html)?.attrs).toContain('aria-disabled="false"');
-  });
-
-  test("names what it still has and no longer chose in a quiet line, with no mark and no button for it", () => {
-    expect(render(LACKS)).toContain(
-      '<p class="text-muted max-w-(--measure) text-sm">Still installed, no longer chosen: Go, Rust.</p>'
-    );
-
-    const leftovers = render(
-      machine({
-        installed: { agents: ["claude", "codex"], tools: ["go", "rust"] },
-      })
-    );
-
-    expect(textOf(leftovers)).toContain(
-      "Still installed, no longer chosen: Rust."
-    );
-    expect(textOf(leftovers)).not.toContain("does not have");
-    expect(submitOf(leftovers)?.label).toBe("Apply");
-    expect(submitOf(leftovers)?.attrs).toContain('aria-disabled="true"');
-  });
-
-  test("says nothing about it while the machine's newest run still goes", () => {
-    const html = render({ ...LACKS, runs: [OURS, EARLIER] });
-
-    expect(textOf(html)).not.toMatch(MARK);
-    expect(textOf(html)).not.toContain("does not have");
-    expect(textOf(html)).not.toContain("Still installed");
-    expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
-  });
-
-  test("says nothing about it while the machine still sets itself up after its run ended, and says so", () => {
-    const html = render({
-      ...LACKS,
-      runs: [done(OURS), EARLIER],
-      settingUp: true,
-    });
-
-    expect(textOf(html)).not.toMatch(MARK);
-    expect(textOf(html)).not.toContain("does not have");
-    expect(textOf(html)).toContain("edge-7 is still setting itself up.");
-    expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
-  });
-
-  test("on a machine that does not trust this hub, says what is missing and why the button is off", () => {
-    const html = render({ ...LACKS, spoke: "untrusted" });
-
-    expect(textOf(html)).toContain(LACKS_SENTENCE);
-    expect(textOf(html)).toContain(
-      "Apply is off because edge-7 does not trust this hub yet."
-    );
-    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
-  });
-
-  test("says nothing about it from the click on Apply until the run ends, then offers to try again", () => {
+describe("a machine that does not have what it chose", () => {
+  test("is marked with nothing from the press until the run ends, then can be asked again", () => {
     const atClick = { ...LACKS, runs: [EARLIER] };
     const atEnd = { ...LACKS, runs: [done(OURS), EARLIER] };
 
@@ -831,33 +417,5 @@ describe("the Users tab when a machine does not have what it chose", () => {
 
     expect(shownDrift(atEnd, ended)?.missing.tools).toEqual(["node"]);
     expect(canApply(atEnd, ended)).toBe(true);
-    expect(applyLabel(atEnd, ended)).toBe("Try again");
-  });
-
-  test("after a failed run, the button that sends the same choice again says so", () => {
-    const running = reported(sentWith([EARLIER]), [OURS, EARLIER]);
-    const state = reported(running, [failed(OURS), EARLIER]);
-
-    expect(applyLabel(on(WANTS), state)).toBe("Try again");
-  });
-
-  test("a machine whose spoke does not say what is installed shows no drift", () => {
-    const html = render({ ...LACKS, installed: null });
-
-    expect(textOf(html)).not.toMatch(MARK);
-    expect(textOf(html)).not.toContain("does not have");
-    expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
-  });
-
-  test("a machine that has what it chose shows no mark, and Apply waits for a change", () => {
-    const html = render(
-      machine({ installed: { agents: ["claude", "codex"], tools: ["go"] } })
-    );
-
-    expect(textOf(html)).not.toMatch(MARK);
-    expect(textOf(html)).not.toContain("Still installed");
-    expect(submitOf(html)?.label).toBe("Apply");
-    expect(submitOf(html)?.attrs).toContain('aria-disabled="true"');
   });
 });
