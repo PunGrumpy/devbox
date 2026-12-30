@@ -13,7 +13,6 @@ import {
   PetPart,
   SignPart,
 } from "@/components/look-world";
-import { Clipped } from "@/components/popover";
 import { useLit } from "@/components/use-lit";
 import { useKeptLook } from "@/components/use-look";
 import type { Camera } from "@/components/use-looking";
@@ -33,6 +32,7 @@ interface CardProps {
 }
 
 const Card = ({ isOwn, now, preset: { id, look, name } }: CardProps) => {
+  const { Clipped } = hub();
   const { isNight } = useLit(look, now);
 
   return (

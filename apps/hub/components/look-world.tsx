@@ -10,7 +10,6 @@ import {
   Segments,
 } from "@/components/look-parts";
 import { ANY_OTHER, nameIn, NOBODY, PACES } from "@/components/look-words";
-import { Clipped } from "@/components/popover";
 import { useLook } from "@/components/use-look";
 import { useMedia } from "@/components/use-media";
 import type { Piece } from "@/lib/factory";
@@ -206,7 +205,7 @@ interface CastPartProps extends OfWorld {
 
 /** Which character each kind of agent is. */
 export const CastPart = ({ asked, kept, of, pieces }: CastPartProps) => {
-  const { Logo } = hub();
+  const { Clipped, Logo } = hub();
   const look = useLook();
   const kinds = useMemo(() => kindsIn(pieces), [pieces]);
 
