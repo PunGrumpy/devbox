@@ -2,8 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 
+import { Coming } from "@/components/bones";
 import { Retry } from "@/components/list";
-import { MARKET_COLUMN, MarketSkeleton } from "@/components/market-list";
+import { MARKET_COLUMN } from "@/components/market-list";
 import type { MarketPage } from "@/components/market-page";
 import { createPart } from "@/lib/part";
 
@@ -37,8 +38,6 @@ export const Marketplace = (props: Parameters<typeof MarketPage>[0]) => {
   return state.kind === "there" ? (
     <state.part.MarketPage {...props} />
   ) : (
-    <div aria-busy="true" inert>
-      <MarketSkeleton {...props.route} />
-    </div>
+    <Coming what="the Marketplace" />
   );
 };

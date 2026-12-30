@@ -3,12 +3,9 @@
 import "./dotfiles.css";
 import { useState } from "react";
 
+import { Coming } from "@/components/bones";
 import { ChangesPage, NoSuchVersion } from "@/components/dotfiles-changes";
-import {
-  BESIDE,
-  DotfilesSkeleton,
-  NoSuchSet,
-} from "@/components/dotfiles-frame";
+import { BESIDE, NoSuchSet } from "@/components/dotfiles-frame";
 import {
   PageHead,
   SetHead,
@@ -230,11 +227,7 @@ export const DotfilesPage = (props: DotfilesPageProps) => {
           </Retry>
         </DotColumn>
       )}
-      {shelf === null && why === null ? (
-        <div aria-busy="true" inert>
-          <DotfilesSkeleton isOwner={isOwner} part={part} />
-        </div>
-      ) : null}
+      {shelf === null && why === null ? <Coming what="these files" /> : null}
       {shelf?.canSave === false && isOwner && part === undefined ? (
         <DotColumn>
           <NoStoreKey />

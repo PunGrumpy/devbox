@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
 
+import { Coming } from "@/components/bones";
 import { SystemMark } from "@/components/brand";
 import { DocsLink } from "@/components/docs-link";
 import { FleetDomains } from "@/components/domains";
@@ -31,13 +32,6 @@ import { ProjectForm } from "@/components/project-form";
 import { ProjectHead } from "@/components/project-frame";
 import { FleetReleases } from "@/components/releases";
 import { RoleNote } from "@/components/role";
-import {
-  DomainsSkeleton,
-  ProjectFormSkeleton,
-  ProjectSkeleton,
-  ProjectsSkeleton,
-  ReleasesSkeleton,
-} from "@/components/skeleton-projects";
 import { StandingText } from "@/components/standing";
 import { ProjectMark } from "@/components/subject-mark";
 import { exactTime } from "@/lib/activity";
@@ -428,67 +422,6 @@ interface ProjectsProps {
   state: ProjectsState;
 }
 
-const Waiting = ({ route }: Pick<ProjectsProps, "route">) => {
-  switch (route.kind) {
-    case "domains": {
-      return (
-        <div className="flex flex-col gap-4" inert>
-          <DomainsSkeleton />
-        </div>
-      );
-    }
-
-    case "project": {
-      return (
-        <ProjectSkeleton
-          head={
-            <ProjectHead
-              mark={<ProjectMark className="size-5" project={route} />}
-              name={route.name}
-            />
-          }
-          tab={route.tab}
-        />
-      );
-    }
-
-    case "project-form": {
-      return (
-        <div inert>
-          <ProjectFormSkeleton isNew={route.of === null} />
-        </div>
-      );
-    }
-
-    case "projects": {
-      return (
-        <div className="flex flex-col gap-4" inert>
-          <ProjectsSkeleton state={route.state} />
-        </div>
-      );
-    }
-
-    case "releases": {
-      return (
-        <div className="flex flex-col gap-4" inert>
-          <ReleasesSkeleton state={route.state} />
-        </div>
-      );
-    }
-
-    default: {
-      return route satisfies never;
-    }
-  }
-};
-
-const Loading = ({ route }: Pick<ProjectsProps, "route">) => (
-  <div aria-busy="true" className="flex flex-col gap-4">
-    <output className="sr-only">Asking the hub for its projects.</output>
-    <Waiting route={route} />
-  </div>
-);
-
 const Named = ({ route }: Pick<ProjectsProps, "route">) =>
   route.kind === "project" ? (
     <ProjectHead
@@ -531,7 +464,7 @@ export const Projects = ({
         <Retry onRetry={onRetry}>The hub did not say what it deploys.</Retry>
       </>
     ) : (
-      <Loading route={route} />
+      <Coming what="its projects" />
     );
   }
 

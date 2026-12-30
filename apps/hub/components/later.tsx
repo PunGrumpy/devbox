@@ -1,14 +1,15 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactElement } from "react";
 
+import { Coming } from "@/components/bones";
 import { Retry } from "@/components/list";
 import type { createPart } from "@/lib/part";
 
 interface LaterProps<Props> {
-  /** What holds its place until it is here. */
-  coming: ReactNode;
+  /** What holds its place until it is here, where it is not the page itself. */
+  coming?: ReactElement | null;
   name: string;
   part: ReturnType<typeof createPart<ComponentType<Props>>>;
   props: Props;
@@ -36,8 +37,6 @@ export const Later = <Props extends object>({
       {`${name} did not load.`}
     </Retry>
   ) : (
-    <div aria-busy="true" inert>
-      {coming}
-    </div>
+    (coming ?? <Coming what={name} />)
   );
 };

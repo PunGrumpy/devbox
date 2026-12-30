@@ -141,6 +141,7 @@
   --severity-warning: light-dark(#8f5500, #d29922);
 
   /* Not colours of their own: the five, mixed. */
+  --bone: color-mix(in srgb, var(--fg) 7%, transparent);
   --hover: color-mix(in srgb, var(--fg) 6%, var(--surface));
   --focus: var(--fg);
 }
@@ -194,13 +195,33 @@
   filter: drop-shadow(0 0 0.5px color-mix(in srgb, var(--fg) 80%, transparent));
 }
 
-/* A block that stands in for what has not come yet: flat, and it breathes while it waits. */
+/* A block that stands in for what has not come yet. A faint light passes over it, and no longer than a person waits. */
 @utility skeleton {
-  border-radius: 0.25rem;
-  background-color: color-mix(in srgb, var(--fg) 8%, transparent);
+  position: relative;
+  overflow: clip;
+  border-radius: 0.3125rem;
+  background-color: var(--bone);
+
+  &::after {
+    @apply passing-light;
+  }
+}
+
+/* The one gradient of the page. It has the page's own colour, so it shows on a block and nowhere else. */
+@utility passing-light {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--page) 50%, transparent),
+    transparent
+  );
 
   @media (prefers-reduced-motion: no-preference) {
-    animation: breathe 1.6s ease-in-out infinite;
+    animation: pass 1.5s ease-in-out 6 alternate;
   }
 }
 
@@ -284,13 +305,29 @@
   initial-value: 0px;
 }
 
-@keyframes breathe {
-  50% {
-    opacity: 0.5;
+@keyframes pass {
+  from {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(100%);
   }
 }
 
 @layer base {
+  .bones :is(b, i, u) {
+    font-style: inherit;
+    text-decoration: none;
+    border-radius: 0.3125rem;
+  }
+
+  .bones b {
+    display: block;
+  }
+
   html {
     background-color: var(--page);
     font-kerning: normal;
@@ -677,11 +714,7 @@
     display: none;
   }
 
-  /*
-   * The HTML holds Home's blocks. On another address they wait for the page to read which it is, and
-   * so do the sidebar's areas on one of Settings, which has a list of its own.
-   */
-  .shell[data-elsewhere] > main[data-guess] > * > *,
+  /* The HTML does not know the address. On one of Settings the sidebar has a list of its own. */
   .shell[data-elsewhere="settings"] > .side > [data-guess] {
     visibility: hidden;
   }
@@ -1024,5 +1057,59 @@
     &[aria-expanded="true"] .bar-bottom {
       transform: rotate(-45deg) translateY(-2.75px);
     }
+  }
+}
+
+/*
+ * A page as blocks, which the build draws from the page (`bones/`): a bar for text, a mark for a
+ * picture, a pill for a button, and words where the page says the same whatever the hub answers.
+ * An answer that comes at once shows none of them.
+ */
+.bones {
+  position: relative;
+  pointer-events: none;
+  user-select: none;
+  animation: fade var(--speed-quick) ease-out 0.2s backwards;
+
+  * {
+    mask: none;
+    text-overflow: clip;
+    text-decoration-color: transparent;
+  }
+
+  em {
+    position: relative;
+    z-index: 1;
+    font-style: inherit;
+  }
+
+  i:where(:not(.topology-bones *)) {
+    color: transparent;
+    background: linear-gradient(var(--bone) 0 0) center / 100% calc(100% - 3px)
+      no-repeat;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  :is(b, u) {
+    color: transparent;
+    background: var(--bone);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  i i,
+  u :is(b, i) {
+    background: none;
+  }
+}
+
+.bones-light {
+  position: absolute;
+  inset: calc(-1 * var(--page-y, 0px)) calc(-1 * var(--page-x, 0px));
+  overflow: clip;
+
+  &::after {
+    @apply passing-light;
   }
 }
