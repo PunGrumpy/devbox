@@ -886,6 +886,7 @@ export const HubPage = ({
         latestT3os={snapshot.latest.t3os}
         layout={layout}
         machine={viewing}
+        machines={machines}
         now={now}
         outages={snapshot.outages}
         tab={tab}

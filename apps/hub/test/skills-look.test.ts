@@ -16,32 +16,9 @@ import {
 import { leftWords, standingWords } from "@/lib/skills-standing";
 
 import { machine } from "./support/machine";
-import { refOf } from "./support/skills";
+import { listOf, refOf, told } from "./support/skills";
 
 type Told = SkillsList["skills"][number];
-
-const told = (name: string, over: Partial<Told> = {}) =>
-  ({
-    name,
-    broken: null,
-    description: `Helps with ${name}.`,
-    hashes: ["aaaaaaaa"],
-    isCut: false,
-    seenBy: [0, 1],
-    source: null,
-    ...over,
-  }) satisfies Told;
-
-const listOf = (skills: Told[], over: Partial<SkillsList> = {}) =>
-  ({
-    skills,
-    accounts: ["claudeAgent", "claudeAgent_2"],
-    knowsSources: true,
-    left: 0,
-    readAt: "2026-12-28T10:00:00.000Z",
-    rev: "a1b2c3d4e5f6",
-    ...over,
-  }) satisfies SkillsList;
 
 const NAMES = ["Home", "Work"];
 
@@ -51,10 +28,12 @@ const look = (
   others: SkillsAnswer["others"] = []
 ) => lookOf(listOf(skills, over), others, NAMES);
 
-const on = (name: string, skills: Told[] | null) => ({
-  list: skills === null ? null : { skills },
-  machine: name,
-});
+const on = (name: string, skills: Told[] | null) =>
+  ({
+    list: skills === null ? null : listOf(skills, {}),
+    machine: name,
+    state: "current",
+  }) satisfies SkillsAnswer["others"][number];
 
 const many = (count: number, over: Partial<Told> = {}, start = "one") =>
   Array.from({ length: count }, (_, at) => told(`${start}-${at}`, over));
