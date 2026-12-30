@@ -62,11 +62,11 @@ Use the part before you draw one.
 | The first rows of a long list, and the button for the rest | `useFirstRows` with `ShowAll`, or `ShowAllRow` in a `SettingCard` | `show-all.tsx` |
 | The name and the tabs of one thing's page | `PageTop`, `PageTabs`, `TabPanel` | `page-tabs.tsx` |
 | A mark on a tab | `Failed`, `Going`, `Waiting` | `page-tabs.tsx` |
-| The bar over a list, with its tabs and tools | `ListBar`, with `ToolSearch` and `SortMenu` in it | `list.tsx` |
+| The bar over a list, with its tabs and tools | `ListBar`, with `ToolSearch` and `SortMenu` in it, and `inPanel` where the list is in a panel | `list.tsx` |
 | A list to act on | `Lines`, with a `LineGroup` for each group and a `Line` for each row | `lines.tsx` |
 | A table flush to the page | `FlushTable`, `FlushHead`, `RowName`, `MenuCell`, `AnswerRow` | `list.tsx` |
 | How bad something is | `SeverityMark` | `mark.tsx` |
-| A row that says one line and opens to the rest | `Fold` | `has-parts.tsx` |
+| A row that says one line and opens to the rest | `Fold`, or `Opens` for a title of your own | `has-parts.tsx` |
 | Text that may not fit | `Clipped` | `popover.tsx` |
 | What a person can set, and what it is set to | `Setting` in a `SettingCard` | `setting.tsx` |
 | Nothing to show, and what would be here | `EmptyCard` | `frame.tsx` |

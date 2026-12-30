@@ -5,8 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { DotDialog } from "@/components/dotfiles-dialog";
 import { hub } from "@/components/has-hub";
-import { useOneStop } from "@/components/setup-things";
 import { Ticked } from "@/components/setup-tick";
+import { useOneStop } from "@/components/use-one-stop";
 import { countText, listed } from "@/lib/count";
 import { thingsHere, thingsToAdd, tickName } from "@/lib/has";
 import type { Machine } from "@/lib/machines";

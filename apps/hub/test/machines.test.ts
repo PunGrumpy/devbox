@@ -352,13 +352,14 @@ describe("snapshotSchema", () => {
       broken: 1,
       count: 124,
       repos: null,
+      rev: "0f",
       unlisted: 0,
       unread: 0,
       unseen: { claudeAgent: 3 },
       unsourced: null,
     };
 
-    const later = { ...skills, later: true, readAt: "2026-12-29", rev: "0f" };
+    const later = { ...skills, later: true, readAt: "2026-12-29" };
 
     expect(withApps({ skills: later })?.skills).toEqual(skills);
 

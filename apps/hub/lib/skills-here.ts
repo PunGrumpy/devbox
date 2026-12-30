@@ -26,7 +26,11 @@ const fromWords = ({ broken, count, repos, unsourced }: SkillsHere) => {
     : `${countText(count - unsourced)} f${from} and ${countText(unsourced)} without a source.`;
 };
 
-const nameOf = ({ accounts = [], copying }: Machine, id: string) =>
+/** What a person calls an account of a machine, by the id the machine has for it. */
+export const accountName = (
+  { accounts = [], copying }: Pick<Machine, "accounts" | "copying">,
+  id: string
+) =>
   [...accounts, ...(copying?.rest ?? [])].find((each) => each.id === id)
     ?.name ?? (id === "claudeAgent" ? "Claude Code" : id);
 
@@ -39,7 +43,7 @@ const unseenWords = (machine: Machine, { unlisted, unseen }: SkillsHere) => {
       .slice(0, NAMED)
       .map(
         ([id, count]) =>
-          `${nameOf(machine, id)} does not see ${countText(count)}`
+          `${accountName(machine, id)} does not see ${countText(count)}`
       ),
     ...(more === 0
       ? []

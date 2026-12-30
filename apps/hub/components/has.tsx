@@ -5,8 +5,9 @@ import type { PropsWithChildren, ReactNode, Ref } from "react";
 
 import { hub } from "@/components/has-hub";
 import { addPart } from "@/components/has-own";
-import { Fold, SkillsHere, Things } from "@/components/has-parts";
+import { Fold, Things } from "@/components/has-parts";
 import type { TakeOff } from "@/components/has-parts";
+import { SkillsHere, useSkills } from "@/components/has-skills";
 import type { useApply } from "@/components/setup";
 import { ENROLL_CAVEAT, enrollToTrust } from "@/lib/commands";
 import type { DaemonHub } from "@/lib/commands";
@@ -24,6 +25,7 @@ import {
   ticksLacking,
   withTicks,
 } from "@/lib/has";
+import type { HereSkill } from "@/lib/has";
 import { opsWith } from "@/lib/host";
 import { lastSeen } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -44,6 +46,8 @@ import {
 import type { SetupState } from "@/lib/setup";
 import type { SkillRef } from "@/lib/skills";
 import { skillsHereWords } from "@/lib/skills-here";
+
+const NO_CHOICE: readonly HereSkill[] = [];
 
 const UpdateIt = ({ name }: { name: string }) => {
   const { RunOn } = hub();
@@ -135,11 +139,54 @@ const TrustNote = ({
   );
 };
 
-const Rows = ({
-  machine,
-  state,
-  takeOff,
-}: Pick<AddProps, "machine" | "state"> & { takeOff: TakeOff | null }) => {
+interface SkillsProps {
+  chosen: readonly HereSkill[];
+  machine: Machine;
+  now: number;
+  takeOff: TakeOff | null;
+  words: string;
+}
+
+const Skills = ({ chosen, machine, now, takeOff, words }: SkillsProps) => {
+  const asked = useSkills(machine.name);
+  const { skills } = machine;
+  const list = asked.rows?.list ?? null;
+
+  const held =
+    list === null
+      ? null
+      : list.left + list.skills.filter(({ broken }) => broken === null).length;
+
+  return (
+    <Fold
+      count={skills?.count ?? held ?? (chosen.length || null)}
+      label="Skills"
+      onWant={() => {
+        asked.want();
+      }}
+      words={words}
+    >
+      {(head, isOpen) => (
+        <SkillsHere
+          asked={asked}
+          chosen={chosen}
+          head={head}
+          isOpen={isOpen}
+          machine={machine}
+          now={now}
+          takeOff={takeOff}
+        />
+      )}
+    </Fold>
+  );
+};
+
+interface RowsProps extends Pick<AddProps, "machine" | "state"> {
+  now: number;
+  takeOff: TakeOff | null;
+}
+
+const Rows = ({ machine, now, state, takeOff }: RowsProps) => {
   const here = thingsHere(machine, state);
   const skills = skillsChosen(machine, state);
   const count = machine.skills?.count ?? null;
@@ -181,21 +228,14 @@ const Rows = ({
         </Fold>
       ))}
       {hasSkills ? (
-        <Fold
-          count={count ?? skills.length}
-          label="Skills"
+        <Skills
+          chosen={skills}
+          key={machine.name}
+          machine={machine}
+          now={now}
+          takeOff={takeOff}
           words={said ?? chosenWords(skills.map(({ ref }) => ref))}
-        >
-          {(head) => (
-            <SkillsHere
-              count={count}
-              head={head}
-              machine={machine.name}
-              skills={skills}
-              takeOff={takeOff}
-            />
-          )}
-        </Fold>
+        />
       ) : null}
     </ul>
   );
@@ -292,6 +332,9 @@ const hintsOf = ({ children, machine, state }: HintsProps) => {
       ? "T3 Code can be taken off here"
       : null,
     saysSkills(machine) ? null : "skills can be added here",
+    machine.skills === undefined && machine.state !== "offline"
+      ? "every skill on it shows here"
+      : null,
   ].filter((what) => what !== null);
 
   return [
@@ -401,6 +444,36 @@ export const HasPanel = ({
 
   const trust = <TrustNote hub={daemon} hubKey={hubKey} machine={machine} />;
 
+  const seen = lastSeen(machine, now);
+
+  const wasOff = (
+    <span className="text-muted text-sm">
+      {seen === null ? "As it was before it went off" : `As it was ${seen}`}
+    </span>
+  );
+
+  if (ticks === null && isOff && (machine.lastHeard ?? null) !== null) {
+    return (
+      <Frame meta={wasOff} title={`What ${name} has`}>
+        <div className={CARD}>
+          <p className="text-muted px-4 py-3 text-sm leading-normal wrap-anywhere">
+            {`${name} is off, so what is installed on it shows here once its daemon answers the hub. The hub keeps the list of its skills.`}
+          </p>
+          <ul className="border-line border-t">
+            <Skills
+              chosen={NO_CHOICE}
+              key={name}
+              machine={machine}
+              now={now}
+              takeOff={null}
+              words="As the hub read them last."
+            />
+          </ul>
+        </div>
+      </Frame>
+    );
+  }
+
   if (ticks === null) {
     return (
       <EmptyCard>
@@ -441,14 +514,6 @@ export const HasPanel = ({
         .join(" "),
   } satisfies TakeOff;
 
-  const seen = lastSeen(machine, now);
-
-  const wasOff = (
-    <span className="text-muted text-sm">
-      {seen === null ? "As it was before it went off" : `As it was ${seen}`}
-    </span>
-  );
-
   return (
     <Frame
       action={
@@ -471,6 +536,7 @@ export const HasPanel = ({
       <div className={CARD}>
         <Rows
           machine={machine}
+          now={now}
           state={state}
           takeOff={isOpen ? takeOff : null}
         />
