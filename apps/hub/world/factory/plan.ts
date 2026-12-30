@@ -173,13 +173,16 @@ const placeOf = (cell: Cell) => {
 
   return {
     anchors: [
-      { at: [x, y + 0.33, z] },
-      { at: [x - 1.1, y + 0.33, z] },
-      { at: [x + 1.1, y + 0.33, z] },
+      ...(cell.z > ROWS.back
+        ? []
+        : [0, -1.1, 1.1].map((off) => ({
+            at: [x + off, y + 0.33, z] satisfies Vec3,
+          }))),
       {
         at:
           cell.kind === "off" ? [x + 1, 0.9, cell.z + 1.2] : [x + 1.3, 1.6, z],
       },
+      { at: [x + 1.33, y, z] },
     ],
     box: boxAt(
       { d: CELL.d, w: CELL.own + 0.3, x: cell.x, z: cell.z + CELL.d / 2 },
