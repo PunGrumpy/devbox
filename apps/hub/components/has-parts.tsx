@@ -60,10 +60,18 @@ interface OpensProps {
   /** Called once a mouse rests on the row, and when it opens, for one that asks for what it holds. */
   onWant?: () => void;
   title: ReactNode;
+  /** The title while it is open, for one that then says less. */
+  titleOpen?: ReactNode;
 }
 
 /** A row that opens in place to what it holds. What it held once stays, shut away. */
-export const Opens = ({ children, name, onWant, title }: OpensProps) => {
+export const Opens = ({
+  children,
+  name,
+  onWant,
+  title,
+  titleOpen = title,
+}: OpensProps) => {
   const { ChevronIcon, isByKey } = hub();
   const head = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -95,7 +103,7 @@ export const Opens = ({ children, name, onWant, title }: OpensProps) => {
           <ChevronIcon
             className={`text-muted size-3 shrink-0 ${isStill ? "" : "transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none"} ${isOpen ? "rotate-180" : "rotate-90"}`}
           />
-          {title}
+          {isOpen ? titleOpen : title}
         </button>
       </div>
       {hasOpened ? (
@@ -118,29 +126,101 @@ interface FoldProps extends Pick<OpensProps, "children" | "onWant"> {
   count: number | null;
   label: string;
   words: string;
+  /** The line while it is open, where what it holds says the rest. */
+  wordsOpen?: string;
 }
 
+type FoldTitleProps = Pick<FoldProps, "count" | "label" | "words">;
+
+const FoldTitle = ({ count, label, words }: FoldTitleProps) => (
+  <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 py-1 leading-normal">
+    <span className="font-heading min-w-20 shrink-0">
+      {label}{" "}
+      <span className="text-muted ml-1 font-normal tabular-nums">
+        {count === null ? null : countText(count)}
+      </span>
+    </span>{" "}
+    <span className="text-muted min-w-0 flex-[1_1_16rem] wrap-anywhere">
+      {words}
+    </span>
+  </span>
+);
+
 /** A row of the panel: what it holds, how many and a line about them. It opens in place. */
-export const Fold = ({ children, count, label, onWant, words }: FoldProps) => (
+export const Fold = ({
+  children,
+  onWant,
+  words,
+  wordsOpen = words,
+  ...rest
+}: FoldProps) => (
   <Opens
     onWant={onWant}
-    title={
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 py-1 leading-normal">
-        <span className="font-heading min-w-20 shrink-0">
-          {label}{" "}
-          <span className="text-muted ml-1 font-normal tabular-nums">
-            {count === null ? null : countText(count)}
-          </span>
-        </span>{" "}
-        <span className="text-muted min-w-0 flex-[1_1_16rem] wrap-anywhere">
-          {words}
-        </span>
-      </span>
-    }
+    title={<FoldTitle words={words} {...rest} />}
+    titleOpen={<FoldTitle words={wordsOpen} {...rest} />}
   >
     {children}
   </Opens>
 );
+
+/** A repo's first letters, or an empty ring for what has none. */
+export const Face = ({ repo }: { repo: string | null }) => {
+  const { monogramOf } = hub();
+
+  return repo === null ? (
+    <span
+      aria-hidden="true"
+      className="border-muted/50 size-5 shrink-0 rounded-full border border-dashed"
+    />
+  ) : (
+    <span
+      aria-hidden="true"
+      className="bg-fg/8 text-fg grid size-5 shrink-0 place-items-center rounded-full text-xs leading-none before:content-[attr(data-monogram)]"
+      data-monogram={monogramOf(repo)}
+    />
+  );
+};
+
+type OffPhase = "asking" | "sent" | null;
+
+interface OffAskProps {
+  anchor: HTMLButtonElement | null;
+  head: Head;
+  phase: OffPhase;
+  setPhase: (phase: OffPhase) => void;
+  takeOff: TakeOff;
+  tick: Tick;
+}
+
+/** The question before a thing comes off, on the button that asked for it. */
+export const OffAsk = ({
+  anchor,
+  head,
+  phase,
+  setPhase,
+  takeOff,
+  tick,
+}: OffAskProps) => {
+  const { Ask } = hub();
+
+  return (
+    <Ask
+      anchor={anchor}
+      confirmLabel="Take it off"
+      message={takeOff.wordsFor(tick)}
+      onCancel={() => {
+        setPhase(null);
+      }}
+      onConfirm={() => {
+        setPhase("sent");
+        takeOff.onTakeOff(tick);
+        head.current?.focus({ preventScroll: true });
+      }}
+      open={phase === "asking"}
+      sending={phase === "sent"}
+    />
+  );
+};
 
 interface OffMenuProps {
   head: Head;
@@ -161,9 +241,9 @@ export const OffMenu = ({
   takeOff,
   tick,
 }: OffMenuProps) => {
-  const { Ask, MoreMenu } = hub();
+  const { MoreMenu } = hub();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
-  const [phase, setPhase] = useState<"asking" | "sent" | null>(null);
+  const [phase, setPhase] = useState<OffPhase>(null);
 
   if (takeOff === null || tick === null) {
     return null;
@@ -190,20 +270,13 @@ export const OffMenu = ({
         ref={setAnchor}
         stop={stop}
       />
-      <Ask
+      <OffAsk
         anchor={anchor}
-        confirmLabel="Take it off"
-        message={takeOff.wordsFor(tick)}
-        onCancel={() => {
-          setPhase(null);
-        }}
-        onConfirm={() => {
-          setPhase("sent");
-          takeOff.onTakeOff(tick);
-          head.current?.focus({ preventScroll: true });
-        }}
-        open={phase === "asking"}
-        sending={phase === "sent"}
+        head={head}
+        phase={phase}
+        setPhase={setPhase}
+        takeOff={takeOff}
+        tick={tick}
       />
     </>
   );
@@ -251,7 +324,7 @@ export const Cell = ({
   name,
 }: PropsWithChildren<{ name?: string }>) => (
   <li
-    className="bg-surface flex min-h-11 min-w-0 items-center gap-2 py-1 pr-2 pl-3 text-sm @2xl:last:odd:col-span-2"
+    className="bg-surface relative flex min-h-11 min-w-0 items-center gap-2 py-1 pr-2 pl-3 text-sm @2xl:last:odd:col-span-2"
     data-row={name}
   >
     {children}

@@ -132,7 +132,8 @@ const mount = async (hash: string, ...machines: readonly Machine[]) => {
 };
 
 const shown = () =>
-  document.querySelector('[role="tabpanel"]:not([hidden])') ?? document.body;
+  document.querySelector('section[id^="place-"]:not([hidden])') ??
+  document.body;
 
 const said = () => shown().textContent;
 

@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 import type { Machine } from "@/lib/machines";
-import { reportOf, setupStart } from "@/lib/setup";
 
 import {
   buttonNamed,
@@ -68,21 +67,12 @@ const Top = ({ enroll = false, hubKey = "hub-key-1", of }: TopProps) => {
 
   return (
     <>
-      <MachineActions
-        controls={controls}
-        machine={of}
-        removal={removal}
-        stuck={false}
-      />
+      <MachineActions controls={controls} machine={of} removal={removal} />
       <MachineTop
         controls={controls}
-        idBase="m"
-        items={[]}
         machine={of}
         now={NOW}
         removal={removal}
-        setup={setupStart(reportOf(of))}
-        stuck={false}
         tab="overview"
       />
     </>
@@ -231,7 +221,9 @@ describe("a machine that would not leave", () => {
   test("can be forgotten on the hub alone, after a question that leaves the refusal in its place", async () => {
     await refusedOn(true);
 
-    const refusal = document.querySelector("header [aria-live]")?.textContent;
+    const refusal = document.querySelector(
+      ".page-top [aria-live]"
+    )?.textContent;
 
     expect(refusal).toContain("edge-7");
 
@@ -239,7 +231,7 @@ describe("a machine that would not leave", () => {
 
     expect(document.activeElement).toBe(inQuestion("Cancel"));
     expect(question()?.element.textContent).toContain(LEAVE);
-    expect(document.querySelector("header [aria-live]")?.textContent).toBe(
+    expect(document.querySelector(".page-top [aria-live]")?.textContent).toBe(
       refusal ?? ""
     );
 

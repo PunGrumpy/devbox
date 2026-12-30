@@ -179,7 +179,7 @@ const APP_WORDS: Readonly<Record<AppId, AppWords>> = {
       {
         at: "Machines",
         icon: "activity",
-        text: "Read its threads and tasks on a machine’s Activity tab",
+        text: "Read its threads and tasks under a machine’s Activity",
         to: MACHINES,
       },
       HEARS,

@@ -7,8 +7,26 @@ export const tabIdsOf = (base: string, tab: string) => ({
   tab: `${base}-${tab}`,
 });
 
-const gapUnder = (bar: HTMLElement | null, panel: string) => {
-  const below = bar?.getBoundingClientRect().bottom;
+/** The id of what one place of a machine, a project or a database shows. A page has one of each. */
+export const placeIdOf = (place: string) => `place-${place}`;
+
+/** Gives focus to a place that the page itself went to, since the button that led there went with its own. */
+export const focusPlace = (place: string) => {
+  document
+    .querySelector<HTMLElement>(`#${CSS.escape(placeIdOf(place))}`)
+    ?.focus({ preventScroll: true });
+};
+
+type Block = RefObject<HTMLDivElement | null>;
+
+const isStuck = (block: HTMLElement | null): block is HTMLElement =>
+  block !== null && getComputedStyle(block).position === "sticky";
+
+const gapUnder = (blocks: readonly Block[], panel: string) => {
+  const below = blocks
+    .map(({ current }) => current)
+    .find(isStuck)
+    ?.getBoundingClientRect().bottom;
 
   const top = document
     .querySelector(`#${CSS.escape(panel)}`)
@@ -18,48 +36,39 @@ const gapUnder = (bar: HTMLElement | null, panel: string) => {
 };
 
 /**
- * Keeps the page from jumping under the tab list when another tab takes the panel's place: with the
- * list stuck to the top, the new panel starts right under it. The ref goes on what holds the list.
+ * Keeps the page from jumping when another panel takes the place of the one under what stays stuck:
+ * the new one starts right under `top`, or under `bar` where that is the one that sticks.
  */
-export const useKeepPlace = (panel: string) => {
-  const bar = useRef<HTMLDivElement>(null);
+export const useKeepPlace = (panel: string, top: Block, bar: Block) => {
   const atRest = useRef<number | null>(null);
 
   useLayoutEffect(() => {
-    const gap = gapUnder(bar.current, panel);
+    const gap = gapUnder([top, bar], panel);
 
     if (gap !== null && atRest.current !== null && gap < atRest.current) {
       window.scrollBy(0, gap - atRest.current);
     }
-  }, [panel]);
+  }, [bar, panel, top]);
 
   useEffect(() => {
-    atRest.current = gapUnder(bar.current, panel);
-  }, [panel]);
-
-  return bar;
+    atRest.current = gapUnder([top, bar], panel);
+  }, [bar, panel, top]);
 };
 
 const stuckBottom = (blocks: readonly (HTMLElement | null)[]) => {
-  for (const block of blocks) {
-    const style = block === null ? null : getComputedStyle(block);
+  const block = blocks.find(isStuck);
 
-    if (block !== null && style?.position === "sticky") {
-      return Number(style.top.replace(/px$/u, "")) + block.offsetHeight;
-    }
-  }
-
-  return null;
+  return block === undefined
+    ? null
+    : Number(getComputedStyle(block).top.replace(/px$/u, "")) +
+        block.offsetHeight;
 };
 
 /**
  * Keeps a scroll-padding-top as tall as what stays stuck to the top, so focus never lands under it,
  * and `--stuck` says the same to a list that sticks below it.
  */
-export const useScrollPadding = (
-  top: RefObject<HTMLDivElement | null>,
-  bar: RefObject<HTMLDivElement | null>
-) => {
+export const useScrollPadding = (top: Block, bar: Block) => {
   useLayoutEffect(() => {
     const root = document.documentElement;
 
