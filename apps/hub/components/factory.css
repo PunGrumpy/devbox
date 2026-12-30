@@ -104,7 +104,7 @@
     }
 
     /* The last one's glyph is on the page's edge, and its hover past it. */
-    .list-tools > &:last-child {
+    .list-tools > &:last-of-type {
       margin-right: -0.5rem;
 
       @media (pointer: coarse) {

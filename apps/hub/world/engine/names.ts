@@ -193,6 +193,8 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
         ...tools.map((area) => ({ ...area, weight: WEIGHS.asks })),
       ] satisfies readonly Weight[];
 
+      const side = tools[0]?.x ?? EDGE;
+
       const near = outlines.find(
         ({ place }) => target?.kind === "place" && target.id === place
       );
@@ -208,8 +210,8 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
                 : (near?.outline ?? sight.outlineOf(hull, camera)),
             room: {
               h: high - EDGE * 2,
-              w: wide - EDGE * 2,
-              x: EDGE,
+              w: wide - side * 2,
+              x: side,
               y: EDGE,
             },
           }
