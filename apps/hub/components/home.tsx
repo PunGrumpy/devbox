@@ -155,7 +155,7 @@ const MachineCardView = ({
             timed={!saysHowLong(item)}
           />
         </span>
-        <span className="relative z-1 -mr-1 flex shrink-0 empty:hidden">
+        <span className="relative z-1 flex shrink-0 empty:hidden">
           <MachineRowMenu controls={controls} machine={machine} shown={null} />
         </span>
       </div>

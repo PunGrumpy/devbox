@@ -106,7 +106,7 @@ export const TopRefresh = ({
 
   return (
     <MetricPeek
-      className="max-side:hidden flex shrink-0"
+      className="max-side:hidden flex shrink-0 last:-mr-3"
       focusable={false}
       readout={{ head: status, lines: [] }}
     >

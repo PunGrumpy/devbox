@@ -120,26 +120,6 @@
     background-image: url("./looks/headquarters-night.webp");
   }
 
-  .look-picture[data-picture="neon-market-night"] {
-    background-image: url("./looks/neon-market.webp");
-  }
-
-  .look-picture[data-picture="box-works-day"] {
-    background-image: url("./looks/box-works-day.webp");
-  }
-
-  .look-picture[data-picture="box-works-night"] {
-    background-image: url("./looks/box-works-night.webp");
-  }
-
-  .look-picture[data-picture="blueprint-day"] {
-    background-image: url("./looks/blueprint-day.webp");
-  }
-
-  .look-picture[data-picture="blueprint-night"] {
-    background-image: url("./looks/blueprint-night.webp");
-  }
-
   .look-name {
     display: flex;
     gap: 0.5rem;
@@ -254,14 +234,6 @@
     background-image: url("./looks/market-pets.webp");
   }
 
-  .look-drawing[data-sheet="boxes-cast"] {
-    background-image: url("./looks/boxes-cast.webp");
-  }
-
-  .look-drawing[data-sheet="boxes-pets"] {
-    background-image: url("./looks/boxes-pets.webp");
-  }
-
   .look-drawing[data-sheet="hq-cast"] {
     background-image: url("./looks/hq-cast.webp");
   }
@@ -299,7 +271,7 @@
     }
   }
 
-  /* An awning for a stall, and a side of a box with its lid. */
+  /* An awning for a stall, and a plain colour for a corner. */
   .look-colour {
     flex-shrink: 0;
     background: currentcolor;

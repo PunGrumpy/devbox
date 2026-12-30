@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** The worlds a person can have the Factory drawn as. The first is what a new person sees. */
-export const WORLDS = ["hq", "market", "boxes"] as const;
+export const WORLDS = ["hq", "market"] as const;
 
 export type WorldId = (typeof WORLDS)[number];
 
@@ -49,12 +49,11 @@ const choicesSchema = z.object({
     .refine((text) => text === cutSign(text) && text.trim() !== "")
     .nullable()
     .catch(null),
-  tone: z.string().catch(""),
 });
 
 /**
- * What a person chose in one world. A tone, a character, a colour or a pet that the world does not know
- * is its own choice there, and so is a sign of null. `cast` has only the agents and `paint` only the
+ * What a person chose in one world. A character, a colour or a pet that the world does not know is its
+ * own choice there, and so is a sign of null. `cast` has only the agents and `paint` only the
  * machines that differ, and one that is gone stays here.
  */
 export type Choices = Readonly<z.infer<typeof choicesSchema>>;
@@ -65,14 +64,13 @@ export const OWN_CHOICES: Choices = {
   paint: {},
   pet: null,
   sign: null,
-  tone: "",
 };
 
 const own = choicesSchema.optional().catch(OWN_CHOICES);
 
 const lookSchema = z.object({
   light: z.enum(LIGHTS).catch("page"),
-  of: z.object({ boxes: own, hq: own, market: own }).catch({}),
+  of: z.object({ hq: own, market: own }).catch({}),
   pace: z.enum(PACES).catch("lively"),
   v: z.literal(1).catch(1),
   world: z.enum(WORLDS).catch(WORLDS[0]),
@@ -96,36 +94,6 @@ export const PRESETS = [
     look: { light: "page", of: {}, pace: "lively", v: 1, world: "market" },
     name: "Night market",
     says: "Each machine is a stall, and your agents keep it.",
-  },
-  {
-    id: "neon-market",
-    look: {
-      light: "night",
-      of: { market: { ...OWN_CHOICES, tone: "neon" } },
-      pace: "lively",
-      v: 1,
-      world: "market",
-    },
-    name: "Neon market",
-    says: "The same stalls after the rain, with the shutters down and the tubes on.",
-  },
-  {
-    id: "box-works",
-    look: { light: "page", of: {}, pace: "lively", v: 1, world: "boxes" },
-    name: "Box works",
-    says: "Each machine is an open box, and your agents pack in it.",
-  },
-  {
-    id: "blueprint",
-    look: {
-      light: "page",
-      of: { boxes: { ...OWN_CHOICES, tone: "blueprint" } },
-      pace: "lively",
-      v: 1,
-      world: "boxes",
-    },
-    name: "Blueprint",
-    says: "Box works before anything is cut, on drawing paper.",
   },
 ] as const satisfies readonly {
   readonly id: string;
@@ -169,18 +137,9 @@ export const presetOf = (look: FactoryLook) => {
   return PRESETS.find((preset) => textOf(preset.look) === text)?.id ?? null;
 };
 
-const toneOf = ({ of, world }: FactoryLook) => of[world]?.tone ?? "";
-
-/** The preset that `look` was made from: the one with its world and its tone. */
-export const baseOf = (look: FactoryLook) => {
-  const near = PRESETS.filter((preset) => preset.look.world === look.world);
-
-  return (
-    near.find((preset) => toneOf(preset.look) === toneOf(look)) ??
-    near[0] ??
-    PRESETS[0]
-  );
-};
+/** The preset that `look` was made from: the one with its world. */
+export const baseOf = ({ world }: FactoryLook) =>
+  PRESETS.find((preset) => preset.look.world === world) ?? PRESETS[0];
 
 /** What `look` has in its own world. */
 export const choicesOf = ({ of, world }: FactoryLook) =>

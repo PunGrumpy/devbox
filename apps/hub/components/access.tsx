@@ -15,7 +15,7 @@ import {
   BusyLabel,
   PRIMARY,
   SMALL_ACTION,
-  SMALL_QUIET,
+  SMALL_QUIET_END,
 } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import { Refusal } from "@/components/mark";
@@ -547,7 +547,7 @@ const AllowedRow = ({ isYou, onSettled, refusal, row }: AllowedRowProps) => {
         aria-busy={sending}
         aria-expanded={isAsking}
         aria-label={`Take ${row.for} off the list`}
-        className={SMALL_QUIET}
+        className={SMALL_QUIET_END}
         disabled={sending}
         onClick={() => {
           setIsAsking((was) => !was);

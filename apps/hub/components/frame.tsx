@@ -20,9 +20,12 @@ export const TAP =
  * The page's sheet: beside the sidebar it stands 8 px in from the window, a hairline round it, and
  * takes the surface's colour, so everything on it that paints the page's colour paints the sheet's.
  * On a phone there is no sidebar to stand off from, and it is the page.
+ *
+ * `--page-x` is how far everything on it stands in from its sides, the bars too: what has an edge
+ * has that edge there, and a quiet button has its glyph there and its hover past it.
  */
 export const SHEET =
-  "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:overflow-clip side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
+  "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:overflow-clip side:border side:[--page:var(--surface)] side:[--page-x:1.5rem] min-h-dvh min-w-0 [--page-x:1rem]";
 
 /** A page of text in one column of the measure, in the middle of the sheet. */
 export const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
@@ -127,6 +130,9 @@ export const SMALL_PRIMARY = `bg-fg text-xs text-page font-button inline-block h
 
 /** The one of a dense row's buttons to press last, in words alone. */
 export const SMALL_QUIET = `text-xs text-muted hover:text-fg font-button h-7 shrink-0 cursor-pointer rounded-full px-3 whitespace-nowrap disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,opacity] duration-(--speed-quick) ${TAP}`;
+
+/** The same at the end of a row, with its words on the row's edge. */
+export const SMALL_QUIET_END = `${SMALL_QUIET} -mr-3 [&>.busy-label]:justify-items-end`;
 
 /** A `SMALL_ACTION` that leads to where the act is done. */
 export const SMALL_ACTION_LINK = `${SMALL_ACTION} inline-flex items-center`;

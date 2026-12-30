@@ -11,7 +11,6 @@ import {
   street,
 } from "@/world/market/commons";
 import type { MarketKit } from "@/world/market/kit";
-import { shuttered, TUBES } from "@/world/market/neon";
 import { TARP_IDS, TARPS } from "@/world/market/palette";
 import { buildPet } from "@/world/market/pets";
 import type { PetId } from "@/world/market/pets";
@@ -21,13 +20,7 @@ import { under } from "@/world/town/blocks";
 import type { Piece } from "@/world/town/kit";
 import type { Ground, Lot } from "@/world/town/plan";
 
-/** A piece of the market with the colour of the tubes that light it, where it has any. */
-export interface Stood extends Piece<MarketKit> {
-  readonly neon?: number;
-}
-
 interface Wants extends Pick<Choices, "paint" | "sign"> {
-  readonly isNeon: boolean;
   readonly pet: PetId;
 }
 
@@ -35,7 +28,7 @@ interface Wants extends Pick<Choices, "paint" | "sign"> {
 export const piecesOf = (
   town: Ground,
   rooms: readonly Room[],
-  { isNeon, paint, pet, sign }: Wants
+  { paint, pet, sign }: Wants
 ) => {
   const colours = coloursFor(
     rooms.map(({ name }) => name),
@@ -51,11 +44,8 @@ export const piecesOf = (
   const lotOf = (lot: Lot) => {
     const colour = colours.get(lot.room.name) ?? "blue";
     const room = byName.get(lot.room.name) ?? lot.room;
-    const tarp = isNeon ? shuttered(colour) : TARPS[colour];
 
-    return lotPieces({ ...lot, room, tarp }).map(
-      (piece) => ({ ...piece, neon: TUBES[colour] }) satisfies Stood
-    );
+    return lotPieces({ ...lot, room, tarp: TARPS[colour] });
   };
 
   return [
@@ -114,5 +104,5 @@ export const piecesOf = (
             },
           } satisfies Piece<MarketKit>,
         ]),
-  ] satisfies readonly Stood[];
+  ] satisfies readonly Piece<MarketKit>[];
 };

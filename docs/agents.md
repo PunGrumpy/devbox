@@ -45,7 +45,7 @@ The hub's **Factory** page shows every coding agent on your machines, in whateve
 
 - **Needs you** has one agent at a time that waits for you or has failed. A button opens its thread in T3 Code. An agent in another app has no link, so the card says where to find it. `J` and `K` go to the next one and the one before it.
 - **Floor** draws your agents at work, each on its machine. Tasks on a [Board](apps.md#board), pull requests and merged work have a place of their own beside them. `F` hides it, and the browser remembers that.
-- **Look**, on the floor, changes how that is drawn. You start at **Headquarters**, the top floor of your own company, where each machine has a corner with its name. **Night market** and **Neon market** are a street where each is a stall. **Box works** and **Blueprint** are a workshop where each is an open box. Then [make it yours](#make-the-factory-yours).
+- **Look**, on the floor, changes how that is drawn. You start at **Headquarters**, the top floor of your own company, where each machine has a corner with its name. **Night market** is a street where each is a stall. Then [make it yours](#make-the-factory-yours).
 - **Work** has a row for each agent and each task, with the app it is in and where, such as the herdr workspace. Select a machine or a place on the floor to see only its work.
 - **Accounts** has what is left of the limits of each account. One that several machines are signed in to shows once, with the machines it is on. The hub knows it is one when Claude Code says so on each of them, or when the agent, the name and the plan are the same and the limits start over at the same time.
 
@@ -74,7 +74,7 @@ Press **Look** on the floor. The world stays in view and shows a choice while yo
 - **Light** follows the page or the clock, or is always day or night.
 - **Sign** is your own words on the large sign, up to 24 characters.
 - **Who is who** says which character each kind of agent is. The mark of its app stays on it.
-- **Machines** has the colour of each stall, corner or box.
+- **Machines** has the colour of each corner or stall.
 - **Pet** and **Pace** say who else is there and how much moves by itself. Nothing does on a device that asks for less motion.
 
 Press an agent or a machine in the world to go to what you can change on it. Each change is kept at once. **Reset** goes back to the look you started from, and **Undo** takes back a change, a reset too.

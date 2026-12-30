@@ -18,8 +18,6 @@ import { lookOf } from "./support/looks";
 
 const HEADQUARTERS = lookOf("headquarters");
 const MARKET = lookOf("night-market");
-const NEON = lookOf("neon-market");
-const WORKS = lookOf("box-works");
 
 const OWN: FactoryLook = {
   light: "night",
@@ -29,7 +27,6 @@ const OWN: FactoryLook = {
       paint: { "edge-1": "teal" },
       pet: "cat",
       sign: "ตลาดของเรา",
-      tone: "rain",
     },
   },
   pace: "calm",
@@ -56,22 +53,32 @@ describe("how the Factory is drawn", () => {
   });
 
   test("comes back as it was kept, also when that is the look that used to come first", () => {
-    for (const look of [OWN, WORKS, MARKET]) {
+    for (const look of [OWN, MARKET]) {
       expect(readLook(JSON.stringify(look))).toEqual(look);
     }
   });
 
-  test("is the headquarters for a person who had the flat plan, which is gone", () => {
-    const flat = {
-      light: "page",
-      of: { plan: { ...OWN_CHOICES, sign: "ours" } },
-      pace: "lively",
-      v: 1,
-      world: "plan",
-    };
+  test.each(["plan", "boxes"])(
+    "is the headquarters for a person who had the world %j, which is gone",
+    (world) => {
+      const before = {
+        light: "page",
+        of: { [world]: { ...OWN_CHOICES, sign: "ours" } },
+        pace: "lively",
+        v: 1,
+        world,
+      };
 
-    expect(readLook(JSON.stringify(flat))).toEqual(HEADQUARTERS);
-    expect(presetOf(readLook(JSON.stringify(flat)))).toBe("headquarters");
+      expect(readLook(JSON.stringify(before))).toEqual(HEADQUARTERS);
+      expect(presetOf(readLook(JSON.stringify(before)))).toBe("headquarters");
+    }
+  );
+
+  test("is the night market for a person who had it with neon, with all else they chose", () => {
+    const { market } = OWN.of;
+    const neon = { ...OWN, of: { market: { ...market, tone: "neon" } } };
+
+    expect(readLook(JSON.stringify(neon))).toEqual(OWN);
   });
 
   test("falls back one field at a time, so a newer look never breaks an older page", () => {
@@ -93,7 +100,6 @@ describe("how the Factory is drawn", () => {
           paint: {},
           pet: "cat",
           sign: null,
-          tone: "rain",
         },
       },
     });
@@ -106,11 +112,8 @@ describe("how the Factory is drawn", () => {
     expect(PRESETS.map(({ look }) => presetOf(look))).toEqual([
       "headquarters",
       "night-market",
-      "neon-market",
-      "box-works",
-      "blueprint",
     ]);
-    expect(presetOf({ ...WORKS, light: "night" })).toBeNull();
+    expect(presetOf({ ...MARKET, light: "night" })).toBeNull();
     expect(presetOf(OWN)).toBeNull();
   });
 
@@ -157,12 +160,12 @@ describe("how the Factory is drawn", () => {
     });
 
     expect(store.get()).toEqual(HEADQUARTERS);
-    store.choose(WORKS);
-    expect(store.get()).toEqual(WORKS);
-    expect(store.get()).toBe(store.get());
-    expect(createLook(() => storage, "look").get()).toEqual(WORKS);
-    leave();
     store.choose(MARKET);
+    expect(store.get()).toEqual(MARKET);
+    expect(store.get()).toBe(store.get());
+    expect(createLook(() => storage, "look").get()).toEqual(MARKET);
+    leave();
+    store.choose(OWN);
     expect(told).toBe(1);
   });
 
@@ -172,23 +175,23 @@ describe("how the Factory is drawn", () => {
     }, "look");
 
     expect(store.get()).toEqual(HEADQUARTERS);
-    store.choose(WORKS);
-    expect(store.get()).toEqual(WORKS);
+    store.choose(MARKET);
+    expect(store.get()).toEqual(MARKET);
   });
 
   test("puts on what a person points at, and keeps only what they pick", () => {
     const storage = storing();
     const store = createLook(() => storage, "look");
 
-    store.preview(NEON);
-    expect(store.get()).toEqual(NEON);
+    store.preview(OWN);
+    expect(store.get()).toEqual(OWN);
     expect(store.kept()).toEqual(HEADQUARTERS);
     expect(createLook(() => storage, "look").get()).toEqual(HEADQUARTERS);
     store.preview(null);
     expect(store.get()).toEqual(HEADQUARTERS);
-    store.preview(NEON);
-    store.choose(WORKS);
-    expect(store.get()).toEqual(WORKS);
+    store.preview(OWN);
+    store.choose(MARKET);
+    expect(store.get()).toEqual(MARKET);
   });
 
   test("goes back one change at a time, and a word on the sign is one change", () => {
@@ -196,8 +199,8 @@ describe("how the Factory is drawn", () => {
     const store = createLook(() => storage, "look");
 
     expect(store.canUndo()).toBe(false);
-    store.choose(NEON);
-    store.choose(NEON);
+    store.choose(MARKET);
+    store.choose(MARKET);
 
     for (const sign of ["o", "ou", "our"]) {
       store.choose(withChoices(store.get(), { sign }), "sign");
@@ -207,7 +210,7 @@ describe("how the Factory is drawn", () => {
     store.undo();
     expect(choicesOf(store.get()).sign).toBe("our");
     store.undo();
-    expect(store.get()).toEqual(NEON);
+    expect(store.get()).toEqual(MARKET);
     store.undo();
     expect(store.get()).toEqual(HEADQUARTERS);
     expect(store.canUndo()).toBe(false);
