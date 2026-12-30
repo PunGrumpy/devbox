@@ -11,6 +11,7 @@ import { lastSetUp } from "@devbox/machine/config.ts";
 import { exists, expandHome } from "@devbox/machine/paths.ts";
 import {
   MOST_COPIES,
+  MOST_DESCRIPTION_CHARS,
   MOST_SKILLS,
   MOST_SOURCE_CHARS,
   SKILLS_PAGE_BYTES,
@@ -38,6 +39,8 @@ import { t3SettingsPath } from "./plan.ts";
 import { attempt, entriesIn, heldIn } from "./skill-folders.ts";
 import type { Held } from "./skill-folders.ts";
 import { skillsDir } from "./skill-links.ts";
+import { saidIn } from "./skill-says.ts";
+import type { Said } from "./skill-says.ts";
 import { t3Reader } from "./t3-reader.ts";
 
 const USUAL = "claudeAgent";
@@ -249,7 +252,7 @@ const nameOf = (
 
 interface Skill {
   readonly accounts: Set<string>;
-  readonly hashes: Set<string>;
+  readonly copies: Map<string, Said | null>;
 }
 
 const skillsIn = (
@@ -276,14 +279,14 @@ const skillsIn = (
       if (Result.isSuccess(now) && now.success.broken === null) {
         const skill = skills.get(name) ?? {
           accounts: new Set(),
-          hashes: new Set(),
+          copies: new Map(),
         };
 
         for (const account of seenBy) {
           skill.accounts.add(account);
         }
 
-        skill.hashes.add(now.success.hash);
+        skill.copies.set(now.success.hash, now.success.said);
         skills.set(name, skill);
       } else if (Result.isFailure(now) && now.failure === "unread") {
         unread.add(folder);
@@ -303,12 +306,15 @@ const skillsIn = (
 
 const REV_CHARS = 12;
 
+const MOST_LIST_BYTES = 500_000;
+
 interface Row {
   readonly name: string;
   readonly hashes: readonly string[];
   readonly source: string | null;
   readonly accounts: readonly string[];
   readonly broken: Broken | null;
+  readonly said: Said | null;
 }
 
 interface Listed {
@@ -324,10 +330,60 @@ const revOf = (list: Listed) =>
     .digest("hex")
     .slice(0, REV_CHARS);
 
+const SAYS_NOTHING = { description: null, isCut: false };
+
+const skillOf = (
+  { accounts: seeing, hashes, said, ...row }: Row,
+  accounts: readonly string[],
+  cutAt: number
+) =>
+  ({
+    ...row,
+    hashes: hashes.slice(0, MOST_COPIES),
+    seenBy: accounts.flatMap((account, at) =>
+      seeing.includes(account) ? [at] : []
+    ),
+    ...(said === null ? SAYS_NOTHING : saidIn(said, cutAt)),
+  }) satisfies SkillRow;
+
+const bytesOf = (skill: SkillRow) => inFrame(JSON.stringify(skill)) + 1;
+
+const cutAtOf = ({ accounts: all, rows: every }: Listed) => {
+  const accounts = all.slice(0, MOST_ACCOUNTS);
+  const rows = every.slice(0, MOST_SKILLS);
+
+  const fits = (cutAt: number) => {
+    let bytes = 0;
+
+    return rows.every((row) => {
+      bytes += bytesOf(skillOf(row, accounts, cutAt));
+
+      return bytes <= MOST_LIST_BYTES;
+    });
+  };
+
+  let [fitting, over] = [0, MOST_DESCRIPTION_CHARS + 1];
+
+  if (fits(MOST_DESCRIPTION_CHARS)) {
+    return MOST_DESCRIPTION_CHARS;
+  }
+
+  while (over - fitting > 1) {
+    const middle = Math.floor((fitting + over) / 2);
+
+    if (fits(middle)) {
+      fitting = middle;
+    } else {
+      over = middle;
+    }
+  }
+
+  return fitting;
+};
+
 const pageOf = (
   { accounts: all, knowsSources, rows }: Listed,
-  rev: string,
-  readAt: string,
+  { cutAt, readAt, rev }: Pick<SkillsPage, "cutAt" | "readAt" | "rev">,
   from: number
 ) => {
   const accounts = all.slice(0, MOST_ACCOUNTS);
@@ -337,6 +393,7 @@ const pageOf = (
     rev,
     readAt,
     knowsSources,
+    cutAt,
     accounts: accounts.map((account) => named(account) ?? ""),
     left: rows.length - listed.length,
   };
@@ -347,16 +404,9 @@ const pageOf = (
     JSON.stringify({ ...head, next: MOST_SKILLS, skills } satisfies SkillsPage)
   );
 
-  for (const { accounts: seeing, hashes, ...row } of listed.slice(from)) {
-    const skill = {
-      ...row,
-      hashes: hashes.slice(0, MOST_COPIES),
-      seenBy: accounts.flatMap((account, at) =>
-        seeing.includes(account) ? [at] : []
-      ),
-    } satisfies SkillRow;
-
-    bytes += inFrame(JSON.stringify(skill)) + 1;
+  for (const row of listed.slice(from)) {
+    const skill = skillOf(row, accounts, cutAt);
+    bytes += bytesOf(skill);
 
     if (bytes > SKILLS_PAGE_BYTES) {
       break;
@@ -379,11 +429,13 @@ const pageOf = (
  * that Claude Code uses by itself, or that stands beside it as `~/.claude-<name>`. A skill is named
  * after its own folder, by the real path an entry ends at. It opens a file only when `stat` shows
  * that its skill changed since the read before. `now` counts and names nothing. `page` names them, and
- * reads the folders again for each page, so that a list never holds two states of the machine.
+ * reads the folders again for each page, so that a list never holds two states of the machine. Where a
+ * list is too long for the hub to fetch and keep, every description in it gives way alike, and names never.
  */
 export const newSkillsReader = () => {
   const oneAtATime = Semaphore.makeUnsafe(1);
   let last: ReadonlyMap<string, Held> = new Map();
+  let cut = { rev: "", at: MOST_DESCRIPTION_CHARS };
 
   const readHere = (home: string) =>
     Effect.gen(function* () {
@@ -400,7 +452,7 @@ export const newSkillsReader = () => {
       const rowOf = (
         name: string,
         accounts: ReadonlySet<string>,
-        rest: Pick<Row, "broken" | "hashes">
+        rest: Pick<Row, "broken" | "hashes" | "said">
       ) =>
         ({
           name,
@@ -410,14 +462,17 @@ export const newSkillsReader = () => {
         }) satisfies Row;
 
       const rows = [
-        ...[...skills].map(([name, { accounts, hashes }]) =>
-          rowOf(name, accounts, {
+        ...[...skills].map(([name, { accounts, copies }]) => {
+          const hashes = [...copies.keys()].toSorted();
+
+          return rowOf(name, accounts, {
+            hashes,
             broken: null,
-            hashes: [...hashes].toSorted(),
-          })
-        ),
+            said: copies.get(hashes[0] ?? "") ?? null,
+          });
+        }),
         ...broken.map(([name, { accounts, why }]) =>
-          rowOf(name, accounts, { broken: why, hashes: [] })
+          rowOf(name, accounts, { broken: why, hashes: [], said: null })
         ),
       ].toSorted((a, b) => (a.name < b.name ? -1 : 1));
 
@@ -468,11 +523,17 @@ export const newSkillsReader = () => {
     );
 
   const page = (home: string, { from, rev: goesOn }: SkillsAsk) =>
-    Effect.map(readHere(home), ({ list, readAt, rev }) =>
-      goesOn === null || goesOn === rev
-        ? Option.some(pageOf(list, rev, readAt, from))
-        : Option.none()
-    );
+    Effect.map(readHere(home), ({ list, readAt, rev }) => {
+      if (goesOn !== null && goesOn !== rev) {
+        return Option.none();
+      }
+
+      if (cut.rev !== rev) {
+        cut = { rev, at: cutAtOf(list) };
+      }
+
+      return Option.some(pageOf(list, { readAt, rev, cutAt: cut.at }, from));
+    });
 
   return { now, page } satisfies SkillsReader;
 };

@@ -1,8 +1,13 @@
 import { createHash } from "node:crypto";
 
 import { actionsHere } from "@devbox/daemon/actions.ts";
+import type { SkillsReader } from "@devbox/daemon/skills.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
-import { SKILLS_CHANGED, skillsAskOf } from "@devbox/machine/skills-list.ts";
+import {
+  MOST_DESCRIPTION_CHARS,
+  SKILLS_CHANGED,
+  skillsAskOf,
+} from "@devbox/machine/skills-list.ts";
 import type {
   SkillRow,
   SkillsList,
@@ -10,9 +15,10 @@ import type {
 } from "@devbox/machine/skills-list.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
 import { Effect, Option, Result } from "effect";
-import { constVoid } from "effect/Function";
+import { constNull, constVoid } from "effect/Function";
 
 import { cleanReader } from "../../src/clean/reader.ts";
+import { readSkills } from "../../src/hub/skill-lists.ts";
 import { newSkillsReader } from "../../src/machine/skills-here.ts";
 import type { FakeMachine } from "./host.ts";
 import { runWith } from "./run.ts";
@@ -23,54 +29,78 @@ export interface SkillsAnswer {
   readonly body: string;
 }
 
+const answering = (m: FakeMachine, skillsReader: SkillsReader) =>
+  Effect.map(
+    actionsHere({
+      cleanReader,
+      skillsReader,
+      home: m.home,
+      untrust: constVoid,
+      who: "spoke",
+    }),
+    (actions) => {
+      const skills = actions.get("skills");
+
+      if (skills === undefined) {
+        throw new Error("a spoke has no action for skills");
+      }
+
+      return (fields: Fields) =>
+        Effect.map(
+          skills({
+            fields,
+            hasMore: false,
+            hubUrl: Option.none(),
+            key: "",
+            via: "socket",
+          }),
+          ({ body, status }) =>
+            ({ status, body: JSON.stringify(body) }) satisfies SkillsAnswer
+        );
+    }
+  );
+
 /**
  * What `m` answers a hub that asks for its skills, as its spoke does, with every answer it gave.
  * One reader answers them all, as in a spoke that keeps running.
  */
 export const skillsFrom = (m: FakeMachine) => {
   const skillsReader = newSkillsReader();
-  const asked: SkillsAnswer[] = [];
-  let said = "";
 
   const answer = async (fields: Fields) => {
-    const { err, value } = await runWith(
+    const { value } = await runWith(
       m,
       Effect.scoped(
-        Effect.gen(function* () {
-          const actions = yield* actionsHere({
-            cleanReader,
-            skillsReader,
-            home: m.home,
-            untrust: constVoid,
-            who: "spoke",
-          });
-
-          const skills = actions.get("skills");
-
-          if (skills === undefined) {
-            throw new Error("a spoke has no action for skills");
-          }
-
-          return yield* skills({
-            fields,
-            hasMore: false,
-            hubUrl: Option.none(),
-            key: "",
-            via: "socket",
-          });
-        })
+        Effect.flatMap(answering(m, skillsReader), (says) => says(fields))
       )
     );
 
-    said += err;
-    const { body, status } = value;
-    const answered = { status, body: JSON.stringify(body) };
-    asked.push(answered);
-
-    return answered;
+    return value;
   };
 
-  return { answer, asked, said: () => said };
+  return { answer };
+};
+
+/** The whole list of `m`, as a hub reads it, and every page it came in. */
+export const listFrom = async (m: FakeMachine) => {
+  const asked: SkillsAnswer[] = [];
+
+  const { value } = await runWith(
+    m,
+    Effect.scoped(
+      Effect.flatMap(answering(m, newSkillsReader()), (says) =>
+        readSkills((fields) =>
+          Effect.map(says(fields), (answered) => {
+            asked.push(answered);
+
+            return Option.some(answered);
+          })
+        )
+      )
+    )
+  );
+
+  return { asked, list: Result.getOrThrow(value) };
 };
 
 const HASH_CHARS = 12;
@@ -78,14 +108,18 @@ const HASH_CHARS = 12;
 const hashOf = (text: string) =>
   createHash("sha256").update(text).digest("hex").slice(0, HASH_CHARS);
 
+/** What a skill in the list of a made-up machine says it is for. */
+export type Says = (name: string) => string | null;
+
 /** The list of a made-up machine that has one skill of each name. */
-export const listNamed = (names: readonly string[]) =>
+export const listNamed = (names: readonly string[], says: Says = constNull) =>
   ({
-    rev: hashOf(JSON.stringify(names)),
+    rev: hashOf(JSON.stringify(names.map((name) => [name, says(name)]))),
     readAt: "2026-11-30T12:00:00.000Z",
     knowsSources: true,
     accounts: ["claudeAgent"],
     left: 0,
+    cutAt: MOST_DESCRIPTION_CHARS,
     skills: names.toSorted().map(
       (name) =>
         ({
@@ -94,6 +128,8 @@ export const listNamed = (names: readonly string[]) =>
           source: null,
           seenBy: [0],
           broken: null,
+          description: says(name),
+          isCut: false,
         }) satisfies SkillRow
     ),
   }) satisfies SkillsList;

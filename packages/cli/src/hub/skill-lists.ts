@@ -31,7 +31,9 @@ const MOST_MS = 60_000;
 
 const MOST_STARTS = 3;
 
-const MOST_KEPT_CHARS = 900_000;
+const MOST_KEPT_BYTES = 1_900_000;
+
+const BYTES_WIDE = 2;
 
 const MINUTE_MS = 60_000;
 
@@ -239,6 +241,9 @@ const isUpTo = (next: number | null, skills: readonly SkillRow[]) =>
   skills.length <= MOST_SKILLS &&
   isInOrder(skills);
 
+const keptBytes = (text: string) =>
+  Math.max(new TextEncoder().encode(text).length, text.length * BYTES_WIDE);
+
 const NO_ANSWER: SkillsRead = Result.fail("no-answer");
 
 /** Sends a machine a request for its skills. None when no answer came. */
@@ -251,7 +256,7 @@ const readOnce = <R>(ask: AskSkills<R>) =>
     const skills: SkillRow[] = [];
     let about = Option.none<string>();
     let rev: string | null = null;
-    let chars = 0;
+    let bytes = 0;
 
     for (;;) {
       const answered: Option.Option<Answer> = yield* ask(
@@ -270,13 +275,13 @@ const readOnce = <R>(ask: AskSkills<R>) =>
       const { next, ...list } = page.value;
       const said = aboutOf(list);
       skills.push(...list.skills);
-      chars += JSON.stringify(list.skills).length;
+      bytes += keptBytes(JSON.stringify(list));
 
       if (
         Option.getOrElse(about, () => said) !== said ||
         !isWhole(page.value) ||
         !isUpTo(next, skills) ||
-        chars > MOST_KEPT_CHARS
+        bytes > MOST_KEPT_BYTES
       ) {
         return Result.fail("unreadable" satisfies Why) satisfies SkillsRead;
       }
@@ -381,6 +386,13 @@ const stateOf = ({ list, tried }: Kept, { skills, spoke }: Telling) => {
   return spoke === "untrusted" ? "untrusted" : (tried?.why ?? "asking");
 };
 
+const shortOf = ({ cutAt: _cutAt, skills, ...list }: SkillsList) => ({
+  ...list,
+  skills: skills.map(
+    ({ description: _description, isCut: _isCut, ...skill }) => skill
+  ),
+});
+
 const listingOf = (kv: Pick<Kv, "get">, machine: Telling) => {
   const kept = keptIn(kv, machine.name);
   const state = stateOf(kept, machine);
@@ -393,6 +405,11 @@ const listingOf = (kv: Pick<Kv, "get">, machine: Telling) => {
   return { list, state, machine: machine.name };
 };
 
+const inShort = ({ list, ...listing }: ReturnType<typeof listingOf>) => ({
+  ...listing,
+  list: list === null ? null : shortOf(list),
+});
+
 const PATH = /^\/api\/machines\/(?<name>[^/]+)\/skills$/u;
 
 /** Whether a path is that of the skills of a machine. */
@@ -400,7 +417,7 @@ export const isSkillsOf = (pathname: string) => PATH.test(pathname);
 
 /**
  * The reply to a signed-in `GET /api/machines/<name>/skills`: the list the hub keeps of that machine,
- * and those of the others. `state` is `current` where the machine last said that this is its list, and
+ * and those of the others without what their skills are for. `state` is `current` where the machine last said that this is its list, and
  * the list then has the time the machine last said so. It is `asking` until the first try, `untold`
  * where the machine does not say what it has, as one that is off may not, `untrusted` where it takes
  * no request from this hub, and else why the last try gave none. `list` is then the one before, or
@@ -429,7 +446,7 @@ export const skillsReply = (
     : json(200, {
         ...listingOf(kv, asked),
         others: machines.flatMap((machine) =>
-          machine === asked ? [] : [listingOf(kv, machine)]
+          machine === asked ? [] : [inShort(listingOf(kv, machine))]
         ),
       });
 };

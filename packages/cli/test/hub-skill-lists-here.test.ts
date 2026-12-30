@@ -17,7 +17,11 @@ import { answersWith, listNamed, summaryOf } from "./support/skill-lists.ts";
 
 const SPOKE = "http://127.0.0.1:3900";
 const PRIVATE = "zanzibar-harbour";
-const LIST = listNamed([PRIVATE, "boil-tea", "whistle"]);
+const PRIVATE_USE = "Moor the quillon ferry.";
+
+const LIST = listNamed([PRIVATE, "boil-tea", "whistle"], (name) =>
+  name === PRIVATE ? PRIVATE_USE : null
+);
 
 const Sent = Schema.Struct({
   do: Schema.String,
@@ -109,7 +113,7 @@ const machineHere = async () => {
   return machines[0]?.name ?? "";
 };
 
-test("devbox hub asks a spoke for its skills, keeps them in a file only its owner reads, and logs no name", async () => {
+test("devbox hub asks a spoke for its skills, keeps them in a file only its owner reads, and logs no name and no description", async () => {
   const at = `/api/machines/${await machineHere()}/skills`;
 
   await poll(() => (kept().includes(PRIVATE) ? true : undefined), 100, 20);
@@ -125,6 +129,7 @@ test("devbox hub asks a spoke for its skills, keeps them in a file only its owne
     m.posts.map(({ body, url }) => `${url} ${body}`).join("\n"),
   ]) {
     expect(text).not.toContain(PRIVATE);
+    expect(text).not.toContain(PRIVATE_USE);
   }
 });
 

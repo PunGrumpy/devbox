@@ -7,6 +7,7 @@ import {
   verifyRequest,
 } from "@devbox/machine/signed.ts";
 import type { Challenges } from "@devbox/machine/signed.ts";
+import type { SkillsList } from "@devbox/machine/skills-list.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import { Option, Schema } from "effect";
@@ -109,9 +110,20 @@ const listedFrom = (has: ReadonlyMap<string, Has>) =>
   JSON.stringify(
     [...has]
       .flatMap(([name, is]) =>
-        is === null ? [] : [[name, isText(is) ? null : is] as const]
+        is === null
+          ? []
+          : [[name, ...(isText(is) ? [null, is] : [is, null])] as const]
       )
       .toSorted(([a], [b]) => (a < b ? -1 : 1))
+  );
+
+const listedIn = (list: SkillsList) =>
+  JSON.stringify(
+    list.skills.map(({ broken, description, name }) => [
+      name,
+      broken,
+      description,
+    ])
   );
 
 const breath = async () => {
@@ -302,9 +314,7 @@ const play = async (steps: readonly Step[]) => {
       return state === "current" ? "no list is said to be current" : null;
     }
 
-    const listed = JSON.stringify(
-      list.skills.map(({ broken, name }) => [name, broken])
-    );
+    const listed = listedIn(list);
 
     if (state === "current" && list.rev !== toldRev) {
       return "a list is said to be current that the machine did not say";
@@ -346,9 +356,7 @@ const play = async (steps: readonly Step[]) => {
       return `in the end the hub has no list: ${state}`;
     }
 
-    const listed = list.skills.map(({ broken, name }) => [name, broken]);
-
-    return JSON.stringify(listed) === listedFrom(has)
+    return listedIn(list) === listedFrom(has)
       ? await wrongNow()
       : "in the end the hub has another list than the machine";
   };

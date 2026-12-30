@@ -146,7 +146,7 @@ curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh | D
 
 `enroll` first checks that the spoke can go, and changes nothing when it cannot, such as while a run goes or when the spoke trusts a key this command does not name. Then devboxd takes over, and the spoke's unit, token and flags are removed. If it stops anywhere, run the same command again, code and all.
 
-`--ops workspace` lets the hub ask for what it asked the spoke. Those requests run as `dev`. Without it the page only reads: the machine still looks once a day at [what can be cleared](clean.md#from-the-hub) and says how much, and clears nothing for the hub. It also gives the hub [the list of its skills](manage-machines.md#the-list-of-its-skills). Add root ops with a comma, such as `--ops workspace,restart-unit,journal`.
+`--ops workspace` lets the hub ask for what it asked the spoke. Those requests run as `dev`. Without it the page only reads: the machine still looks once a day at [what can be cleared](clean.md#from-the-hub) and says how much, and clears nothing for the hub. It also gives the hub [the list of its skills](manage-machines.md#the-list-of-its-skills), with their descriptions. Add root ops with a comma, such as `--ops workspace,restart-unit,journal`.
 
 > [!WARNING]
 > If `dev` has sudo without a password, a workspace request is as good as root.

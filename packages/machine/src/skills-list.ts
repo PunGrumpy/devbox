@@ -11,6 +11,9 @@ export const SKILLS_PAGE_BYTES = 10_500;
 /** The most letters of a repo a page names. */
 export const MOST_SOURCE_CHARS = 200;
 
+/** The most letters of what a skill says it is for. */
+export const MOST_DESCRIPTION_CHARS = 1000;
+
 /** The most copies of one skill a page tells apart. */
 export const MOST_COPIES = 8;
 
@@ -28,7 +31,7 @@ const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 const textOf = (most: number) => Schema.String.check(Schema.isMaxLength(most));
 
-/** One skill of a machine. What it says it is for is not here, since the hub does not keep that. */
+/** One skill of a machine. */
 export const SkillRow = Schema.Struct({
   name: textOf(MOST_NAME_CHARS),
   /** A hash of each copy with another text, so more than one where they differ. None where it is broken. */
@@ -41,6 +44,10 @@ export const SkillRow = Schema.Struct({
   seenBy: Schema.Array(NonNegative),
   /** A `Broken`, or one a newer devbox knows. Null where an agent can read it. */
   broken: Schema.NullOr(textOf(32)),
+  /** What it says it is for, null where it says nothing. Where copies differ, that of the first hash. */
+  description: Schema.NullOr(textOf(MOST_DESCRIPTION_CHARS)),
+  /** Whether it says more than `description` holds. */
+  isCut: Schema.Boolean,
 });
 
 export type SkillRow = typeof SkillRow.Type;
@@ -59,6 +66,8 @@ export const SkillsList = Schema.Struct({
   accounts: Schema.Array(textOf(MOST_ACCOUNT_CHARS)),
   /** How many more skills the machine has than the list holds. */
   left: NonNegative,
+  /** At how many letters every description was cut: 1,000, or fewer where all of them take too much room. */
+  cutAt: NonNegative,
   /** By name, each name once. */
   skills: Schema.Array(SkillRow),
 });

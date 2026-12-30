@@ -20,7 +20,7 @@ It also reports what your coding agents are at, for the **Factory** page:
 
 On Linux it also reports who can log in, for the [**Users** tab](#who-can-log-in-to-a-machine). A Mac [sends nothing of its users](machine.md#what-a-mac-does-not-have).
 
-It counts the skills in `~/.agents/skills` and in every Claude home, for the same tab, and sends the counts and a hash of them all. When the hash changes, a hub the machine trusts asks for [the list](#the-list-of-its-skills). devbox changes none of the skills.
+It counts the skills in `~/.agents/skills` and in every Claude home, for the same tab, and sends the counts and a hash of them all. When the hash changes, a hub the machine trusts asks for [the list](#the-list-of-its-skills), and keeps each skill's name and description, also of your private skills. devbox changes none of the skills.
 
 `devbox up --spoke` keeps it running, but [on a Mac you start it yourself](machine.md#what-a-mac-does-not-have). `devbox up --no-spoke` removes it.
 
@@ -210,10 +210,14 @@ The hub keeps which skills each machine has, so it can say so while the machine 
 - a short hash of its text, or more than one where copies differ
 - which Claude accounts see it
 - why no agent can read it, when it is broken
+- its description, up to 1,000 letters
 
-It never has what a skill says or what it is for. A name can tell who you work for, so no name goes in a log or in the hub's activity. Whoever can open the machine's page can read the list, and an [agent that reads the hub](hub.md#let-an-agent-read-the-hub) cannot.
+> [!IMPORTANT]
+> This holds for every skill on the machine, also one you wrote yourself and keep in a private repo. Its name and description can tell who you work for. The hub gets them once the machine trusts it. To keep a skill off the hub, keep it off the machine.
 
-The list holds the first 1,000 skills by name and says how many are left out. The hub asks for it only when the skills changed. A machine that gives no list is asked again after 1, 5 and 15 minutes, and then once an hour. The list goes from the hub with the machine. On a hub machine it is in `~/.local/state/devbox/hub.sqlite`, which only you can read.
+The list never has the rest of a skill's text. No name and no description goes in a log or in the hub's activity. Whoever can open the machine's page can read the list, and an [agent that reads the hub](hub.md#let-an-agent-read-the-hub) cannot.
+
+The list holds the first 1,000 skills by name and says how many are left out. When it would take more than 500 KB, every description is cut at the same shorter length. The list says at how many letters, and which descriptions were cut. The hub asks for it only when the skills changed. A machine that gives no list is asked again after 1, 5 and 15 minutes, and then once an hour. The list goes from the hub with the machine. On a hub machine it is in `~/.local/state/devbox/hub.sqlite`, which only you can read.
 
 A machine with `devboxd` gives its list when `--ops` has [`workspace`](daemon.md#root-ops-a-hub-can-ask-for), or when its devboxd is new enough to let a hub read it without. An older devbox counts its skills or says nothing, and gives no list until it is updated.
 
@@ -238,7 +242,7 @@ The page sends these, and you can too, with a session of [someone who may](hub.m
 | `POST /api/machines/<name>/backup-memory` with `{"act": "restore", "snapshot": "<id>"}` | Restores one into a new folder, `~/restored-<run>` | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/backup-memory` with `{"act": "turn-off"}` | Turns the nightly backups off, and leaves every backup and the settings | 200 `{"asked": true}` |
 | `GET /api/machines/<name>/log?run=<id>&from=<byte>` | Reads up to 8 KB of a run's log | 200 |
-| `GET /api/machines/<name>/skills` | Reads [the list of its skills](#the-list-of-its-skills) that the hub keeps, and those of the other machines. It asks no machine | 200 `{"machine", "state", "list", "others"}`. `state` is `current` for the list the machine last said it has, and else says why it may be another. `list` is null where the hub has none |
+| `GET /api/machines/<name>/skills` | Reads [the list of its skills](#the-list-of-its-skills) that the hub keeps, and those of the other machines without the descriptions. It asks no machine | 200 `{"machine", "state", "list", "others"}`. `state` is `current` for the list the machine last said it has, and else says why it may be another. `list` is null where the hub has none. Its `cutAt` is the most letters of a description in it, and `isCut` marks a skill that says more |
 | `POST /api/machines/<name>/leave` | Has the machine leave this hub | 200 `{"left": true, "run": "<id>"}` |
 | `DELETE /api/machines/<name>` | Has a hub on Cloudflare forget the machine, without telling it | 204 |
 | `POST /api/enroll` with `{"name": "edge-7"}` | Makes a one-time code on a hub on Cloudflare | 200 with the code |

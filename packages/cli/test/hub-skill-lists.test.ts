@@ -44,6 +44,9 @@ import { answersWith, listNamed, summaryOf } from "./support/skill-lists.ts";
 const MINUTE = 60_000;
 const T0 = Date.parse("2026-11-30T12:00:30.000Z");
 const PRIVATE = "zanzibar-harbour";
+const PRIVATE_USE = "Moor the quillon ferry.";
+
+const privateUse = (name: string) => (name === PRIVATE ? PRIVATE_USE : null);
 
 type Answers = (fields: Fields) => Answer | null;
 
@@ -383,7 +386,7 @@ test("a machine whose socket drops at each request costs the others nothing", as
   expect(others).toEqual([{ list: null, machine: "edge-8", state: "untold" }]);
 });
 
-test("the name of a skill is in the list and in nothing else the hub says, keeps in its record or logs", async () => {
+test("the name of a skill and what it is for are in the list and in nothing else the hub says, keeps in its record or logs", async () => {
   const spies = (["debug", "error", "info", "log", "warn"] as const).map(
     (name) => spyOn(console, name)
   );
@@ -391,11 +394,12 @@ test("the name of a skill is in the list and in nothing else the hub says, keeps
   try {
     const hub = hubAt();
     const machine = await joined(hub);
-    let list = listNamed([PRIVATE, "whistle"]);
+    let list = listNamed([PRIVATE, "whistle"], privateUse);
     machine.does.says = answersWith(() => list);
     machine.report(summaryOf(list));
     await hub.settledWith(machine);
     expect(hub.value("skills:edge-7")).toContain(PRIVATE);
+    expect(hub.value("skills:edge-7")).toContain(PRIVATE_USE);
 
     const others = await Promise.all(
       ["/api/machines", "/api/record", "/api/month", "/api/projects"].map(
@@ -407,13 +411,16 @@ test("the name of a skill is in the list and in nothing else the hub says, keeps
       )
     );
 
-    list = listNamed([PRIVATE, "whistle", "boil-tea"]);
+    list = listNamed([PRIVATE, "whistle", "boil-tea"], privateUse);
     hub.at(2);
     machine.report(summaryOf(list));
     hub.breaking.puts(1);
     await hub.settledWith(machine);
 
-    machine.does.says = () => ({ status: 200, body: `{"${PRIVATE}` });
+    machine.does.says = () => ({
+      status: 200,
+      body: `{"${PRIVATE}":"${PRIVATE_USE}`,
+    });
     hub.at(4);
     machine.report(summaryOf(list));
     await hub.settledWith(machine);
@@ -433,6 +440,7 @@ test("the name of a skill is in the list and in nothing else the hub says, keeps
       await refused.text(),
     ]) {
       expect(text).not.toContain(PRIVATE);
+      expect(text).not.toContain(PRIVATE_USE);
     }
   } finally {
     for (const spy of spies) {
@@ -440,6 +448,49 @@ test("the name of a skill is in the list and in nothing else the hub says, keeps
     }
   }
 });
+
+test("what a skill is for is in the list of its own machine, and not in the short part of the others", async () => {
+  const hub = hubAt();
+  const machine = await joined(hub);
+  const second = await joined(hub, "edge-8");
+  const list = listNamed([PRIVATE, "whistle"], privateUse);
+  machine.does.says = answersWith(() => list);
+  machine.report(summaryOf(list));
+  second.report();
+  await hub.settledWith(machine, second);
+
+  const own = await hub.read("edge-7");
+  expect(own.list).toEqual(list);
+
+  const other = await hub.page("GET", "/api/machines/edge-8/skills");
+  const text = await other.text();
+  expect(text).toContain(PRIVATE);
+  expect(text).not.toContain(PRIVATE_USE);
+  const { others } = await hub.read("edge-8");
+  expect(others[0]?.list?.skills).toEqual(
+    list.skills.map(({ hashes, name, source }) => ({ hashes, name, source }))
+  );
+});
+
+const holding = async () => {
+  const kv = memoryKv();
+  const list = listNamed([PRIVATE], privateUse);
+
+  await Effect.runPromise(
+    newSkillsAsker(
+      kv,
+      () => T0
+    )({
+      name: "edge-7",
+      rev: list.rev,
+      ask: (fields) =>
+        Effect.succeed(Option.some(answersWith(() => list)(fields))),
+      isKept: () => true,
+    })
+  );
+
+  return kv.get("skills:edge-7") ?? "";
+};
 
 describe("who may read the list", () => {
   const callers = {
@@ -456,12 +507,16 @@ describe("who may read the list", () => {
       ["the hub on Cloudflare", workerOver],
     ] as const) {
       test(`${who} gets ${status} from ${what}, as for the machine's page`, async () => {
-        const hub = hubOver();
+        const kv = memoryKv();
+        const hub = hubOver({ kv });
+        kv.put("skills:edge-7", await holding());
         const url = "/api/machines/edge-7/skills";
         const page = await hub.ask("GET", "/api/machines", { caller });
         const list = await hub.ask("GET", url, { caller });
 
         expect([page.status, list.status]).toEqual([status, status]);
+        expect(JSON.stringify(list).includes(PRIVATE_USE)).toBe(status === 200);
+        expect(JSON.stringify(page)).not.toContain(PRIVATE_USE);
         expect(hub.asked).toEqual([]);
       });
     }
@@ -485,6 +540,8 @@ const row = (name: string, over: Partial<SkillRow> = {}) =>
     source: null,
     seenBy: [],
     broken: null,
+    description: null,
+    isCut: false,
     ...over,
   }) satisfies SkillRow;
 
@@ -536,6 +593,14 @@ describe("what a machine answers", () => {
       { skills: [row("b")], left: 4 }
     ),
     "a name of 300 letters": paged({ skills: [row("a".repeat(300))] }),
+    "a description of 1,001 letters": paged({
+      skills: [row("a", { description: "a".repeat(1001) })],
+    }),
+    "more than a row on Cloudflare holds": paged({
+      skills: Array.from({ length: 1000 }, (_, i) =>
+        row(String(10_000 + i), { description: "ก".repeat(1000) })
+      ),
+    }),
     "more than 1,000": paged({
       skills: Array.from({ length: 1001 }, (_, i) => row(String(10_000 + i))),
     }),

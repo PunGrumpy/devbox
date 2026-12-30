@@ -16,6 +16,9 @@ import { unless } from "@devbox/machine/safe-folder.ts";
 import type { Broken } from "@devbox/machine/skills-list.ts";
 import { Result } from "effect";
 
+import { saidBy } from "./skill-says.ts";
+import type { Said } from "./skill-says.ts";
+
 /** Why nothing was read: nothing is there, or devbox may not look. */
 export type Nothing = "gone" | "unread";
 
@@ -138,7 +141,7 @@ const startOf = (file: string) => {
   }
 };
 
-const isHead = (start: string) => {
+const headIn = (start: string) => {
   const [first, ...rest] = start
     .replace(/^\u{FEFF}/u, "")
     .split("\n")
@@ -146,16 +149,15 @@ const isHead = (start: string) => {
 
   const end = rest.indexOf("---");
 
-  return (
-    first === "---" &&
-    rest.slice(0, Math.max(0, end)).some((line) => FIELD.test(line))
-  );
+  const head = rest.slice(0, Math.max(0, end));
+
+  return first === "---" && head.some((line) => FIELD.test(line)) ? head : null;
 };
 
-const hasHead = (folder: string) =>
+const headOf = (folder: string) =>
   Result.match(
     attempt(() => startOf(path.join(folder, SKILL_FILE))),
-    { onFailure: () => false, onSuccess: isHead }
+    { onFailure: () => null, onSuccess: headIn }
   );
 
 const hashOf = (folder: string, files: readonly Listed[]) => {
@@ -188,15 +190,9 @@ export interface Held {
   readonly hash: string;
   /** Why no agent can read it, or null for a `SKILL.md` that starts with a head of fields. */
   readonly broken: Exclude<Broken, "gone"> | null;
+  /** What it says it is for. */
+  readonly said: Said | null;
 }
-
-const brokenIn = (folder: string, files: readonly Listed[]) => {
-  if (files.at(0)?.size === null) {
-    return "no-file";
-  }
-
-  return hasHead(folder) ? null : "no-head";
-};
 
 /**
  * What `folder` holds, or why it cannot be read. While `stat` finds every file as it was `before`, no
@@ -213,13 +209,20 @@ export const heldIn = (folder: string, before: Held | undefined) =>
       return before;
     }
 
-    const broken = brokenIn(folder, files);
+    if (files.at(0)?.size === null) {
+      return { stamps, broken: "no-file", hash: "", said: null } satisfies Held;
+    }
 
-    return {
-      stamps,
-      broken,
-      hash: broken === null ? hashOf(folder, files) : "",
-    } satisfies Held;
+    const head = headOf(folder);
+
+    return head === null
+      ? ({ stamps, broken: "no-head", hash: "", said: null } satisfies Held)
+      : ({
+          stamps,
+          broken: null,
+          hash: hashOf(folder, files),
+          said: saidBy(head),
+        } satisfies Held);
   });
 
 /** A name in a folder of skills, and the folder it ends at, or why there is none. */

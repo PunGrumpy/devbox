@@ -17,10 +17,23 @@ const Listing = Schema.Struct({
   list: Schema.NullOr(SkillsList),
 });
 
+const Short = Schema.Struct({
+  name: Schema.String,
+  hashes: Schema.Array(Schema.String),
+  source: Schema.NullOr(Schema.String),
+  description: Schema.optionalKey(Schema.Unknown),
+  isCut: Schema.optionalKey(Schema.Unknown),
+});
+
 /** What the page reads of the skills of a machine. */
 export const Read = Schema.Struct({
   ...Listing.fields,
-  others: Schema.Array(Listing),
+  others: Schema.Array(
+    Schema.Struct({
+      ...Listing.fields,
+      list: Schema.NullOr(Schema.Struct({ skills: Schema.Array(Short) })),
+    })
+  ),
 });
 
 const HUB_KEY = SIGNER.privateKey.export({ format: "pem", type: "pkcs8" });
