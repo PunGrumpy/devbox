@@ -208,7 +208,9 @@ const Popover = ({ readout, target, x }: PopoverProps) => {
   const body = useSyncExternalStore(subscribeToNothing, getBody, getServerBody);
 
   useLayoutEffect(() => {
-    node.current?.showPopover();
+    if (body !== null) {
+      node.current?.showPopover();
+    }
   }, [body]);
 
   useLayoutEffect(() => {
