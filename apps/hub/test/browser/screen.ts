@@ -1,4 +1,5 @@
 import { cutForGood } from "./cut";
+import { uneven } from "./line";
 import { wrongWithSide } from "./side";
 import { followFocus, unasked } from "./unasked";
 
@@ -284,6 +285,12 @@ const cutText = () =>
     (element) => `cut with no way to read it: ${plain(element.textContent)}`
   );
 
+const unevenLines = () =>
+  uneven(shown.map(({ element }) => element)).map(
+    ([one, other]) =>
+      `two heights on a line: ${aboutOf(one)} and ${aboutOf(other)}`
+  );
+
 const readable = () =>
   [...document.body.querySelectorAll("*")]
     .flatMap((element) =>
@@ -524,6 +531,7 @@ export const look = () => {
       ...spilled(),
       ...endless(),
       ...cutText(),
+      ...unevenLines(),
       ...unreadable(),
       ...covered(),
       ...offScreen(),
