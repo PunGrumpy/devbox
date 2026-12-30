@@ -5,9 +5,11 @@ const WHY_LEFT = new Map([
   ["there", "something else has the name there"],
   ["apart", "the skills folder of the account is a link to somewhere else"],
   ["replaced", "what is there now is not the link made here"],
-  ["chosen", "devbox links it too, since it was chosen for the machine"],
-  ["failed", "its files could not be changed"],
+  ["chosen", "devbox keeps one there, for what was chosen for the machine"],
+  ["failed", "the files there could not be changed"],
 ]);
+
+const UNKNOWN = "a newer devbox knows why";
 
 const EXPECTED: ReadonlySet<string> = new Set([
   "broken",
@@ -16,16 +18,18 @@ const EXPECTED: ReadonlySet<string> = new Set([
   "seen",
 ]);
 
-const stayWords = (reason: string, count: number) => {
-  const as = count === 1 ? "it is" : "they are";
+const linksWere = (count: number) =>
+  `${countText(count)} ${count === 1 ? "link was" : "links were"}`;
 
-  return `${countText(count)} left as ${as}: ${WHY_LEFT.get(reason) ?? "a newer devbox knows why"}.`;
-};
+const leftWords = ({ act, left }: LinkTold) => {
+  const done = act === "link" ? "made" : "taken back";
 
-const leftWords = (left: LinkTold["left"]) =>
-  Object.entries(left).flatMap(([reason, count]) =>
-    count === 0 || EXPECTED.has(reason) ? [] : [stayWords(reason, count)]
+  return Object.entries(left).flatMap(([reason, count]) =>
+    count === 0 || EXPECTED.has(reason)
+      ? []
+      : [`${linksWere(count)} not ${done}: ${WHY_LEFT.get(reason) ?? UNKNOWN}.`]
   );
+};
 
 /** What a press was for: one skill or each of them, and one account or each of them. */
 export interface PressedFor {
@@ -91,7 +95,7 @@ export const toldWords = (
   told: LinkTold,
   names: readonly string[]
 ) => {
-  const left = leftWords(told.left);
+  const left = leftWords(told);
 
   if (told.skills === 0) {
     return ["Nothing changed.", ...left].join(" ");

@@ -219,11 +219,11 @@ describe("what came of a press", () => {
 
   test("says what was left as it is, and why, also for a reason it does not know", () => {
     expect(said(every, { left: { there: 1 } })).toEndWith(
-      "1 left as it is: something else has the name there."
+      "1 link was not made: something else has the name there."
     );
     expect(
       said(every, { accounts: [], left: { "from-later": 3 }, skills: 0 })
-    ).toBe("Nothing changed. 3 left as they are: a newer devbox knows why.");
+    ).toBe("Nothing changed. 3 links were not made: a newer devbox knows why.");
   });
 });
 
