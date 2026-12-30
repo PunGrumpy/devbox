@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { Bones } from "@/components/bones";
+import { factoryPart } from "@/components/factory-part";
 import { SHEET } from "@/components/frame";
 import { useChords, useEarlyKey } from "@/components/go-keys";
 import {
@@ -147,18 +148,21 @@ export const TopologySkeleton = () => {
   );
 };
 
+const EARLY: Partial<Record<Route["kind"], () => Promise<void>>> = {
+  agents: factoryPart.ask,
+  topology: loadTopology,
+};
+
 const getServerSide = () => null;
 const getServerRoute = () => null;
 
 /**
- * The page while the hub has not answered once. What the page knows without the hub, such as its
- * menu, its tabs and a table's heads, is there as itself, and a bar stands only where the hub's
- * answer goes. How many rows a list has only the hub knows, so a list has a few that fade out.
+ * The page while the hub has not answered once: the menu, which it knows without the hub, and the
+ * blocks of the page at the address. A screen reader hears one sentence instead.
  *
- * A screen reader hears one sentence instead. The HTML from the server is made before the browser
- * says which address is open, so it holds Home. A line of script in the layout hides that on any
- * other address until the page has read it, and leaves a wide window unpainted until it has read
- * the saved sidebar.
+ * The HTML from the server is made before the browser says which address is open. A line of script in
+ * the layout puts that page's blocks in before any other code is here, and leaves a wide window
+ * unpainted until it has read the saved sidebar.
  */
 export const HubSkeleton = () => {
   const route = useSyncExternalStore(
@@ -174,10 +178,10 @@ export const HubSkeleton = () => {
   );
 
   useEffect(() => {
-    if (route?.kind === "topology") {
-      void loadTopology();
+    if (route !== null) {
+      void EARLY[route.kind]?.();
     }
-  }, [route?.kind]);
+  }, [route]);
 
   useChords();
   useEarlyKey();

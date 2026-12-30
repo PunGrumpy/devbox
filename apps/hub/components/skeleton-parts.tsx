@@ -1,49 +1,18 @@
 import { SearchIcon } from "@/components/icons";
-import { FEW, fadeAt } from "@/lib/skeleton";
 
 /** A grey block, for what is not text. `className` gives its size. */
 export const Skeleton = ({ className }: { className: string }) => (
   <span className={`skeleton block shrink-0 ${className}`} />
 );
 
-interface WordProps {
-  letters: number;
-  /** How wide what comes is, in letters, where that is more than the bar shows. */
-  room?: number;
-}
-
 /** A bar for text only the hub knows, on a line as tall as the text around it makes it. */
-export const Word = ({ letters, room = letters }: WordProps) => (
+export const Word = ({ letters }: { letters: number }) => (
   <span
     className="flex h-lh max-w-full items-center"
-    style={{ width: `${room}ch` }}
+    style={{ width: `${letters}ch` }}
   >
-    <span
-      className="skeleton h-2"
-      style={{ width: `${(letters / room) * 100}%` }}
-    />
+    <span className="skeleton h-2 w-full" />
   </span>
-);
-
-/** Lines of a list, a bar on each. */
-export const Lines = ({
-  className = "min-h-8 text-sm",
-  names = FEW.slice(0, 3),
-}: {
-  className?: string;
-  names?: readonly number[];
-}) => (
-  <>
-    {names.map((name, index) => (
-      <span
-        className={`flex items-center ${className}`}
-        key={name}
-        style={fadeAt(index, names.length)}
-      >
-        <Word letters={name + 8} />
-      </span>
-    ))}
-  </>
 );
 
 /** A `ToolSearch` that takes no text yet. */

@@ -6,11 +6,6 @@ import type { Root } from "react-dom/client";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
-import { BACKUP_HEADS } from "@/lib/backups";
-import { DOMAIN_HEADS } from "@/lib/domains";
-import { PROJECT_HEADS } from "@/lib/projects";
-import { opsSaid, SERVER_START, SUMMARY } from "@/lib/provision";
-import { RELEASE_HEADS } from "@/lib/releases";
 
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
@@ -164,115 +159,5 @@ describe("the page before the hub has answered", () => {
     const page = await opened("#/machines");
 
     expect(page.querySelector("[data-guess]")).toBeNull();
-  });
-
-  test.each([
-    [
-      "#/machines",
-      [
-        "Machine",
-        "State",
-        "Platform",
-        "Last 30 days",
-        "CPU",
-        "Memory",
-        "Disk",
-        "Apps",
-        "Actions",
-      ],
-    ],
-    ["#/activity", ["When", "What", "Who", "Machine", "Outcome"]],
-    [
-      "#/machines/edge-7/services",
-      ["Service", "Status", "CPU", "Memory", "Uptime", "Ports", ""],
-    ],
-    ["#/projects", [...PROJECT_HEADS, "Actions"]],
-    ["#/releases", [...RELEASE_HEADS]],
-    ["#/domains", [...DOMAIN_HEADS, "Actions"]],
-    ["#/backups", [...BACKUP_HEADS, "Actions"]],
-  ])("heads the table at %s as the page does", async (address, heads) => {
-    const page = await opened(address);
-
-    expect(
-      [...page.querySelectorAll("thead th")].map((head) => head.textContent)
-    ).toEqual(heads);
-  });
-
-  test.each([
-    ["#/machines?state=offline", "offline"],
-    ["#/projects?state=look", "look"],
-    ["#/releases?state=failed", "failed"],
-    ["#/machines/edge-7/logs", "logs"],
-    ["#/projects/edge-7/shop/logs", "logs"],
-  ])("marks the tab %s is on", async (address, tab) => {
-    const page = await opened(address);
-
-    const marked = [...page.querySelectorAll<HTMLElement>("[data-tab]")].filter(
-      (item) => item.querySelector(".bg-fg\\/8") !== null
-    );
-
-    expect(marked.map((item) => item.dataset.tab)).toEqual([tab]);
-  });
-
-  test.each([
-    ["#/", "Fullest memory"],
-    ["#/agents", "Needs you"],
-    ["#/backups/setup", "Where they go"],
-    ["#/marketplace", "Coding agents"],
-    ["#/marketplace/agents", "Anthropic’s agent, with every account you have."],
-    ["#/marketplace/installed", "Installed"],
-    ["#/marketplace/slack", "Slack"],
-    ["#/storage", "Goes"],
-    ["#/topology", "Find on the map"],
-    ["#/setups/new", "Which machines share it"],
-    ["#/setups/4a1f0c9e27b3", "Overview"],
-    ["#/machines/edge-7", "Usage"],
-    ["#/new", opsSaid(SERVER_START.draft.ops)],
-    ["#/new/provider", SUMMARY],
-    ["#/projects/edge-7/shop", "What visitors get"],
-    ["#/projects/edge-7/shop/settings", "Folders it keeps"],
-    ["#/projects/new", "Repo"],
-    ["#/settings", "Profile"],
-    ["#/settings/people", "People"],
-  ])(
-    "says at %s what the page says whatever the hub answers",
-    async (address, words) => {
-      const page = await opened(address);
-
-      expect(page.querySelector("main")?.textContent).toContain(words);
-    }
-  );
-
-  test.each([
-    "#/",
-    "#/look",
-    "#/machines",
-    "#/activity",
-    "#/projects",
-    "#/topology",
-    "#/setups",
-    "#/setups/new",
-    "#/setups/4a1f0c9e27b3",
-    "#/setups/4a1f0c9e27b3/changes",
-    "#/setups/4a1f0c9e27b3/files",
-    "#/setups/4a1f0c9e27b3/files/use",
-    "#/setups/4a1f0c9e27b3/sign-in",
-    "#/setups/devbox/files",
-    "#/setups/devbox/files/changes",
-    "#/marketplace",
-    "#/marketplace/installed",
-    "#/marketplace/claude",
-    "#/new",
-    "#/settings",
-    "#/machines/edge-7",
-    "#/machines/edge-7/services",
-    "#/projects/edge-7/shop",
-  ])("keeps %s calm: a few bars, and none over a word", async (address) => {
-    const page = await opened(address);
-    const bars = [...page.querySelectorAll(".skeleton")];
-
-    expect(bars.length).toBeGreaterThan(0);
-    expect(bars.length).toBeLessThan(26);
-    expect(bars.map((bar) => bar.textContent).join("")).toBe("");
   });
 });
