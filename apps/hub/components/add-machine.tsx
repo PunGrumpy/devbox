@@ -74,7 +74,7 @@ const INSTALL_SCRIPT =
   "https://github.com/PunGrumpy/devbox/blob/main/install.sh";
 
 const QUIET_BUTTON =
-  "text-sm text-muted hover:text-fg decoration-line hover:decoration-muted cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] duration-(--speed-quick) disabled:cursor-default disabled:opacity-40";
+  "text-sm text-muted hover:text-fg decoration-line hover:decoration-muted cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] duration-(--speed-quick) off:cursor-default off:opacity-40";
 
 const TARGET_FIELDS = [
   { field: "user", label: "User", placeholder: "pun" },
@@ -480,6 +480,7 @@ const Gets = ({ dispatch, fleet, from, sheet }: GetsProps) => {
   const pickerId = useId();
   const like = from === null ? null : specLike(from);
   const spec = like ?? NOTHING;
+  const isSame = sameSpec(sheet, spec);
 
   return (
     <div className="bg-fg/4 border-line flex flex-col gap-4 border-t px-4 py-3">
@@ -508,10 +509,12 @@ const Gets = ({ dispatch, fleet, from, sheet }: GetsProps) => {
           <>
             <div className="flex justify-end">
               <button
+                aria-disabled={isSame}
                 className={QUIET_BUTTON}
-                disabled={sameSpec(sheet, spec)}
                 onClick={() => {
-                  dispatch({ spec, like: from?.name ?? null, type: "like" });
+                  if (!isSame) {
+                    dispatch({ spec, like: from?.name ?? null, type: "like" });
+                  }
                 }}
                 type="button"
               >
