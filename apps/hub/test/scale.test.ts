@@ -226,9 +226,16 @@ describe("the hub's scale", () => {
     }
   });
 
-  test("draws no gradient", () => {
-    const drawn = css.replaceAll(/mask(?:-image)?:[^;]+;/gu, "");
+  test("draws no gradient but the light that passes over a page that loads", () => {
+    const [light = "", ...others] =
+      css.match(/@utility passing-light \{.*?\n\}/gsu) ?? [];
 
+    const drawn = css
+      .replace(light, "")
+      .replaceAll(/mask(?:-image)?:[^;]+;/gu, "");
+
+    expect(others).toEqual([]);
+    expect(light.match(/gradient\(/gu)).toHaveLength(1);
     expect(drawn).not.toMatch(/gradient\(/u);
 
     for (const { name, text } of sources) {

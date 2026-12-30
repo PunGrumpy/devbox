@@ -6,7 +6,7 @@ import { TabRow, TEXT_LINK } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { SearchBox, Skeleton } from "@/components/skeleton-parts";
+import { Skeleton } from "@/components/skeleton-parts";
 import {
   entryLine,
   entryName,
@@ -30,13 +30,6 @@ export interface CardMark {
 }
 
 type TileOf = ComponentType<{ id: EntryId; size: number }>;
-
-const GreyTile: TileOf = ({ size }) => (
-  <span
-    className="bg-fg/8 shrink-0 rounded-(--radius-icon)"
-    style={{ height: size, width: size }}
-  />
-);
 
 const showHref = (show: MarketShow) =>
   hrefOf(
@@ -153,20 +146,13 @@ interface CardsProps {
   ids: readonly EntryId[];
   /** Whether the cards are the low ones, with the words beside the mark. */
   low: boolean;
-  /** How this hub stands with each, or nothing while the page does not know. */
-  markOf?: (id: EntryId) => CardMark | null;
-  tile?: TileOf;
+  /** How this hub stands with each. */
+  markOf: (id: EntryId) => CardMark | null;
+  tile: TileOf;
 }
 
-const NO_MARK = () => null;
-
 /** Entries as cards, three in a row where there is room, and as rows of one list on a phone. */
-export const Cards = ({
-  ids,
-  low,
-  markOf = NO_MARK,
-  tile = GreyTile,
-}: CardsProps) => (
+export const Cards = ({ ids, low, markOf, tile }: CardsProps) => (
   <ul
     className={`${CARDS} ${low ? "@2xl:gap-x-3 @2xl:gap-y-1" : "@2xl:gap-3"}`}
   >
@@ -181,26 +167,29 @@ type Known = Pick<CardsProps, "markOf" | "tile">;
 const FEW = 6;
 
 /** Every kind under its title, with the first few of each and a way to the rest. */
-export const Kinds = (known: Known) =>
-  MARKET_KINDS.map(({ entries, id, title }) => (
-    <Section
-      action={
-        entries.length > FEW ? (
-          <PageLink
-            aria-label={`All ${entries.length} under ${title}`}
-            className={`${TEXT_LINK} text-muted text-sm`}
-            href={showHref(id)}
-          >
-            {`All ${entries.length}`}
-          </PageLink>
-        ) : undefined
-      }
-      key={id}
-      title={title}
-    >
-      <Cards {...known} ids={entries.slice(0, FEW)} low={isLow(id)} />
-    </Section>
-  ));
+export const Kinds = (known: Known) => (
+  <>
+    {MARKET_KINDS.map(({ entries, id, title }) => (
+      <Section
+        action={
+          entries.length > FEW ? (
+            <PageLink
+              aria-label={`All ${entries.length} under ${title}`}
+              className={`${TEXT_LINK} text-muted text-sm`}
+              href={showHref(id)}
+            >
+              {`All ${entries.length}`}
+            </PageLink>
+          ) : undefined
+        }
+        key={id}
+        title={title}
+      >
+        <Cards {...known} ids={entries.slice(0, FEW)} low={isLow(id)} />
+      </Section>
+    ))}
+  </>
+);
 
 /** One kind, whole. */
 export const OneKind = ({ kind, ...known }: Known & { kind: MarketKind }) => (
@@ -254,26 +243,6 @@ export const InstalledWords = () => (
   </ul>
 );
 
-const ListBody = ({ show }: { show: MarketShow }) => {
-  if (show === "installed") {
-    return <InstalledWords />;
-  }
-
-  return show === "all" ? (
-    <>
-      <div className={FIRST_GRID}>
-        <FirstWaiting />
-        <FirstWaiting />
-      </div>
-      <Kinds />
-    </>
-  ) : (
-    <OneKind kind={show} />
-  );
-};
-
-const FACTS = [9, 14, 8, 12];
-
 /** An entry's page: its head, then the main column with what is true of it beside that. */
 export const ENTRY_COLUMNS =
   "grid items-start gap-x-12 gap-y-8 @4xl:grid-cols-[minmax(0,1fr)_15rem]";
@@ -283,12 +252,12 @@ export const EntryHead = ({
   acts,
   id,
   said,
-  tile: Tile = GreyTile,
+  tile: Tile,
 }: {
   acts?: ReactNode;
   id: EntryId;
   said: ReactNode;
-  tile?: TileOf;
+  tile: TileOf;
 }) => (
   <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
     <Tile id={id} size={56} />
@@ -304,55 +273,3 @@ export const EntryHead = ({
 
 /** The height of the picture on an entry's page. */
 export const ENTRY_PICTURE = "h-64 @xl:h-96";
-
-const EntryBody = ({ id }: { id: EntryId }) => (
-  <>
-    <EntryHead
-      id={id}
-      said={
-        <span className="flex h-5 items-center">
-          <Skeleton className="h-2 w-48" />
-        </span>
-      }
-    />
-    <div className={ENTRY_COLUMNS}>
-      <Skeleton className={`rounded-frame w-full ${ENTRY_PICTURE}`} />
-      <div className="flex flex-col gap-6 @max-4xl:hidden">
-        {FACTS.map((letters) => (
-          <span
-            className="skeleton h-2"
-            key={letters}
-            style={{ width: `${letters}ch` }}
-          />
-        ))}
-      </div>
-    </div>
-  </>
-);
-
-interface MarketSkeletonProps {
-  entry?: EntryId | undefined;
-  show?: MarketShow | undefined;
-}
-
-/**
- * The Marketplace before it has come. It is laid out by the page's own parts, and the names and
- * what each entry does are known without the hub, so nothing moves once the rest arrives.
- */
-export const MarketSkeleton = ({
-  entry,
-  show = "all",
-}: MarketSkeletonProps) => (
-  <div className={`${MARKET_COLUMN} gap-8`}>
-    {entry === undefined ? (
-      <>
-        <MarketHead count={null} hasNeeds={false} show={show}>
-          <SearchBox>{MARKET_SEARCH}</SearchBox>
-        </MarketHead>
-        <ListBody show={show} />
-      </>
-    ) : (
-      <EntryBody id={entry} />
-    )}
-  </div>
-);

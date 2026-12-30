@@ -241,7 +241,7 @@ describe("the Activity page", () => {
   test("before the first answer shows the table's shape, and says why when none comes", async () => {
     await show({ rows: null });
 
-    expect(document.querySelector('[aria-busy="true"][inert]')).not.toBeNull();
+    expect(document.querySelector('[aria-busy="true"] [inert]')).not.toBeNull();
 
     await show({ rows: null, why: "The hub could not read its record." });
 

@@ -21,7 +21,12 @@ GlobalRegistrator.register({
     fetch: {
       interceptor: {
         beforeAsyncRequest: async ({ request, window }) => {
-          asked.push(new URL(request.url).pathname);
+          const { pathname } = new URL(request.url);
+
+          if (!pathname.startsWith("/bones/")) {
+            asked.push(pathname);
+          }
+
           await Promise.resolve();
 
           return new window.Response(answer.body, {
