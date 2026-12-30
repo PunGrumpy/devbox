@@ -12,6 +12,7 @@ import {
 
 import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
 import type { Had, Registry } from "./choice.ts";
+import { exists } from "./paths.ts";
 import { miseDataDir } from "./settings.ts";
 import { TOOL_IDS, toolName, toolSpec } from "./tool-list.ts";
 import type { ToolId } from "./tool-list.ts";
@@ -148,11 +149,11 @@ export const miseGlobalConfig = (home: string) =>
     return { own: new Set(yield* readNames(file)), file, theirs };
   });
 
-/**
- * Whether `<data>` holds a version of a tool, as a directory or a link to one (Rust's points into
- * CARGO_HOME).
- */
-export const hasVersion = (data: string, id: ToolId) =>
+const someVersion = <R>(
+  data: string,
+  id: ToolId,
+  is: (file: string) => Effect.Effect<boolean, never, R>
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dir = path.join(miseDataDir(data), "installs", miseName(id));
@@ -163,14 +164,44 @@ export const hasVersion = (data: string, id: ToolId) =>
 
     const found = yield* Effect.findFirst(
       names.filter((name) => !name.startsWith(".")),
-      (name) =>
-        fs.stat(path.join(dir, name)).pipe(
-          Effect.map((info) => info.type === "Directory"),
-          Effect.orElseSucceed(() => false)
-        )
+      (name) => is(path.join(dir, name))
     );
 
     return Option.isSome(found);
+  });
+
+/**
+ * Whether `<data>` holds a version of a tool, as a directory or a link to one (Rust's points into
+ * CARGO_HOME).
+ */
+export const hasVersion = (data: string, id: ToolId) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return yield* someVersion(data, id, (file) =>
+      fs.stat(file).pipe(
+        Effect.map((info) => info.type === "Directory"),
+        Effect.orElseSucceed(() => false)
+      )
+    );
+  });
+
+/**
+ * Whether `<data>` holds a version of a tool that leads nowhere since `<data>` has another path:
+ * Rust's is a link to the whole path of CARGO_HOME. The names mise gives a version, such as
+ * `latest`, are links beside it, and one that leads nowhere is of a version somebody deleted.
+ */
+export const hasLostVersion = (data: string, id: ToolId) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    return yield* someVersion(data, id, (file) =>
+      Effect.gen(function* () {
+        const to = yield* fs.readLink(file).pipe(Effect.option);
+
+        return Option.exists(to, path.isAbsolute) && !(yield* exists(file));
+      })
+    );
   });
 
 /**

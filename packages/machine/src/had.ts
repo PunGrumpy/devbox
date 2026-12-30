@@ -15,6 +15,7 @@ import { exists } from "./paths.ts";
 import { setUpElsewhere } from "./setting-up.ts";
 import type { ToolId } from "./tool-list.ts";
 import {
+  hasLostVersion,
   hasVersion,
   miseGlobalConfig,
   miseName,
@@ -121,7 +122,8 @@ export const agentsHad = (home: string, data: string) =>
  * The tools a machine chose before this run, as `agentsHad` has the agents. The ones once given are
  * Go and Rust. A tool is there when mise's global config names it or `data` holds a version of it,
  * as a new home names none, and while another process still sets the machine up, since that one may
- * be about to install it. One that devbox noted and that is not there was taken off by hand.
+ * be about to install it. A version counts too that leads nowhere since `data` has another path. One
+ * that devbox noted and that is not there was taken off by hand.
  */
 export const toolsHad = (home: string, data: string) =>
   Effect.gen(function* () {
@@ -130,9 +132,16 @@ export const toolsHad = (home: string, data: string) =>
     const { own, theirs } = yield* miseGlobalConfig(home);
 
     return yield* savedOrKept(TOOL_LIST, saved, { home, data }, (id) =>
-      toCome || own.has(miseName(id)) || theirs.has(miseName(id))
-        ? Effect.succeed(true)
-        : hasVersion(data, id)
+      Effect.gen(function* () {
+        const isNamed = own.has(miseName(id)) || theirs.has(miseName(id));
+
+        return (
+          toCome ||
+          isNamed ||
+          (yield* hasVersion(data, id)) ||
+          (yield* hasLostVersion(data, id))
+        );
+      })
     );
   });
 

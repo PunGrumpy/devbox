@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
 } from "node:fs";
 import path from "node:path";
@@ -11,6 +12,7 @@ import path from "node:path";
 import { pathsOf } from "@devbox/machine/config.ts";
 import { currentTools } from "@devbox/machine/had.ts";
 import { setupMarker } from "@devbox/machine/setting-up.ts";
+import { toolsOnDisk } from "@devbox/machine/tools.ts";
 import { constUndefined, constVoid } from "effect/Function";
 
 import { recordFile, recordUp, write } from "./support/files.ts";
@@ -460,6 +462,54 @@ describe("a machine whose --data is another directory", () => {
       expect(second.err).toContain("No changes.");
     }
   );
+
+  test("keeps Rust where the data is mounted at a new path beside a new home", async () => {
+    const m = makeMachine({ userBus: true, binaries: new Set(["npm"]) });
+    const data = path.join(m.base, "new-mount");
+    const rust = path.join(installsOf(data, "rust"), "1.0.0");
+    write(launcher(data, "mise"));
+    write(launcher(data, "claude"));
+    write(pathsOf(data).t3Package, '{"version":"0.0.0"}');
+    mkdirSync(path.join(installsOf(data, "go"), "1.0.0"), { recursive: true });
+    mkdirSync(path.dirname(rust), { recursive: true });
+    symlinkSync(path.join(m.base, "old-mount/.cargo/bin"), rust);
+    const { code, err } = await up(m, "--data", data);
+
+    expect(code).toBe(0);
+    expect(err).toContain("tools       go, rust (kept)");
+    expect(nowIn(data, "tools")).toBe('{"tools":["go","rust"]}');
+    expect(statSync(rust).isDirectory()).toBe(true);
+
+    const second = await up(m);
+
+    expect(second.err).toContain("No changes.");
+  });
+
+  test("does not call Rust installed where its version leads nowhere", async () => {
+    const m = leftByAnOlderDevbox({ tools: ["go", "rust"] });
+    const rust = path.join(installsOf(m.home, "rust"), "1.0.0");
+    rmSync(rust, { recursive: true });
+    symlinkSync(path.join(m.base, "old-mount/.cargo/bin"), rust);
+    const before = await runWith(m, toolsOnDisk(m.home, m.home));
+    const { code } = await up(m);
+    const after = await runWith(m, toolsOnDisk(m.home, m.home));
+
+    expect(code).toBe(0);
+    expect(before.value.join(",")).toBe("go");
+    expect(after.value.join(",")).toBe("go,rust");
+  });
+
+  test("brings back no tool whose version a person deleted", async () => {
+    const m = makeMachine({ userBus: true, binaries: new Set(["npm"]) });
+    const data = path.join(m.base, "volume");
+    write(launcher(data, "mise"));
+    write(pathsOf(data).t3Package, '{"version":"0.0.0"}');
+    mkdirSync(installsOf(data, "go"), { recursive: true });
+    symlinkSync("./1.0.0", path.join(installsOf(data, "go"), "latest"));
+    const { err } = await up(m, "--data", data);
+
+    expect(err).toContain("tools       none (kept)");
+  });
 
   test("is the home, where it is a link to it", async () => {
     const m = makeMachine({

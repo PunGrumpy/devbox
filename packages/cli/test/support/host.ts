@@ -1334,9 +1334,13 @@ const miseInstall = (
     named.set(name, version);
 
     if (env.MISE_DATA_DIR !== undefined) {
-      mkdirSync(path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0"), {
-        recursive: true,
-      });
+      const installed = path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0");
+
+      if (!existsSync(installed)) {
+        rmSync(installed, { force: true });
+      }
+
+      mkdirSync(installed, { recursive: true });
     }
   }
 
