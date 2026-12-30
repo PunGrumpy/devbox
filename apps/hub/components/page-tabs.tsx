@@ -1,37 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, PropsWithChildren, ReactNode } from "react";
+import type { KeyboardEvent, PropsWithChildren } from "react";
 
 import { TabRow } from "@/components/list";
-import { RunMark, SeverityMark } from "@/components/mark";
 import { hrefOf, router, tabAfter } from "@/lib/route";
 import type { Route } from "@/lib/route";
-import { tabIdsOf, useKeepPlace, useScrollPadding } from "@/lib/tabs";
-
-/** Marks a tab that holds something that failed. */
-export const Failed = ({ said }: { said: string }) => (
-  <>
-    <RunMark status="failed" />
-    <span className="sr-only">{`, ${said}`}</span>
-  </>
-);
-
-/** Marks a tab that holds something still on its way. */
-export const Going = ({ said }: { said: string }) => (
-  <>
-    <RunMark status="running" />
-    <span className="sr-only">{`, ${said}`}</span>
-  </>
-);
-
-/** Marks a tab that holds something for the person to do. */
-export const Waiting = ({ said }: { said: string }) => (
-  <>
-    <SeverityMark severity="warning" />
-    <span className="sr-only">{`, ${said}`}</span>
-  </>
-);
+import { tabIdsOf } from "@/lib/tabs";
 
 /** One tab of a page, and the address it stands at. */
 export interface PageTab<Tab extends string> {
@@ -39,7 +14,6 @@ export interface PageTab<Tab extends string> {
   readonly count?: number;
   readonly key: Tab;
   readonly label: string;
-  readonly mark?: ReactNode;
   readonly to: Route;
 }
 
@@ -49,13 +23,13 @@ interface PageTabsProps<Tab extends string> {
   /** What the ids of this page's tabs and panels start with. */
   base: string;
   current: Tab;
-  /** What the tabs are of, such as the machine's name. */
+  /** What the tabs are of, such as the setup's name. */
   label: string;
   tabs: readonly PageTab<Tab>[];
 }
 
 /**
- * The tabs of one machine's or one project's page, each at its own address. The arrow keys, Home
+ * The tabs of a page whose parts are read together, as a setup's are, each at its own address. The arrow keys, Home
  * and End move between them, in place of the address before.
  */
 export const PageTabs = <Tab extends string>({
@@ -107,41 +81,6 @@ export const PageTabs = <Tab extends string>({
         };
       })}
     />
-  );
-};
-
-interface PageTopProps {
-  base: string;
-  current: string;
-  /** The page's name and how it stands, which stay over the tabs where the window is wide. */
-  head: ReactNode;
-  /** The page's `PageTabs`, which stay at the top alone on a phone. */
-  tabs: ReactNode;
-}
-
-/**
- * The top of a page with tabs, which stays while the rest scrolls. While it shows, the page keeps a
- * scroll-padding-top as tall as what stays stuck, so focus never lands under it.
- */
-export const PageTop = ({ base, current, head, tabs }: PageTopProps) => {
-  const bar = useKeepPlace(tabIdsOf(base, current).panel);
-  const top = useRef<HTMLDivElement>(null);
-
-  useScrollPadding(top, bar);
-
-  return (
-    <div
-      ref={top}
-      className="page-top side:sticky side:top-0 side:z-20 side:-mx-6 side:-mt-3 side:px-6 side:pt-3 side:bg-page max-side:contents flex flex-col gap-3"
-    >
-      {head}
-      <div
-        className="max-side:sticky max-side:top-14 max-side:z-20 max-side:-mx-4 max-side:px-4 max-side:bg-page relative [--page-y:0rem]"
-        ref={bar}
-      >
-        {tabs}
-      </div>
-    </div>
   );
 };
 

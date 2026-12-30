@@ -7,7 +7,7 @@ import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 import { agree, button, press, question } from "./support/buttons";
 import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
-import { refOf } from "./support/skills";
+import { listOf, refOf, told } from "./support/skills";
 import { settle, settledStep, step } from "./support/step";
 import { typeIn } from "./support/type-in";
 
@@ -18,31 +18,8 @@ await hasPart.ask();
 
 type Told = SkillsList["skills"][number];
 
-const told = (name: string, over: Partial<Told> = {}) =>
-  ({
-    name,
-    broken: null,
-    description: `Helps with ${name}.`,
-    hashes: ["aaaaaaaa"],
-    isCut: false,
-    seenBy: [0, 1],
-    source: null,
-    ...over,
-  }) satisfies Told;
-
 const REV = "a1b2c3d4e5f6";
 const NEXT = "b1b2c3d4e5f6";
-
-const listOf = (skills: Told[], over: Partial<SkillsList> = {}) =>
-  ({
-    skills,
-    accounts: ["claudeAgent", "claudeAgent_2"],
-    knowsSources: true,
-    left: 0,
-    readAt: "2026-12-28T10:00:00.000Z",
-    rev: REV,
-    ...over,
-  }) satisfies SkillsList;
 
 const KNOTS = [
   told("knots", { seenBy: [0], source: "marlowe/kit" }),

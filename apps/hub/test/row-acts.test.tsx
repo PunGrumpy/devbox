@@ -418,19 +418,18 @@ describe("the menu at the end of a row", () => {
   );
 });
 
-describe("the Releases tab of a project", () => {
-  test("goes to Overview with focus on its tab once the machine takes a rollback", async () => {
+describe("the Releases of a project", () => {
+  test("goes to Overview, and focus with it, once the machine takes a rollback", async () => {
     await show("#/projects/edge-7/shop/releases", [DOWN]);
 
     const panel = document.querySelector<HTMLElement>(
-      '[role="tabpanel"]:not([hidden])'
+      'section[id^="place-"]:not([hidden])'
     );
 
     await press(named(panel, "Roll back"));
     await press(named(question(), "Roll back"));
 
     expect(location.hash).toBe("#/projects/edge-7/shop");
-    expect(document.activeElement?.getAttribute("role")).toBe("tab");
-    expect(document.activeElement?.textContent).toStartWith("Overview");
+    expect(document.activeElement?.id).toBe("place-overview");
   });
 });
