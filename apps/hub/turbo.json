@@ -4,6 +4,7 @@
     "build": {
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/cli/src/hub/headers.ts",
         "$TURBO_ROOT$/packages/machine/src/dotfiles.ts"
       ]
     },

@@ -5,6 +5,11 @@ import { text } from "node:stream/consumers";
 
 import { z } from "zod";
 
+import {
+  ANSWER_HEADERS,
+  HEADERS_FILE,
+  pageHeaders,
+} from "../../../../packages/cli/src/hub/headers";
 import type { SetupEdit } from "../../../../packages/machine/src/setup";
 import type { Dataset } from "../../dev/datasets";
 import type { SETUP_TURNS } from "./words";
@@ -120,16 +125,20 @@ const startHub = async () => {
   throw new Error("The fake hub did not start.");
 };
 
-const sendFile = async ({ pathname }: URL, response: ServerResponse) => {
+const sendFile = async (
+  { pathname }: URL,
+  response: ServerResponse,
+  headers: ReturnType<typeof pageHeaders>
+) => {
   const file = Bun.file(
     path.join(OUT, pathname === "/" ? "index.html" : pathname)
   );
 
   if (await file.exists()) {
-    response.writeHead(200, { "content-type": file.type });
+    response.writeHead(200, { ...headers, "content-type": file.type });
     response.end(await file.bytes());
   } else {
-    response.writeHead(404).end();
+    response.writeHead(404, ANSWER_HEADERS).end();
   }
 };
 
@@ -141,6 +150,7 @@ const sendOn = async (response: ServerResponse, from: Response) => {
   }
 
   response.writeHead(from.status, {
+    ...ANSWER_HEADERS,
     "content-type": from.headers.get("content-type") ?? "text/plain",
   });
   response.end(await from.bytes());
@@ -152,6 +162,10 @@ const sendOn = async (response: ServerResponse, from: Response) => {
  * wrong meanwhile.
  */
 export const openStage = async () => {
+  const headersOfPage = pageHeaders(
+    await Bun.file(path.join(OUT, HEADERS_FILE)).text()
+  );
+
   const { hub, url: hubUrl } = await startHub();
   const fates: Record<Way, Fate[]> = { read: [], write: [] };
   const scene: Scene = { data: "demo", docker: "there", role: "owner" };
@@ -265,7 +279,7 @@ export const openStage = async () => {
     );
 
     if (!url.pathname.startsWith("/api/")) {
-      void sendFile(url, response);
+      void sendFile(url, response, headersOfPage);
 
       return;
     }
@@ -278,7 +292,7 @@ export const openStage = async () => {
     } else if (fate === "refused" || fate === "garbled") {
       const { body, status, type } = FAILED[fate];
 
-      response.writeHead(status, { "content-type": type });
+      response.writeHead(status, { ...ANSWER_HEADERS, "content-type": type });
       response.end(body);
     } else {
       answer(request, response, url, fate).catch(() => {

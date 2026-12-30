@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -81,6 +82,7 @@ import { dotfilesIn, NOT_SEALED } from "./dotfiles-store.ts";
 import type { Kv } from "./enroll.ts";
 import { nextKept } from "./fold.ts";
 import { gateOf, MAX_SIGN_IN_BYTES, SIGN_IN_PATH } from "./github.ts";
+import { ANSWER_HEADERS, HEADERS_FILE, pageHeaders } from "./headers.ts";
 import {
   HISTORY_LIMIT,
   machinesBody,
@@ -200,6 +202,7 @@ const CONTENT_TYPES: ContentTypes = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".txt": "text/plain; charset=utf-8",
+  ".webp": "image/webp",
   ".woff2": "font/woff2",
 };
 
@@ -302,7 +305,7 @@ const page = (
     } satisfies Reply;
   }
 
-  const found = asset(pathname);
+  const found = pathname === HEADERS_FILE ? undefined : asset(pathname);
 
   if (found === undefined) {
     return {
@@ -312,9 +315,12 @@ const page = (
     } satisfies Reply;
   }
 
+  const written = asset(HEADERS_FILE);
+
   return {
     status: 200,
     headers: {
+      ...pageHeaders(written && new TextDecoder().decode(written.body)),
       "cache-control": pathname.startsWith(NEXT_CONTENT_HASHED)
         ? "public, max-age=31536000, immutable"
         : "no-store",
@@ -920,7 +926,8 @@ export const hub = Command.make(
 
       let latest = yield* sample(0);
       const asset = assetsIn(ui);
-      yield* listen(host, port, (req, res) => {
+
+      const serve = (req: IncomingMessage, res: ServerResponse) => {
         const respond = (reply: Reply) => {
           res.writeHead(reply.status, reply.headers);
           res.end(reply.body);
@@ -1047,7 +1054,9 @@ export const hub = Command.make(
             }
           },
         });
-      });
+      };
+
+      yield* listen(host, port, serve, ANSWER_HEADERS);
       yield* out.log(
         `hub: ${origin(host, port)}/ and /api/machines, checking every ${SAMPLE_SECONDS}s`
       );
