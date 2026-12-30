@@ -31,7 +31,7 @@ interface FoldProps {
 
 /** A row of the panel: what it holds, how many and a line about them. It opens in place. */
 export const Fold = ({ children, count, label, words }: FoldProps) => {
-  const { ChevronIcon, FOLD_LINE, FOLD_ROW, isByKey } = hub();
+  const { ChevronIcon, isByKey } = hub();
   const head = useRef<HTMLButtonElement>(null);
   const id = useId();
   const [hasOpened, setHasOpened] = useState(false);
@@ -40,9 +40,7 @@ export const Fold = ({ children, count, label, words }: FoldProps) => {
 
   return (
     <li className="min-w-0">
-      <div
-        className={`${FOLD_ROW} hover:bg-fg/4 transition-[background-color] duration-(--speed-quick)`}
-      >
+      <div className="hover:bg-fg/4 relative flex min-h-11 min-w-0 items-center gap-3 px-3 py-2 text-sm transition-[background-color] duration-(--speed-quick)">
         <button
           aria-controls={hasOpened ? id : undefined}
           aria-expanded={isOpen}
@@ -58,7 +56,7 @@ export const Fold = ({ children, count, label, words }: FoldProps) => {
           <ChevronIcon
             className={`text-muted size-3 shrink-0 ${isStill ? "" : "transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none"} ${isOpen ? "rotate-180" : "rotate-90"}`}
           />
-          <span className={FOLD_LINE}>
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 py-1 leading-normal">
             <span className="font-heading min-w-20 shrink-0">
               {label}{" "}
               <span className="text-muted ml-1 font-normal tabular-nums">

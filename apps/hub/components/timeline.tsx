@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { DayHead, RowTime, WhyFailed } from "@/components/activity";
+import { Coming } from "@/components/bones";
 import { SystemMark } from "@/components/brand";
 import { EmptyCard, PILL, Unknown } from "@/components/frame";
 import { ChevronIcon, Outline } from "@/components/icons";
@@ -30,7 +31,6 @@ import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RunLog } from "@/components/run-log";
-import { ActivitySkeleton } from "@/components/skeleton";
 import {
   clockOf,
   hasLog,
@@ -420,11 +420,7 @@ export const ActivityList = ({
   );
 
   if (rows === null && why === null) {
-    return (
-      <div aria-busy="true" className="contents" inert>
-        <ActivitySkeleton show={show} />
-      </div>
-    );
+    return <Coming what="its record" />;
   }
 
   const days = happeningDays(found, now);

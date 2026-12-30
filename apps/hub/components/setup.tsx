@@ -2,10 +2,11 @@
 
 import { useEffect, useEffectEvent, useReducer } from "react";
 
+import { Frame } from "@/components/frame";
 import type { HasProps } from "@/components/has";
 import { hasPart } from "@/components/has-part";
 import { Later } from "@/components/later";
-import { HasWords } from "@/components/skeleton-has";
+import { Skeleton } from "@/components/skeleton-parts";
 import { requestApply } from "@/lib/actions";
 import { isSettingUp } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
@@ -86,7 +87,14 @@ export const useApply = (machine: Machine) => {
 /** What a machine has, on its Users tab, once the code for it is here. */
 export const SetupSection = (props: HasProps) => (
   <Later
-    coming={<HasWords machine={props.machine.name} />}
+    coming={
+      <Frame
+        action={<span className="h-8" />}
+        title={`What ${props.machine.name} has`}
+      >
+        <Skeleton className="h-78 w-full sm:h-52 lg:h-46" />
+      </Frame>
+    }
     name={`What ${props.machine.name} has`}
     part={hasPart}
     props={props}

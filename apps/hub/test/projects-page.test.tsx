@@ -207,11 +207,12 @@ describe("the list of projects", () => {
     expect(html).not.toContain("<table");
   });
 
-  test("is drawn as itself, and says it is busy, while the hub is asked", () => {
+  test("says it is busy, and with what, while the hub is asked", () => {
     const html = at("#/projects", { phase: "asking", projects: null });
 
-    expect(html).toContain('aria-busy="true"');
-    expect(textsOf(html, "thead th")).toEqual([...PROJECT_HEADS, "Actions"]);
+    expect(textsOf(html, 'main [aria-busy="true"] output')).toEqual([
+      "Asking the hub for its projects.",
+    ]);
   });
 
   test("offers to ask again when the hub does not say", () => {

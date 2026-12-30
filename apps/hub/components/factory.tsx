@@ -1,11 +1,11 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { ComponentProps } from "react";
 
+import { Coming } from "@/components/bones";
 import type { factoryPage } from "@/components/factory-code";
 import { factoryPart } from "@/components/factory-part";
 import { Retry } from "@/components/list";
 import { useSigningIns } from "@/components/sign-in";
-import { FactorySkeleton } from "@/components/skeleton-factory";
 import { useKeptWords } from "@/lib/kept";
 import { useMay } from "@/lib/my-role";
 import type { Route } from "@/lib/route";
@@ -36,7 +36,7 @@ export const Factory = ({ route, ...report }: FactoryProps) => {
   );
 
   if (code.kind === "coming") {
-    return <FactorySkeleton />;
+    return <Coming what="the Factory" />;
   }
 
   if (code.kind === "failed") {

@@ -3,15 +3,11 @@
 import { useMemo, useRef, useState } from "react";
 
 import { Ask, useAnchor, useFocusNext } from "@/components/actions";
+import { Coming } from "@/components/bones";
 import { Rules, ShortCommands } from "@/components/dotfiles-commands";
 import { Editor } from "@/components/dotfiles-editor";
 import { Files } from "@/components/dotfiles-files";
-import {
-  BESIDE,
-  DotfilesSkeleton,
-  NoSuchSet,
-  STAGE,
-} from "@/components/dotfiles-frame";
+import { BESIDE, NoSuchSet, STAGE } from "@/components/dotfiles-frame";
 import { PageHead, SetHead } from "@/components/dotfiles-head";
 import { NewerNote } from "@/components/dotfiles-newer";
 import { PromptControls } from "@/components/dotfiles-prompt";
@@ -514,11 +510,7 @@ const KeptSet = (props: SetPageProps & { row: SetRow }) => {
   }
 
   if (base === null || content === null || devbox === null) {
-    return (
-      <div aria-busy="true" inert>
-        <DotfilesSkeleton head={<SetHead now={now} row={row} />} />
-      </div>
-    );
+    return <Coming what="these files" />;
   }
 
   const editing = {

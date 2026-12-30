@@ -37,7 +37,6 @@ import { Clipped } from "@/components/popover";
 import { RoleText } from "@/components/role";
 import { RunLog } from "@/components/run-log";
 import { ShowAll } from "@/components/show-all";
-import { FOLD_LINE, FOLD_ROW } from "@/components/skeleton-has";
 import { Word } from "@/components/skeleton-parts";
 import { OwnerPicture } from "@/components/skills";
 import { Away } from "@/components/standing";
@@ -85,8 +84,6 @@ export const HUB_PARTS = {
   DOCS,
   EmptyCard,
   FACTORY_KEYS,
-  FOLD_LINE,
-  FOLD_ROW,
   FocusNext,
   Frame,
   HUB_ACTIONS,
