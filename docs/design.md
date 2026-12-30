@@ -19,20 +19,20 @@ The hub is for people who run servers. A page that says something is wrong and l
 
 ## Where a thing goes
 
-- **The sidebar holds areas, and tabs hold the parts of one thing.** A machine and a project each have a page with tabs. A list, a form or an area has a place in the sidebar and no tabs, except the ones that filter a list.
+- **The sidebar holds areas, and then the places of one thing.** On the page of a machine, a project or a database its places, such as Logs, take the place of the sidebar's rows, under a way back to its list and its name. On a phone they stand in a bar under the page's own, and the menu keeps the areas. Tabs only filter a list or show the parts of a setup.
 - **The sidebar's rows never move by themselves.** They are the areas in `AREA_GROUPS`, the same whatever the machines and projects do, so a person learns once where each one is. Only the person takes one out. They name no machine and no project. A count beside Needs a look and Factory says that something waits, and the page says what.
-- **Settings is a place of its own.** Its parts take the place of the sidebar's rows, under a way back to the page it was opened from. The two lists cross, in from the right on the way in and from the left on the way back. The person's own come first and are kept in the browser. How the hub is set up is only shown, with where to change it, since that is in the hub's environment.
-- **A list says it across the whole hub.** Releases, Domains and Backups each show one part of every project or machine, and a row leads to the tab of the one it is about.
+- **Settings is a place of its own.** Its parts take the place of the sidebar's rows, under a way back to the page it was opened from. The two lists cross, in from the right on the way in and from the left on the way back, as they do for one thing's places. The person's own come first and are kept in the browser. How the hub is set up is only shown, with where to change it, since that is in the hub's environment.
+- **A list says it across the whole hub.** Releases, Domains and Backups each show one part of every project or machine, and a row leads to the place of the one it is about.
 - **A list has two bars over it and no third.** The page's own has its name, and the list's has the tabs that filter it, or how many it holds, with the search, the sort and the page's button at the right. Both stay while the list scrolls. The search is its glyph alone until a person goes to it, and stays open while it holds words.
 - **A list to act on is rows on one line, in groups.** Needs a look, Backups, Releases and Activity have no column heads. A group's head names what its rows have in common, counts them and stays under the bars while they scroll. A row is 44 px: a mark, its name, how it stands in words, then its one button, its date and its menu, each in the same place in every row. What does not fit is cut and shows whole in a tooltip. On a phone a row is two lines, and its button has a line of its own.
 - **A table is for facts that are compared down a column.** It keeps its heads, and its rows are 44 px on one line too. Machines, Projects, Databases and Domains are tables. What a row says of itself stands beside its name while there is room.
 - **`J` and `K` go from row to row** in every list, from anywhere on its page, and nothing moves for it but the focus. A row that leaves hands its focus to the one that takes its place.
-- **The top bar goes from one thing to the next.** The `Switcher` after a name lists the other machines or projects with how each stands, and keeps the tab.
-- **Each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
-- **Overview says how the thing is now and what to do next.** It shows the newest few of a list and leads to the tab that has them all. What a person sets once goes in Settings.
-- **A tab has a mark when it holds trouble that the tab in view does not say.** The mark says so in words to a screen reader.
+- **Two ways lead from one thing to the next.** The `Switcher` after a name in the top bar lists the others with how each stands. The bar under it says how this one stands and what it is, and has Previous and Next at the right. All of them keep the place.
+- **Each place and each tab has an address**, and so does what is picked in it when someone may send it on, such as the release a log is of.
+- **Overview says how the thing is now and what to do next.** It shows the newest few of a list and leads to the place that has them all. Its facts stand in a column of 336 px at the right where the page has room, and under the rest where it has not. What a person sets once goes in Settings.
+- **A place has a mark when it holds trouble that the one in view does not say.** The mark says so in words to a screen reader.
 - **What cannot be undone goes last**, at the foot of Settings or at the end of a menu.
-- **What a tab cannot do, it says itself.** Each tab names the ops its machine does not allow, and no other tab's.
+- **What a place cannot do, it says itself.** Each names the ops its machine does not allow, and no other place's.
 
 ## The sidebar
 
@@ -60,8 +60,9 @@ Use the part before you draw one.
 | A button that waits for its answer | `BusyLabel` | `frame.tsx` |
 | Rows under a title and a count | `Band`, with `ROW_GRID` for each row | `band.tsx`, `frame.tsx` |
 | The first rows of a long list, and the button for the rest | `useFirstRows` with `ShowAll`, or `ShowAllRow` in a `SettingCard` | `show-all.tsx` |
-| The name and the tabs of one thing's page | `PageTop`, `PageTabs`, `TabPanel` | `page-tabs.tsx` |
-| A mark on a tab | `Failed`, `Going`, `Waiting` | `page-tabs.tsx` |
+| How one thing stands, and what each of its places shows | `PlaceTop`, with a `PlacePanel` for each | `place-top.tsx` |
+| The places themselves, with their icons and marks | `placesOf` | `places.ts` |
+| Tabs that show the parts of a setup | `PageTabs`, `TabPanel` | `page-tabs.tsx` |
 | The bar over a list, with its tabs and tools | `ListBar`, with `ToolSearch` and `SortMenu` in it | `list.tsx` |
 | A list to act on | `Lines`, with a `LineGroup` for each group and a `Line` for each row | `lines.tsx` |
 | A table flush to the page | `FlushTable`, `FlushHead`, `RowName`, `MenuCell`, `AnswerRow` | `list.tsx` |
@@ -97,7 +98,7 @@ A world of the Factory has colours, light and shadows of its own, and so has wha
 
 ## Type and space
 
-- Text is 14 px. What a row says of itself is 12 px in `muted`. A page's name is 20 px, and 32 px for one machine, project or database in a wide window.
+- Text is 14 px. What a row says of itself is 12 px in `muted`. A page's name is 14 px in the top bar. A title inside the page is 20 px.
 - Numbers that change or line up are `tabular-nums`. What a person would type or paste is in the mono font.
 - Space is 4, 8, 12, 16, 24, 32, 48, 64, 96 or 128 px.
 - Corners are 24 px for a card, 12 for a panel, 8 for a row that is pressed and 6 for a chip. A button is round.
@@ -129,7 +130,7 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | Hover | At once, and 100 ms to leave |
 | A menu or a question | 120 ms to come, 100 to go |
 | A chevron | 150 ms |
-| Something new on the page, a row that opens in place, the sidebar's two lists as they cross | 200 ms |
+| Something new on the page, a row that opens in place, two of the sidebar's lists as they cross | 200 ms |
 | The map, when it moves to what is picked or makes room for a machine that opens | 220 ms |
 | The phone's menu, a dialog from the bottom edge | 320 ms, or as fast as the finger that let it go |
 | The sidebar, beside the page or over it | 360 ms |
