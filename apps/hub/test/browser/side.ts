@@ -80,15 +80,19 @@ const onInput = ({ timeStamp }: Event) => {
 const isAsked = ({ hadRecentInput, startTime }: Shift) =>
   hadRecentInput || startTime - entered < INPUT_MS;
 
-const isRowOfPage = ({ startTime }: Shift) =>
-  hiddenIn()[0] !== "" && startTime - gone < GONE_MS;
+const PLACES = ".side-list[data-level=places]";
+
+const isGoneBack = ({ startTime }: Shift, { node }: InSide) =>
+  startTime - gone < GONE_MS &&
+  (hiddenIn()[0] !== "" || node.closest(PLACES) !== null);
 
 /**
  * From now on, notes each time something in the sidebar moves that nobody moved, or moves for a person
  * who wants less of that. The row of a page that was taken out comes and goes with the page, also when
- * the browser's own Back changes it, which the browser does not count as a press. A count that gets a
- * digit grows from its right end, and nothing else in its row moves. What a bot pastes is input as
- * well, which the browser counts only when a key brings it.
+ * the browser's own Back changes it, which the browser does not count as a press. So does the list of
+ * places when Back goes from a machine to a project. A count that gets a digit grows from its right
+ * end, and nothing else in its row moves. What a bot pastes is input as well, which the browser counts
+ * only when a key brings it.
  */
 export const followMoves = () => {
   document.addEventListener("transitionrun", onTransition);
@@ -99,9 +103,9 @@ export const followMoves = () => {
     for (const entry of list.getEntries().filter(isShift)) {
       const source = entry.sources
         .filter(isInSide)
-        .find((each) => !isWiderCount(each));
+        .find((each) => !isWiderCount(each) && !isGoneBack(entry, each));
 
-      if (!isAsked(entry) && !isRowOfPage(entry) && source !== undefined) {
+      if (!isAsked(entry) && source !== undefined) {
         moves.push(`the sidebar moves by itself: ${said(source.node)}`);
       }
     }

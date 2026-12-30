@@ -5,6 +5,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 import { sketchOf } from "@/lib/bones";
 
+import { eveningZone } from "../dev/evening";
 import { bonesOf } from "./bone";
 import { DRAWN } from "./pages";
 
@@ -197,7 +198,12 @@ const draw = async (hub: string, data: Data, addresses: readonly string[]) => {
 const drawApart = async (hub: string, data: string, from: number) => {
   const part = Bun.spawn(
     [process.execPath, import.meta.path, hub, data, String(from)],
-    { cwd: HERE, stderr: "inherit", stdout: "ignore" }
+    {
+      cwd: HERE,
+      env: { ...process.env, TZ: eveningZone() },
+      stderr: "inherit",
+      stdout: "ignore",
+    }
   );
 
   return await part.exited;
