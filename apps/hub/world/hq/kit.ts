@@ -2,6 +2,7 @@ import type { Vec2, Vec3 } from "@/world/engine/types";
 import type { HouseAtlas, PictureId } from "@/world/hq/atlas";
 import { HOUSE } from "@/world/hq/palette";
 import { shade } from "@/world/town/ink";
+import { movedBy } from "@/world/town/kit";
 import type { Kit } from "@/world/town/kit";
 import type { Glow } from "@/world/town/mesher";
 
@@ -27,28 +28,6 @@ interface Capped {
   readonly over?: number;
   readonly thick?: number;
 }
-
-const movedBy = (kit: Kit, [x, y, z]: Vec3) =>
-  ({
-    ...kit,
-    blot: (at, size, power, up) => {
-      kit.blot([at[0] + x, at[1] + z], size, power, (up ?? 0) + y);
-    },
-    halo: (at, ...look) => {
-      kit.halo([at[0] + x, at[1] + y, at[2] + z], ...look);
-    },
-    lamp: (at, ...look) => {
-      kit.lamp([at[0] + x, at[1] + z], ...look);
-    },
-    letters: (text, at, ...look) => {
-      kit.letters(text, [at[0] + x, at[1] + y, at[2] + z], ...look);
-    },
-    mover: (motion, at, make) => {
-      kit.mover(motion, [at[0] + x, at[1] + y, at[2] + z], () => {
-        kit.m.group({ at: [-x, -y, -z] }, make);
-      });
-    },
-  }) satisfies Kit;
 
 /** What the headquarters is built with: what every town has, and what one finds in an office. */
 export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {

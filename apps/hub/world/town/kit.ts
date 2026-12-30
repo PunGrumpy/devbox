@@ -166,3 +166,29 @@ export const createKit = (m: Mesher, atlas: Atlas) => {
 };
 
 export type Kit = ReturnType<typeof createKit>;
+
+/**
+ * `kit` for what is built round its own middle, which is at the point given. The solids have a group of the
+ * mesher for that, and this does the same for the lights, the dark, the letters and what moves.
+ */
+export const movedBy = (kit: Kit, [x, y, z]: Vec3) =>
+  ({
+    ...kit,
+    blot: (at, size, power, up) => {
+      kit.blot([at[0] + x, at[1] + z], size, power, (up ?? 0) + y);
+    },
+    halo: (at, ...look) => {
+      kit.halo([at[0] + x, at[1] + y, at[2] + z], ...look);
+    },
+    lamp: (at, ...look) => {
+      kit.lamp([at[0] + x, at[1] + z], ...look);
+    },
+    letters: (text, at, ...look) => {
+      kit.letters(text, [at[0] + x, at[1] + y, at[2] + z], ...look);
+    },
+    mover: (motion, at, make) => {
+      kit.mover(motion, [at[0] + x, at[1] + y, at[2] + z], () => {
+        kit.m.group({ at: [-x, -y, -z] }, make);
+      });
+    },
+  }) satisfies Kit;
