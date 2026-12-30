@@ -242,6 +242,13 @@
   transition: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .add:has(> .dot-dialog-body),
+  .add:has(> .dot-dialog-body)::backdrop {
+    transition: none;
+  }
+}
+
 /* A dialog that a page of text stands in. */
 .dot-wide {
   width: min(57.5rem, 100vw - 2rem);

@@ -80,17 +80,17 @@ const HEAD = "font-heading text-sm wrap-anywhere";
 const WORDS = "text-muted text-sm leading-normal wrap-anywhere";
 
 const Account = ({ name, sees }: Seer) => {
-  const { Clipped, CloseIcon, TickMark } = hub();
+  const { CloseIcon, TickMark } = hub();
 
   return (
-    <li className="edge inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full px-2.5 text-xs">
+    <li className="edge rounded-panel inline-flex min-h-7 max-w-full min-w-0 items-center gap-1.5 px-2.5 py-1 text-xs">
       {sees ? (
         <TickMark className="size-2.5 shrink-0" />
       ) : (
         <CloseIcon className="text-muted size-2.5 shrink-0" />
       )}
-      <bdi className={`min-w-0 ${sees ? "" : "text-muted line-through"}`}>
-        <Clipped>{name}</Clipped>
+      <bdi className={`min-w-0 wrap-anywhere ${sees ? "" : "text-muted"}`}>
+        {name}
       </bdi>{" "}
       <span className="sr-only">{sees ? "sees it" : "does not see it"}</span>
     </li>
@@ -412,7 +412,7 @@ export const OneSkill = ({
       <FocusNext away={(ours?.tick ?? null) !== null} next={done} />
       <section
         aria-label={`About ${title}`}
-        className="flex min-h-0 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pt-1 pb-5 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--focus)"
+        className="relative flex min-h-0 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pt-1 pb-5 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--focus)"
         data-first
         tabIndex={-1}
       >
