@@ -50,7 +50,9 @@ const upRanBefore = ({ home, data }: Places) =>
   Effect.gen(function* () {
     const recorded = yield* exists(machineFile(home));
 
-    return recorded || (yield* exists(pathsOf(data).logs));
+    return (
+      recorded || (data !== home && (yield* exists(pathsOf(data).t3Package)))
+    );
   });
 
 const savedOrKept = <Id extends string, Ids extends readonly Id[], R>(
@@ -83,8 +85,9 @@ const savedOrKept = <Id extends string, Ids extends readonly Id[], R>(
  *
  * A machine that named no agent once got Claude Code and Codex, and devbox did not save that. So
  * where `devbox up` ran before and no saved list can be read, the machine keeps what it has of the
- * two, and all that devbox noted as installed. That it ran shows in the home, or in `data` where a
- * rebuild made the home a new one.
+ * two, and all that devbox noted as installed. That it ran shows in the home. Where a rebuild made
+ * the home a new one, it shows in T3 Code under a `data` of its own, where only `devbox up` puts it.
+ * The logs folder says nothing: the Upstash script and `devboxd` make it before the first run.
  *
  * npm moves an agent's command aside while it updates that agent, and `serve` updates them at its
  * start. So a noted agent counts without its command, and one of the two does while another process

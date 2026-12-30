@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { pathsOf } from "@devbox/machine/config.ts";
 import { setupMarker } from "@devbox/machine/setting-up.ts";
 import { constUndefined } from "effect/Function";
 
@@ -293,6 +294,48 @@ describe("an agent whose command is not there when devbox up looks", () => {
   });
 });
 
+const withLogs = (...file: readonly string[]) => {
+  const m = makeMachine({
+    userBus: true,
+    binaries: new Set(["claude", "codex", "npm"]),
+  });
+
+  const data = path.join(m.base, "volume");
+  write(path.join(data, ".devbox-logs", ...file));
+
+  return { m, data };
+};
+
+describe("a logs folder on a machine where devbox up never ran", () => {
+  test("brings no agent, though the image has two", async () => {
+    const { m, data } = withLogs("start.log");
+    const { code, err } = await up(m, "--data", data, "--apps", "t3");
+
+    expect(code).toBe(0);
+    expect(err).toContain("agents      none (default)");
+    expect(err).toContain("installs no agent and no tool");
+    expect(nowIn(data, "agents")).toBe('{"agents":[]}');
+    expect(existsSync(launcher(data, "claude"))).toBe(false);
+
+    const second = await up(m);
+
+    expect(second.err).toContain("No changes.");
+  });
+
+  test("still lets a person on a terminal pick", async () => {
+    const { m, data } = withLogs("runs", "one", "log");
+
+    const { asked } = await devbox(
+      { HOME: m.home, PATH: "/usr/bin:/bin" },
+      ["up", "--data", data],
+      { machine: m, pick: [["Claude Code"], []] }
+    );
+
+    expect(asked).not.toEqual([]);
+    expect(nowIn(data, "agents")).toBe('{"agents":["claude"]}');
+  });
+});
+
 describe("a saved list that cannot be read", () => {
   test("is no word to take everything off: the machine keeps what it has, and a good list takes its place", async () => {
     const m = leftByAnOlderDevbox({
@@ -342,7 +385,7 @@ describe("a machine whose --data is another directory", () => {
       const data = path.join(m.base, "volume");
       write(launcher(data, "mise"));
       write(launcher(data, "claude"));
-      mkdirSync(path.join(data, ".devbox-logs"));
+      write(pathsOf(data).t3Package, '{"version":"0.0.0"}');
 
       for (const tool of ["go", "rust"]) {
         mkdirSync(path.join(installsOf(data, tool), "1.0.0"), {
