@@ -32,6 +32,7 @@ import { Clipped } from "@/components/popover";
 import { useRowKeys } from "@/components/row-keys";
 import type { Show } from "@/components/row-keys";
 import { bringClear } from "@/lib/clear";
+import { countText } from "@/lib/count";
 import { fadesAcross, setFades } from "@/lib/fade";
 import type { Filled } from "@/lib/filled";
 import { quoted } from "@/lib/search";
@@ -150,7 +151,8 @@ export interface Tab {
   count?: number;
   /** For tabs that switch a page's panels, the id of the panel this one shows. */
   controls?: string;
-  href: string;
+  /** Where the tab leads. A row with `onChoose` needs none. */
+  href?: string;
   /** For tabs that switch a page's panels, the tab's own id, which its panel is labelled by. */
   id?: string;
   key: string;
@@ -237,6 +239,8 @@ interface TabRowProps {
   current: string;
   /** What the row is called for assistive tech, such as `State` or the machine's name. */
   label: string;
+  /** Set where the tabs filter a list inside a panel, which the address does not say: each is a button. */
+  onChoose?: (key: string) => void;
   /**
    * Set when the tabs switch the panels of one page, as a machine's do: the row is a tablist, each
    * tab says which panel it `controls`, and this moves between them by key. Without it the tabs
@@ -251,11 +255,13 @@ export const TabRow = ({
   bare = false,
   current,
   label,
+  onChoose,
   onKeyDown,
   tabs,
 }: TabRowProps) => {
   const list = useVisibleTab(current);
   const panels = onKeyDown !== undefined;
+  const Row = onChoose === undefined ? "nav" : "fieldset";
 
   const row = (
     <div
@@ -267,34 +273,57 @@ export const TabRow = ({
       {tabs.map((tab) => {
         const chosen = tab.key === current;
 
-        return (
+        const pill = (
+          <span
+            className={`group-hover:bg-fg/4 group-data-chosen:bg-fg/8 ${TAB_PILL}`}
+          >
+            {tab.label}
+            {tab.count === undefined ? null : (
+              <>
+                {" "}
+                <span className="text-muted tabular-nums">
+                  {countText(tab.count)}
+                </span>
+              </>
+            )}
+            {tab.mark === undefined ? null : (
+              <span className="absolute top-1 right-1 inline-flex size-2.5 items-center empty:hidden">
+                {tab.mark}
+              </span>
+            )}
+          </span>
+        );
+
+        const same = {
+          className:
+            "group text-muted hover:text-fg data-chosen:text-fg inline-flex h-full shrink-0 items-center text-sm whitespace-nowrap",
+          "data-chosen": chosen ? "" : undefined,
+          "data-tab": tab.key,
+        };
+
+        return onChoose === undefined ? (
           <PageLink
-            className="group text-muted hover:text-fg data-chosen:text-fg inline-flex h-full shrink-0 items-center text-sm whitespace-nowrap"
-            data-chosen={chosen ? "" : undefined}
-            data-tab={tab.key}
             href={tab.href}
             id={tab.id}
             key={tab.key}
             onKeyDown={onKeyDown}
+            {...same}
             {...semanticsOf(panels, chosen, tab)}
           >
-            <span
-              className={`group-hover:bg-fg/4 group-data-chosen:bg-fg/8 ${TAB_PILL}`}
-            >
-              {tab.label}
-              {tab.count === undefined ? null : (
-                <>
-                  {" "}
-                  <span className="text-muted tabular-nums">{tab.count}</span>
-                </>
-              )}
-              {tab.mark === undefined ? null : (
-                <span className="absolute top-1 right-1 inline-flex size-2.5 items-center empty:hidden">
-                  {tab.mark}
-                </span>
-              )}
-            </span>
+            {pill}
           </PageLink>
+        ) : (
+          <button
+            aria-pressed={chosen}
+            key={tab.key}
+            onClick={() => {
+              onChoose(tab.key);
+            }}
+            type="button"
+            {...same}
+          >
+            {pill}
+          </button>
         );
       })}
     </div>
@@ -302,26 +331,41 @@ export const TabRow = ({
 
   return (
     <div className={bare ? "-mx-(--page-x)" : TAB_RULE}>
-      {panels ? row : <nav aria-label={label}>{row}</nav>}
+      {panels ? (
+        row
+      ) : (
+        <Row aria-label={label} className="min-w-0">
+          {row}
+        </Row>
+      )}
     </div>
   );
 };
 
 interface ListBarProps extends PropsWithChildren {
+  /** Set inside a panel, where the bar is as wide as the panel and scrolls with it. */
+  inPanel?: boolean;
   /** What the list holds, such as `12 domains`, where it has no tabs to say it. */
   said?: string;
   /** The tabs that filter the list. */
-  tabs?: Pick<TabRowProps, "current" | "label" | "tabs">;
+  tabs?: Pick<TabRowProps, "current" | "label" | "onChoose" | "tabs">;
 }
 
 /**
  * The one bar over a list, under the page's own, where both stay while the list scrolls: what shows
  * at the left, and at the right the tools, a `ToolSearch`, then a `SortMenu`, then the page's button.
  */
-export const ListBar = ({ children, said, tabs }: ListBarProps) => (
-  <div className="list-bar bg-page border-line side:pr-2 -mx-(--page-x) flex items-center gap-2 border-b pr-1">
+export const ListBar = ({
+  children,
+  inPanel = false,
+  said,
+  tabs,
+}: ListBarProps) => (
+  <div
+    className={`border-line side:pr-2 flex items-center gap-2 border-b pr-1 ${inPanel ? "min-h-12 [--page-x:1rem]" : "list-bar bg-page -mx-(--page-x)"}`}
+  >
     {tabs === undefined ? (
-      <p className="text-muted min-w-0 flex-1 truncate pl-(--page-x) text-sm tabular-nums">
+      <p className="text-muted min-w-0 flex-auto truncate pl-(--page-x) text-sm tabular-nums">
         {said}
       </p>
     ) : (
@@ -329,7 +373,7 @@ export const ListBar = ({ children, said, tabs }: ListBarProps) => (
         <TabRow bare {...tabs} />
       </div>
     )}
-    <div className="list-tools flex shrink-0 items-center gap-1">
+    <div className="list-tools flex shrink-999 items-center gap-1">
       {children}
     </div>
   </div>
