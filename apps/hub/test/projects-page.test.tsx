@@ -145,7 +145,6 @@ describe("a domain that waits for its certificate", () => {
 describe("the list of projects", () => {
   test.each([
     ["has said what it deploys", READY],
-    ["is still being asked", { phase: "asking", projects: null }],
     ["did not say", { phase: "failed", projects: null }],
   ] as const satisfies readonly (readonly [string, ProjectsState])[])(
     "is in the sidebar of a hub that %s",
@@ -207,11 +206,12 @@ describe("the list of projects", () => {
     expect(html).not.toContain("<table");
   });
 
-  test("is drawn as itself, and says it is busy, while the hub is asked", () => {
+  test("says it is busy, and with what, while the hub is asked", () => {
     const html = at("#/projects", { phase: "asking", projects: null });
 
-    expect(html).toContain('aria-busy="true"');
-    expect(textsOf(html, "thead th")).toEqual([...PROJECT_HEADS, "Actions"]);
+    expect(textsOf(html, 'main [aria-busy="true"] output')).toEqual([
+      "Asking the hub for its projects.",
+    ]);
   });
 
   test("offers to ask again when the hub does not say", () => {
@@ -277,7 +277,6 @@ describe("a project's own page", () => {
   });
 
   test.each([
-    ["is still being asked", { phase: "asking", projects: null }],
     ["did not say", { phase: "failed", projects: null }],
     ["has none", { phase: "absent", projects: null }],
   ] as const satisfies readonly (readonly [string, ProjectsState])[])(
@@ -288,6 +287,17 @@ describe("a project's own page", () => {
       ]);
     }
   );
+
+  test("has its name in the bar while the hub is still being asked", () => {
+    const html = at("#/projects/edge-7/shop", {
+      phase: "asking",
+      projects: null,
+    });
+
+    expect(
+      textsOf(html, 'nav[aria-label="Breadcrumb"] [aria-current]')
+    ).toEqual(["shop"]);
+  });
 
   test("leads to the site only once a release is live", () => {
     const never = listing({

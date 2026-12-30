@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import { Retry } from "@/components/list";
-import { putBones, sketchOf } from "@/lib/bones";
+import { putBones } from "@/lib/bones";
 import type { Part } from "@/lib/bones";
 import { useTab } from "@/lib/files-tab";
 import { hrefOf, router } from "@/lib/route";
@@ -32,14 +32,13 @@ export const Bones = ({ part = "all" }: { part?: Part }) => {
     getServerRoute
   );
 
-  const sketch =
-    route === null ? null : sketchOf(hrefOf(route).replace(/^#\/?/u, ""));
+  const path = route === null ? null : hrefOf(route).replace(/^#\/?/u, "");
 
   useLayoutEffect(() => {
-    if (place.current !== null && sketch !== null) {
-      void putBones(place.current, sketch, part);
+    if (place.current !== null && path !== null) {
+      void putBones(place.current, path, part);
     }
-  }, [part, sketch]);
+  }, [part, path]);
 
   return (
     <div className="bones">
