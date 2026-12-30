@@ -33,7 +33,7 @@ export const staffOf = (app: string) => CAST.get(app) ?? "dog";
 /** Who lives in the garden. */
 export const PETS = [
   { id: "cat", name: "Office cat" },
-  { id: "dog", name: "Soi dog" },
+  { id: "dog", name: "Street dog" },
   { id: "lizard", name: "Water monitor" },
   { id: "none", name: "Nobody" },
 ] as const;
