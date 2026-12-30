@@ -601,6 +601,10 @@ export const startDevboxd = (machine: FakeMachine, args: readonly string[]) => {
 export const migrate = async (env: Record<string, string>, ...args: string[]) =>
   await devbox(env, ["migrate", ...args]);
 
+/**
+ * Runs `effect` on the fake machine, with the variables of a run of `devbox` there and none of the
+ * computer that runs the tests.
+ */
 export const runWith = async <A, E>(
   machine: FakeMachine,
   effect: Effect.Effect<A, E, Provided | Output | BunServices.BunServices>
@@ -613,15 +617,17 @@ export const runWith = async <A, E>(
         Layer.mergeAll(
           Layer.succeed(Output, output),
           machineLayer(machine),
-          HubStore.layer.pipe(
-            Layer.provide(Locations.layer),
-            Layer.provide(
-              ConfigProvider.layer(
-                ConfigProvider.fromEnv({ env: { HOME: machine.home } })
-              )
+          HubStore.layer.pipe(Layer.provide(Locations.layer))
+        ).pipe(
+          Layer.provideMerge(BunServices.layer),
+          Layer.provideMerge(
+            ConfigProvider.layer(
+              ConfigProvider.fromEnv({
+                env: { HOME: machine.home, PATH: "/usr/bin:/bin" },
+              })
             )
           )
-        ).pipe(Layer.provideMerge(BunServices.layer))
+        )
       )
     )
   );
