@@ -166,6 +166,7 @@ const Row = memo(
   }: RowProps) => {
     const {
       AgentMark,
+      Clipped,
       HostMark,
       IconTile,
       LinkOutIcon,
@@ -192,7 +193,7 @@ const Row = memo(
             <IconTile>
               <Logo fit id={app} name={name} size={16} />
             </IconTile>
-            <span className="factory-title">{title}</span>
+            <Clipped className="factory-title">{title}</Clipped>
             <span className="sr-only">, </span>
             <span className="factory-state">
               {status === null ? null : <AgentMark status={status} />}
@@ -288,7 +289,8 @@ export const PieceDetail = ({
   now: number;
   piece: Piece;
 }) => {
-  const { hrefOf, LinkOutIcon, Logo, PageLink, SMALL_ACTION_LINK } = hub();
+  const { Clipped, hrefOf, LinkOutIcon, Logo, PageLink, SMALL_ACTION_LINK } =
+    hub();
 
   if (piece.kind === "task") {
     return (
@@ -347,15 +349,15 @@ export const PieceDetail = ({
                 size={12}
               />
               {helper.agent.link === null ? (
-                <span className="truncate">{pieceTitle(helper)}</span>
+                <Clipped>{pieceTitle(helper)}</Clipped>
               ) : (
                 <a
-                  className="hover:text-fg truncate"
+                  className="hover:text-fg min-w-0"
                   href={helper.agent.link}
                   rel="noreferrer"
                   target="_blank"
                 >
-                  {pieceTitle(helper)}
+                  <Clipped>{pieceTitle(helper)}</Clipped>
                 </a>
               )}
               <span className="sr-only">
@@ -382,11 +384,11 @@ const Chip = ({
   href: string;
   what: string;
 }) => {
-  const { CloseIcon, PageLink } = hub();
+  const { Clipped, CloseIcon, PageLink } = hub();
 
   return (
     <PageLink className="factory-chip factory-chip-off" href={href}>
-      <span className="truncate">{children}</span>
+      <Clipped>{children}</Clipped>
       <CloseIcon className="size-3 shrink-0" />
       <span className="sr-only">{`, show every ${what}`}</span>
     </PageLink>
