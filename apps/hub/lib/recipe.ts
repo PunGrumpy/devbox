@@ -81,17 +81,17 @@ export interface Spec {
   readonly skills: readonly SkillRef[];
 }
 
-/**
- * What `devbox up` gives a machine when no flag and no saved list says otherwise, and so what a
- * spoke reports as `chosen` before anyone picks. The CLI's test page-recipe.test.ts keeps this equal
- * to the CLI's lists.
- */
-export const DEFAULTS: Spec = {
-  agents: ["claude", "codex"],
-  apps: [],
-  tools: ["go", "rust"],
-  skills: [],
-};
+/** devbox alone, which is what a new machine gets while nothing is ticked. */
+export const NOTHING: Spec = { agents: [], apps: [], tools: [], skills: [] };
+
+/** The CLI's list of the same name. Its test page-recipe.test.ts keeps the two equal. */
+export const NEED_AN_AGENT: readonly AppId[] = [
+  "t3",
+  "herdr",
+  "orca",
+  "agent-browser",
+  "board",
+];
 
 const sameSet = (a: readonly string[], b: readonly string[]) => {
   const inA = new Set(a);

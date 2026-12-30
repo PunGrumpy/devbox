@@ -141,22 +141,27 @@ const CASES = {
 const ADDS =
   "make a code for box-1.example.internal on the hub's page, and run `DEVBOX_JOIN=<code> devbox up --root`. --ops says what else the hub may do here then";
 
-const warned = (run: typeof Run.Type) => ({
+const NO_AGENT =
+  "> WARN! T3 Code needs a coding agent, and this machine has none. `devbox up --agents claude,codex` installs some, and so does the hub's page";
+
+const warned = (run: typeof Run.Type, ...warnings: readonly string[]) => ({
   ...run,
-  said: [...run.said, `> WARN! ${WITHOUT_ROOT} To add that, ${ADDS}`],
+  said: [...run.said, NO_AGENT, ...warnings],
 });
+
+const CANNOT = `> WARN! ${WITHOUT_ROOT} To add that, ${ADDS}`;
 
 describe("devbox up on a spoke machine that devboxd does not carry", () => {
   for (const scope of ["user", "system"] as const) {
     for (const [name, carried] of Object.entries(CASES)) {
-      test(`gives ${scope} units, the plan and the record byte for byte as before D4d, and warns where devboxd can run, ${name}`, async () => {
+      test(`gives ${scope} units, the plan and the record byte for byte as before D4d, warns that T3 Code has no agent, and warns where devboxd can run, ${name}`, async () => {
         const pinned = readJson(Pinned, readFileSync(PINNED_FILE, "utf-8"));
         const { first, second } = pinned[scope];
 
         expect(await twice(scope, carried)).toEqual(
           scope === "system" && name !== TAKEN
-            ? { first: warned(first), second: warned(second) }
-            : { first, second }
+            ? { first: warned(first, CANNOT), second: warned(second, CANNOT) }
+            : { first: warned(first), second: warned(second) }
         );
       });
     }

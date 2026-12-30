@@ -13,5 +13,14 @@ export type AppId = (typeof APPS)[number]["id"];
 
 export const APP_IDS: readonly AppId[] = APPS.map((app) => app.id);
 
+/** The apps that run coding agents or are for agents to use, so on a machine without one they do nothing. */
+export const NEED_AN_AGENT: readonly AppId[] = [
+  "t3",
+  "herdr",
+  "orca",
+  "agent-browser",
+  "board",
+];
+
 export const appName = (id: AppId) =>
   APPS.find((app) => app.id === id)?.name ?? id;

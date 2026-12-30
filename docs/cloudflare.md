@@ -47,6 +47,8 @@ To sign in to a Preview, give Previews secrets of their own with `npx wrangler p
 
 ### Join a machine you code on
 
+The hub then keeps [the names and descriptions of all skills on that machine](manage-machines.md#the-list-of-its-skills), also of your private ones, and [the titles of its threads](manage-machines.md#vitals-updates-and-pairing).
+
 1. Select **New machine**, **A machine I code on** on the Worker's page.
 2. Type the machine's name, choose what it gets and what the hub may ask root for there, and select **Make the command**. The hub starts with all the page offers but `reboot`.
 3. Run the command on the machine within ten minutes. On one that `devbox up` has set up before, tick every agent, app, tool and skill it should keep, T3 Code too. The command names all four lists, and it [asks](machine.md#what-stays-when-you-run-it-again) before it takes off what you left out. The other flags stay as they are:
@@ -66,6 +68,8 @@ The Worker's Durable Object keeps the machines it has heard from until you remov
 A spoke's report lists every device on its tailnet but phones, tablets and TVs: its name, addresses and system, and whether it is online. The Worker keeps that list. A device no machine has listed for 150 seconds leaves the page.
 
 The Worker also keeps the last thing each machine said of [your threads, other agents and agent accounts](manage-machines.md#vitals-updates-and-pairing), with the titles. Removing the machine removes them. A machine that runs `devbox spoke` sends as many threads and agents as fit its report, and one that runs `devboxd` sends up to 50 of each.
+
+It keeps [the list of each machine's skills](manage-machines.md#the-list-of-its-skills) too, until the machine is removed. The list has the name and the description of every skill, also of your private ones. That is one more row written each time the skills change, and none while they stay as they are.
 
 Each machine writes about two rows a minute. The Free plan allows 100,000 a day, so a fleet of dozens of machines needs Workers Paid.
 

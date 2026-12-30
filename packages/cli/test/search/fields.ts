@@ -41,6 +41,7 @@ import { Effect, Layer, ManagedRuntime, Option, Result } from "effect";
 import { constVoid } from "effect/Function";
 
 import { cleanReader } from "../../src/clean/reader.ts";
+import { newSkillsReader } from "../../src/machine/skills-here.ts";
 import { makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
 import { machineLayer } from "../support/run.ts";
@@ -710,6 +711,7 @@ const world = async () => {
     Effect.scoped(
       actionsHere({
         cleanReader,
+        skillsReader: newSkillsReader(),
         home: m.home,
         who: "spoke",
         untrust: constVoid,

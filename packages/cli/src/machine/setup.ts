@@ -2,15 +2,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import {
-  currentAgents,
-  skillsAgentsOf,
-  updateAgents,
-} from "@devbox/machine/agents.ts";
+import { skillsAgentsOf, updateAgents } from "@devbox/machine/agents.ts";
 import { browserLibraries } from "@devbox/machine/browser-libraries.ts";
 import { recordChosen, removeUnchosen } from "@devbox/machine/choice.ts";
 import { pathsOf } from "@devbox/machine/config.ts";
 import type { ServeConfig } from "@devbox/machine/config.ts";
+import { currentAgents, currentTools } from "@devbox/machine/had.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { inWords, Output } from "@devbox/machine/output.ts";
 import { exists } from "@devbox/machine/paths.ts";
@@ -44,7 +41,6 @@ import {
 import { TOOL_IDS, toolName, toolSpec } from "@devbox/machine/tool-list.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
-  currentTools,
   miseGlobalConfig,
   miseName,
   normalizeTools,
@@ -822,11 +818,11 @@ export const postStart = (config: ServeConfig, home: string) =>
       config.data,
       home,
       env,
-      yield* currentTools(config.data)
+      yield* currentTools(home, config.data)
     );
     yield* cafe(config.data, env);
     let placed = yield* setupShell(home, config.data);
-    const ids = yield* currentAgents(config.data);
+    const ids = yield* currentAgents(home, config.data);
     const host = yield* Host;
     yield* updateAgents(
       config.data,

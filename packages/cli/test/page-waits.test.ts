@@ -24,6 +24,7 @@ import {
 } from "./support/cloudflare.ts";
 import { noDotfiles } from "./support/dotfiles-store.ts";
 import { dashedHubKey } from "./support/keys.ts";
+import { memoryKv } from "./support/kv.ts";
 import { nobody } from "./support/people.ts";
 import { noNoticePlaces } from "./support/places.ts";
 import { emptyRecord } from "./support/record.ts";
@@ -127,6 +128,7 @@ const slowestHere = async (
       key: SIGNER.key,
       privateKey: PRIVATE_KEY,
     },
+    skillLists: memoryKv(),
     spokePort: 3774,
     t3Port: 3773,
     tunnels: Semaphore.makeUnsafe(1),

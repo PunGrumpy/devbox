@@ -13,6 +13,7 @@ import { fields } from "./fields.ts";
 import { history } from "./history.ts";
 import { hub } from "./hub.ts";
 import { joining } from "./joining.ts";
+import { kept } from "./kept.ts";
 import { migrate } from "./migrate.ts";
 import { people } from "./people.ts";
 import { places } from "./places.ts";
@@ -27,6 +28,7 @@ import { searching } from "./search.ts";
 import type { Look } from "./search.ts";
 import { settingUp } from "./setting-up.ts";
 import { signed } from "./signed.ts";
+import { skillLists } from "./skill-lists.ts";
 import { storage } from "./storage.ts";
 import { up } from "./up.ts";
 import { visitors } from "./visitors.ts";
@@ -56,6 +58,7 @@ const SEARCHES = new Map<string, Look>([
   ["restore", searching(restores)],
   ["proxy", searching(proxy)],
   ["setting-up", searching(settingUp)],
+  ["kept", searching(kept)],
   ["migrate", searching(migrate)],
   ["people", searching(people)],
   ["places", searching(places)],
@@ -66,6 +69,7 @@ const SEARCHES = new Map<string, Look>([
   ["connections", searching(connections)],
   ["visitors", searching(visitors)],
   ["dotfiles", searching(dotfiles)],
+  ["skill-lists", searching(skillLists)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

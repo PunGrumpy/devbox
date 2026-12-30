@@ -18,6 +18,7 @@ import {
 } from "effect";
 
 import { cleanReader } from "../src/clean/reader.ts";
+import { newSkillsReader } from "../src/machine/skills-here.ts";
 import { recordFile, recordedUp } from "./support/files.ts";
 import { endRun, makeMachine, SELF } from "./support/host.ts";
 import { inHubsRun } from "./support/hub-run.ts";
@@ -200,6 +201,7 @@ describe("a hub that asks a spoke to leave", () => {
       Effect.gen(function* () {
         const actions = yield* actionsHere({
           cleanReader,
+          skillsReader: newSkillsReader(),
           home: m.home,
           who: "spoke",
           untrust: (key) => {
@@ -269,6 +271,7 @@ describe("a hub that asks a spoke to leave", () => {
       Effect.gen(function* () {
         const actions = yield* actionsHere({
           cleanReader,
+          skillsReader: newSkillsReader(),
           home: m.home,
           who: "spoke",
           untrust: (key) => {

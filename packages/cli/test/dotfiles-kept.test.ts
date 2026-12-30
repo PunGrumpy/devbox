@@ -429,6 +429,10 @@ describe("what a machine reports", () => {
 test("Claude Code reads the set's rules through a link, which goes with them", async () => {
   const m = machineWithData();
   const link = path.join(dataOf(m), ".claude/CLAUDE.md");
+  write(
+    path.join(dataOf(m), ".config/devbox/agents.json"),
+    '{"agents":["claude"]}\n'
+  );
 
   const { err } = await putFiles(m, SET);
 
