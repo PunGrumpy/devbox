@@ -69,7 +69,12 @@ type Step =
       readonly file: "saved" | "installed";
       readonly text: string;
     }
-  | { readonly do: "volume"; readonly homeRebuilt: boolean }
+  | {
+      readonly do: "volume";
+      readonly homeRebuilt: boolean;
+      readonly newPath: boolean;
+    }
+  | { readonly do: "links to the home" }
   | { readonly do: "t3 code" }
   | { readonly do: "logs" }
   | {
@@ -81,6 +86,7 @@ type Step =
       readonly ids: readonly (typeof FROM_NPM)[number][];
       readonly backAt: number;
     }
+  | { readonly do: "another ends at the first look" }
   | { readonly do: "names"; readonly list: List; readonly ids: readonly Id[] }
   | { readonly do: "removes"; readonly id: Id }
   | { readonly do: "moves" }
@@ -139,7 +145,9 @@ const otherOf = (
         aside: (updates?.ids ?? []).filter(
           (id) => things.get(id)?.place === "data"
         ),
-        backAt: updates?.backAt ?? 0,
+        backAt: updates?.backAt ?? 1,
+        endsAtFirstLook:
+          lastOf(steps, "another ends at the first look") !== undefined,
       };
 };
 
@@ -152,6 +160,7 @@ const oldOf = (steps: readonly Step[]) => {
   const ran = lastOf(steps, "ran");
   const volume = lastOf(steps, "volume");
   const homeRebuilt = volume?.homeRebuilt === true;
+  const newPath = homeRebuilt && volume.newPath;
   const isRecorded = ran !== undefined && !homeRebuilt;
 
   const hasT3 =
@@ -170,14 +179,29 @@ const oldOf = (steps: readonly Step[]) => {
   const isNoted = (list: List, id: Id) =>
     files.notedIn(list).some((each) => each === id);
 
+  const isLost = (id: Id) => newPath && (id === "claude" || id === "rust");
+
+  const isWhole = (id: Id) =>
+    ["data", "theirs"].includes(things.get(id)?.place ?? "gone") && !isLost(id);
+
   const isThere = (list: List, id: Id) =>
-    other !== undefined || isHere(id) || (isAgent(id) && isNoted(list, id));
+    isHere(id) ||
+    (isAgent(id) && isNoted(list, id)) ||
+    other?.tools.some((each) => each === id) === true;
 
   const mayBeDevboxs = (list: List, id: Id) =>
     (isKnownToRun && ONCE_GIVEN.has(id)) || isNoted(list, id);
 
-  const keeps = (list: List, id: Id) =>
-    isThere(list, id) && mayBeDevboxs(list, id);
+  const hadIn = (list: List, isOtherOver: boolean) =>
+    inOrder(
+      list,
+      files.savedIn(list) ??
+        IDS[list]
+          .filter((id) => mayBeDevboxs(list, id))
+          .filter(
+            (id) => (other !== undefined && !isOtherOver) || isThere(list, id)
+          )
+    );
 
   return {
     ...files,
@@ -187,16 +211,17 @@ const oldOf = (steps: readonly Step[]) => {
     isRecorded,
     isRecordWhole: isRecorded && ran.whole,
     homeRebuilt,
+    isLost,
+    isAskedAbout: (id: Id) => isTool(id) || other !== undefined || isWhole(id),
+    isLinked:
+      volume === undefined && lastOf(steps, "links to the home") !== undefined,
     other,
     isTheirs,
     isHere,
     isAside: (id: Id) => other?.aside.some((each) => each === id) === true,
     hasLogs: ran !== undefined || lastOf(steps, "logs") !== undefined,
-    hadIn: (list: List) =>
-      inOrder(
-        list,
-        files.savedIn(list) ?? IDS[list].filter((id) => keeps(list, id))
-      ),
+    hadIn: (list: List) => hadIn(list, other?.endsAtFirstLook === true),
+    hadAtFirst: (list: List) => hadIn(list, false),
   };
 };
 
@@ -216,6 +241,28 @@ const OTHER = { pid: 4021, argv: ["bun", "devbox", "serve"] };
 const latest = (ids: readonly ToolId[]) =>
   ids.map((id) => `${miseName(id)} = "latest"\n`).join("");
 
+const linkRust = (data: string, was: string) => {
+  mkdirSync(installsOf(data, "rust"), { recursive: true });
+
+  symlinkSync(
+    path.join(was, ".cargo/bin"),
+    path.join(installsOf(data, "rust"), "1.0.0")
+  );
+};
+
+const placeVersion = (data: string, id: ToolId, was: string) => {
+  const version = path.join(installsOf(data, id), "1.0.0");
+
+  if (id !== "rust") {
+    mkdirSync(version, { recursive: true });
+
+    return;
+  }
+
+  mkdirSync(path.join(data, ".cargo/bin"), { recursive: true });
+  linkRust(data, was);
+};
+
 const placeTools = (home: string, data: string, old: Old) => {
   const tools = [...old.things.values()].flatMap(({ id, place }) =>
     isTool(id) ? [{ id, place }] : []
@@ -234,13 +281,19 @@ const placeTools = (home: string, data: string, old: Old) => {
   }
 
   for (const id of [...at("data"), ...at("half")]) {
-    mkdirSync(path.join(installsOf(data, id), "1.0.0"), { recursive: true });
+    placeVersion(data, id, old.isLost(id) ? path.join(home, "../was") : data);
+  }
+
+  if (at("gone").includes("rust")) {
+    linkRust(data, data);
   }
 };
 
 const placeAgents = (m: FakeMachine, data: string, old: Old) => {
   for (const { id, place } of old.things.values()) {
-    if (isAgent(id) && place === "data" && !old.isAside(id)) {
+    const isLost = place === "half" || (place === "data" && old.isLost(id));
+
+    if (isAgent(id) && place === "data" && !isLost && !old.isAside(id)) {
       write(agentBin(data, id), "from before");
     }
 
@@ -248,7 +301,7 @@ const placeAgents = (m: FakeMachine, data: string, old: Old) => {
       m.binaries.add(binOf(id));
     }
 
-    if (isAgent(id) && place === "half") {
+    if (isAgent(id) && isLost) {
       symlinkSync(path.join(m.base, "gone", binOf(id)), agentBin(data, id));
     }
   }
@@ -283,11 +336,15 @@ const build = (steps: readonly Step[], old: Old) => {
     binaries: new Set(["npm", "gh", "zsh"]),
   });
 
-  const isHome = lastOf(steps, "volume") === undefined;
+  const isHome = lastOf(steps, "volume") === undefined && !old.isLinked;
   const data = isHome ? m.home : path.join(m.base, "one");
   const moved = path.join(m.base, "two");
   const noSetup = old.ran?.noSetup === true ? ["--no-setup"] : [];
   const flags = [...(isHome ? [] : ["--data", data]), ...noSetup];
+
+  if (old.isLinked) {
+    symlinkSync(m.home, data);
+  }
 
   for (const dir of [m.home, data, moved]) {
     write(path.join(dir, ".local/bin/mise"));
@@ -357,7 +414,7 @@ const npmEndsDuring = ({ m, data }: Built, old: Old) => {
     }
   };
 
-  return () => commands >= (old.other?.backAt ?? 0);
+  return () => commands >= (old.other?.backAt ?? 1);
 };
 
 const otherEnds = ({ m, data }: Built, old: Old, isNpmOver: boolean) => {
@@ -388,10 +445,41 @@ const otherEnds = ({ m, data }: Built, old: Old, isNpmOver: boolean) => {
   }
 };
 
+const endsAtFirstLook = (built: Built, old: Old) => {
+  const { m } = built;
+  let isSeen = false;
+  let running = m.processes;
+
+  Object.defineProperty(m, "processes", {
+    get: () => {
+      if (!isSeen) {
+        isSeen = true;
+        otherEnds(built, old, false);
+      }
+
+      return running;
+    },
+    set: (next: typeof running) => {
+      running = next;
+    },
+  });
+
+  return () => true;
+};
+
+const hasTool = (data: string, id: ToolId) => {
+  const dir = installsOf(data, id);
+
+  return (
+    existsSync(dir) &&
+    readdirSync(dir).some((version) => existsSync(path.join(dir, version)))
+  );
+};
+
 const onDisk = ({ m, data, goesTo }: Built) => {
   const isOn = (id: Id) =>
     [data, goesTo].some((dir) =>
-      existsSync(isAgent(id) ? agentBin(dir, id) : installsOf(dir, id))
+      isAgent(id) ? existsSync(agentBin(dir, id)) : hasTool(dir, id)
     );
 
   return new Set(
@@ -444,10 +532,11 @@ const askedOf = (steps: readonly Step[], old: Old) => {
     removed,
     chosen,
     isNamed,
-    leavesOut: LISTS.some((list) =>
+    leavesOut: LISTS.filter(isNamed).some((list) =>
       old
-        .hadIn(list)
+        .hadAtFirst(list)
         .filter(staying)
+        .filter(old.isAskedAbout)
         .some((id) => !chosen(list).some((each) => each === id))
     ),
     flags: [
@@ -475,7 +564,7 @@ const spokeWrong = async ({ built: { m }, old }: Case) => {
   const { value: said } = await runWith(m, chosenHere(m.home));
 
   return LISTS.some(
-    (list) => said[list].join(",") !== old.hadIn(list).join(",")
+    (list) => said[list].join(",") !== old.hadAtFirst(list).join(",")
   )
     ? "the spoke says another choice than the machine has"
     : null;
@@ -585,7 +674,10 @@ const broken = async (steps: readonly Step[]) => {
       : "it does not stop to ask before it takes off what nobody named";
   }
 
-  const isNpmOver = npmEndsDuring(built, old);
+  const isNpmOver =
+    old.other?.endsAtFirstLook === true
+      ? endsAtFirstLook(built, old)
+      : npmEndsDuring(built, old);
 
   const first = await up(
     [...flags, ...asked.flags],
@@ -642,11 +734,14 @@ const some = <T>(random: Random, from: readonly T[], of: number) =>
  * `ran` is a `devbox up` before, whose record may not be whole. A thing is in `data`, where devbox
  * puts it, or in the person's own place (`theirs`): on PATH, or in mise's `conf.d`. One that is
  * `half` there is a launcher that leads nowhere since the data moved, or a tool mise's config does
- * not name, and one that is `gone` was there once. A `volume` holds the data, and the home beside it
+ * not name, and one that is `gone` was there once: of Rust its link is left. A `volume` holds the data, and the home beside it
  * may be a new one, as an Upstash Box has after each rebuild: `t3 code` in it is what then tells of
- * the run before. `logs` are there before any run where `devboxd` or the Upstash script made them.
- * One process may still install the tools of the run before, or update the agents: npm moves the
- * command of one aside, and puts it back at command `backAt` of the first run, or when that ends.
+ * the run before. On a `newPath` what links to its whole path there leads nowhere: Rust, and Claude
+ * Code. The data may also be a link to the home. `logs` are there before any run where `devboxd` or
+ * the Upstash script made them. One process may still install the tools of the run before, or update
+ * the agents: npm moves the command of one aside, and puts it back at command `backAt` of the first
+ * run, or when that ends. It may also end as the first run looks for it, which then goes by the disk.
+ * No run asks about an agent that is not there.
  */
 export const kept: Search<Step> = {
   steps: (random) => {
@@ -685,18 +780,21 @@ export const kept: Search<Step> = {
       ...maybe(0.35, () => ({
         do: "volume",
         homeRebuilt: random.chance(0.4),
+        newPath: random.chance(0.4),
       })),
+      ...maybe(0.25, () => ({ do: "links to the home" })),
       ...maybe(0.5, () => ({ do: "t3 code" })),
       ...maybe(0.3, () => ({ do: "logs" })),
       ...maybe(0.15, () => ({
         do: "another still installs",
         ids: some(random, ["go", "rust"], 0.6),
       })),
-      ...maybe(0.2, () => ({
+      ...maybe(0.3, () => ({
         do: "another updates",
         ids: some(random, FROM_NPM, 0.7),
         backAt: 1 + random.int(40),
       })),
+      ...maybe(0.5, () => ({ do: "another ends at the first look" })),
       ...listed(0.1, (list) => ({
         list,
         do: "names",

@@ -226,7 +226,9 @@ describe("whatever happens in between", () => {
   });
 
   test("a machine from an older devbox keeps the agents and tools it has, and gets none that nobody asked for", async () => {
-    expect(await foundBy(kept, [97, 143, 163, 291])).toEqual([]);
+    expect(
+      await foundBy(kept, [5, 7, 25, 61, 62, 98, 114, 143, 151, 698])
+    ).toEqual([]);
   });
 
   test.each([22, 33, 44, 56, 75, 88, 94, 108, 309])(
