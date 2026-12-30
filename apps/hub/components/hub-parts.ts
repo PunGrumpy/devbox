@@ -8,6 +8,7 @@ import {
   BusyLabel,
   CARD,
   CardFoot,
+  Choice,
   EmptyCard,
   Frame,
   PANEL,
@@ -52,6 +53,8 @@ import { isOver, isTakenElsewhere, keyOf } from "@/lib/chords";
 import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
 import { followRun } from "@/lib/follow-run";
 import { DOCS } from "@/lib/integrations";
+import { createListStore } from "@/lib/list-store";
+import { monogramOf } from "@/lib/marks";
 import { RoleContext } from "@/lib/my-role";
 import { jsonIn, opPath, settle } from "@/lib/ops";
 import { goneFocus } from "@/lib/page-focus";
@@ -79,6 +82,7 @@ export const HUB_PARTS = {
   CARD,
   CardFoot,
   ChevronIcon,
+  Choice,
   Clipped,
   CloseIcon,
   DOCS,
@@ -127,6 +131,7 @@ export const HUB_PARTS = {
   askOnce,
   askSkills,
   boardSilence,
+  createListStore,
   createPart,
   floorPreference,
   followRun,
@@ -139,6 +144,7 @@ export const HUB_PARTS = {
   keyOf,
   markSignedOut,
   may,
+  monogramOf,
   newestRun,
   opPath,
   requestBoard,

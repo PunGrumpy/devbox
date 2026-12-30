@@ -1,19 +1,25 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-import type { PropsWithChildren, ReactNode, RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type {
+  PointerEvent,
+  PropsWithChildren,
+  ReactNode,
+  RefObject,
+} from "react";
 
 import { hub } from "@/components/has-hub";
 import { countText } from "@/lib/count";
-import type { HereSkill, HereThing } from "@/lib/has";
+import type { HereThing } from "@/lib/has";
+import type { Stop } from "@/lib/one-stop";
 import type { Tick } from "@/lib/recipe";
-import { ownerOf, repoOf, skillOf } from "@/lib/skills";
 
 const LOGO = 16;
 
 const FEW = 24;
 
-type Head = RefObject<HTMLButtonElement | null>;
+/** The button a row opens with, where focus goes when what had it is gone. */
+export type Head = RefObject<HTMLButtonElement | null>;
 
 /** What a page does to take a thing off, or null where the person or the machine may not. */
 export interface TakeOff {
@@ -22,30 +28,63 @@ export interface TakeOff {
   readonly wordsFor: (tick: Tick) => string;
 }
 
-interface FoldProps {
-  children: (head: Head) => ReactNode;
-  count: number;
-  label: string;
-  words: string;
+const REST_MS = 150;
+
+const useRest = (onRest: (() => void) | undefined) => {
+  const timer = useRef(0);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+    },
+    []
+  );
+
+  return {
+    onPointerLeave: () => {
+      window.clearTimeout(timer.current);
+    },
+    onPointerEnter: ({ pointerType }: PointerEvent) => {
+      if (onRest !== undefined && pointerType !== "touch") {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(onRest, REST_MS);
+      }
+    },
+  };
+};
+
+interface OpensProps {
+  children: (head: Head, isOpen: boolean) => ReactNode;
+  /** What tells the row from the others of its list, for a list that comes again. */
+  name?: string;
+  /** Called once a mouse rests on the row, and when it opens, for one that asks for what it holds. */
+  onWant?: () => void;
+  title: ReactNode;
 }
 
-/** A row of the panel: what it holds, how many and a line about them. It opens in place. */
-export const Fold = ({ children, count, label, words }: FoldProps) => {
+/** A row that opens in place to what it holds. What it held once stays, shut away. */
+export const Opens = ({ children, name, onWant, title }: OpensProps) => {
   const { ChevronIcon, isByKey } = hub();
   const head = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const rest = useRest(onWant);
   const [hasOpened, setHasOpened] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isStill, setIsStill] = useState(false);
 
   return (
     <li className="min-w-0">
-      <div className="hover:bg-fg/4 relative flex min-h-11 min-w-0 items-center gap-3 px-3 py-2 text-sm transition-[background-color] duration-(--speed-quick)">
+      <div
+        className="hover:bg-fg/4 relative flex min-h-11 min-w-0 items-center gap-3 px-3 py-2 text-sm transition-[background-color] duration-(--speed-quick)"
+        data-row={name}
+        {...rest}
+      >
         <button
           aria-controls={hasOpened ? id : undefined}
           aria-expanded={isOpen}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
           onClick={() => {
+            onWant?.();
             setIsStill(isByKey());
             setHasOpened(true);
             setIsOpen(!isOpen);
@@ -56,17 +95,7 @@ export const Fold = ({ children, count, label, words }: FoldProps) => {
           <ChevronIcon
             className={`text-muted size-3 shrink-0 ${isStill ? "" : "transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none"} ${isOpen ? "rotate-180" : "rotate-90"}`}
           />
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 py-1 leading-normal">
-            <span className="font-heading min-w-20 shrink-0">
-              {label}{" "}
-              <span className="text-muted ml-1 font-normal tabular-nums">
-                {countText(count)}
-              </span>
-            </span>{" "}
-            <span className="text-muted min-w-0 flex-[1_1_16rem] wrap-anywhere">
-              {words}
-            </span>
-          </span>
+          {title}
         </button>
       </div>
       {hasOpened ? (
@@ -76,9 +105,7 @@ export const Fold = ({ children, count, label, words }: FoldProps) => {
           inert={!isOpen}
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="flex flex-col gap-2 px-3 pt-1 pb-3">
-              {children(head)}
-            </div>
+            {children(head, isOpen)}
           </div>
         </div>
       ) : null}
@@ -86,14 +113,54 @@ export const Fold = ({ children, count, label, words }: FoldProps) => {
   );
 };
 
+interface FoldProps extends Pick<OpensProps, "children" | "onWant"> {
+  /** Null where nobody knows how many. */
+  count: number | null;
+  label: string;
+  words: string;
+}
+
+/** A row of the panel: what it holds, how many and a line about them. It opens in place. */
+export const Fold = ({ children, count, label, onWant, words }: FoldProps) => (
+  <Opens
+    onWant={onWant}
+    title={
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 py-1 leading-normal">
+        <span className="font-heading min-w-20 shrink-0">
+          {label}{" "}
+          <span className="text-muted ml-1 font-normal tabular-nums">
+            {count === null ? null : countText(count)}
+          </span>
+        </span>{" "}
+        <span className="text-muted min-w-0 flex-[1_1_16rem] wrap-anywhere">
+          {words}
+        </span>
+      </span>
+    }
+  >
+    {children}
+  </Opens>
+);
+
 interface OffMenuProps {
   head: Head;
+  /** What the menu calls the act, where it takes off more than what it is about. */
+  label?: string;
   name: string;
+  stop?: Stop;
   takeOff: TakeOff | null;
   tick: Tick | null;
 }
 
-const OffMenu = ({ head, name, takeOff, tick }: OffMenuProps) => {
+/** The menu of a thing that devbox put there, which takes it off once a person agreed. */
+export const OffMenu = ({
+  head,
+  label = "Take it off…",
+  name,
+  stop,
+  takeOff,
+  tick,
+}: OffMenuProps) => {
   const { Ask, MoreMenu } = hub();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [phase, setPhase] = useState<"asking" | "sent" | null>(null);
@@ -109,8 +176,8 @@ const OffMenu = ({ head, name, takeOff, tick }: OffMenuProps) => {
         busy={false}
         choices={[
           {
+            label,
             key: "off",
-            label: "Take it off…",
             onSelect: () => {
               setPhase("asking");
             },
@@ -121,6 +188,7 @@ const OffMenu = ({ head, name, takeOff, tick }: OffMenuProps) => {
           setPhase(null);
         }}
         ref={setAnchor}
+        stop={stop}
       />
       <Ask
         anchor={anchor}
@@ -141,7 +209,8 @@ const OffMenu = ({ head, name, takeOff, tick }: OffMenuProps) => {
   );
 };
 
-const GRID =
+/** The cells of a list in one frame, two in a row where there is room. */
+export const GRID =
   "grid grid-cols-[minmax(0,1fr)] gap-px overflow-hidden [--fill:var(--line)] @2xl:grid-cols-2";
 
 interface ListProps<Row> {
@@ -176,13 +245,21 @@ const List = <Row,>({ children, label, rows }: ListProps<Row>) => {
   );
 };
 
-const Cell = ({ children }: PropsWithChildren) => (
-  <li className="bg-surface flex min-h-11 min-w-0 items-center gap-2 py-1 pr-2 pl-3 text-sm @2xl:last:odd:col-span-2">
+/** One thing of a list in a `GRID`. */
+export const Cell = ({
+  children,
+  name,
+}: PropsWithChildren<{ name?: string }>) => (
+  <li
+    className="bg-surface flex min-h-11 min-w-0 items-center gap-2 py-1 pr-2 pl-3 text-sm @2xl:last:odd:col-span-2"
+    data-row={name}
+  >
     {children}
   </li>
 );
 
-const Note = ({ words }: { words: readonly (string | null)[] }) => {
+/** What stands out about a row, at its right end. */
+export const Note = ({ words }: { words: readonly (string | null)[] }) => {
   const { Clipped } = hub();
   const said = words.filter((word) => word !== null).join(", ");
 
@@ -205,78 +282,19 @@ export const Things = ({ head, label, takeOff, things }: ThingsProps) => {
   const { Clipped, Logo } = hub();
 
   return (
-    <List label={label} rows={things}>
-      {({ id, name, note, tick, version }) => (
-        <Cell key={id}>
-          <Logo id={id} name={name} size={LOGO} slot />
-          <span className="min-w-0 flex-1">
-            <Clipped>{name}</Clipped>
-          </span>
-          <Note words={[version, note]} />
-          <OffMenu head={head} name={name} takeOff={takeOff} tick={tick} />
-        </Cell>
-      )}
-    </List>
-  );
-};
-
-interface SkillsHereProps {
-  /** How many skills the machine says it has, or null where it does not say. */
-  count: number | null;
-  head: Head;
-  machine: string;
-  skills: readonly HereSkill[];
-  takeOff: TakeOff | null;
-}
-
-const aboutSkills = (machine: string, count: number | null, named: number) => {
-  if (named === 0) {
-    return `None of them was chosen here, so the hub cannot name them.`;
-  }
-
-  return count !== null && count > named
-    ? `Chosen for ${machine}. The hub cannot name the others.`
-    : null;
-};
-
-/** The skills of a machine that the hub can name, which are the chosen ones. */
-export const SkillsHere = ({
-  count,
-  head,
-  machine,
-  skills,
-  takeOff,
-}: SkillsHereProps) => {
-  const { Clipped, OwnerPicture } = hub();
-  const about = aboutSkills(machine, count, skills.length);
-
-  return (
-    <>
-      {about === null ? null : (
-        <p className="text-muted text-sm wrap-anywhere">{about}</p>
-      )}
-      {skills.length === 0 ? null : (
-        <List label="Skills" rows={skills}>
-          {({ note, ref, tick }) => (
-            <Cell key={ref}>
-              <span className="flex w-6 shrink-0 justify-center">
-                <OwnerPicture lit owner={ownerOf(ref)} />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <Clipped>{skillOf(ref) ?? "Every skill"}</Clipped>
-                <Clipped className="text-muted text-xs">{repoOf(ref)}</Clipped>
-              </span>
-              <Note words={[note]} />
-              <OffMenu
-                head={head}
-                name={skillOf(ref) ?? repoOf(ref)}
-                takeOff={takeOff}
-                tick={tick}
-              />
-            </Cell>
-          )}
-        </List>
-      )}
-    </>
+    <div className="flex flex-col gap-2 px-3 pt-1 pb-3">
+      <List label={label} rows={things}>
+        {({ id, name, note, tick, version }) => (
+          <Cell key={id}>
+            <Logo id={id} name={name} size={LOGO} slot />
+            <span className="min-w-0 flex-1">
+              <Clipped>{name}</Clipped>
+            </span>
+            <Note words={[version, note]} />
+            <OffMenu head={head} name={name} takeOff={takeOff} tick={tick} />
+          </Cell>
+        )}
+      </List>
+    </div>
   );
 };

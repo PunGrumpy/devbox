@@ -45,6 +45,8 @@ const RUN = {
   what: "apply",
 } satisfies Run;
 
+const UNTOLD = { list: null, others: [], state: "untold" };
+
 const { show } = livePage(1280, 900, async (path, { body }) => {
   if (path === "/api/machines/edge-7/apply") {
     sent.push(JSON.parse(body));
@@ -53,6 +55,10 @@ const { show } = livePage(1280, 900, async (path, { body }) => {
     return isRefused
       ? { body: JSON.stringify({ error: REFUSED }), status: 409 }
       : { body: JSON.stringify({ run: runId(sent.length) }), status: 202 };
+  }
+
+  if (path === "/api/machines/edge-7/skills") {
+    return { body: JSON.stringify(UNTOLD), status: 200 };
   }
 
   return path === "/api/skills"
@@ -257,6 +263,7 @@ describe("what a machine has", () => {
           broken: 0,
           count: 124,
           repos: 9,
+          rev: "a1b2c3d4e5f6",
           unlisted: 0,
           unread: 0,
           unseen: {},
@@ -270,9 +277,9 @@ describe("what a machine has", () => {
       "Skills 124 46 from 9 repos and 78 without a source."
     );
     expect(said()).toContain(
-      "Chosen for edge-7. The hub cannot name the others."
+      "The hub is asking edge-7 for its skills. Until then the page cannot name them."
     );
-    expect(listOf("Skills")).toEqual(["tide-tablesacme/skills"]);
+    expect(listOf("Chosen skills")).toEqual(["tide-tablesacme/skills"]);
   });
 
   test("an app from a newer devbox goes by its id and is left alone", async () => {
@@ -338,7 +345,7 @@ describe("an older devbox", () => {
 
     expect(lines()[0]).toBe("Agents 1 Claude Code");
     expect(said()).toContain(
-      "edge-7 runs an older devbox. Run devbox update on edge-7, then what is installed shows here."
+      "edge-7 runs an older devbox. Run devbox update on edge-7, then what is installed shows here and every skill on it shows here."
     );
   });
 
@@ -348,7 +355,9 @@ describe("an older devbox", () => {
 
     expect(listOf("Apps")).toEqual(["T3 Code0.9.4", "Rex0.4.1"]);
     expect(button("More actions for T3 Code")).toBeUndefined();
-    expect(said()).toContain("then T3 Code can be taken off here.");
+    expect(said()).toContain(
+      "then T3 Code can be taken off here and every skill on it shows here."
+    );
   });
 
   test("from before skills had repos offers none", async () => {
@@ -356,7 +365,7 @@ describe("an older devbox", () => {
 
     expect(lines()).toHaveLength(3);
     expect(said()).toContain(
-      "Run devbox update on edge-7, then skills can be added here."
+      "Run devbox update on edge-7, then skills can be added here and every skill on it shows here."
     );
 
     await openAdd();
@@ -576,7 +585,7 @@ describe("a change pressed while one is on its way", () => {
     await show(HERE, [goes({ chosen: { ...NO_GO, skills: [] } })]);
 
     expect(sent).toEqual([NO_GO, { ...NO_GO, skills: [] }]);
-    expect(listOf("Skills").join(" ")).toContain("coming off");
+    expect(listOf("Chosen skills").join(" ")).toContain("coming off");
     expect(said()).toContain("tide-tables from acme/skills is coming off.");
   });
 
