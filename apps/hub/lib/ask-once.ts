@@ -1,4 +1,5 @@
 import type { FetchLike } from "@/lib/auth";
+import { forgetEarly, takeEarly } from "@/lib/early";
 
 interface Open {
   readonly answer: Promise<Response>;
@@ -24,8 +25,10 @@ export const askOnce: FetchLike = async (input, init) => {
   const method = init?.method ?? "GET";
 
   if (method === "GET") {
-    return await fetch(input, init);
+    return (await takeEarly(input, init?.signal)) ?? (await fetch(input, init));
   }
+
+  forgetEarly();
 
   const place = JSON.stringify([method, input]);
   const body = JSON.stringify(init?.body ?? null);

@@ -5,6 +5,7 @@ import type { PropsWithChildren } from "react";
 
 import { DataToggle } from "@/components/data-toggle";
 import { SET_BONES } from "@/lib/bones";
+import { ASK_EARLY } from "@/lib/early";
 import { SET_SHELL } from "@/lib/first-paint";
 import { PAGE_COLOR } from "@/lib/theme";
 
@@ -47,6 +48,7 @@ const RootLayout = ({ children }: PropsWithChildren) => (
       <title>devbox hub</title>
       <script type="module">{SET_SHELL}</script>
       <script type="module">{SET_BONES}</script>
+      <script type="module">{ASK_EARLY}</script>
     </head>
     <body>
       {children}
