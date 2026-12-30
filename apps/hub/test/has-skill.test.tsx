@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { skillPart } from "@/components/has-own";
 import { hasPart } from "@/components/has-part";
 import type { Machine } from "@/lib/machines";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
@@ -16,6 +17,7 @@ const REV = "a1b2c3d4e5f6";
 const NEXT = "b1b2c3d4e5f6";
 
 await hasPart.ask();
+await skillPart().ask();
 
 let answer: SkillsAnswer | null = null;
 let sent: string[] = [];

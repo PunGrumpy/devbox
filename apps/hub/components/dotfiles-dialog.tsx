@@ -127,7 +127,7 @@ export const DotDialog = ({
           className={`flex shrink-0 gap-3 py-2 pr-2 pl-4 ${isWhole ? "items-start" : "items-center"}`}
         >
           <h2
-            className={`min-w-0 text-sm ${isPath ? "font-mono" : "font-heading"} ${isWhole ? "max-h-[30dvh] overflow-y-auto overscroll-contain py-2.5 leading-normal wrap-anywhere" : ""}`}
+            className={`min-w-0 text-sm ${isPath ? "font-mono" : "font-heading"} ${isWhole ? "max-h-[30dvh] overflow-y-auto overscroll-contain py-2 leading-6 wrap-anywhere" : ""}`}
             id={id}
           >
             {isWhole ? <bdi>{title}</bdi> : <Clipped>{title}</Clipped>}
