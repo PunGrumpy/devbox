@@ -435,7 +435,7 @@ export const SetupWalk = (props: SetupWalkProps) => {
       {stops.length === 0 ? null : (
         <progress
           aria-label="Signed in"
-          className="bg-fg/8 [&::-moz-progress-bar]:bg-fg [&::-webkit-progress-value]:bg-fg block h-1 w-full appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:transition-[inline-size] [&::-webkit-progress-value]:duration-(--speed-turn) motion-reduce:[&::-webkit-progress-value]:transition-none"
+          className="bg-fg/8 [&::-moz-progress-bar]:bg-fg [&::-webkit-progress-value]:bg-fg block h-1 w-full appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:transition-[inline-size] [&::-webkit-progress-value]:duration-(--speed-enter) motion-reduce:[&::-webkit-progress-value]:transition-none"
           max={stops.length}
           value={stops.filter(({ isDone }) => isDone).length}
         />

@@ -176,7 +176,7 @@ const Alike = ({
         }}
         type="button"
       >
-        <ChevronIcon className="text-muted group-hover:text-fg size-3 shrink-0 rotate-90 transition-[color] duration-(--speed-quick) group-aria-expanded:rotate-180" />
+        <ChevronIcon className="text-muted group-hover:text-fg size-3 shrink-0 rotate-90 transition-[rotate] duration-(--speed-turn) group-aria-expanded:rotate-180 motion-reduce:transition-none" />
         {title}
         <span className="text-muted font-normal tabular-nums">
           {rows.length}

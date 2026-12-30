@@ -132,7 +132,7 @@ const Change = ({ change, isShut }: ChangeProps) => {
         type="button"
       >
         <ChevronIcon
-          className={`text-muted size-3 shrink-0 transition-[rotate] duration-(--speed-turn) ${open ? "rotate-180" : "rotate-90"} ${hasLines ? "" : "invisible"}`}
+          className={`text-muted size-3 shrink-0 transition-[rotate] duration-(--speed-turn) motion-reduce:transition-none ${open ? "rotate-180" : "rotate-90"} ${hasLines ? "" : "invisible"}`}
         />
         <Clipped className="font-mono">{visible(homePath(path))}</Clipped>
         {kind === null ? null : (
