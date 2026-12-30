@@ -11,4 +11,11 @@ declare global {
 
 followMoves();
 
+document.addEventListener(
+  "securitypolicyviolation",
+  ({ blockedURI, effectiveDirective }) => {
+    console.error(`the policy stopped ${effectiveDirective} ${blockedURI}`);
+  }
+);
+
 globalThis.bot = { ...screen, endOpening, spotAt };
