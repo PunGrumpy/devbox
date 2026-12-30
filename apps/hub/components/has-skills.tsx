@@ -880,6 +880,14 @@ const useOpened = (box: RefObject<HTMLElement | null>, isWanted: boolean) => {
     }
   }, [askPart, isWanted]);
 
+  useEffect(() => {
+    const closeOnLeaving = () => {
+      setOpened(null);
+    };
+
+    return hub().router.subscribe(closeOnLeaving);
+  }, []);
+
   return {
     opened,
     part,

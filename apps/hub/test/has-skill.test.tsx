@@ -250,6 +250,18 @@ describe("the focus of a skill that is open", () => {
   });
 });
 
+test("a skill that is open closes when a person leaves the tab", async () => {
+  says(THREE);
+  await look();
+  await openSkill("sheets");
+  await settledStep(() => {
+    location.hash = "#/machines/edge-7/network";
+  });
+  await settle();
+
+  expect(dialog()).toBeNull();
+});
+
 test("a skill that is open shows the new answer", async () => {
   says(THREE);
   await look();
