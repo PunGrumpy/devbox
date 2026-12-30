@@ -67,6 +67,15 @@ const machine = () => {
   return m;
 };
 
+const linksIn = (m: FakeMachine) =>
+  [".claude", ".claude-client", ".claude-work"].flatMap((home) =>
+    readdirSync(inHome(m, home), { withFileTypes: true }).flatMap((entry) => {
+      const file = inHome(m, home, entry.name);
+
+      return entry.isSymbolicLink() ? [`${file} ${readlinkSync(file)}`] : [];
+    })
+  );
+
 const refusalOf = async (m: FakeMachine, fields: Fields) => {
   const { body, status } = await askedToLink(m, fields);
 
@@ -362,6 +371,29 @@ describe("a press that takes links back", () => {
     expect(readdirSync(inHome(m, ".claude-work"))).toEqual(["whistle"]);
     expect(readdirSync(inHome(m, ".claude-client"))).toEqual(["harbour"]);
     expect(readdirSync(inHome(m, ".claude"))).toEqual(["pour"]);
+  });
+
+  test("puts them all back when it cannot write that down, so that they and the file agree", async () => {
+    const m = machine();
+    await press(m, "link");
+    const file = skillLinksFile(m.home);
+
+    const before = {
+      file: readFileSync(file, "utf-8"),
+      links: linksIn(m),
+    };
+
+    const { list } = await listFrom(m);
+    mkdirSync(`${file}.tmp/full`, { recursive: true });
+
+    expect(await refusalOf(m, linkFields(pressAsk(list, "unlink")))).toEqual(
+      saying(500, LINKS_UNWRITTEN)
+    );
+
+    expect({ file: readFileSync(file, "utf-8"), links: linksIn(m) }).toEqual(
+      before
+    );
+    expect(before.links).toHaveLength(8);
   });
 
   test("leaves what a person put in the place of one", async () => {

@@ -275,10 +275,28 @@ const undo = (file: string, own: string | null) =>
     })
   );
 
+interface Taken {
+  readonly file: string;
+  readonly own: string | null;
+  readonly to: string;
+}
+
+const putBack = ({ file, own, to }: Taken) =>
+  attempt(() => {
+    if (own !== null) {
+      unlinkSync(file);
+    }
+
+    symlinkSync(to, file);
+
+    return true;
+  });
+
 /**
  * Takes back links a press made: of `rows`, or every one for null. It removes a link only while it says
  * what the press wrote. Where devbox links that skill too, since it was chosen, its own link comes in the
- * place of that one. A link a person changed or removed is theirs, and only forgotten.
+ * place of that one. A link a person changed or removed is theirs, and only forgotten. Where that
+ * cannot be written down, every link is put back, since the next `devbox up` would make them again.
  */
 export const unlinkRows = (
   home: string,
@@ -309,6 +327,7 @@ export const unlinkRows = (
     );
 
     const next = new Map(read.success);
+    const taken: Taken[] = [];
 
     for (const into of homes) {
       const links = new Map(next.get(into.home));
@@ -344,6 +363,7 @@ export const unlinkRows = (
           leave(into, itself(file) === null ? "not-linked" : "replaced");
         } else if (undo(file, own)) {
           links.delete(name);
+          taken.push({ file, own, to });
 
           if (isChosen) {
             leave(into, "chosen");
@@ -358,7 +378,13 @@ export const unlinkRows = (
       next.set(into.home, links);
     }
 
-    return (yield* write(data, next))
-      ? Result.succeed(told())
-      : Result.fail<NotLinked>("unwritten");
+    if (yield* write(data, next)) {
+      return Result.succeed(told());
+    }
+
+    yield* eachOf(taken, (link) => {
+      putBack(link);
+    });
+
+    return Result.fail<NotLinked>("unwritten");
   });

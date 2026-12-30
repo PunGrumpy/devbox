@@ -1648,7 +1648,7 @@ export const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     is: saying(LINKS_UNWRITTEN),
     reply: BAD_GATEWAY,
     say: (name) =>
-      `${name} could not write down which skills are linked from here. Its disk may be full.`,
+      `${name} could not write down which skills are linked from here, so it changed nothing. Its disk may be full.`,
   },
   {
     status: CONFLICT,
