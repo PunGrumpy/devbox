@@ -12,6 +12,7 @@ import {
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { helpPart } from "@/components/help-part";
 import type { NewMachineProps } from "@/components/new-machine";
 import { dockerInstall, dockerOn } from "@/lib/docker";
 import type { Machine } from "@/lib/machines";
@@ -67,6 +68,9 @@ GlobalRegistrator.register({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { NewMachine } = await import("@/components/new-machine");
+
+// WARNING: a busy machine reads a late file slower than a test waits.
+await helpPart.ask();
 
 const MINUTES_10 = 600_000;
 
