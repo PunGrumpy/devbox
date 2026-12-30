@@ -26,7 +26,7 @@ export const write = (
   pen.lineJoin = "round";
 
   const { actualBoundingBoxAscent, actualBoundingBoxDescent } =
-    pen.measureText("Hก");
+    pen.measureText("H");
 
   const base = y + (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2;
 
