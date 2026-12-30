@@ -276,7 +276,7 @@ export const Line = ({
   words,
 }: LineProps) => (
   <li data-line={id}>
-    <div className="line hover:bg-fg/4 rounded-row text-sm">
+    <div className="line has-[.line-lead]:hover:bg-fg/4 rounded-row text-sm">
       <span className="line-mark">{mark}</span>
       <span className="line-name">
         {name}
