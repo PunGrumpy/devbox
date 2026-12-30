@@ -14,6 +14,7 @@ import {
   AgentInstallFailed,
   agentBin,
   agentName,
+  agentsIn,
   installAgent,
   isAgentId,
   loginHint,
@@ -1191,7 +1192,10 @@ const noteKeptSkills = (skills: SkillChoice) =>
 
 type Lists = Effect.Success<ReturnType<typeof chooseLists>>;
 
-const noteKeptLists = ({ agents, tools }: Lists) =>
+const noteKeptLists = (
+  { agents, tools }: Lists,
+  present: ReadonlyMap<AgentId, boolean>
+) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
@@ -1199,18 +1203,26 @@ const noteKeptLists = ({ agents, tools }: Lists) =>
       ...(agents.from === "kept" ? agents.ids : []).map((id) => ({
         id,
         name: agentName(id),
+        gone: present.get(id) !== true,
       })),
       ...(tools.from === "kept" ? tools.ids : []).map((id) => ({
         id,
         name: toolName(id),
+        gone: false,
       })),
     ];
 
-    const [first] = kept;
+    const gone = kept.flatMap((one) => (one.gone ? [one.name] : []));
+    const example = kept.find((one) => one.gone) ?? kept[0];
 
-    if (first !== undefined) {
+    const again =
+      gone.length === 0
+        ? ""
+        : ` ${inWords(gone)} ${gone.length === 1 ? "was not there and is" : "were not there and are"} installed again.`;
+
+    if (example !== undefined) {
       yield* out.note(
-        `devbox installs only the agents and tools you name now. This machine had no saved choice of its own, so this run kept ${inWords(kept.map(({ name }) => name))} and saved that. \`devbox up --remove ${first.id}\` takes ${first.name} off`
+        `devbox installs only the agents and tools you name now. This machine had no saved choice of its own, so this run kept ${inWords(kept.map(({ name }) => name))} and saved that.${again} \`devbox up --remove ${example.id}\` takes ${example.name} off`
       );
     }
   });
@@ -1410,7 +1422,12 @@ const joinOrBeJoined = (
     });
   });
 
-const noteChoices = (lists: Lists, kept: readonly string[], dataFlag: string) =>
+const noteChoices = (
+  lists: Lists,
+  present: ReadonlyMap<AgentId, boolean>,
+  kept: readonly string[],
+  dataFlag: string
+) =>
   Effect.gen(function* () {
     const { apps, skills } = lists;
     const out = yield* Output;
@@ -1421,7 +1438,7 @@ const noteChoices = (lists: Lists, kept: readonly string[], dataFlag: string) =>
       );
     }
 
-    yield* noteKeptLists(lists);
+    yield* noteKeptLists(lists, present);
     yield* noteNoneNamed(lists, dataFlag);
 
     if (apps.keptT3 !== null) {
@@ -1574,6 +1591,8 @@ export const up = Command.make("up", upFlags, (given) =>
     const setUpBefore = yield* exists(machineFile(home));
 
     const listsIn = yield* listsDir(was, served.data);
+    const agentsThere = yield* presentAgents(listsIn);
+    const agentsSeen = yield* agentsIn(served.data);
 
     const lists = yield* pickingOnlyWhenTyped(
       chooseLists(flags, given.remove, { home, data: listsIn }),
@@ -1622,6 +1641,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     yield* noteChoices(
       lists,
+      agentsThere,
       kept,
       asked.data === home ? "" : ` --data ${asked.data}`
     );
@@ -1858,6 +1878,7 @@ export const up = Command.make("up", upFlags, (given) =>
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
       chosen: agents.ids,
       before: had.agents,
+      seen: agentsSeen,
     });
 
     const appChanges = yield* ensureApps(apps.ids, appsHad, {

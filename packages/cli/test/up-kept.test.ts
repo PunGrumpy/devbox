@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import path from "node:path";
+
+import { setupMarker } from "@devbox/machine/setting-up.ts";
+import { constUndefined } from "effect/Function";
 
 import { recordFile, recordUp, write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
@@ -71,6 +80,26 @@ const leftByAnOlderDevbox = ({
 
   return m;
 };
+
+const SERVE = { pid: 4021, argv: ["bun", "devbox", "serve"] };
+
+const npmUpdatesCodex = (m: FakeMachine) => {
+  const codex = launcher(m.home, "codex");
+  rmSync(codex, { force: true });
+  m.processes.push(SERVE);
+  write(setupMarker(m.home), JSON.stringify(SERVE));
+
+  m.respond = (argv) => {
+    if (argv[0] === "git" && !existsSync(codex)) {
+      write(codex, "npm put it back");
+    }
+  };
+};
+
+const codexRemovals = (m: FakeMachine) =>
+  m.calls.filter(
+    (argv) => argv.includes("rm") && argv.includes("@openai/codex")
+  );
 
 const hasAll = (m: FakeMachine) =>
   [
@@ -194,6 +223,73 @@ describe("a machine whose choice was never saved", () => {
 
     expect(hasAll(m)).toBe(true);
     expect(nowIn(m.home, "tools")).toBe('{"tools":["go","rust"]}');
+  });
+});
+
+describe("an agent whose command is not there when devbox up looks", () => {
+  test.each(["", '{"agents":["claude","codex"]}'])(
+    "stays while npm updates it, and its installed list says %p",
+    async (installed) => {
+      const m = leftByAnOlderDevbox({
+        files: installed === "" ? {} : { "installed-agents.json": installed },
+      });
+
+      npmUpdatesCodex(m);
+      const { code, err } = await up(m);
+
+      expect(code).toBe(0);
+      expect(err).toContain("agents      claude, codex (kept)");
+      expect(codexRemovals(m)).toEqual([]);
+      expect(nowIn(m.home, "agents")).toBe('{"agents":["claude","codex"]}');
+      expect(hasAll(m)).toBe(true);
+    }
+  );
+
+  test("comes back where devbox noted it, and the run says how to take it off", async () => {
+    const m = leftByAnOlderDevbox({
+      agents: ["claude"],
+      files: { "installed-agents.json": '{"agents":["claude","codex"]}' },
+    });
+
+    const { err } = await up(m);
+
+    expect(err).toContain(
+      "this run kept Claude Code, Codex, Go and Rust and saved that. Codex was not there and is installed again. `devbox up --remove codex` takes Codex off"
+    );
+    expect(hasAll(m)).toBe(true);
+
+    const second = await up(m, "--remove", "codex");
+
+    expect(second.code).toBe(0);
+    expect(existsSync(launcher(m.home, "codex"))).toBe(false);
+
+    const third = await up(m);
+
+    expect(third.err).toContain("No changes.");
+    expect(existsSync(launcher(m.home, "codex"))).toBe(false);
+  });
+
+  test("is not taken off by a run that did not know it was there, nor by the next one", async () => {
+    const m = leftByAnOlderDevbox({
+      files: {
+        "agents.json": '{"agents":["claude"]}',
+        "installed-agents.json": '{"agents":["claude","codex"]}',
+      },
+    });
+
+    npmUpdatesCodex(m);
+    const { code, err } = await up(m);
+
+    expect(code).toBe(0);
+    expect(err).toContain(
+      "Codex came onto this machine while this run was going, so it stays"
+    );
+
+    m.respond = constUndefined;
+    await up(m);
+
+    expect(codexRemovals(m)).toEqual([]);
+    expect(existsSync(launcher(m.home, "codex"))).toBe(true);
   });
 });
 

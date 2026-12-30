@@ -321,14 +321,37 @@ export const recordChosenAgents = (data: string, ids: Ids) =>
     yield* recordChosen(AGENT_REGISTRY, data, ids, present);
   });
 
+/** The agents whose command is in `<data>/.local/bin` now. */
+export const agentsIn = (data: string) =>
+  Effect.filter(AGENT_IDS, (id) => exists(agentBin(data, id)));
+
+const leaveAgent = (data: string, id: AgentId) =>
+  Effect.gen(function* () {
+    const out = yield* Output;
+
+    if (yield* exists(agentBin(data, id))) {
+      yield* out.note(
+        `${agentName(id)} came onto this machine while this run was going, so it stays. This run did not know it was there when it chose the agents`
+      );
+    }
+
+    return 0;
+  });
+
 /**
  * Takes off each agent CLI the machine has and no longer chooses: `npm rm -g` for one from npm,
  * and the launcher its install script put in `<data>/.local/bin` for the others. Its settings and
  * login, and a copy devbox did not install, stay. `before` is what the machine
- * chose before this run, for a machine with no list of what devbox installed yet. One that fails
- * prints a failed check and the rest go on. Returns how many things changed.
+ * chose before this run, for a machine with no list of what devbox installed yet. An agent in neither
+ * `before` nor `seen`, the ones there when this run chose, was not known to this run: it stays, and
+ * is the person's from then on. One that fails prints a failed check and the rest go on. Returns how
+ * many things changed.
  */
-export const removeDroppedAgents = (data: string, npm: string, ids: Ids) =>
+export const removeDroppedAgents = (
+  data: string,
+  npm: string,
+  { seen, ...ids }: Ids & { readonly seen: readonly AgentId[] }
+) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
@@ -336,7 +359,10 @@ export const removeDroppedAgents = (data: string, npm: string, ids: Ids) =>
       AGENT_REGISTRY,
       data,
       ids,
-      (id) => removeAgent(data, npm, id),
+      (id) =>
+        ids.before.includes(id) || seen.includes(id)
+          ? removeAgent(data, npm, id)
+          : leaveAgent(data, id),
       (id, error) =>
         out.check(
           false,

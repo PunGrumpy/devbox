@@ -41,30 +41,40 @@ const TOOL_LIST = {
   normalize: normalizeTools,
 } satisfies List<ToolId, ReturnType<typeof normalizeTools>>;
 
+interface Places {
+  readonly home: string;
+  readonly data: string;
+}
+
+const upRanBefore = ({ home, data }: Places) =>
+  Effect.gen(function* () {
+    const recorded = yield* exists(machineFile(home));
+
+    return recorded || (yield* exists(pathsOf(data).logs));
+  });
+
 const savedOrKept = <Id extends string, Ids extends readonly Id[], R>(
   list: List<Id, Ids>,
   saved: Option.Option<Ids>,
-  { home, data }: { readonly home: string; readonly data: string },
-  isHere: (id: Id) => Effect.Effect<boolean, never, R>
+  places: Places,
+  isHere: (id: Id, noted: boolean) => Effect.Effect<boolean, never, R>
 ) =>
   Effect.gen(function* () {
     if (Option.isSome(saved)) {
       return { ids: saved.value, from: "saved" } satisfies Had<Ids>;
     }
 
-    const setUp =
-      (yield* exists(machineFile(home))) || (yield* exists(pathsOf(data).logs));
-
-    const installed = yield* readInstalled(list.registry, data, []);
+    const ran = yield* upRanBefore(places);
+    const noted = yield* readInstalled(list.registry, places.data, []);
 
     const here = yield* Effect.filter(
-      [...installed, ...(setUp ? list.onceGiven : [])],
-      isHere
+      [...noted, ...(ran ? list.onceGiven : [])],
+      (id) => isHere(id, noted.includes(id))
     );
 
     return {
       ids: list.normalize(here),
-      from: setUp || here.length > 0 ? "kept" : "default",
+      from: ran || here.length > 0 ? "kept" : "default",
     } satisfies Had<Ids>;
   });
 
@@ -73,18 +83,23 @@ const savedOrKept = <Id extends string, Ids extends readonly Id[], R>(
  *
  * A machine that named no agent once got Claude Code and Codex, and devbox did not save that. So
  * where `devbox up` ran before and no saved list can be read, the machine keeps what it has of the
- * two and of what devbox installed. That it ran shows in the home, or in `data` where a rebuild made
- * the home a new one. A launcher that leads nowhere counts, as moving `--data` by hand leaves one:
- * the run installs that agent again.
+ * two, and all that devbox noted as installed. That it ran shows in the home, or in `data` where a
+ * rebuild made the home a new one.
+ *
+ * npm moves an agent's command aside while it updates that agent, and `serve` updates them at its
+ * start. So a noted agent counts without its command, and one of the two does while another process
+ * sets the machine up. So does a command that leads nowhere, as moving `--data` by hand leaves one.
+ * The run installs that agent again.
  */
 export const agentsHad = (home: string, data: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const saved = yield* readSavedAgents(data);
     const present = yield* presentAgents(data);
+    const toCome = Option.isSome(yield* setUpElsewhere(data));
 
-    return yield* savedOrKept(AGENT_LIST, saved, { home, data }, (id) =>
-      present.get(id) === true
+    return yield* savedOrKept(AGENT_LIST, saved, { home, data }, (id, noted) =>
+      noted || toCome || present.get(id) === true
         ? Effect.succeed(true)
         : Effect.isSuccess(fs.readLink(agentBin(data, id)))
     );
@@ -94,7 +109,7 @@ export const agentsHad = (home: string, data: string) =>
  * The tools a machine chose before this run, as `agentsHad` has the agents. The ones once given are
  * Go and Rust. A tool is there when mise's global config names it or `data` holds a version of it,
  * as a new home names none, and while another process still sets the machine up, since that one may
- * be about to install it.
+ * be about to install it. One that devbox noted and that is not there was taken off by hand.
  */
 export const toolsHad = (home: string, data: string) =>
   Effect.gen(function* () {
