@@ -210,7 +210,7 @@ The hub keeps which skills each machine has, so it can say so while the machine 
 - a short hash of its text, or more than one where copies differ
 - which Claude accounts see it
 - why no agent can read it, when it is broken
-- its description, up to 1,000 letters
+- its description, up to 1,000 letters, without the emails and secrets devbox can tell
 
 > [!IMPORTANT]
 > This holds for every skill on the machine, also one you wrote yourself and keep in a private repo. Its name and description can tell who you work for. The hub gets them once the machine trusts it. To keep a skill off the hub, keep it off the machine.

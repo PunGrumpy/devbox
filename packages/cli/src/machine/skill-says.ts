@@ -1,3 +1,4 @@
+import { sendable } from "@devbox/daemon/redact.ts";
 import { MOST_DESCRIPTION_CHARS } from "@devbox/machine/skills-list.ts";
 import { Option, Result, Schema } from "effect";
 
@@ -12,8 +13,6 @@ const KEY = /^description[ \t]*:/u;
 const IS_MARKED = /^["'>|]/u;
 
 const COMMENT = /(?:^|\s)#.*$/u;
-
-const BETWEEN = /[\s\p{Cc}]+/gu;
 
 const HIGH_SURROGATE = /[\uD800-\uDBFF]$/u;
 
@@ -43,7 +42,8 @@ const readAsYaml = (block: string) =>
   );
 
 /**
- * What the head of a `SKILL.md` says the skill is for, on one line, or null where it says nothing.
+ * What the head of a `SKILL.md` says the skill is for, as one line that may leave the machine, or null
+ * where it says nothing.
  * Text that is no YAML, such as `Use this: often`, counts as it stands, since agents read it too.
  */
 export const saidBy = (head: readonly string[]) => {
@@ -65,7 +65,7 @@ export const saidBy = (head: readonly string[]) => {
       )
     : plain([first, ...more]);
 
-  const description = text.toWellFormed().replaceAll(BETWEEN, " ").trim();
+  const description = sendable(text.toWellFormed(), Number.POSITIVE_INFINITY);
 
   return description === ""
     ? null

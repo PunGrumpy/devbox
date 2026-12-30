@@ -15,7 +15,7 @@ const forms = {
   "in quotes with more after them": ['description: "Boil" water.'],
   folded: ["description: >-", "  Boil", "  water."],
   "as it stands on its lines": ["description: |", "  Boil", "", "  water."],
-  "with what a terminal obeys": ["description: Boil\u001B[31m\u0000water."],
+  "with what a terminal obeys": ["description: Boil\u001B[31m water.\u0000"],
   "after another field": ["name: a", "description: Boil water.", "tools: b"],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -32,7 +32,7 @@ const said: Readonly<Record<keyof typeof forms, string>> = {
   "in quotes with more after them": '"Boil" water.',
   folded: "Boil water.",
   "as it stands on its lines": "Boil water.",
-  "with what a terminal obeys": "Boil [31m water.",
+  "with what a terminal obeys": "Boil water.",
   "after another field": "Boil water.",
 };
 
@@ -52,6 +52,19 @@ describe("what a skill says it is for", () => {
       expect(saidBy(head)).toBeNull();
     });
   }
+
+  test("hides an email and a secret, also one that stands where it is cut", () => {
+    const secret = `ghp_${"a1B2".repeat(9)}`;
+    const long = saidBy([`description: ${"a".repeat(980)} ${secret}`]);
+
+    expect(long?.description).not.toContain("ghp_a1");
+    expect(
+      saidBy([`description: Ask cook@example.com with ${secret}.`])?.description
+    ).toMatch(/^Ask \S+ with \S+$/u);
+    expect(
+      saidBy([`description: Ask cook@example.com with ${secret}.`])?.description
+    ).not.toMatch(/cook|a1B2/u);
+  });
 
   test("is whole at 1,000 letters and cut after them", () => {
     const whole = "ก".repeat(1000);

@@ -417,8 +417,8 @@ export const isSkillsOf = (pathname: string) => PATH.test(pathname);
 
 /**
  * The reply to a signed-in `GET /api/machines/<name>/skills`: the list the hub keeps of that machine,
- * and those of the others without what their skills are for. `state` is `current` where the machine last said that this is its list, and
- * the list then has the time the machine last said so. It is `asking` until the first try, `untold`
+ * and those of the others without what their skills are for. `state` is `current` where the machine
+ * last said that this is its list, and the list then has the time the machine last said so. It is `asking` until the first try, `untold`
  * where the machine does not say what it has, as one that is off may not, `untrusted` where it takes
  * no request from this hub, and else why the last try gave none. `list` is then the one before, or
  * null. It asks no machine, so it answers for one that is off.
