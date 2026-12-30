@@ -1,34 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
 import { AGENTS } from "@devbox/machine/agent-list.ts";
-import { DEFAULT_AGENTS, parseAgentsFlag } from "@devbox/machine/agents.ts";
-import { APPS } from "@devbox/machine/app-list.ts";
-import {
-  defaultApps,
-  normalizeApps,
-  parseAppsFlag,
-} from "@devbox/machine/apps.ts";
+import { normalize, parseAgentsFlag } from "@devbox/machine/agents.ts";
+import { APPS, NEED_AN_AGENT } from "@devbox/machine/app-list.ts";
+import { normalizeApps, parseAppsFlag } from "@devbox/machine/apps.ts";
 import { skillRefOf } from "@devbox/machine/fields.ts";
-import {
-  normalizeRefs,
-  parseSkillsFlag,
-  refText,
-} from "@devbox/machine/skill-refs.ts";
-import { NO_SKILLS } from "@devbox/machine/skills.ts";
+import { normalizeRefs, parseSkillsFlag } from "@devbox/machine/skill-refs.ts";
 import { TOOLS } from "@devbox/machine/tool-list.ts";
-import {
-  DEFAULT_TOOLS,
-  normalizeTools,
-  parseToolsFlag,
-} from "@devbox/machine/tools.ts";
+import { normalizeTools, parseToolsFlag } from "@devbox/machine/tools.ts";
 import { Result } from "effect";
 
 import {
   AGENTS as PAGE_AGENTS,
   APPS as PAGE_APPS,
   commandFor,
-  DEFAULTS,
   INSTALL_URL,
+  NEED_AN_AGENT as PAGE_NEED_AN_AGENT,
+  NOTHING,
   TOOLS as PAGE_TOOLS,
 } from "../../../apps/hub/lib/recipe.ts";
 import {
@@ -62,20 +50,13 @@ describe("the hub page's New machine", () => {
     );
   });
 
-  test("ticks what devbox up gives a machine that names nothing, the defaults a spoke reports as chosen", () => {
-    expect(DEFAULTS).toEqual({
-      agents: [...DEFAULT_AGENTS],
-      apps: [...defaultApps(false)],
-      tools: [...DEFAULT_TOOLS],
-      skills: refsOf(NO_SKILLS.map(refText)),
-    });
+  test("says an app needs an agent where devbox up says so", () => {
+    expect(PAGE_NEED_AN_AGENT).toEqual(NEED_AN_AGENT);
   });
 
-  test("ticks no app, so its command names none and devbox up sets up none", () => {
-    expect(DEFAULTS.apps).toEqual([]);
-
+  test("with nothing ticked its command names none of each list, and devbox up takes that as none", () => {
     const built = commandFor({
-      ...DEFAULTS,
+      ...NOTHING,
       hub: { join: null, key: "made-up-key" },
       name: "edge-7",
       ops: [],
@@ -85,10 +66,19 @@ describe("the hub page's New machine", () => {
       throw new Error("the recipe was refused");
     }
 
-    expect(flagAfter(built.command, "--apps")).toBe("none");
-    expect(
-      Result.getOrThrow(parseAppsFlag(flagAfter(built.command, "--apps")))
-    ).toEqual(normalizeApps([]));
+    const given = (flag: string) => flagAfter(built.command, flag);
+
+    expect({
+      agents: Result.getOrThrow(parseAgentsFlag(given("--agents"))),
+      apps: Result.getOrThrow(parseAppsFlag(given("--apps"))),
+      skills: Result.getOrThrow(parseSkillsFlag(given("--skills"))),
+      tools: Result.getOrThrow(parseToolsFlag(given("--tools"))),
+    }).toEqual({
+      agents: normalize([]),
+      apps: normalizeApps([]),
+      skills: normalizeRefs([]),
+      tools: normalizeTools([]),
+    });
   });
 
   test("offers the apps devbox up sets up", () => {

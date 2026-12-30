@@ -370,6 +370,13 @@ export const silentSentences = (machines: readonly Machine[]) =>
   });
 
 const emptyOf = (machines: readonly Machine[], machine: string | null) => {
+  if (
+    machines.length > 0 &&
+    machines.every(({ installed }) => installed?.agents.length === 0)
+  ) {
+    return `No coding agent is installed on ${names.format(machines.map(({ name }) => name))}. Add one from the Marketplace.`;
+  }
+
   const looked = machines.filter((each) => reportingOthers(each) !== null);
 
   if (looked.length > 0) {

@@ -123,7 +123,7 @@ The **Users** tab ticks the agents, apps, tools and skills the machine has, unde
 
 ## Start a new machine from one you have
 
-**New machine**, **A machine I code on** first asks which of your machines the new one starts out like, once one of them has said what it has. Pick one, and the command brings its agents, apps, tools and skills. **Change** still ticks others. **devbox's defaults** starts from none.
+**New machine**, **A machine I code on** first asks which of your machines the new one starts out like, once one of them has said what it has. Pick one, and the command brings its agents, apps, tools and skills. **Change** still ticks others. **Start with nothing** has none of them ticked: the machine gets devbox and its shell, and you can add the rest from the hub at any time.
 
 Its agent accounts come once the new machine has joined and T3 Code runs there. Keep the page open until it says so, or [share a setup](setups.md) with it later. **See what is left** then lists the accounts to [sign in to](#sign-in-to-an-agent-account).
 

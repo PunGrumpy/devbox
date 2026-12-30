@@ -7,7 +7,7 @@
 Run this as the user your agents will run as:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up
+curl -fsSL https://raw.githubusercontent.com/PunGrumpy/devbox/main/install.sh | sh -s -- up --agents claude,codex
 ```
 
 `install.sh` installs Bun when it is missing, clones this repo into `$DEVBOX_HOME` (default `~/.devbox`), puts `devbox` in `~/.local/bin`, and runs `devbox` with its arguments. `DEVBOX_REPO` clones from somewhere else.
@@ -31,9 +31,9 @@ What the machine gets:
 
 | Flag | Default | What it sets |
 | --- | --- | --- |
-| `--agents` | ask once | The [agent CLIs](agents.md#agent-clis): `pick`, `none`, or a list like `claude,codex`. Without a terminal, Claude Code and Codex |
+| `--agents` | ask once | The [agent CLIs](agents.md#agent-clis): `pick`, `none`, or a list like `claude,codex`. Without a terminal, none |
 | `--apps` | none | The [apps](apps.md): `pick`, `none`, or a list of `t3`, `rex`, `herdr`, `orca`, `agent-browser`, `board`, `capy` |
-| `--tools` | `go,rust` | The [languages and tools](agents.md#tools): `pick`, `none`, or a list of `node`, `python`, `uv`, `go`, `rust`, `deno`, `pnpm`, `java`, `zig`, `terraform`, `kubectl` |
+| `--tools` | none | The [languages and tools](agents.md#tools): `pick`, `none`, or a list of `node`, `python`, `uv`, `go`, `rust`, `deno`, `pnpm`, `java`, `zig`, `terraform`, `kubectl` |
 | `--skills` | none | The [skills](agents.md#skills): `pick`, `none`, or a list of `owner/repo` and `owner/repo@skill` |
 | `--name` | the hostname | The name T3 Code shows |
 | `--data` | `$HOME` | The directory that survives a rebuild. T3 Code, mise, Rust, Claude Code and agent skills keep their data here |
@@ -93,6 +93,7 @@ A line you paste changes what it names and nothing else:
 - The lists come along to a new `--data`, and the apps you drop on the way leave the old one. The rest of the old one stays as it is, T3 Code's threads in `.t3` and Claude Code's login and history in `.claude` too. The run says what did not come along and what is still in use there.
 - The first `--data` other than `$HOME` takes `~/.agents` with it when both are on one disk. In every other move `devbox up` copies no folder that agents may be writing to. When the new place lacks what `~/.agents`, `~/.config/gh` or `~/.config/git` lead to, it stops before it changes anything, with exit code 2, and prints the commands that copy it. End the open agent sessions, run them, then run the same `devbox up` again. When both places have the folder, the new one's is used and the other stays.
 - `--agents`, `--apps`, `--tools` and `--skills` each name a whole list. When one leaves out something the machine has, `devbox up` says what would go and asks.
+- An older devbox gave a machine Claude Code, Codex, Go and Rust when you named none. The first run of a newer one keeps those the machine still has, says so and saves them as your choice. An agent that devbox installed and whose command is gone comes back too, and `devbox up --remove codex` then takes Codex off.
 - When a run has to restart T3 Code while agent sessions are open, it asks. A new T3 Code version alone waits for `devbox update` or `--restart`.
 
 Without a terminal, `devbox up` stops there with exit code 2 and prints what to add: `--remove` with the names to take off, or `--restart`. A run you start from the hub's page does not ask, since you chose there.

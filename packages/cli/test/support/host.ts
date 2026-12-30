@@ -277,9 +277,19 @@ const fail = (code = 1, stderr = "") =>
 
 const installerScript = (bin: string) => `#!/bin/bash\n# installs ${bin}\n`;
 
+const isDanglingLink = (file: string) =>
+  !existsSync(file) &&
+  lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+
 const writeBin = (dir: string, bin: string) => {
+  const file = path.join(dir, bin);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, bin), "");
+
+  if (isDanglingLink(file)) {
+    rmSync(file);
+  }
+
+  writeFileSync(file, "");
 };
 
 export const SELF = [
@@ -1324,9 +1334,13 @@ const miseInstall = (
     named.set(name, version);
 
     if (env.MISE_DATA_DIR !== undefined) {
-      mkdirSync(path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0"), {
-        recursive: true,
-      });
+      const installed = path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0");
+
+      if (!existsSync(installed)) {
+        rmSync(installed, { force: true });
+      }
+
+      mkdirSync(installed, { recursive: true });
     }
   }
 

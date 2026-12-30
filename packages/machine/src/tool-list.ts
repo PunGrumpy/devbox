@@ -1,21 +1,20 @@
 /** Languages and tools mise installs. The order is the display order and the order of tools.json. */
 export const TOOLS = [
-  { id: "node", name: "Node.js", mise: "node@lts", byDefault: false },
-  { id: "python", name: "Python", mise: "python@latest", byDefault: false },
-  { id: "uv", name: "uv", mise: "uv@latest", byDefault: false },
-  { id: "go", name: "Go", mise: "go@latest", byDefault: true },
-  { id: "rust", name: "Rust", mise: "rust@latest", byDefault: true },
-  { id: "deno", name: "Deno", mise: "deno@latest", byDefault: false },
-  { id: "pnpm", name: "pnpm", mise: "pnpm@latest", byDefault: false },
-  { id: "java", name: "Java", mise: "java@latest", byDefault: false },
-  { id: "zig", name: "Zig", mise: "zig@latest", byDefault: false },
+  { id: "node", name: "Node.js", mise: "node@lts" },
+  { id: "python", name: "Python", mise: "python@latest" },
+  { id: "uv", name: "uv", mise: "uv@latest" },
+  { id: "go", name: "Go", mise: "go@latest" },
+  { id: "rust", name: "Rust", mise: "rust@latest" },
+  { id: "deno", name: "Deno", mise: "deno@latest" },
+  { id: "pnpm", name: "pnpm", mise: "pnpm@latest" },
+  { id: "java", name: "Java", mise: "java@latest" },
+  { id: "zig", name: "Zig", mise: "zig@latest" },
   {
     id: "terraform",
     name: "Terraform",
     mise: "terraform@latest",
-    byDefault: false,
   },
-  { id: "kubectl", name: "kubectl", mise: "kubectl@latest", byDefault: false },
+  { id: "kubectl", name: "kubectl", mise: "kubectl@latest" },
 ] as const;
 
 export type ToolId = (typeof TOOLS)[number]["id"];

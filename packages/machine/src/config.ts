@@ -303,7 +303,7 @@ export const upFlags = {
   ),
   agents: parsedFlag(
     "agents",
-    `agent CLIs to install: pick, none, or a comma list of ${AGENTS.map(({ id }) => id).join(", ")}. Saved in <data>, so later runs ask nothing (default ask once on a terminal)`,
+    `agent CLIs to install: pick, none, or a comma list of ${AGENTS.map(({ id }) => id).join(", ")}. Saved in <data>, so later runs ask nothing (default none, or what you pick the first time on a terminal)`,
     parseAgentsFlag
   ),
   apps: parsedFlag(
@@ -313,7 +313,7 @@ export const upFlags = {
   ),
   tools: parsedFlag(
     "tools",
-    `languages and tools mise installs: pick, none, or a comma list of ${TOOL_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default go, rust)`,
+    `languages and tools mise installs: pick, none, or a comma list of ${TOOL_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default none)`,
     parseToolsFlag
   ),
   skills: parsedFlag(

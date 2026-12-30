@@ -11,12 +11,12 @@ import path from "node:path";
 import { AGENTS } from "@devbox/machine/agent-list.ts";
 import type { AgentId } from "@devbox/machine/agent-list.ts";
 import {
-  currentAgents,
   normalize,
   parseAgentsFlag,
   skillsAgentsOf,
 } from "@devbox/machine/agents.ts";
 import { serveConfig } from "@devbox/machine/config.ts";
+import { currentAgents } from "@devbox/machine/had.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
 import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
 import { skillsAddArgs } from "@devbox/machine/skills.ts";
@@ -113,41 +113,73 @@ const TWO_SKILLS = normalizeRefs([
 
 const BOTH = ["claude-code", "codex"];
 
+const ADDS = /since nobody named one/u;
+
+const NEEDS = "needs a coding agent";
+
+const WARNING = `> WARN! T3 Code ${NEEDS}, and this machine has none. \`devbox up --agents claude,codex\` installs some, and so does the hub's page`;
+
 describe("with no terminal and no saved choice", () => {
-  test("it installs the defaults, saves nothing, says how to choose, and a rerun changes nothing", async () => {
+  test("it installs no agent and no tool, saves that, says in one line how to add some, and a rerun changes nothing", async () => {
     const m = makeMachine();
     const first = await up(m);
     expect(first.code).toBe(0);
-    expect(first.err).toContain("agents      claude, codex (default)");
-    expect(first.err).toContain(
-      "NOTE: no terminal to ask which agent CLIs to install, so using the defaults. Run `devbox up --agents pick` on a terminal to choose"
-    );
-    expect(first.err).toContain(
-      "installed Claude Code. Log in once: claude auth login"
-    );
-    expect(first.err).toContain(
-      "installed Codex. Log in once: codex login --device-auth"
-    );
-    expect(existsSync(binOf(m, "claude"))).toBe(true);
-    expect(existsSync(binOf(m, "codex"))).toBe(true);
-    expect(existsSync(binOf(m, "devin"))).toBe(false);
-    expect(existsSync(savedFile(m))).toBe(false);
+    expect(first.err).toContain("agents      none (default)");
+    expect(first.err).toContain("tools       none (default)");
+    expect(first.err.split("\n").filter((line) => ADDS.test(line))).toEqual([
+      "> NOTE: installs no agent and no tool, since nobody named one. Add some with `devbox up --agents claude,codex --tools node,python,uv`, or pick them on a terminal with `devbox up --agents pick --tools pick`",
+    ]);
+    expect(AGENTS.filter(({ id }) => existsSync(binOf(m, id)))).toEqual([]);
+    expect(saved(m)).toEqual({ agents: [] });
+    expect(
+      readFileSync(path.join(m.home, ".config/devbox/tools.json"), "utf-8")
+    ).toBe('{\n  "tools": []\n}\n');
 
     const before = m.calls.length;
     const second = await up(m);
     expect(second.err).toContain(
       "No changes. T3 Code answers on http://127.0.0.1:3773"
     );
-    expect(second.err).toContain("agents      claude, codex (default)");
+    expect(second.err).toContain("agents      none (saved)");
+    expect(second.err).not.toMatch(ADDS);
     expect(mutations(m, before)).toEqual([]);
-    expect(existsSync(savedFile(m))).toBe(false);
+  });
+
+  test("an app that needs an agent says so last, until the machine has one", async () => {
+    const m = makeMachine();
+    const first = await up(m);
+    const again = await up(m, "--agents", "none");
+
+    expect(
+      [first, again].map(({ err }) => err.trim().split("\n").at(-1))
+    ).toEqual([WARNING, WARNING]);
+
+    const { err } = await up(m, "--agents", "codex");
+
+    expect(err).not.toContain(NEEDS);
+  });
+
+  test("an agent on PATH that devbox did not choose is one for T3 Code", async () => {
+    const m = makeMachine({ binaries: new Set(["npm", "opencode"]) });
+    const { err } = await up(m);
+
+    expect(err).not.toContain(NEEDS);
+  });
+
+  test("a machine without T3 Code hears of no missing agent", async () => {
+    const m = makeMachine();
+    const { err } = await up(m, "--apps", "none");
+
+    expect(err).not.toContain(NEEDS);
   });
 
   test("the NOTE names --data when it is not $HOME", async () => {
     const m = makeMachine();
     const data = path.join(m.base, "persist");
     const r = await up(m, "--data", data);
-    expect(r.err).toContain(`Run \`devbox up --data ${data} --agents pick\``);
+    expect(r.err).toContain(
+      `on a terminal with \`devbox up --data ${data} --agents pick --tools pick\``
+    );
   });
 
   test("a script installer runs with HOME=<data>, detached from any terminal when setsid exists", async () => {
@@ -310,7 +342,7 @@ describe("--agents", () => {
     expect(curled(m, "https://claude.ai/install.sh")).toBe(false);
     expect(m.calls.some((c) => c.includes("@openai/codex@latest"))).toBe(false);
 
-    const ids = await runWith(m, currentAgents(m.home));
+    const ids = await runWith(m, currentAgents(m.home, m.home));
     expect([...ids.value]).toEqual([]);
     expect(skillsAgentsOf(ids.value)).toEqual([]);
     const before = m.calls.length;
@@ -367,14 +399,14 @@ describe("--agents", () => {
 });
 
 describe("the picker", () => {
-  test("with no saved choice it ticks the defaults, and the answer is saved", async () => {
+  test("with no saved choice it ticks nothing, and the answer is saved", async () => {
     const m = makeMachine();
     const r = await upPicking(m, [["Claude Code", "Devin"]]);
     expect(r.code).toBe(0);
     expect(r.asked).toHaveLength(1);
     expect(r.asked[0]?.choices).toEqual([
-      { title: "Claude Code", selected: true },
-      { title: "Codex", selected: true },
+      { title: "Claude Code", selected: false },
+      { title: "Codex", selected: false },
       { title: "Devin", selected: false },
       { title: "OpenCode", selected: false },
       { title: "Antigravity CLI", selected: false },
@@ -388,6 +420,19 @@ describe("the picker", () => {
     const rerun = await upPicking(m, []);
     expect(rerun.asked).toEqual([]);
     expect(rerun.err).toContain("agents      claude, devin (saved)");
+    expect(rerun.err).toContain("No changes.");
+  });
+
+  test("an empty answer is an answer: it is saved, and the next run does not ask", async () => {
+    const m = makeMachine();
+    const r = await upPicking(m, [[]]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("agents      none (picked)");
+    expect(r.err).not.toContain("no agent and");
+    expect(saved(m)).toEqual({ agents: [] });
+
+    const rerun = await upPicking(m, []);
+    expect(rerun.asked).toEqual([]);
     expect(rerun.err).toContain("No changes.");
   });
 
@@ -436,7 +481,8 @@ describe("the saved file", () => {
     writeFileSync(savedFile(m), "not json");
     const r = await up(m);
     expect(r.err).toContain('is not {"agents": [...]}, ignoring it');
-    expect(r.err).toContain("agents      claude, codex (default)");
+    expect(r.err).toContain("agents      none (default)");
+    expect(saved(m)).toEqual({ agents: [] });
   });
 
   test("the file lives in --data, next to nothing in $HOME", async () => {
@@ -566,10 +612,10 @@ describe("devbox serve keeps the chosen agents current", () => {
     ]);
   });
 
-  test("with no saved file it updates the defaults, and never asks", async () => {
+  test("with no saved file and no machine set up there is no agent to update, and it never asks", async () => {
     const m = makeMachine();
-    const ids = await runWith(m, currentAgents(m.home));
-    expect([...ids.value]).toEqual(["claude", "codex"]);
+    const ids = await runWith(m, currentAgents(m.home, m.home));
+    expect([...ids.value]).toEqual([]);
   });
 
   test("gh joins the mise line only when it is not on PATH", async () => {

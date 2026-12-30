@@ -1,8 +1,7 @@
 import path from "node:path";
 
 import type { AgentId } from "@devbox/machine/agent-list.ts";
-import { agentsJson, remembered } from "@devbox/machine/agents.ts";
-import type { AgentIds } from "@devbox/machine/agents.ts";
+import { agentsJson } from "@devbox/machine/agents.ts";
 import { appsJson, rememberedApps } from "@devbox/machine/apps.ts";
 import { boardEnv } from "@devbox/machine/board.ts";
 import type { BoardPlan } from "@devbox/machine/board.ts";
@@ -27,7 +26,7 @@ import {
   Setting,
 } from "@devbox/machine/settings.ts";
 import { rememberedSkills, skillsJson } from "@devbox/machine/skills.ts";
-import { rememberedTools, toolsJson } from "@devbox/machine/tools.ts";
+import { toolsJson } from "@devbox/machine/tools.ts";
 import { cloudflaredPath, TUNNEL_UNIT } from "@devbox/machine/tunnel.ts";
 import {
   BACKUP_SERVICE,
@@ -168,10 +167,7 @@ export interface Facts {
   readonly baseDirMoved: boolean;
   /** The saved lists came from the `--data` this run leaves, so the new one gets them too. */
   readonly listsMoved: boolean;
-  readonly agents: {
-    readonly saved: Option.Option<AgentIds>;
-    readonly present: ReadonlyMap<AgentId, boolean>;
-  };
+  readonly agents: { readonly present: ReadonlyMap<AgentId, boolean> };
 }
 
 export type Change = Data.TaggedEnum<{
@@ -871,7 +867,10 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
   const moved = ({ from }: { readonly from: string }) =>
     facts.listsMoved && from === "saved";
 
-  if (remembered(config.agents) || moved(config.agents)) {
+  const unsaved = ({ from }: { readonly from: string }) =>
+    facts.listsMoved || from !== "saved";
+
+  if (unsaved(config.agents)) {
     write(pathsOf(config.data).agents, agentsJson(config.agents.ids), false);
   }
 
@@ -879,7 +878,7 @@ export const plan = (config: MachineConfig, ctx: Context, facts: Facts) => {
     write(pathsOf(config.data).apps, appsJson(config.apps.ids), false);
   }
 
-  if (rememberedTools(config.tools) || moved(config.tools)) {
+  if (unsaved(config.tools)) {
     write(pathsOf(config.data).tools, toolsJson(config.tools.ids), false);
   }
 
