@@ -477,7 +477,7 @@ describe("the skills in the Users tab", () => {
   });
 
   test("says how many the machine has in place of how many are chosen, once it can say", () => {
-    const chosen = { ...HAS, skills: refsOf(["acme/skills@grill-me"]) };
+    const chosen = { ...HAS, skills: refsOf(["acme/skills@tide-tables"]) };
 
     const skills = {
       broken: 0,
