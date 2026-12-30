@@ -13,6 +13,7 @@ import type { KeyboardEvent as KeyPress, PointerEvent, RefObject } from "react";
 import { TAP } from "@/components/frame";
 import { ListBar, NoneShown, ToolSearch } from "@/components/list";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { TopologySkeleton } from "@/components/skeleton";
 import { Legend } from "@/components/topology-legend";
 import { TopologyMap } from "@/components/topology-map";
@@ -148,21 +149,25 @@ const Sum = ({ graph, id }: { graph: Graph; id: string | null }) => {
     wanted[wanted.findIndex((each) => each.id === id) + 1] ?? wanted[0];
 
   return (
-    <>
-      {[
-        countWords(all, "machine"),
-        ...(others === 0 ? [] : [countWords(others, "other device")]),
-      ].join(", ")}
-      {next === undefined ? "" : ", "}
+    <span className="flex gap-1">
+      <Clipped className="shrink-999">
+        {[
+          countWords(all, "machine"),
+          ...(others === 0 ? [] : [countWords(others, "other device")]),
+        ].join(", ")}
+        {next === undefined ? "" : ", "}
+      </Clipped>
       {next === undefined ? null : (
         <PageLink
-          className={`underline-offset-3 hover:underline ${TROUBLE_TONE[wanted.some(({ trouble }) => trouble === "failed") ? "failed" : "look"]} ${TAP}`}
+          className={`min-w-0 underline-offset-3 hover:underline ${TROUBLE_TONE[wanted.some(({ trouble }) => trouble === "failed") ? "failed" : "look"]} ${TAP}`}
           href={pickHref(next)}
         >
-          {`${countText(wanted.length)} ${wanted.length === 1 ? "needs" : "need"} a look`}
+          <Clipped>
+            {`${countText(wanted.length)} ${wanted.length === 1 ? "needs" : "need"} a look`}
+          </Clipped>
         </PageLink>
       )}
-    </>
+    </span>
   );
 };
 
