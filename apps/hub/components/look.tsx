@@ -211,7 +211,7 @@ const LineShell = ({ act, look, menu, notice, now }: ShellProps) => {
   );
 };
 
-const SIDE_NOTE = "relative z-1 basis-full pb-1 pl-5 empty:hidden";
+const SIDE_NOTE = "relative z-1 basis-full pb-1 pl-4 empty:hidden";
 
 const SIDE = {
   act: "relative z-1 flex shrink-0 empty:hidden",
