@@ -32,6 +32,8 @@ A change to a command, a flag, a setting, a request or a label on the hub page c
 
 `bun run --cwd apps/hub bots` has headless Chrome use the built page as badly as it can, each time with a fake hub of its own. It looks at the page after every step, and prints each way it broke with its seed and its steps. `--from <seed> --seeds 1 --shrink` plays one seed again and finds the fewest steps, `--at storage` opens every seed at that address, `--setups` at a setup, and `--data worst` gives every seed the longest and the strangest values a hub can send. It needs `bun run build` first and Chrome on your machine, and CI does not run it.
 
+`bun run --cwd apps/hub blocks` opens every page twice in headless Chrome, once as it is and once as the blocks that stand in for it while it loads, and prints each block that is not at the size of its page at 1440, 768 and 390 px. `--at storage` looks at one page, `--out <folder>` keeps a picture of each, and `--theme dark` takes the dark theme. It needs the same as the bots, and CI does not run it.
+
 ### Check the models
 
 `bun run verify` runs [tla-ts](https://github.com/aidenybai/tla-ts) over `packages/daemon/models`. A search tries many random orders. A model tries every one, up to the limits it names at its top. `deploy.tla.ts` drives the real `src/deploy/steps.ts`, and `database.tla.ts` the real `src/databases/steps.ts`, so there is no second copy of the rules to keep in step. When a rule breaks, it prints the shortest run of events that breaks it.
@@ -40,7 +42,7 @@ An exported function that returns true or false is a rule that must hold everywh
 
 ## Work on the hub page
 
-Run `bun run dev` and open `http://localhost:3790`. Next serves the page there and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL`, by default the one on port 3780. To sign in, export `HUB_URL=http://localhost:3790`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` first, from an OAuth app whose callback URL is `http://localhost:3790/api/auth/callback/github`.
+Run `bun run dev` and open `http://localhost:3790`. It draws the blocks of every page first, which takes about ten seconds, and `bun run --cwd apps/hub bones` draws them again after a page changed. Next serves the page there and forwards everything under `/api/` to the hub at `DEVBOX_HUB_URL`, by default the one on port 3780. To sign in, export `HUB_URL=http://localhost:3790`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `HUB_GITHUB_USERS` first, from an OAuth app whose callback URL is `http://localhost:3790/api/auth/callback/github`.
 
 To work without a real hub, start `bun run fake-hub` in `apps/hub` first. It serves made-up machines on port 3780, with you signed in. [Design the hub page](design.md) holds the rules a page, a row and a button follow.
 

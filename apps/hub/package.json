@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsrs --noEmit && tsrs --noEmit -p test/hub-side",
     "test": "bun test --isolate",
     "search": "bun test/search/main.ts",
-    "bots": "bun test/browser/main.ts"
+    "bots": "bun test/browser/main.ts",
+    "blocks": "bun test/browser/blocks.ts"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.24",
