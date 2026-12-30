@@ -128,7 +128,7 @@ describe("a machine's row in the table", () => {
 
     for (const row of [1, 2]) {
       expect(
-        elementsOf(html, `tbody tr:nth-child(${row}) td:nth-child(3) svg`)
+        elementsOf(html, `tbody tr:nth-child(${row}) th svg`)
       ).toHaveLength(1);
     }
   });

@@ -253,14 +253,13 @@ describe("what the page says of t3os", () => {
 });
 
 describe("the list of machines", () => {
-  test("says t3os in the Platform column, and beside the name where that column has no room", () => {
+  test("says t3os in the Platform column, and to a screen reader where that column has no room", () => {
     const html = drawn("#/machines", { os: OS });
 
     expect(
-      elementsOf(
-        html,
-        'tbody th span[class~="@min-[75rem]:hidden"] > span'
-      ).map(({ text }) => text)
+      elementsOf(html, 'tbody th span[class~="@min-[75rem]:hidden"]').map(
+        ({ text }) => text
+      )
     ).toEqual(["t3os"]);
     expect(elementsOf(html, "tbody td").map(({ text }) => text)).toContain(
       "t3os"

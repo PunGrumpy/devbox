@@ -469,8 +469,8 @@ export const COLUMN_HEAD = {
   system: "Platform",
 } satisfies Record<ColumnKey, string>;
 
-/** Shows what the Platform column says beside a machine's name, where the table has no room for the column. */
-export const PLATFORM_BADGE = "flex @min-[75rem]:hidden";
+/** Says a machine's platform, which its mark shows, where the table has no room for that column. */
+export const PLATFORM_SAID = "sr-only @max-[40rem]:hidden @min-[75rem]:hidden";
 
 /** The classes that hide a column where the table has no room for it. */
 export const COLUMN_HIDES = {

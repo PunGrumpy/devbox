@@ -956,7 +956,7 @@
 
   /* A list page's table: flush to the panel's edges, its first and last cells in by the page's inset. */
   .flush-table {
-    --row: max(52px, 2.375rem);
+    --row: max(44px, 2.75rem);
 
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
@@ -997,6 +997,10 @@
       & tbody :is(tr, th, td) {
         display: block;
         align-content: center;
+      }
+
+      & {
+        --row: max(60px, 3.75rem);
       }
 
       & thead,
@@ -1062,6 +1066,30 @@
           padding: 0.375rem 0 0.25rem 1.75rem;
         }
       }
+    }
+  }
+
+  /* What a row is called, and beside it what more it says of itself. On a phone that is under it. */
+  .row-name {
+    display: flex;
+    align-items: baseline;
+    column-gap: 0.5rem;
+    min-width: 0;
+
+    & > :first-child {
+      flex: none;
+      max-width: 100%;
+    }
+
+    @container (40rem <= width < 82rem) {
+      &:has(> :nth-child(2)) {
+        max-width: 19rem;
+      }
+    }
+
+    @container (width < 40rem) {
+      flex-direction: column;
+      align-items: stretch;
     }
   }
 

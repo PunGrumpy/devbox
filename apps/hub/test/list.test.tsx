@@ -14,6 +14,10 @@ import type { Tab } from "@/components/list";
 
 import { elementsOf } from "./support/markup";
 
+const showNothing = () => {
+  throw new Error("every row of this table is drawn");
+};
+
 const TABS = [
   { count: 9, href: "#/machines", key: "all", label: "All" },
   {
@@ -111,7 +115,7 @@ describe("a list page's bar and table", () => {
             value=""
           />
         </ListBar>
-        <FlushTable label="Machines">
+        <FlushTable label="Machines" show={showNothing}>
           <FlushHead heads={["CPU"]} />
         </FlushTable>
       </>

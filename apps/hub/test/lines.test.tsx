@@ -20,8 +20,8 @@ const projects = Array.from({ length: COUNT }, (_, at) =>
   })
 );
 
-const open = async (held = projects) => {
-  await show("#/releases", [], [], "signed-in", "owner", {
+const open = async (held = projects, address = "#/releases") => {
+  await show(address, [], [], "signed-in", "owner", {
     phase: "ready",
     projects: held,
   });
@@ -49,6 +49,24 @@ const focused = () => {
 afterEach(() => {
   jest.useRealTimers();
   window.location.hash = "";
+});
+
+describe("the rows of a table", () => {
+  test("are gone through as those of a list to act on are, before they are drawn too", async () => {
+    jest.useFakeTimers();
+    await open(projects, "#/projects");
+    expect(document.querySelector("tr[data-gap]")).not.toBeNull();
+
+    await press("j", document.body);
+    await press("ArrowDown");
+    expect(focused()).toBe("shop-1");
+
+    await press("k");
+    expect(focused()).toBe("shop-0");
+
+    await press("End");
+    expect(focused()).toBe(`shop-${COUNT - 1}`);
+  });
 });
 
 describe("the rows of a list to act on", () => {
