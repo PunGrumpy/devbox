@@ -114,12 +114,14 @@ It installs that one thing. What the machine has stays. **Remove**, in the menu 
 
 ## Change what a machine has
 
-The **Users** tab ticks the agents, apps, tools and skills the machine has, under the user devbox runs as. Tick others and select **Apply**. The machine sets itself up again, and the ticks follow within about a minute. What you untick comes off the machine, as [`devbox up`](agents.md) does it.
+The **Users** tab says in four rows what is on the machine, under the user devbox runs as: its agents, apps, tools and skills. A row opens in place and lists what it counts. What the machine does not have is not there.
 
-- Unticking T3 Code ends every agent session there. The page says so first.
-- **Skills** starts with how many skills the machine really has, whoever put them there, as in "124 skills, 46 from 9 repos and 78 without a source." A skill has a source when the `skills` command wrote down its repo. A broken one has no `SKILL.md` an agent can read, or is a link to nothing. An account that does not see every skill is named with how many it misses. A machine on an older devbox says how many skills you chose in place of this.
-- Below that is a row for each repo, with a toggle for each skill, or **Every skill** for the whole repo. The field above finds skills on [skills.sh](https://skills.sh). A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
-- A machine on an older devbox, or one that does not trust the hub, says why **Apply** is off.
+- **Add** opens a list of the rest, with nothing ticked. Tick as many as you want, or search, then select **Add**. The machine sets itself up again, and the rows follow within about a minute.
+- The menu beside a thing takes it off, as [`devbox up`](agents.md) does it. The page asks first, and says when that ends the agent sessions there.
+- What says **not by devbox** was on the machine already or came another way. devbox does not take it off.
+- **Skills** counts the skills the machine really has, whoever put them there, and says where they come from, as in "46 from 9 repos and 78 without a source." A skill has a source when the `skills` command wrote down its repo. A broken one has no `SKILL.md` an agent can read, or is a link to nothing. An account that does not see every skill is named with how many it misses. The row opens to the skills you chose. A machine on an older devbox counts those alone.
+- **Add** finds skills on [skills.sh](https://skills.sh) too. A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
+- A machine on an older devbox, one that does not trust the hub, or one you may only read says why it has no **Add**.
 
 ## Start a new machine from one you have
 
@@ -179,7 +181,7 @@ On a hub on a machine, leave out `--hub-url`.
 
 ## When a machine does not have what it chose
 
-The page marks what a machine chose and does not have, or an app that is installed and does not run. The machine's row says `2 missing`, and the **Users** tab names what. **Apply** there reads **Try again**, and sends the same choice once more.
+The page marks what a machine chose and does not have, or an app that is installed and does not run. The machine's row says `2 missing`, and the **Users** tab names what. **Try again** there sends the same choice once more, and the menu beside it stops asking for a thing.
 
 The page counts something as missing only when `devbox up` would install or start it:
 
