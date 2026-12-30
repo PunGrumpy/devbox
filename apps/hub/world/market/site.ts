@@ -1,4 +1,5 @@
 import type { Anchor, Box, Sight, Vec3 } from "@/world/engine/types";
+import { LENS } from "@/world/town/lens";
 import { placesWith, plate } from "@/world/town/places";
 import type { Ground, Lot, Patch, Site } from "@/world/town/plan";
 
@@ -138,7 +139,7 @@ export const SITE: Site = {
   few: { counter: 1.75, lane: 1.7 },
   heights: { deep: DEEP, floor: FLOOR, road: ROAD },
   isMirrored: false,
-  lens: { fov: 17, narrow: 0.24, pitch: 0.68, yaw: 0.44 },
+  lens: LENS,
   many: { counter: 1.5, lane: 1.45 },
   placesOf: placesWith({
     board: ({ x, z }) => [
