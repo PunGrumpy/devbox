@@ -6,7 +6,7 @@
     "dev": "bun run bones && next dev --port 3790",
     "fake-hub": "bun --watch dev/fake-hub.ts",
     "bones": "bun bones/draw.tsx",
-    "build": "bun run bones && next build",
+    "build": "bun run bones && next build && bun headers/write.ts",
     "typecheck": "next typegen && tsrs --noEmit && tsrs --noEmit -p test/hub-side",
     "test": "bun test --isolate",
     "search": "bun test/search/main.ts",
