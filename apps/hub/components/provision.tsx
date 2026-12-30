@@ -357,7 +357,7 @@ const File = ({ name, onWhole, text }: FileProps) => {
   return (
     <section
       aria-label={`The blueprint, ${name}`}
-      className={`${CARD} flex flex-col @4xl:sticky @4xl:top-6 @4xl:max-h-[calc(100dvh-5rem)]`}
+      className={`${CARD} flex flex-col @4xl:sticky @4xl:top-[calc(var(--bar)+1.5rem)] @4xl:max-h-[calc(100dvh-5rem)]`}
     >
       <div className="border-line flex min-h-12 shrink-0 items-center gap-2 border-b py-2 pr-2 pl-4 text-sm">
         <Solid className="text-muted size-4 shrink-0" name="logs" />

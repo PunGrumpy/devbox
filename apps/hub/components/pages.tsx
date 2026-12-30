@@ -7,11 +7,10 @@ import { Fleet } from "@/components/home";
 import { PlusIcon, RefreshIcon } from "@/components/icons";
 import {
   SortMenu,
-  TabRow,
   NoneShown,
   TEXT_LINK,
-  Toolbar,
   ToolSearch,
+  ListBar,
 } from "@/components/list";
 import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
@@ -257,70 +256,65 @@ export const MachineList = ({
   }
 
   return (
-    <>
-      <TabRow
-        current={state ?? "all"}
-        label="State"
-        tabs={MACHINE_LIST_TABS.map(({ key, label }) => ({
-          count: counts[key],
-          href: hrefOf({
-            kind: "machines",
-            state: key === "all" ? null : key,
-          }),
-          key,
-          label,
-        }))}
-      />
-      <section aria-labelledby={heading} className="flex flex-col gap-4">
-        <h2 className="sr-only" id={heading}>
-          {title}
-        </h2>
-        <Toolbar>
-          <ToolSearch
-            label="Search machines"
-            onChange={setQuery}
-            value={query}
-          />
-          <SortMenu
-            direction={sort.direction}
-            label="Sort machines by"
-            onSort={onSort}
-            sorts={SORTS}
-            value={sort.key}
-          />
-        </Toolbar>
-        {shown.length === 0 ? (
-          <NoneShown
-            onClear={() => {
-              setQuery("");
+    <section aria-labelledby={heading} className="flex flex-col gap-4">
+      <h2 className="sr-only" id={heading}>
+        {title}
+      </h2>
+      <ListBar
+        tabs={{
+          current: state ?? "all",
+          label: "State",
+          tabs: MACHINE_LIST_TABS.map(({ key, label }) => ({
+            count: counts[key],
+            href: hrefOf({
+              kind: "machines",
+              state: key === "all" ? null : key,
+            }),
+            key,
+            label,
+          })),
+        }}
+      >
+        <ToolSearch label="Search machines" onChange={setQuery} value={query} />
+        <SortMenu
+          direction={sort.direction}
+          label="Sort machines by"
+          onSort={onSort}
+          sorts={SORTS}
+          value={sort.key}
+        />
+      </ListBar>
+      {shown.length === 0 ? (
+        <NoneShown
+          onClear={() => {
+            setQuery("");
+          }}
+          query={query}
+          searched="machine’s name"
+        >
+          {state === null ? "No machines yet." : NONE_IN[state]}
+          {state === null ? null : (
+            <a className={TEXT_LINK} href={ALL_MACHINES}>
+              See all machines
+            </a>
+          )}
+        </NoneShown>
+      ) : (
+        <>
+          <MachineTable
+            marks={marks}
+            now={now}
+            onSort={(key) => {
+              onSort(nextSort(sort, key));
             }}
-            query={query}
-            searched="machine’s name"
-          >
-            {state === null ? "No machines yet." : NONE_IN[state]}
-            {state === null ? null : (
-              <a className={TEXT_LINK} href={ALL_MACHINES}>
-                See all machines
-              </a>
-            )}
-          </NoneShown>
-        ) : (
-          <>
-            <MachineTable
-              marks={marks}
-              now={now}
-              onSort={(key) => {
-                onSort(nextSort(sort, key));
-              }}
-              reach={reach}
-              rows={shown}
-              sort={sort}
-            />
-            <Uncounted rows={shown} />
-          </>
-        )}
-      </section>
-    </>
+            reach={reach}
+            rows={shown}
+            sort={sort}
+          />
+          <Uncounted rows={shown} />
+        </>
+      )}
+    </section>
   );
 };
 

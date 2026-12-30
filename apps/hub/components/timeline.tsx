@@ -20,12 +20,11 @@ import {
   NoneShown,
   Retry,
   RowName,
-  TabRow,
   TEXT_LINK,
-  Toolbar,
   ToolSearch,
   ListRows,
   WidestRows,
+  ListBar,
 } from "@/components/list";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -438,10 +437,9 @@ export const ActivityList = ({
 
   return (
     <>
-      <TabRow current={show} label="What to show" tabs={TABS} />
-      <Toolbar>
+      <ListBar tabs={{ current: show, label: "What to show", tabs: TABS }}>
         <ToolSearch label="Search activity" onChange={setQuery} value={query} />
-      </Toolbar>
+      </ListBar>
       {trouble}
       {found.length === 0 ? (
         <NoneShown

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Coming } from "@/components/bones";
 import { DatabaseMending, RefusedOr } from "@/components/database-acts";
 import { DocsLink } from "@/components/docs-link";
-import { EmptyCard, PILL, PRIMARY } from "@/components/frame";
+import { EmptyCard, PRIMARY, SMALL_ACTION_LINK } from "@/components/frame";
 import {
   AnswerRow,
   FlushHead,
@@ -13,10 +13,10 @@ import {
   NoneShown,
   Retry,
   RowName,
-  Toolbar,
   ToolSearch,
   ListRows,
   WidestRows,
+  ListBar,
 } from "@/components/list";
 import { RunMark, SeverityMark } from "@/components/mark";
 import {
@@ -50,6 +50,7 @@ import {
 import type { BackupRow, BackupState } from "@/lib/backups";
 import type { FleetDatabase } from "@/lib/databases";
 import { useFilled } from "@/lib/filled";
+import { foundWords } from "@/lib/found-words";
 import { allowedOps } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import { databaseMendOf } from "@/lib/look";
@@ -460,17 +461,14 @@ export const FleetBackups = ({
             : "The hub stopped saying what it deploys. This is what it last said."}
         </Retry>
       ) : null}
-      <Toolbar
-        end={
-          isNone || !may("backup-memory") ? undefined : (
-            <PageLink className={PILL} href={SETUP}>
-              Set up backups
-            </PageLink>
-          )
-        }
-      >
+      <ListBar said={foundWords(backupsFound(rows, query), rows, "backup")}>
         <ToolSearch label="Search backups" onChange={setQuery} value={query} />
-      </Toolbar>
+        {isNone || !may("backup-memory") ? null : (
+          <PageLink className={SMALL_ACTION_LINK} href={SETUP}>
+            Set up backups
+          </PageLink>
+        )}
+      </ListBar>
       {isNone ? <NoneSetUp /> : null}
       <BackupList
         now={now}

@@ -122,6 +122,7 @@ const VARIABLES = new Set([
   "focus",
   "anchor-width",
   "available-height",
+  "bar",
   "drawn-row",
   "ease-out",
   "ease-open",
