@@ -121,16 +121,16 @@ describe.each(HUBS)("linking skills, over %s", (_hub, hubOver) => {
     const { ask, asked } = hubOver({ says: saying(200, TOLD) });
     const body = JSON.stringify(PRESS);
 
-    const statuses = await Array.fromAsync(
+    const replies = await Array.fromAsync(
       [
         SIGNED_OUT,
         { ...SIGNED_IN, role: "viewer" } as const,
         { ...SIGNED_IN, role: "member" } as const,
       ],
-      async (caller) => (await ask("POST", LINK, { body, caller })).status
+      async (caller) => await ask("POST", LINK, { body, caller })
     );
 
-    expect(statuses).toEqual([401, 403, 403]);
+    expect(replies.map(({ status }) => status)).toEqual([401, 403, 403]);
     expect(await ask("GET", LINK)).toMatchObject({ status: 405 });
     expect(asked).toEqual([]);
   });
