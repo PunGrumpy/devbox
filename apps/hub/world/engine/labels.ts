@@ -81,6 +81,7 @@ const PRICE = {
   further: 0.3,
   label: 8,
   line: 16,
+  met: 300,
   out: 2000,
   over: 240,
   perch: 5,
@@ -91,8 +92,10 @@ const PRICE = {
 };
 
 const SOMEBODY = 2;
-const TOO_MUCH = 4000;
+const TOO_MUCH = 300;
+const YIELDS = 120;
 const SPARE_MOST = 150;
+const POOR = 200;
 
 const mostFor = ({ isCalling, isSpare }: Tag) => {
   if (isCalling) {
@@ -208,6 +211,7 @@ const kept = ({ w }: Tag, perch: Perch, { x, w: wide }: Area, dx: number) =>
 
 interface Put {
   readonly area: Area;
+  readonly cost: number;
   readonly perch: Perch;
   readonly stood: Stood;
 }
@@ -229,16 +233,22 @@ const doMeet = (from: Point, to: Point, start: Point, end: Point) =>
 
 const crossings = (area: Area, perch: Perch, others: readonly Put[]) => {
   const own = lineFrom(area, perch);
+  let cost = 0;
 
-  return others.filter((other) => {
+  for (const other of others) {
     const line = lineFrom(other.area, other.perch);
 
-    return (
+    if (
       isCrossed(other.area, own, perch) ||
-      isCrossed(area, line, other.perch) ||
-      doMeet(own, perch, line, other.perch)
-    );
-  }).length;
+      isCrossed(area, line, other.perch)
+    ) {
+      cost += PRICE.crossed;
+    } else if (doMeet(own, perch, line, other.perch)) {
+      cost += PRICE.met;
+    }
+  }
+
+  return cost;
 };
 
 const placed = (
@@ -246,7 +256,7 @@ const placed = (
   { outline, room, weights }: Ground,
   others: readonly Put[]
 ) => {
-  let best: (Put & { cost: number }) | null = null;
+  let best: Put | null = null;
 
   for (const { perch, price, stood: way } of waysOf(tag)) {
     const stood = { ...way, dx: kept(tag, perch, room, way.dx) };
@@ -265,8 +275,7 @@ const placed = (
 
     if (outline !== null && (best === null || cost < best.cost)) {
       cost +=
-        shareIn(area, outline) * PRICE.over +
-        crossings(area, perch, others) * PRICE.crossed;
+        shareIn(area, outline) * PRICE.over + crossings(area, perch, others);
     }
 
     if (best === null || cost < best.cost) {
@@ -281,15 +290,66 @@ const placed = (
   return best;
 };
 
+const standing = (
+  tags: readonly Tag[],
+  ground: Ground,
+  stood: ReadonlyMap<string, Put>
+) => {
+  const put = new Map(stood);
+
+  for (const tag of tags) {
+    put.delete(tag.id);
+
+    const best = placed(
+      tag,
+      { ...ground, weights: [...ground.weights, ...tag.clear] },
+      [...put.values()]
+    );
+
+    if (best !== null && best.cost <= mostFor(tag)) {
+      put.set(tag.id, best);
+    }
+  }
+
+  return put;
+};
+
+const costOf = (tags: readonly Tag[], put: ReadonlyMap<string, Put>) =>
+  tags.reduce((sum, { id }) => sum + (put.get(id)?.cost ?? TOO_MUCH), 0);
+
+const inTurn = (tags: readonly Tag[], ground: Ground) => {
+  const twice = (some: readonly Tag[]) =>
+    standing(some, ground, standing(some, ground, new Map()));
+
+  const put = twice(tags);
+
+  const [worst] = tags.toSorted(
+    (one, other) => costOf([other], put) - costOf([one], put)
+  );
+
+  if (worst === undefined || costOf([worst], put) < POOR) {
+    return put;
+  }
+
+  const other = twice([worst, ...tags.filter((tag) => tag !== worst)]);
+
+  const calling = tags.filter(({ isCalling }) => isCalling);
+
+  return costOf(calling, other) < costOf(calling, put) + YIELDS &&
+    costOf(tags, other) < costOf(tags, put)
+    ? other
+    : put;
+};
+
 /**
  * Finds a place for each label, the first of `tags` first, where it covers as little as it can of the
  * others, of their lines and of what has a weight, outside the outline where there is room. Each that is
- * not spare is looked at once more when the others stand. One that lies well stays where it is, and one
- * with no room at all has none, unless it calls.
+ * not spare is looked at once more when the others stand, and when one stands poorly all are tried again
+ * with that one first. One that lies well stays where it is, and one that could only stand poorly has none,
+ * unless it calls.
  */
 export const labelsIn = (tags: readonly Tag[], ground: Ground) => {
-  const { room, weights } = ground;
-  const put = new Map<string, Put>();
+  const { room } = ground;
 
   const seen = tags.filter(({ perches }) =>
     perches.some(({ x, y }) =>
@@ -301,30 +361,12 @@ export const labelsIn = (tags: readonly Tag[], ground: Ground) => {
     )
   );
 
-  const place = (some: readonly Tag[]) => {
-    for (const tag of some) {
-      put.delete(tag.id);
-
-      const best = placed(
-        tag,
-        { ...ground, weights: [...weights, ...tag.clear] },
-        [...put.values()]
-      );
-
-      if (best !== null && best.cost <= mostFor(tag)) {
-        put.set(tag.id, best);
-      }
-    }
-  };
-
   const { false: first = [], true: spare = [] } = Object.groupBy(
     seen,
     ({ isSpare }) => (isSpare ? "true" : "false")
   );
 
-  place(first);
-  place(first);
-  place(spare);
+  const put = standing(spare, ground, inTurn(first, ground));
 
   return new Map(tags.map(({ id }) => [id, put.get(id)?.stood ?? null]));
 };
