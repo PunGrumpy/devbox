@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 
 import { ChevronIcon } from "@/components/icons";
 import { OptionList } from "@/components/options";
+import { Clipped } from "@/components/popover";
 import { itemsOf } from "@/lib/options";
 import type { Option } from "@/lib/options";
 
@@ -65,7 +66,9 @@ export const Select = ({
       </SelectLabel>
       <SelectTrigger className={className}>
         {chosen?.mark}
-        <SelectValue className="min-w-0 truncate" placeholder={placeholder} />
+        <SelectValue className="min-w-0" placeholder={placeholder}>
+          {chosen === undefined ? undefined : <Clipped>{chosen.label}</Clipped>}
+        </SelectValue>
         {chosen?.state}
         {icon}
       </SelectTrigger>

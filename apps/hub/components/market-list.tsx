@@ -5,6 +5,7 @@ import { TickMark } from "@/components/icons";
 import { TabRow, TEXT_LINK } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { SearchBox, Skeleton } from "@/components/skeleton-parts";
 import {
   entryLine,
@@ -101,9 +102,9 @@ const Mark = ({ mark: { isWell, text } }: { mark: CardMark }) => (
     ) : (
       <SeverityMark severity="warning" />
     )}
-    <span className={`truncate ${isWell ? "@max-2xl:sr-only" : ""}`}>
+    <Clipped className={isWell ? "@max-2xl:sr-only" : ""} under="li">
       {text}
-    </span>
+    </Clipped>
   </span>
 );
 

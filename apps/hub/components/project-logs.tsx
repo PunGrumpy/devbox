@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { DeployLog } from "@/components/deploy";
 import { ACTION, BusyLabel, EmptyCard } from "@/components/frame";
-import { LogView } from "@/components/log-view";
+import { LogTitle, LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
 import { Select } from "@/components/select";
 import { TabSection, TOOL_SELECT } from "@/components/tab-parts";
@@ -99,13 +99,7 @@ const AppLines = ({
         label={`App log of ${name}`}
         log={{ ...EMPTY_LOG, lines: log.lines }}
         numbered={false}
-        title={
-          <>
-            {name}
-            <span className="text-muted"> / </span>
-            {`release ${log.release}`}
-          </>
-        }
+        title={<LogTitle of={name} part={`release ${log.release}`} />}
       />
     )}
     {log === null && trouble === null ? (

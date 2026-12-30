@@ -83,9 +83,9 @@ export const OptionList = ({
             >
               <Clipped>{label}</Clipped>
               {note === null ? null : (
-                <span className="text-muted min-w-0 shrink-[2] truncate text-xs">
+                <Clipped className="text-muted shrink-[2] text-xs">
                   {note}
-                </span>
+                </Clipped>
               )}
               {said === undefined ? null : (
                 <span className="sr-only">{`, ${said}`}</span>
