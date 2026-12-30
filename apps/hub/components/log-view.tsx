@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { useCopied } from "@/components/copy";
 import { CopyIcon } from "@/components/icons";
+import { Clipped } from "@/components/popover";
 import { Terminal } from "@/components/tab-parts";
 import { fadesDown, setFades } from "@/lib/fade";
 import { atEnd } from "@/lib/install";
@@ -48,6 +49,26 @@ const Line = memo(
 );
 
 Line.displayName = "Line";
+
+interface LogTitleProps {
+  /** What the log is of, such as the machine, which gives way first. */
+  of: string;
+  /** Which of its logs this is, such as the unit. */
+  part: string;
+}
+
+/** A `LogView`'s title where one thing has several logs. */
+export const LogTitle = ({ of, part }: LogTitleProps) => (
+  <span className="flex">
+    <span className="truncate" data-part>
+      {of}
+    </span>
+    <span className="text-muted shrink-0 whitespace-pre"> / </span>
+    <span className="max-w-3/4 shrink-0 truncate" data-part>
+      {part}
+    </span>
+  </span>
+);
 
 interface LogViewProps {
   className: string;
@@ -144,7 +165,7 @@ export const LogView = ({
             </button>
           </>
         }
-        title={<span className="min-w-0 truncate">{title}</span>}
+        title={<Clipped>{title}</Clipped>}
       >
         <div
           aria-label={label}
