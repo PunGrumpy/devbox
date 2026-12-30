@@ -127,10 +127,10 @@ const standOf = (places: readonly Point[]) => {
     const y = at.y + dy;
 
     return {
-      at,
-      from: { x: Math.min(x + 118, Math.max(x + 12, at.x)), y: y + 28 },
       x,
       y,
+      at,
+      from: { x: Math.min(x + 118, Math.max(x + 12, at.x)), y: y + 28 },
     };
   });
 };
@@ -141,10 +141,8 @@ test("no label comes near the dot of another, however close the two places are",
       all.some(
         ({ at }, other) =>
           other !== id &&
-          at.x > x - 5 &&
-          at.x < x + 135 &&
-          at.y > y - 5 &&
-          at.y < y + 33
+          Math.abs(at.x - x - 65) < 70 &&
+          Math.abs(at.y - y - 14) < 19
       )
     )
   );
