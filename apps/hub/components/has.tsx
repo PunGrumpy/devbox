@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode, Ref } from "react";
 
 import { hub } from "@/components/has-hub";
@@ -9,6 +9,7 @@ import { Fold, Things } from "@/components/has-parts";
 import type { TakeOff } from "@/components/has-parts";
 import { SkillsHere, useSkills } from "@/components/has-skills";
 import type { useApply } from "@/components/setup";
+import { useLeaving } from "@/components/use-leaving";
 import { ENROLL_CAVEAT, enrollToTrust } from "@/lib/commands";
 import type { DaemonHub } from "@/lib/commands";
 import { listed } from "@/lib/count";
@@ -70,6 +71,12 @@ const Add = ({ buttonRef, ...about }: AddProps) => {
 
   const part = useSyncExternalStore(follow, getState, getServerState);
 
+  const onClose = useCallback(() => {
+    setIsOpen(false);
+  }, []);
+
+  useLeaving(onClose);
+
   return (
     <>
       {isOpen && part.kind === "failed" ? (
@@ -100,12 +107,7 @@ const Add = ({ buttonRef, ...about }: AddProps) => {
         Add
       </button>
       {isOpen && part.kind === "there" ? (
-        <part.part
-          {...about}
-          onClose={() => {
-            setIsOpen(false);
-          }}
-        />
+        <part.part {...about} onClose={onClose} />
       ) : null}
     </>
   );
