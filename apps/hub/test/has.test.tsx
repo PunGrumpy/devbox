@@ -764,6 +764,29 @@ describe("Add", () => {
     expect(document.activeElement).toBe(button("Add") ?? null);
   });
 
+  test("closes when a person leaves the tab, and comes back empty", async () => {
+    await show(HERE, [has()]);
+    await openAdd();
+    await pick("Zig");
+    await settledStep(() => {
+      location.hash = "#/machines/edge-7/network";
+    });
+    await settle();
+
+    expect(dialog()).toBeNull();
+
+    await settledStep(() => {
+      location.hash = HERE;
+    });
+    await settle();
+
+    expect(dialog()).toBeNull();
+
+    await openAdd();
+
+    expect(dialog()?.querySelectorAll(":checked")).toHaveLength(0);
+  });
+
   test("finds skills on skills.sh, says where they are from, and which ones are there already", async () => {
     await show(HERE, [has()]);
     await openAdd();

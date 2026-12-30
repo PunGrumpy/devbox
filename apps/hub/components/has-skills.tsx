@@ -18,6 +18,7 @@ import { skillPart } from "@/components/has-own";
 import { Cell, Face, GRID, Note, OffMenu, Opens } from "@/components/has-parts";
 import type { Head, TakeOff } from "@/components/has-parts";
 import type { Opened } from "@/components/has-skill";
+import { useLeaving } from "@/components/use-leaving";
 import { useOneStop } from "@/components/use-one-stop";
 import type { StopAt } from "@/components/use-one-stop";
 import { countText } from "@/lib/count";
@@ -880,20 +881,16 @@ const useOpened = (box: RefObject<HTMLElement | null>, isWanted: boolean) => {
     }
   }, [askPart, isWanted]);
 
-  useEffect(() => {
-    const closeOnLeaving = () => {
-      setOpened(null);
-    };
-
-    return hub().router.subscribe(closeOnLeaving);
+  const onClose = useCallback(() => {
+    setOpened(null);
   }, []);
 
+  useLeaving(onClose);
+
   return {
+    onClose,
     opened,
     part,
-    onClose: () => {
-      setOpened(null);
-    },
     onOpen: useCallback(
       ({ name, title }: Pick<Opened, "name" | "title">) => {
         setOpened({ name, title, near: stopsIn(box.current, name) });
