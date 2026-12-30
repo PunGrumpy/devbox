@@ -43,7 +43,9 @@ const Card = ({ isOwn, now, preset: { id, look, name } }: CardProps) => {
         data-picture={`${id}-${isNight ? "night" : "day"}`}
       />
       <span className="look-name text-xs">
-        <Clipped className="font-heading">{name}</Clipped>
+        <Clipped className="font-heading" under=".look-option">
+          {name}
+        </Clipped>
         {isOwn ? <span className="text-muted shrink-0">Yours</span> : null}
       </span>
     </>

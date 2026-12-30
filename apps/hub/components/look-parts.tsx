@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { hub } from "@/components/factory-hub";
 import { useHands, usePart } from "@/components/look-hands";
 import { factoryLook } from "@/lib/factory-look";
 import type { FactoryLook } from "@/lib/factory-look";
@@ -24,6 +25,7 @@ export const Part = ({ children, gone = null, of, says, title }: PartProps) => {
   const heading = useId();
   const news = useId();
   const part = usePart();
+  const { Clipped } = hub();
 
   return (
     <section
@@ -38,8 +40,8 @@ export const Part = ({ children, gone = null, of, says, title }: PartProps) => {
           {title}
         </h3>
         {says === undefined ? null : (
-          <span aria-hidden="true" className="text-muted truncate text-xs">
-            {says}
+          <span aria-hidden="true" className="text-muted min-w-0 text-xs">
+            <Clipped>{says}</Clipped>
           </span>
         )}
       </header>

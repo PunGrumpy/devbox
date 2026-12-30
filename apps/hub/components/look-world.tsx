@@ -304,6 +304,7 @@ export const MachinesPart = ({
   machines,
   of: { colours, machine },
 }: MachinesPartProps) => {
+  const { Clipped } = hub();
   const look = useLook();
 
   const options = useMemo(
@@ -366,7 +367,9 @@ export const MachinesPart = ({
               data-machine={machine}
               style={{ color: cssOf(option.id) }}
             />
-            <span className="truncate text-xs">{option.name}</span>
+            <Clipped className="text-xs" under=".look-option">
+              {option.name}
+            </Clipped>
           </>
         )}
       </Radios>
