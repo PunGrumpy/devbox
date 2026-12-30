@@ -1,8 +1,9 @@
 import type { Choices } from "@/lib/factory-look";
 import { pickedOf } from "@/world/choices";
 import { worksActs } from "@/world/factory/acts";
+import type { Inks } from "@/world/factory/acts";
 import { createWorksAtlas } from "@/world/factory/atlas";
-import { piecesOf } from "@/world/factory/build";
+import { inksOf, piecesOf } from "@/world/factory/build";
 import { CREW, crewOf, PETS } from "@/world/factory/choices";
 import {
   armGeometry,
@@ -35,6 +36,7 @@ import type { Character, Dress, Trade } from "@/world/town/trade";
 /** All that the factory brings to a town. */
 export const worksTrade = () => {
   const atlas = createWorksAtlas();
+  let inks: Inks = new Map();
 
   const outfitted = (piece: Piece<WorksKit>) =>
     ({
@@ -61,18 +63,20 @@ export const worksTrade = () => {
       },
       grounds: [slabs, slabs],
       light: LIGHT,
-      piecesOf: (hall, rooms) =>
-        piecesOf(hall, rooms, {
-          paint,
+      piecesOf: (hall, rooms) => {
+        inks = inksOf(rooms, paint);
+
+        return piecesOf(hall, inks, {
           sign,
           pet: pickedOf(PETS, pet, "cat"),
-        }).map(outfitted),
+        }).map(outfitted);
+      },
     }) satisfies Dress<Hall>;
 
   return {
     atlas,
     dress,
-    acts: worksActs,
+    acts: (hall) => worksActs(hall, inks),
     dish: ({ scale: { x, z } }) => [x, BELT.high, z + 0.1],
     ride: goodsTrain(atlas),
     slips: { at: tallyAt, most: 10, size: 0.34 },

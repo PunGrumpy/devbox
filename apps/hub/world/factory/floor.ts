@@ -9,8 +9,11 @@ export const DEEP = -1.1;
 export const WALL = { d: 0.4, high: 3.5 } as const;
 export const TOOTH = { d: 1.5, high: 1.3, w: 3.1 } as const;
 
-/** The cell of one machine: every machine has the same room, whatever is on it. */
-export const CELL = { d: 4.7, w: 5.6 } as const;
+/**
+ * The cell of one machine: every machine has the same room, whatever is on it. `own` is how much of its
+ * width its people and its tool take, so that between two cells there is floor that is nobody's.
+ */
+export const CELL = { d: 4.7, own: 4.9, w: 6.7 } as const;
 
 /** The belt: how high and wide it is, and how far its middle is from the back of a cell. */
 export const BELT = { high: 0.74, w: 0.94, z: 2.62 } as const;
@@ -95,17 +98,17 @@ export const bendIn = ({ first, until }: Site, run: number) =>
 
 /** Where those stand who work: behind the belt, with what they make before them. */
 export const BENCH = [
-  { turn: 0, x: 0.7 },
-  { turn: 0, x: -0.7 },
-  { turn: -0.12, x: 2.05 },
-  { turn: 0.12, x: -2.05 },
+  { turn: 0, x: 0.61 },
+  { turn: 0, x: -0.61 },
+  { turn: -0.12, x: 1.8 },
+  { turn: 0.12, x: -1.8 },
 ].map(({ turn, x }) => ({ x, y: RUG, yaw: turn, z: 1.74 }) satisfies Pose);
 
 /** Where those stand who wait, and in the last place whoever failed. */
 export const FRONT = [
-  { x: 1.25, y: RUG, yaw: 0, z: 3.86 },
-  { x: 0.1, y: RUG, yaw: 0, z: 3.82 },
-  { x: -1.75, y: RUG, yaw: 0, z: 3.82 },
+  { x: 1.2, y: RUG, yaw: 0, z: 3.86 },
+  { x: -0.04, y: RUG, yaw: 0, z: 3.82 },
+  { x: -1.66, y: RUG, yaw: 0, z: 3.82 },
 ] as const satisfies readonly Pose[];
 
 /** The cell of one machine, by the middle of its back. */

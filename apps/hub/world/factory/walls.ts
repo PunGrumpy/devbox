@@ -171,23 +171,24 @@ const clock = ({ m }: WorksKit) => {
   });
 };
 
-const record = ({ m, written }: WorksKit) => {
+const notice = ({ m, written }: WorksKit) => {
   m.box([2.2, 1.3, 0.1], WORKS.yellow, { at: [0, 0, 0.05], bevel: 0.03 });
   m.box([2.04, 1.14, 0.02], WORKS.greenDeep, { at: [0, 0, 0.105] });
-  written("0", {
+  written(WORDS.care, {
     at: [0, 0.2, 0.125],
     glow: 0.8,
-    high: 0.92,
+    high: 0.62,
     ink: WORKS.yellow,
-    most: 1.6,
+    isOneLine: true,
+    most: 1.86,
   });
-  written(WORDS.days, {
-    at: [0, -0.34, 0.125],
+  written(WORDS.instead, {
+    at: [0, -0.3, 0.125],
     glow: 0.6,
-    high: 0.32,
+    high: 0.44,
     ink: WORKS.cream,
     isOneLine: true,
-    most: 1.9,
+    most: 1.5,
   });
 };
 
@@ -261,7 +262,7 @@ const hungAlong = (site: Site) => {
 
   return room > ROOMY
     ? [
-        hungOn(w, { high: 2.35, key: "record", make: record, z: room * 0.3 }),
+        hungOn(w, { high: 2.35, key: "notice", make: notice, z: room * 0.3 }),
         hungOn(w, { high: 2.5, key: "clock", make: clock, z: room * 0.76 }),
       ]
     : [hungOn(w, { high: 2.5, key: "clock", make: clock, z: room * 0.55 })];

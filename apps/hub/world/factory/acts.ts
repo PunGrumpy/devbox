@@ -10,6 +10,9 @@ const REACH = 0.9;
 const SMOKE = 6;
 const EVERY = 1.9;
 
+/** The colour of each machine, by its name. */
+export type Inks = ReadonlyMap<string, number>;
+
 const before = (
   { actor: { x, yaw, z } }: Moment,
   right: number,
@@ -109,6 +112,15 @@ const works = (moment: Moment) => {
       turn: [0, yaw + 0.07 * wave(own, 7), 0],
     },
     letterOf(folk.project),
+    actor.here
+  );
+};
+
+const stands = ({ actor, crowd }: Moment, inks: Inks) => {
+  crowd.prop(
+    "mat",
+    { at: [actor.x, 0, actor.z], size: 1, turn: [0, 0, 0] },
+    inks.get(actor.folk.machine),
     actor.here
   );
 };
@@ -276,13 +288,20 @@ const rests = (moment: Moment) => {
   );
 };
 
-/** How the crew of the factory does what the people of other towns do in their own way. */
-export const worksActs = (town: Hall) =>
+/**
+ * How the crew of the factory does what the people of other towns do in their own way. Whoever stands
+ * before the belt has a mat there in the colour that their machine has in `inks`.
+ */
+export const worksActs = (town: Hall, inks: Inks) =>
   ({
     blocked: (moment) => {
+      stands(moment, inks);
       waits(moment, town);
     },
-    failed: fails,
+    failed: (moment) => {
+      stands(moment, inks);
+      fails(moment);
+    },
     idle: rests,
     working: works,
   }) satisfies Acts;

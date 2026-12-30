@@ -1,4 +1,4 @@
-import { CELL, FRONT } from "@/world/factory/floor";
+import { BELT, CELL, FRONT } from "@/world/factory/floor";
 import type { Cell } from "@/world/factory/floor";
 import { shifted } from "@/world/factory/kit";
 import type { WorksKit } from "@/world/factory/kit";
@@ -10,7 +10,8 @@ import { both, mix, shade } from "@/world/town/ink";
 import type { Piece } from "@/world/town/kit";
 import { layRug, RUG } from "@/world/town/rug";
 
-const RUG_UNDER = { d: 4.5, w: 5.1, x: 0, z: 2.4 };
+const EDGE = BELT.z - BELT.w / 2;
+const RUG_UNDER = { d: EDGE - 0.02, w: CELL.own, x: 0, z: EDGE / 2 };
 const SHEET = both(0xd8_d4_c4, 0x98_9a_90);
 const WARM = 0xff_dc_a4;
 
@@ -48,10 +49,10 @@ const square = ({ m }: WorksKit, x: number, z: number) => {
     [-1, 1],
   ] as const) {
     m.box([0.34, 0.012, 0.1], WORKS.yellow, {
-      at: [x + right * 0.41, RUG + 0.004, z + front * 0.53],
+      at: [x + right * 0.56, 0.004, z + front * 0.68],
     });
     m.box([0.1, 0.012, 0.34], WORKS.yellow, {
-      at: [x + right * 0.53, RUG + 0.005, z + front * 0.41],
+      at: [x + right * 0.68, 0.005, z + front * 0.56],
     });
   }
 };

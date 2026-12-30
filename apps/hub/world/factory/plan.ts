@@ -169,18 +169,19 @@ const nameAt = ({ kind, x, z }: Cell) => {
 
 const placeOf = (cell: Cell) => {
   const [x, y, z] = nameAt(cell);
-  const front = cell.z + CELL.d;
 
   return {
     anchors: [
-      { at: [x + 0.9, 0, front], isFoot: true },
-      { at: [x - 0.9, 0, front], isFoot: true },
-      { at: [x + 0.2, 0, front], isFoot: true },
       { at: [x, y + 0.33, z] },
+      { at: [x - 1.1, y + 0.33, z] },
       { at: [x + 1.1, y + 0.33, z] },
+      {
+        at:
+          cell.kind === "off" ? [x + 1, 0.9, cell.z + 1.2] : [x + 1.3, 1.6, z],
+      },
     ],
     box: boxAt(
-      { d: CELL.d, w: CELL.w, x: cell.x, z: cell.z + CELL.d / 2 },
+      { d: CELL.d, w: CELL.own + 0.3, x: cell.x, z: cell.z + CELL.d / 2 },
       1.8
     ),
     id: `machine:${cell.name}`,
@@ -199,9 +200,24 @@ export const chuteAt = (turn: number) =>
     z: chuteMiddle[1] + CHUTE.mid * Math.cos(turn),
   }) satisfies Pose;
 
+const trainIn = (site: Site) => {
+  const [x, y, z] = wagonIn(site);
+
+  return boxAt(
+    {
+      z,
+      d: 1.4,
+      w: TRAIN.ahead + TRAIN.behind,
+      x: x + (TRAIN.ahead - TRAIN.behind) / 2,
+    },
+    y + 1.9,
+    DEEP
+  );
+};
+
 const stationsOf = (site: Site, hasBoard: boolean) => {
   const { gate } = site;
-  const [x, y, z] = wagonIn(site);
+  const [x, , z] = wagonIn(site);
 
   return [
     ...(hasBoard
@@ -231,6 +247,7 @@ const stationsOf = (site: Site, hasBoard: boolean) => {
       anchors: [
         { at: [gate.x, 2.7, archIn(site)[2]] },
         { at: [gate.x, BELT.high, gate.z + 1], isFoot: true },
+        { at: [gate.x - 1.1, BELT.high, gate.z + 0.7], isFoot: true },
       ],
       box: boxAt({ d: 3.2, w: gate.w - 0.4, x: gate.x, z: gate.z - 0.4 }, 2.6),
       id: "pull-request",
@@ -241,16 +258,7 @@ const stationsOf = (site: Site, hasBoard: boolean) => {
         { at: [x, DEEP, z + 0.6], isFoot: true },
         { at: [x + 5.4, DEEP + 2, z] },
       ],
-      box: boxAt(
-        {
-          d: 1.4,
-          w: TRAIN.ahead + TRAIN.behind,
-          x: x + (TRAIN.ahead - TRAIN.behind) / 2,
-          z,
-        },
-        y + 1.9,
-        DEEP
-      ),
+      box: trainIn(site),
       id: "merged",
     },
   ] satisfies readonly Place[];
@@ -427,6 +435,7 @@ const freshFor = (scene: Scene, ratio: number) => {
     signs: [
       ...slices(plate(signIn(site), { high: 1.1, wide: SIGN.wide })),
       ...named.map((own) => plate(nameAt(own), { high: 0.6, wide: 2.6 })),
+      ...slices(trainIn(site)),
       ...slices(
         boxAt(
           { d: 1.2, w: gate.w - 0.8, x: gate.x, z: gate.z },

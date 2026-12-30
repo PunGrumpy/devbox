@@ -2,6 +2,7 @@ import type { Choices } from "@/lib/factory-look";
 import { coloursFor } from "@/world/colours";
 import { seedOf } from "@/world/engine/motion";
 import type { Room } from "@/world/engine/types";
+import type { Inks } from "@/world/factory/acts";
 import { beltPieces } from "@/world/factory/belt";
 import { cellPiece } from "@/world/factory/cell";
 import { chutePiece } from "@/world/factory/chute";
@@ -23,19 +24,24 @@ import type { Piece } from "@/world/town/kit";
 const toolOf = (name: string) =>
   Math.floor(seedOf(`${name} works`) * TOOLS.length);
 
-interface Wants extends Pick<Choices, "paint" | "sign"> {
+interface Wants extends Pick<Choices, "sign"> {
   readonly pet: PetId;
 }
 
-/** All that stands still in `hall`, with the machines as they are in `rooms`, as a person has it. */
-export const piecesOf = (
-  hall: Hall,
-  rooms: readonly Room[],
-  { paint, pet, sign }: Wants
-) => {
-  const [x, z] = petIn(hall.site);
+/** The colour of each of `rooms`, with those that a person chose in `paint`. */
+export const inksOf = (rooms: readonly Room[], paint: Choices["paint"]) => {
   const names = rooms.map(({ name }) => name);
-  const colours = coloursFor(names, PAINT_IDS, paint);
+
+  return new Map(
+    [...coloursFor(names, PAINT_IDS, paint)].map(
+      ([name, id]) => [name, PAINTS[id]] as const
+    )
+  ) satisfies Inks;
+};
+
+/** All that stands still in `hall`, with the machines in the colours of `inks`, as a person has it. */
+export const piecesOf = (hall: Hall, inks: Inks, { pet, sign }: Wants) => {
+  const [x, z] = petIn(hall.site);
 
   return [
     ...hallPieces(hall, sign),
@@ -44,11 +50,7 @@ export const piecesOf = (
     ...beltPieces(hall),
     ...reviewPieces(hall),
     ...hall.cells.map((cell) =>
-      cellPiece(
-        cell,
-        PAINTS[colours.get(cell.name) ?? "cobalt"],
-        toolOf(cell.name)
-      )
+      cellPiece(cell, inks.get(cell.name) ?? PAINTS.cobalt, toolOf(cell.name))
     ),
     ...restPieces(hall),
     ...trackPieces(hall),

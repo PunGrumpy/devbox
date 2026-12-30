@@ -3,6 +3,7 @@ import { WORKS } from "@/world/factory/palette";
 import { ALARM, both, shade } from "@/world/town/ink";
 import { createMesher } from "@/world/town/mesher";
 import type { Mesher } from "@/world/town/mesher";
+import { RUG } from "@/world/town/rug";
 
 const { PI } = Math;
 
@@ -165,6 +166,18 @@ export const moreThings = (atlas: WorksAtlas) => ({
       m.box([0.11, 0.12, 0.27], WORKS.steelDark, {
         at: [0, 0.4, 0.02],
         bevel: 0.02,
+      });
+    }),
+  mat: () =>
+    made(atlas, (m) => {
+      m.box([1.16, RUG, 1.24], WORKS.white, {
+        at: [0, RUG / 2, 0],
+        bevel: 0.02,
+        tint: 1,
+      });
+      m.box([0.9, 0.01, 0.98], WORKS.concrete, {
+        at: [0, RUG, 0],
+        tint: 0.42,
       });
     }),
   puff: () =>
