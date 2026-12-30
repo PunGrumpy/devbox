@@ -160,7 +160,7 @@ describe("what the page says", () => {
 
   test("shows an agent changing only what the hub lets one change", () => {
     const byAgent = [...page.querySelectorAll("#look p")].flatMap((said) =>
-      said.lastElementChild?.textContent.startsWith("Codex on ")
+      said.lastElementChild?.textContent.startsWith("Codex on ") === true
         ? [said.previousElementSibling?.firstElementChild?.textContent ?? ""]
         : []
     );
