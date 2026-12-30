@@ -1,3 +1,4 @@
+import { cutForGood } from "./cut";
 import { wrongWithSide } from "./side";
 import { followFocus, unasked } from "./unasked";
 
@@ -240,6 +241,11 @@ const endless = () =>
       : []
   );
 
+const cutText = () =>
+  cutForGood().map(
+    (element) => `cut with no way to read it: ${plain(element.textContent)}`
+  );
+
 const readable = () =>
   [...document.body.querySelectorAll("*")]
     .flatMap((element) =>
@@ -366,6 +372,17 @@ const CORNERS = [
   [0.85, 0.8],
 ] as const;
 
+const drawnFor = (element: Element) => {
+  const { height, width } = element.getBoundingClientRect();
+
+  const isUnseen = height < TOO_SMALL && width < TOO_SMALL;
+
+  return (
+    element.closest("label") ??
+    (isUnseen ? (element.parentElement ?? element) : element)
+  );
+};
+
 /** What the keyboard is at and a person cannot see any of, since something else is over it. */
 export const hiddenFocus = () => {
   const element = focused();
@@ -377,8 +394,12 @@ export const hiddenFocus = () => {
     return null;
   }
 
-  const drawn = element.closest("label") ?? element;
-  const { height, left, top, width } = drawn.getBoundingClientRect();
+  const drawn = drawnFor(element);
+  const box = drawn.getBoundingClientRect();
+  const left = Math.max(box.left, 0);
+  const top = Math.max(box.top, 0);
+  const width = Math.min(box.right, window.innerWidth) - left;
+  const height = Math.min(box.bottom, window.innerHeight) - top;
 
   const isHidden = CORNERS.every(([across, down]) => {
     const at = document.elementFromPoint(
@@ -412,6 +433,7 @@ export const look = () => {
       ...cutRows(),
       ...spilled(),
       ...endless(),
+      ...cutText(),
       ...unreadable(),
       ...covered(),
       ...offScreen(),
