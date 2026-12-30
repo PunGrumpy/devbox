@@ -309,27 +309,24 @@ export const setupPageOf = (route: SetupsRoute) => {
 const OVERVIEW: Route = { kind: "overview" };
 const MACHINES = "machines";
 const MACHINE = `${MACHINES}/`;
-const STATE = `${MACHINES}?state=`;
+const STATE = "?state=";
 const ACTIVITY = "activity";
 const AGENTS = "agents";
 const BACKUPS = "backups";
-const BACKUP_SETUP = `${BACKUPS}/setup`;
+const SETUP_PART = "/setup";
+const BACKUP_SETUP = `${BACKUPS}${SETUP_PART}`;
 const COPY = "copy";
 const MARKETPLACE = "marketplace";
 const MARKET_PART = `${MARKETPLACE}/`;
 const FORMER_MARKETPLACE = "integrations";
-const FORMER_PART = `${FORMER_MARKETPLACE}/`;
 
 const PROVISION = "new";
-const PROVISION_WAY = `${PROVISION}/`;
 const PROJECTS = "projects";
 const PROJECT = `${PROJECTS}/`;
-const PROJECTS_STATE = `${PROJECTS}?`;
 const CHANGE = "change";
 const DATABASES = "databases";
 const DATABASE = `${DATABASES}/`;
 const DOTFILES = "dotfiles";
-const FORMER_DOTFILES = `${DOTFILES}/`;
 const RELEASES = "releases";
 const SETTINGS = "settings";
 const SETTINGS_PART = `${SETTINGS}/`;
@@ -752,96 +749,75 @@ const topologyOf = (text: string) => {
   ) satisfies Route;
 };
 
-const PLAIN = new Map<string, Route>([
-  ["api", { kind: "marketplace" }],
-  [BACKUPS, { kind: "backups" }],
-  ["domains", { kind: "domains" }],
-  ["look", { kind: "look" }],
-  [MACHINES, { kind: "machines", state: null }],
-  [STORAGE, { kind: "storage" }],
-  [`${ACTIVITY}/record`, { kind: "activity", show: "all" }],
+type Parse = (rest: string) => Route;
+
+const alone = (route: Route) => (rest: string) =>
+  rest === "" ? route : OVERVIEW;
+
+const below = (parse: Parse) => (rest: string) =>
+  rest === "" || rest.startsWith("/") ? parse(rest.slice(1)) : OVERVIEW;
+
+const asked = (parse: Parse) => (rest: string) =>
+  rest === "" || rest.startsWith("?") ? parse(rest) : OVERVIEW;
+
+const activityPage = asked(activityOf);
+const backupSetupPage = asked(backupSetupOf);
+const projectPage = below(projectOf);
+
+const machinesOf = (rest: string) => {
+  if (rest.startsWith("/")) {
+    return machineOf(rest.slice(1));
+  }
+
+  if (rest !== "" && !rest.startsWith(STATE)) {
+    return OVERVIEW;
+  }
+
+  return {
+    kind: "machines",
+    state: stateOf(rest.slice(STATE.length)),
+  } satisfies Route;
+};
+
+const PAGES: ReadonlyMap<string, Parse> = new Map([
+  ["", () => OVERVIEW],
+  [ACTIVITY, (rest) => activityPage(rest === "/record" ? "" : rest)],
+  [AGENTS, asked(agentsOf)],
+  ["api", alone({ kind: "marketplace" })],
+  [
+    BACKUPS,
+    (rest) =>
+      rest.startsWith(SETUP_PART)
+        ? backupSetupPage(rest.slice(SETUP_PART.length))
+        : alone({ kind: "backups" })(rest),
+  ],
+  [COPY, asked(formerCopyOf)],
+  [DATABASES, below(databaseOf)],
+  ["domains", alone({ kind: "domains" })],
+  [DOTFILES, below(formerDotfilesOf)],
+  [FORMER_MARKETPLACE, below(formerIntegrationOf)],
+  ["look", alone({ kind: "look" })],
+  [MACHINES, machinesOf],
+  [MARKETPLACE, below(marketplaceOf)],
+  [
+    PROJECTS,
+    (rest) => (rest.startsWith("?") ? projectsOf(rest) : projectPage(rest)),
+  ],
+  [PROVISION, below(newMachineOf)],
+  [RELEASES, asked(releasesOf)],
+  [SETTINGS, below(settingsOf)],
+  [SETUPS, below(setupsOf)],
+  [STORAGE, alone({ kind: "storage" })],
+  [TOPOLOGY, below(topologyOf)],
 ]);
 
-const isUnder = (path: string, page: string, below: string) =>
-  path === page || path.startsWith(below);
+/** The first word of every address the hub has, or had, from which alone its page's area follows. */
+export const FIRST_WORDS = [...PAGES.keys()];
 
 const parsePath = (path: string) => {
-  if (isUnder(path, ACTIVITY, `${ACTIVITY}?`)) {
-    return activityOf(path.slice(ACTIVITY.length));
-  }
+  const [word = ""] = path.split(/[/?]/u, 1);
 
-  if (isUnder(path, AGENTS, `${AGENTS}?`)) {
-    return agentsOf(path.slice(AGENTS.length));
-  }
-
-  if (isUnder(path, BACKUP_SETUP, `${BACKUP_SETUP}?`)) {
-    return backupSetupOf(path.slice(BACKUP_SETUP.length));
-  }
-
-  if (isUnder(path, COPY, `${COPY}?`)) {
-    return formerCopyOf(path.slice(COPY.length));
-  }
-
-  if (isUnder(path, MARKETPLACE, MARKET_PART)) {
-    return marketplaceOf(path.slice(MARKET_PART.length));
-  }
-
-  if (isUnder(path, FORMER_MARKETPLACE, FORMER_PART)) {
-    return formerIntegrationOf(path.slice(FORMER_PART.length));
-  }
-
-  if (isUnder(path, PROVISION, PROVISION_WAY)) {
-    return newMachineOf(path.slice(PROVISION_WAY.length));
-  }
-
-  if (isUnder(path, PROJECTS, PROJECT)) {
-    return projectOf(path.slice(PROJECT.length));
-  }
-
-  if (isUnder(path, DATABASES, DATABASE)) {
-    return databaseOf(path.slice(DATABASE.length));
-  }
-
-  if (isUnder(path, DOTFILES, FORMER_DOTFILES)) {
-    return formerDotfilesOf(path.slice(FORMER_DOTFILES.length));
-  }
-
-  if (isUnder(path, SETUPS, SETUP)) {
-    return setupsOf(path.slice(SETUP.length));
-  }
-
-  if (path.startsWith(PROJECTS_STATE)) {
-    return projectsOf(path.slice(PROJECTS.length));
-  }
-
-  if (isUnder(path, RELEASES, `${RELEASES}?`)) {
-    return releasesOf(path.slice(RELEASES.length));
-  }
-
-  if (isUnder(path, SETTINGS, SETTINGS_PART)) {
-    return settingsOf(path.slice(SETTINGS_PART.length));
-  }
-
-  if (isUnder(path, TOPOLOGY, TOPOLOGY_PICK)) {
-    return topologyOf(path.slice(TOPOLOGY_PICK.length));
-  }
-
-  const page = PLAIN.get(path);
-
-  if (page !== undefined) {
-    return page;
-  }
-
-  if (path.startsWith(STATE)) {
-    return {
-      kind: "machines",
-      state: stateOf(path.slice(STATE.length)),
-    } satisfies Route;
-  }
-
-  return path.startsWith(MACHINE)
-    ? machineOf(path.slice(MACHINE.length))
-    : OVERVIEW;
+  return PAGES.get(word)?.(path.slice(word.length)) ?? OVERVIEW;
 };
 
 export const parseRoute = (hash: string) =>
@@ -1106,7 +1082,9 @@ const pathOf = (route: Route) => {
     }
 
     case "machines": {
-      return route.state === null ? MACHINES : `${STATE}${route.state}`;
+      return route.state === null
+        ? MACHINES
+        : `${MACHINES}${STATE}${route.state}`;
     }
 
     case "marketplace": {
