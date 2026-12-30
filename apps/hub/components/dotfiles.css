@@ -313,6 +313,12 @@
     }
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transition: none;
+    }
+  }
+
   @media (forced-colors: active) {
     border: 1px solid ButtonText;
 
