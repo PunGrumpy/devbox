@@ -1,5 +1,6 @@
 import type { Skin } from "@/world/engine/types";
 import { headquarters } from "@/world/hq";
+import { launchSite } from "@/world/launch";
 import { nightMarket } from "@/world/market";
 import type { Town } from "@/world/town/plan";
 
@@ -41,8 +42,12 @@ const amongTowns = <Own extends Town>({ open, plan, ...skin }: Skin<Own>) => {
 /** The headquarters, among the other worlds. */
 export const house = amongTowns(headquarters);
 
-/** Each world a person can open. */
+/** The launch site, among the other worlds. */
+export const port = amongTowns(launchSite);
+
+/** Each world a person can open, and each that is being built. */
 export const SKINS = [
   ["the night market", nightMarket],
   ["the headquarters", house],
+  ["the launch site", port],
 ] as const;
