@@ -111,7 +111,9 @@ describe("the list of a machine's skills", () => {
     writeSkill(sharedSkills(m), "boil-tea");
     const { value } = await runWith(m, newSkillsReader().now(m.home));
 
-    expect((await listOf(m)).list.rev).toBe(value.rev);
+    const { list } = await listOf(m);
+
+    expect(list.rev).toBe(value.rev);
   });
 
   test("has 1,000 skills with names of 64 letters, in pages that fit", async () => {
@@ -189,10 +191,12 @@ describe("a request for a page", () => {
   test("is told when the skills changed since the page before", async () => {
     const m = longNames(200);
     const { answer } = skillsFrom(m);
-    const { next, rev } = pageIn((await answer({ from: "0" })).body);
+    const first = await answer({ from: "0" });
+    const { next, rev } = pageIn(first.body);
     const more = { from: String(next), list: rev };
 
-    expect((await answer(more)).status).toBe(200);
+    const second = await answer(more);
+    expect(second.status).toBe(200);
     rmSync(path.join(sharedSkills(m), "7-".padEnd(64, "n")), {
       recursive: true,
     });
@@ -226,13 +230,13 @@ describe("a request for a page", () => {
   }
 });
 
-describe("a machine that is asked for its skills", () => {
-  const withPrivate = (m: FakeMachine) => {
-    writeSkill(sharedSkills(m), PRIVATE);
-    writeLock(m, { [PRIVATE]: `${PRIVATE}/skills` });
-    linkTo(path.join(sharedSkills(m), `${PRIVATE}-gone`), m.base);
-  };
+const withPrivate = (m: FakeMachine) => {
+  writeSkill(sharedSkills(m), PRIVATE);
+  writeLock(m, { [PRIVATE]: `${PRIVATE}/skills` });
+  linkTo(path.join(sharedSkills(m), `${PRIVATE}-gone`), m.base);
+};
 
+describe("a machine that is asked for its skills", () => {
   test("without devboxd answers, and logs no name", async () => {
     const m = makeMachine();
     withPrivate(m);
@@ -244,7 +248,8 @@ describe("a machine that is asked for its skills", () => {
 
       expect(first.status).toBe(200);
       expect(pageIn(await first.text()).skills[0]?.name).toBe(PRIVATE);
-      expect((await ask(base, "skills", later)).status).toBe(409);
+      const changed = await ask(base, "skills", later);
+      expect(changed.status).toBe(409);
       expect(spoke.err()).not.toContain(PRIVATE);
     } finally {
       await spoke.stop();
