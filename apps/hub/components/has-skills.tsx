@@ -2,8 +2,8 @@
 
 import {
   memo,
+  startTransition,
   useCallback,
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -346,7 +346,7 @@ const Skill = ({
       {hasRepo ? <Face repo={repo} /> : null}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-3">
-          <span className="min-w-0 shrink-3">
+          <span className="max-w-full shrink-0 not-last:max-w-3/5">
             <Clipped>
               <bdi>{title}</bdi>
             </Clipped>
@@ -529,7 +529,7 @@ interface FactsProps {
 const factsIn = remember((look: SkillsLook) => factsOf(look));
 
 const Facts = ({ filter, look, onFilter }: FactsProps) => (
-  <ul className="divide-line border-line divide-y border-t">
+  <ul className="divide-line border-line divide-y border-y">
     {factsIn(look).map(({ count, filter: which, words }) => {
       const isOn = filter === which;
 
@@ -585,18 +585,38 @@ const useFocusKept = (box: RefObject<HTMLElement | null>) => {
   };
 };
 
+const PAUSE_MS = 120;
+
+const useAfterPause = (typed: string) => {
+  const [paused, setPaused] = useState(typed);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      startTransition(() => {
+        setPaused(typed);
+      });
+    }, PAUSE_MS);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [typed]);
+
+  return paused;
+};
+
 interface LookProps extends Acts {
   box: RefObject<HTMLElement | null>;
   look: SkillsLook;
 }
 
 const Look = ({ box, look, ...acts }: LookProps) => {
-  const { Choice, NoneShown, TEXT_LINK, ToolSearch } = hub();
+  const { ListBar, NoneShown, TEXT_LINK, ToolSearch } = hub();
   const { accounts, counts, groups, skills } = look;
   const kept = useFocusKept(box);
   const [filter, setFilter] = useState<SkillFilter>("all");
   const [typed, setTyped] = useState("");
-  const query = useDeferredValue(typed);
+  const query = useAfterPause(typed);
   const isNarrow = filter !== "all" || query.trim() !== "";
 
   const found = useMemo(
@@ -605,6 +625,10 @@ const Look = ({ box, look, ...acts }: LookProps) => {
   );
 
   const filters = filtersOf(counts, filter);
+
+  const choose = (next: string) => {
+    setFilter(filters.find(({ key }) => key === next)?.key ?? "all");
+  };
 
   return (
     <section
@@ -617,30 +641,40 @@ const Look = ({ box, look, ...acts }: LookProps) => {
       {groups === null ? null : (
         <>
           <Facts filter={filter} look={look} onFilter={setFilter} />
-          <div className="border-line flex flex-wrap items-center gap-3 border-t px-4 py-3">
+          <ListBar
+            inPanel
+            said={`${countText(skills.length)} skills`}
+            tabs={
+              filters.length === 0
+                ? undefined
+                : {
+                    current: filter,
+                    label: "Which skills",
+                    onChoose: choose,
+                    tabs: filters,
+                  }
+            }
+          >
             <ToolSearch
               label="Search skills"
               onChange={setTyped}
               value={typed}
             />
-            {filters.length === 0 ? null : (
-              <Choice
-                className="text-sm"
-                label="Which skills"
-                onChoose={setFilter}
-                options={filters}
-                value={filter}
-              />
-            )}
-          </div>
+          </ListBar>
         </>
       )}
       {groups === null || isNarrow ? (
-        <div className="px-3 pt-1 pb-3">
+        <div className={`px-3 pb-3 ${groups === null ? "pt-1" : "pt-3"}`}>
           {found.length === 0 ? (
             <NoneShown
               onClear={() => {
                 setTyped("");
+
+                if (!matchMedia("(pointer: coarse)").matches) {
+                  box.current
+                    ?.querySelector<HTMLElement>("[data-tool-search]")
+                    ?.focus();
+                }
               }}
               query={query}
               searched={filter === "all" ? "skill here" : "skill of these"}
@@ -669,7 +703,7 @@ const Look = ({ box, look, ...acts }: LookProps) => {
         </div>
       ) : null}
       {groups === null ? null : (
-        <div className="border-line border-t" hidden={isNarrow}>
+        <div hidden={isNarrow}>
           <Groups groups={groups} look={look} {...acts} />
         </div>
       )}

@@ -8,7 +8,6 @@ import {
   BusyLabel,
   CARD,
   CardFoot,
-  Choice,
   EmptyCard,
   Frame,
   PANEL,
@@ -29,7 +28,13 @@ import {
   SearchIcon,
   TickMark,
 } from "@/components/icons";
-import { NoneShown, TabRow, TEXT_LINK, ToolSearch } from "@/components/list";
+import {
+  ListBar,
+  NoneShown,
+  TabRow,
+  TEXT_LINK,
+  ToolSearch,
+} from "@/components/list";
 import { Logo } from "@/components/logo";
 import { AgentMark, Refusal, RunMark, SeverityMark } from "@/components/mark";
 import { MoreMenu } from "@/components/more-menu";
@@ -82,7 +87,6 @@ export const HUB_PARTS = {
   CARD,
   CardFoot,
   ChevronIcon,
-  Choice,
   Clipped,
   CloseIcon,
   DOCS,
@@ -94,6 +98,7 @@ export const HUB_PARTS = {
   HostMark,
   IconTile,
   LinkOutIcon,
+  ListBar,
   Logo,
   MoreMenu,
   NoneShown,

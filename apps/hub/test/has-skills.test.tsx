@@ -141,27 +141,38 @@ const rows = (label = "Skills") =>
 const field = () =>
   panel()?.querySelector<HTMLInputElement>("[data-tool-search]") ?? null;
 
-const find = async (text: string) => {
+const PAUSE_MS = 120;
+
+const untilPause = async (run: () => void) => {
+  jest.useFakeTimers();
+  await step(run);
   await step(() => {
-    field()?.focus();
-    typeIn(field(), text);
+    jest.advanceTimersByTime(PAUSE_MS);
   });
+  jest.useRealTimers();
   await settle();
 };
 
+const find = async (text: string) => {
+  await untilPause(() => {
+    field()?.focus();
+    typeIn(field(), text);
+  });
+};
+
 const filters = () =>
-  [...(panel()?.querySelectorAll<HTMLElement>("[role=radio]") ?? [])].map(
-    ({ textContent }) => textContent
-  );
+  [
+    ...(panel()?.querySelectorAll<HTMLElement>("fieldset [data-tab]") ?? []),
+  ].map(({ textContent }) => textContent);
 
 const choose = async (label: string) => {
   await settledStep(() => {
-    const radio = [
-      ...(panel()?.querySelectorAll<HTMLElement>("[role=radio]") ?? []),
+    const tab = [
+      ...(panel()?.querySelectorAll<HTMLElement>("fieldset [data-tab]") ?? []),
     ].find(({ textContent }) => textContent?.startsWith(label));
 
-    radio?.focus();
-    radio?.click();
+    tab?.focus();
+    tab?.click();
   });
 };
 
@@ -294,7 +305,9 @@ describe("the search over a machine's skills", () => {
 
     expect(said()).toContain("No skill here holds “nothing like it”.");
 
-    await press("Clear the search");
+    await untilPause(() => {
+      button("Clear the search")?.click();
+    });
 
     expect(document.activeElement).toBe(field());
     expect(rows("marlowe/kit")).toEqual(["knots", "tides"]);
@@ -306,7 +319,12 @@ describe("the search over a machine's skills", () => {
     await show(HERE, [has()]);
     await open();
 
-    expect(filters()).toEqual(["All15", "No source12", "Not seen1", "Broken1"]);
+    expect(filters()).toEqual([
+      "All 15",
+      "No source 12",
+      "Not seen 1",
+      "Broken 1",
+    ]);
 
     await choose("Broken");
 
@@ -399,13 +417,13 @@ describe("a list that changes while a person reads", () => {
     await choose("Broken");
     await change(KNOTS.slice(0, -1));
 
-    expect(filters()).toContain("Broken0");
-    expect(document.activeElement?.textContent).toBe("Broken0");
+    expect(filters()).toContain("Broken 0");
+    expect(document.activeElement?.textContent).toBe("Broken 0");
     expect(said()).toContain("None now.");
 
     await press("Show all");
 
-    expect(filters()).not.toContain("Broken0");
+    expect(filters()).not.toContain("Broken 0");
     expect(document.activeElement).not.toBe(document.body);
   });
 
