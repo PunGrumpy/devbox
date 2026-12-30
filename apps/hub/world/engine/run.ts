@@ -87,6 +87,7 @@ export const createRun = <Own extends Layout>(
   let laid: { layout: Own; ratio: number; scene: Scene } | null = null;
   let marked: ReadonlySet<string> = new Set();
   let night = Number(lit.isNight);
+  let outlined: string | null = null;
   let over: Target | null = null;
   let pointer: { readonly x: number; readonly y: number } | null = null;
   let stage: Stage<Own> | null = null;
@@ -201,12 +202,17 @@ export const createRun = <Own extends Layout>(
     }
   };
 
-  const name = ({ layout: { places, signs } }: { readonly layout: Own }) => {
+  const name = ({
+    layout: { hull, places, signs },
+  }: {
+    readonly layout: Own;
+  }) => {
     names.solve(
       {
         actors: cast.actors(),
         body: skin.body,
         homeOf: cast.homeOf,
+        hull,
         places,
         signs,
         target,
@@ -249,6 +255,7 @@ export const createRun = <Own extends Layout>(
 
       names.move(
         {
+          outlined,
           actors: now.actors,
           body: skin.body,
           places: laid.layout.places,
@@ -300,6 +307,9 @@ export const createRun = <Own extends Layout>(
       stage = skin.open(choices, scene.folks.length);
       root.add(stage.root);
       show(scene, "cut");
+    },
+    outline: (id: string | null) => {
+      outlined = id;
     },
     over: (at: { readonly x: number; readonly y: number } | null) => {
       pointer = at;

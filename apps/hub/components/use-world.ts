@@ -22,6 +22,8 @@ interface Shown {
   readonly choices: Choices;
   readonly lit: Lit;
   readonly marked: ReadonlySet<string>;
+  /** The id of the place that has a line round it, or null. */
+  readonly outlined: string | null;
   readonly pieces: Facts["pieces"];
   /** When the report it shows was made. */
   readonly readAt: string;
@@ -43,7 +45,9 @@ export const useWorld = (
   shown: Shown,
   told: Told
 ) => {
-  const { choices, lit, marked, pieces, readAt, scene, target } = shown;
+  const { choices, lit, marked, outlined, pieces, readAt, scene, target } =
+    shown;
+
   const world = useRef<OpenWorld | null>(null);
   const last = useRef<Last | null>(null);
 
@@ -92,6 +96,10 @@ export const useWorld = (
   useEffect(() => {
     world.current?.mark(marked);
   }, [marked]);
+
+  useEffect(() => {
+    world.current?.outline(outlined);
+  }, [outlined]);
 
   useEffect(() => {
     const was = last.current;

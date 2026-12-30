@@ -85,6 +85,7 @@ interface NameProps extends Named {
   isOver: boolean;
   isPressed: boolean;
   onAsk: OnAsk;
+  onPoint: (id: string | null) => void;
 }
 
 const isPlainClick = ({
@@ -109,15 +110,21 @@ const Name = memo(
     name,
     needs,
     onAsk,
+    onPoint,
     says,
   }: NameProps) => {
     const { hrefOf, PageLink } = hub();
+
+    const letGo = () => {
+      onPoint(null);
+    };
 
     return (
       <PageLink
         aria-current={isPressed ? "true" : undefined}
         className="factory-name text-xs"
         data-calls={needs > 0 ? "" : undefined}
+        data-here={isPressed ? "" : undefined}
         data-over={isOver ? "" : undefined}
         data-place={id}
         data-room={machine ?? undefined}
@@ -133,6 +140,14 @@ const Name = memo(
             onAsk({ id, kind: "place" });
           }
         }}
+        onBlur={letGo}
+        onFocus={({ currentTarget }) => {
+          onPoint(currentTarget.matches(":focus-visible") ? id : null);
+        }}
+        onPointerEnter={() => {
+          onPoint(id);
+        }}
+        onPointerLeave={letGo}
       >
         <PlaceGlyph at={at} />
         <span className="truncate">{name}</span>{" "}
@@ -158,6 +173,7 @@ interface NamesProps extends Known {
   filter: WorkFilter;
   hasBoard: boolean;
   onAsk: OnAsk;
+  onPoint: (id: string | null) => void;
   over: string | null;
 }
 
@@ -169,6 +185,7 @@ const Names = memo(
     machines,
     now,
     onAsk,
+    onPoint,
     over,
     pieces,
   }: NamesProps) => {
@@ -181,6 +198,7 @@ const Names = memo(
     return (
       <>
         <svg aria-hidden="true" className="factory-strings">
+          <polygon />
           {names.map(({ id }) => (
             <g key={id}>
               <line data-line={id} />
@@ -196,6 +214,7 @@ const Names = memo(
               isPressed={name.id === pressed}
               key={name.id}
               onAsk={onAsk}
+              onPoint={onPoint}
             />
           ))}
         </nav>
@@ -279,6 +298,7 @@ const FactoryWorld = ({
   const { router } = hub();
   const holder = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<Target | null>(null);
+  const [pointed, setPointed] = useState<string | null>(null);
   const { hasLabels, isPaused } = useFloorChoices();
   const { canFill, isFull, toggle } = useFullScreen(holder);
   const look = useLook();
@@ -325,10 +345,12 @@ const FactoryWorld = ({
     [onAsk, onPick, router]
   );
 
+  const outlined = pointed ?? (over?.kind === "place" ? over.id : null);
+
   useWorld(
     holder,
     open,
-    { choices, lit, marked, pieces, readAt, scene, target },
+    { choices, lit, marked, outlined, pieces, readAt, scene, target },
     {
       onFail,
       onReady,
@@ -359,7 +381,8 @@ const FactoryWorld = ({
         machines={machines}
         now={now}
         onAsk={onAsk}
-        over={over?.kind === "place" ? over.id : null}
+        onPoint={setPointed}
+        over={outlined}
         pieces={pieces}
       />
       <Tag piece={byKey.get(tagged ?? "")} />

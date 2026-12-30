@@ -1,7 +1,6 @@
 import { Box3, Raycaster, Vector2, Vector3 } from "three";
 import type { PerspectiveCamera } from "three";
 
-import { cornersOf } from "@/world/engine/eye";
 import type { Outline, Point } from "@/world/engine/labels";
 import type { Actor, Box, Place, Vec3 } from "@/world/engine/types";
 
@@ -142,8 +141,8 @@ export const createSight = () => {
 
       return { h: Math.max(...ys) - y, w: Math.max(...xs) - x, x, y };
     },
-    outlineOf: (own: Box, camera: PerspectiveCamera) =>
-      round(cornersOf(own).map((each) => project(each, camera))),
+    outlineOf: (points: readonly Vec3[], camera: PerspectiveCamera) =>
+      round(points.map((each) => project(each, camera))),
     resize: (wide: number, high: number) => {
       size = { high, wide };
     },
