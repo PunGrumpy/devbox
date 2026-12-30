@@ -4,12 +4,10 @@ interface Early {
 }
 
 declare global {
-  interface Window {
-    devboxEarly?: Early;
-  }
+  var devboxEarly: Early | null | undefined;
 }
 
-const PLACE = "devboxEarly" satisfies keyof Window;
+const PLACE = "devboxEarly" satisfies keyof typeof globalThis;
 const FRESH_MS = 10_000;
 const PATHS = ["/api/machines", "/api/projects", "/api/login"];
 
@@ -18,13 +16,11 @@ const PATHS = ["/api/machines", "/api/projects", "/api/login"];
  * its way while that code comes. The blocks of the page go first, since they are what a person sees
  * meanwhile. {@link takeEarly} hands each answer out.
  */
-export const ASK_EARLY = `window.${PLACE}={at:Date.now(),answers:new Map(${JSON.stringify(PATHS)}.map(to=>[to,fetch(to,{cache:"no-store",priority:"low",signal:AbortSignal.timeout(${FRESH_MS})}).catch(()=>null)]))}`;
+export const ASK_EARLY = `globalThis.${PLACE}={at:Date.now(),answers:new Map(${JSON.stringify(PATHS)}.map(to=>[to,fetch(to,{cache:"no-store",priority:"low",signal:AbortSignal.timeout(${FRESH_MS})}).catch(()=>null)]))}`;
 
 /** Forgets the answers nobody took, since a change makes them old. */
 export const forgetEarly = () => {
-  if ("window" in globalThis) {
-    delete window.devboxEarly;
-  }
+  globalThis.devboxEarly = null;
 };
 
 const untilAborted = async (signal: AbortSignal) => {
@@ -42,10 +38,10 @@ const untilAborted = async (signal: AbortSignal) => {
  * It is given out in the page's first ten seconds alone, and waited for no longer than `signal` says.
  */
 export const takeEarly = async (path: string, signal?: AbortSignal | null) => {
-  const early = "window" in globalThis ? window.devboxEarly : undefined;
+  const early = globalThis.devboxEarly;
   const answer = early?.answers.get(path);
 
-  if (early === undefined || answer === undefined) {
+  if (!early || answer === undefined) {
     return null;
   }
 
