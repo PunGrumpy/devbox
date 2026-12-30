@@ -812,12 +812,12 @@ export const hub = Command.make(
           }
         });
 
-      const askSkills = (machine: Machine) =>
-        machine.skills === undefined || machine.spoke !== "trusted"
+      const askSkills = (machine: Machine, rev: string | null | undefined) =>
+        rev === undefined || machine.spoke !== "trusted"
           ? Effect.void
           : skillsOf({
+              rev,
               name: machine.name,
-              rev: machine.skills.rev,
               ask: (fields) =>
                 Effect.map(
                   tellSpoke(
@@ -907,7 +907,7 @@ export const hub = Command.make(
             })
           );
           yield* Effect.forEach(machines, (machine) =>
-            Effect.forkScoped(askSkills(machine))
+            Effect.forkScoped(askSkills(machine, machine.skills?.rev))
           );
 
           return {
@@ -1003,6 +1003,7 @@ export const hub = Command.make(
             noticePlaces,
             dotfiles,
             skillLists,
+            listSkills: (machine) => askSkills(machine, null),
             github: signIn,
             machines: snapshot.machines,
             by: askerOf(gated.caller),

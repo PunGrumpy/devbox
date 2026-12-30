@@ -116,7 +116,7 @@ import type { HubSettings } from "./settings.ts";
 import { answerSetups } from "./setups-answer.ts";
 import { isSetups, isSetupsAsk, setupsAsk } from "./setups-ask.ts";
 import type { SetupsAsk } from "./setups-ask.ts";
-import { isSkillsOf, skillsReply } from "./skill-lists.ts";
+import { isSkillsOf, skillsReply, withListAfter } from "./skill-lists.ts";
 import { searchSkills, SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import {
@@ -591,6 +591,8 @@ export interface Edge {
   readonly attachments: () => readonly Attachment[];
   readonly calls: Calls;
   readonly linesOf: (name: string) => readonly Line[];
+  /** Asks the machine `name` for its list of skills at once, whatever is kept of it. It never fails. */
+  readonly listSkills: (name: string) => Effect.Effect<void>;
   /** Closes the socket of the machine `name`, if it has one open. */
   readonly close: (name: string) => void;
   /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
@@ -764,8 +766,8 @@ export const joining = (relayed: Relayed, kv: Kv, now: number) => {
     : relayed;
 };
 
-const relaying = (relayed: Relayed, edge: Edge, by: Option.Option<Asker>) =>
-  Effect.map(
+const relaying = (relayed: Relayed, edge: Edge, by: Option.Option<Asker>) => {
+  const replied = Effect.map(
     Effect.promise(
       async () =>
         await relay(
@@ -783,6 +785,11 @@ const relaying = (relayed: Relayed, edge: Edge, by: Option.Option<Asker>) =>
       return reply;
     }
   );
+
+  return relayed.action === "link"
+    ? withListAfter(replied, edge.listSkills(relayed.name))
+    : replied;
+};
 
 const askingOf = (
   { noticePlaces: places, now }: Edge,

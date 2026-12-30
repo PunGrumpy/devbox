@@ -1,5 +1,6 @@
 import { SIGN_IN_MS } from "@devbox/machine/sign-in.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
+import { LinkTold } from "@devbox/machine/skill-link.ts";
 import { Effect, Exit, Option, Schema } from "effect";
 
 import { signInEnd } from "./act.ts";
@@ -172,6 +173,7 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
   connections: null,
   "sign-in": ({ name = "" }) => ({ account: name }),
   clean: naming(),
+  link: naming("act"),
 };
 
 /**
@@ -496,7 +498,22 @@ const refusalOf = (asker: Asker, { change, least }: Asked) => {
 
 const Clears = Schema.fromJsonString(Schema.Struct({ run: Schema.String }));
 
+const Linked = Schema.fromJsonString(LinkTold);
+
+const linkedBy = (reply: Reply) =>
+  Option.map(
+    Schema.decodeUnknownOption(Linked)(reply.body),
+    ({ accounts, skills }) => ({
+      accounts: String(accounts.length),
+      skills: String(skills),
+    })
+  );
+
 const toldBy = ({ action }: Written, reply: Reply) => {
+  if (action === "link") {
+    return Option.getOrUndefined(linkedBy(reply));
+  }
+
   const told: Option.Option<About> =
     action === "clean"
       ? Schema.decodeUnknownOption(Clears)(reply.body)

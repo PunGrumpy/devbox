@@ -589,6 +589,7 @@ const world = () => {
       tokens: NO_TOKENS,
       settings: NOTHING_SET,
       attachments: () => [...joined.values()].map(reporting),
+      listSkills: () => Effect.void,
       linesOf: (named) => {
         const name = machineNamed(named);
         const line = lines.get(name) ?? lineOf(name);

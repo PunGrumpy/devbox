@@ -191,6 +191,13 @@ const WHAT = new Map<string, (about: About) => string>([
   ],
   ["install", ({ name }) => `Install devbox on ${name ?? "another machine"}`],
   ["leave", () => "Leave the hub"],
+  [
+    "link",
+    ({ act }) =>
+      act === "unlink"
+        ? "Take back linked skills"
+        : "Link skills for more accounts",
+  ],
   ["pair", () => "Pair a device with T3 Code"],
   ["project", (about) => `Save the settings of ${projectIn(about)}`],
   [
@@ -342,6 +349,24 @@ const clearedText = ({ back, stayed, went = "" }: About) => {
   return left === 0 ? gone : `${gone} ${left} stayed.`;
 };
 
+const linkedText = ({ accounts, act, skills }: About) => {
+  if (skills === undefined) {
+    return null;
+  }
+
+  const count = countIn(skills);
+  const done = countWords(count, "skill");
+  const whose = countWords(countIn(accounts), "account");
+
+  if (count === 0) {
+    return "Nothing changed.";
+  }
+
+  return act === "unlink"
+    ? `Took back ${done} from ${whose}.`
+    : `Linked ${done} for ${whose}.`;
+};
+
 /** What a change was for beyond its title, or how it ended, or null when the title says it all. */
 export const changeDetail = ({ about, action }: Change) => {
   if (action === "sign-in") {
@@ -350,6 +375,10 @@ export const changeDetail = ({ about, action }: Change) => {
 
   if (action === "clean") {
     return clearedText(about);
+  }
+
+  if (action === "link") {
+    return linkedText(about);
   }
 
   if (action === "apply" || action === "copy") {

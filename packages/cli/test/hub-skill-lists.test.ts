@@ -9,6 +9,7 @@ import {
   WORKSPACE_NOT_ALLOWED,
 } from "@devbox/machine/signed.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
+import { SKILLS_CHANGED } from "@devbox/machine/skills-list.ts";
 import type { SkillRow, SkillsList } from "@devbox/machine/skills-list.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
 import { Down } from "@devbox/machine/wire.ts";
@@ -64,11 +65,12 @@ const hubAt = () => skillHub(cookie, T0);
 type Hub = ReturnType<typeof hubAt>;
 
 interface Behaving {
+  links: Answers;
   says: Answers;
 }
 
 const machineAt = (hub: Hub, end: MachineEnd, name: string) => {
-  const does: Behaving = { says: () => null };
+  const does: Behaving = { links: () => null, says: () => null };
   const challenges = newChallenges();
   const asked: Fields[] = [];
   let read = 0;
@@ -103,12 +105,16 @@ const machineAt = (hub: Hub, end: MachineEnd, name: string) => {
           challenges
         );
 
-        if (!verdict.ok || verdict.do !== "skills") {
+        if (
+          !verdict.ok ||
+          !(verdict.do === "skills" || verdict.do === "link")
+        ) {
           throw new Error("the hub asked for something else");
         }
 
+        const answers = verdict.do === "link" ? does.links : does.says;
         asked.push(verdict.fields);
-        const said = does.says(verdict.fields);
+        const said = answers(verdict.fields);
 
         if (said === null) {
           end.close();
@@ -672,7 +678,10 @@ const asking = () => {
     return readJson(Read, body);
   };
 
-  const once = async (says: AskSkills<never>, rev = TEAS.rev) => {
+  const once = async (
+    says: AskSkills<never>,
+    rev: string | null = TEAS.rev
+  ) => {
     await Effect.runPromise(
       ask({ rev, name: "edge-7", ask: says, isKept: () => true })
     );
@@ -745,6 +754,110 @@ describe("the hub that asks", () => {
 
     await Promise.all([once(slow), once(slow), once(slow)]);
     expect(count).toBe(1);
+  });
+});
+
+const later = (list: SkillsList) => ({
+  ...list,
+  readAt: "2026-11-30T12:00:20.000Z",
+});
+
+const says = (list: SkillsList) => (fields: Fields) =>
+  Effect.succeed(Option.some(answersWith(() => list)(fields)));
+
+const linked = (skills: number) => () =>
+  ({
+    status: 200,
+    body: JSON.stringify({
+      skills,
+      act: "link",
+      accounts: skills === 0 ? [] : [{ at: 0, count: skills }],
+      left: {},
+    }),
+  }) satisfies Answer;
+
+describe("the list after a press that linked skills", () => {
+  const press = JSON.stringify({
+    act: "link",
+    list: TEAS.rev,
+    skills: "all",
+    accounts: "all",
+  });
+
+  const pressed = async (links: Answers) => {
+    const hub = hubAt();
+    const machine = await joined(hub);
+    machine.does.says = answersWith(() => TEAS);
+    machine.report(summaryOf(TEAS));
+    await hub.settledWith(machine);
+
+    machine.does.says = answersWith(() => later(MORE));
+    machine.does.links = links;
+    machine.asked.length = 0;
+
+    const answering = setInterval(machine.answer, 1);
+
+    try {
+      const reply = await hub.page("POST", "/api/machines/edge-7/link", press);
+
+      return {
+        machine,
+        asked: machine.asked.length,
+        read: await hub.read("edge-7"),
+        status: reply.status,
+      };
+    } finally {
+      clearInterval(answering);
+    }
+  };
+
+  test("is there when the page reads it, before the machine's next minute", async () => {
+    const { read, status } = await pressed(linked(2));
+
+    expect(status).toBe(200);
+    expect(read).toMatchObject({ list: later(MORE), state: "current" });
+  });
+
+  test("is there too when it was another list than the person saw", async () => {
+    const { read, status } = await pressed(refusing(409, SKILLS_CHANGED));
+
+    expect(status).toBe(412);
+    expect(read).toMatchObject({ list: later(MORE), state: "current" });
+  });
+
+  test("is not asked for when nothing changed", async () => {
+    const { asked, read } = await pressed(linked(0));
+
+    expect(asked).toBe(1);
+    expect(read).toMatchObject({ list: TEAS, state: "current" });
+  });
+
+  test("is asked for whatever is kept and however soon, and a try that gives none leaves what was there", async () => {
+    const { once, read } = asking();
+    await once(says(TEAS));
+    await once(says(later(MORE)), null);
+    expect(read()).toMatchObject({ list: later(MORE), state: "current" });
+
+    await once(silent, null);
+    expect(read()).toMatchObject({ list: later(MORE), state: "current" });
+  });
+
+  test("is not put back by an ask that began before the press", async () => {
+    const { once, read } = asking();
+    const old = Promise.withResolvers<Option.Option<Answer>>();
+    const slow = once(() => Effect.promise(async () => await old.promise));
+    await once(says(later(MORE)), null);
+    old.resolve(Option.some(answersWith(() => TEAS, 9)({})));
+    await slow;
+
+    expect(read()).toMatchObject({ list: later(MORE), state: "current" });
+  });
+
+  test("is not taken for the machine's when it was read before the machine last said what it has", async () => {
+    const { once, read } = asking();
+    await once(says({ ...MORE, readAt: "2026-11-30T11:59:00.000Z" }), null);
+
+    expect(read().state).toBe("asking");
   });
 });
 

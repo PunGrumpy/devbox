@@ -56,6 +56,7 @@ const LEAST = {
   install: owner,
   journal: ({ unit }) => (holdsT3Log(unit) ? "owner" : "member"),
   leave: owner,
+  link: owner,
   log: member,
   pair: owner,
   project: owner,

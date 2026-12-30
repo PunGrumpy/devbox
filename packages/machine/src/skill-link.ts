@@ -22,7 +22,7 @@ export interface LinkAsk {
   readonly accounts: Places;
 }
 
-/** The most letters of a comma list of places, so that the signed request fits what a machine reads. */
+/** The most letters of both comma lists of places together, so that the signed request fits what a machine reads. */
 export const MOST_PLACES_CHARS = 3600;
 
 /** What a machine answers, with 400, to a request to link that is not exactly a `LinkAsk` for its list. */
@@ -88,8 +88,7 @@ const placesOf = (text: string) => {
 
   const words = text.split(",");
 
-  return text.length <= MOST_PLACES_CHARS &&
-    new Set(words).size === words.length &&
+  return new Set(words).size === words.length &&
     words.every((word) => PLACE.test(word))
     ? Option.some<Places>(words.map(Number))
     : Option.none();
@@ -116,7 +115,11 @@ export const linkAskOf = (fields: Fields) => {
   const hasRest = Object.values(rest).some((value) => value !== undefined);
   const places = Option.all([placesOf(lines), placesOf(accounts)]);
 
-  if (hasRest || Option.isNone(places)) {
+  if (
+    hasRest ||
+    Option.isNone(places) ||
+    lines.length + accounts.length > MOST_PLACES_CHARS
+  ) {
     return Result.fail(LINK_REFUSED);
   }
 
