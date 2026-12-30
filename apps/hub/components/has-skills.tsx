@@ -598,6 +598,7 @@ const Unseen = ({
   words,
 }: UnseenProps) => {
   const { lines, linked, why } = link;
+  const hasFew = lines.filter((line) => line.linked > 0).length < 2;
   const isSaid = links.answers.some((each) => isSamePlace(each.of, EVERY));
 
   const hasLines =
@@ -611,7 +612,7 @@ const Unseen = ({
         {why === null ? null : <span className="text-muted">{`${why} `}</span>}
         <LinkSaid className="block empty:hidden" links={links} of={EVERY} />
       </span>
-      <span className="flex shrink-0 items-center gap-2">
+      <span className="flex max-w-full flex-wrap items-center justify-end gap-2">
         {words === null && filter !== "unseen" ? null : (
           <ShowThem
             count={count}
@@ -622,7 +623,7 @@ const Unseen = ({
         )}
         <LinkAct
           count={link.count}
-          linked={linked}
+          linked={link.count > 0 && hasFew ? 0 : linked}
           links={links}
           of={EVERY}
           who={null}

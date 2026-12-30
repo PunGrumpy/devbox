@@ -20,6 +20,8 @@ const LIST = "/api/machines/edge-7/skills";
 const LINK = "/api/machines/edge-7/link";
 const REVS = ["a1b2c3d4e5f6", "b1b2c3d4e5f6", "c1b2c3d4e5f6", "d1b2c3d4e5f6"];
 
+const WEDGED = "wedged";
+
 const HTTP_OK = 200;
 const HTTP_CHANGED = 412;
 const HTTP_BAD_GATEWAY = 502;
@@ -71,12 +73,12 @@ const obey = ({ accounts: whose, act, skills: which }: LinkAsk) => {
   let done = 0;
 
   skills = skills.map((skill, index) => {
-    const { canLink = false, linkedFor = [], seenBy } = skill;
+    const { canLink = false, linkedFor = [], name, seenBy } = skill;
 
     const places = accounts.keys().filter((at) => {
       const isDue =
         act === "link"
-          ? canLink && !seenBy.includes(at)
+          ? canLink && name !== WEDGED && !seenBy.includes(at)
           : linkedFor.includes(at);
 
       return isIn(which, index) && isIn(whose, at) && isDue;
@@ -341,6 +343,13 @@ describe("a press for every account", () => {
       "claudeAgent_2 sees 1 more skill. Open sessions pick it up too."
     );
     expect(presses()).toEqual(["Take back 1"]);
+  });
+
+  test("can be taken back whole where it left some as they are", async () => {
+    await look([...MANY, missed(WEDGED, [0])]);
+    await pressAndWait("Link all 3");
+
+    expect(presses().slice(0, 2)).toEqual(["Take back all 2", "Link it"]);
   });
 
   test("can be taken back by somebody who comes later", async () => {

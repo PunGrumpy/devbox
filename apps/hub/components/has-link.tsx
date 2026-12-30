@@ -93,15 +93,15 @@ interface LinkActProps extends Omit<LinkButtonProps, "act" | "ref"> {
 
 /**
  * The button that links, and that takes back in its place once there is nothing left to link, so
- * what had the focus keeps it. An account with some of both has both.
+ * what had the focus keeps it. Where there is some of both it has both.
  */
 export const LinkAct = ({ count, linked, of, ...rest }: LinkActProps) => {
   const { FocusNext } = hub();
   const main = useRef<HTMLButtonElement>(null);
-  const hasBoth = of.account !== null && count > 0 && linked > 0;
+  const hasBoth = count > 0 && linked > 0;
 
   return count + linked === 0 ? null : (
-    <span className="flex shrink-0 items-center gap-2">
+    <span className="flex max-w-full flex-wrap items-center justify-end gap-2">
       <FocusNext away={hasBoth} next={main} />
       {hasBoth ? (
         <LinkButton act="unlink" count={linked} of={of} {...rest} />

@@ -135,15 +135,13 @@ const Here = ({ copies, lines, links, name, seers, skill }: HereProps) => {
             .join(" ")}{" "}
           <LinkSaid className="block empty:hidden" links={links} of={every} />
         </p>
-        {count > 1 || (count === 0 && linked > 1) ? (
-          <LinkAct
-            count={count}
-            linked={linked}
-            links={links}
-            of={every}
-            who={null}
-          />
-        ) : null}
+        <LinkAct
+          count={count > 1 ? count : 0}
+          linked={linked > 1 ? linked : 0}
+          links={links}
+          of={every}
+          who={null}
+        />
       </div>
       {shown.length === 0 ? null : (
         <LinkLines
