@@ -41,7 +41,9 @@ const draw = (address: string, machines: readonly Machine[]) =>
 
 const homeSays = (machines: readonly Machine[]) => {
   const figure = elementsOf(draw("#/", machines), "main li")
-    .map(({ text }) => /(?<!\d)(?<online>\d+) of (?<all>\d+) online/u.exec(text))
+    .map(({ text }) =>
+      /(?<!\d)(?<online>\d+) of (?<all>\d+) online/u.exec(text)
+    )
     .find((found) => found !== null);
 
   return {
