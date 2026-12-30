@@ -46,29 +46,59 @@ export interface Tag {
   readonly id: string;
   /** Whether somebody there waits, so that it has its label however full the view is. */
   readonly isCalling: boolean;
+  /** Whether the world says its name where one can read it. It stands at an end of that sign then. */
+  readonly isSigned: boolean;
   /** Whether it goes without its label when the view is full, since its sign says the same. */
   readonly isSpare: boolean;
   readonly perches: readonly Perch[];
   readonly w: number;
 }
 
-const UPS = [14, 24, 36, 52, 74, 100, 130, 165];
+/** What the labels of a world have to stand by. */
+export interface Ground {
+  /**
+   * What they had better stand outside of: the world as it is seen, or what of it a person went to. Null
+   * where there is no room to be choosy, so that each stands as near to its place as it can.
+   */
+  readonly outline: Outline | null;
+  readonly room: Area;
+  readonly weights: readonly Weight[];
+}
+
+const UPS = [14, 24, 36, 52, 74, 100, 130, 165, 205, 250, 300, 360];
 const SIDES = [0, -0.3, 0.3, -0.62, 0.62, -1, 1, -1.5, 1.5];
-const ALONG = [0.1, 0.3, 0.5, 0.7, 0.9];
+const ALONG = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95];
+const TOUCHED = [0, 0.5, 1];
+
+const BESIDE = [
+  [0.5, 0],
+  [0.5, 0.5],
+  [0.5, -0.5],
+  [0, 1],
+] as const;
+
+const GAP = 4;
+const CORNER = 4;
+const DOT = 6;
+const NEAR_BY = 52;
 const EDGE = 12;
 const UPRIGHT = 0.5;
 
 const PRICE = {
-  across: 800,
-  before: 250,
+  across: 1100,
+  before: 125,
+  crossed: 300,
   far: 1.1,
+  further: 0.3,
   label: 8,
-  line: 8,
+  line: 16,
   out: 2000,
+  over: 240,
   perch: 5,
   side: 34,
   slant: 50,
   stays: 26,
+  through: 0.5,
 };
 
 const SOMEBODY = 2;
@@ -118,9 +148,10 @@ const lineCost = (
   area: Area,
   perch: Perch,
   across: readonly Outline[],
-  weights: readonly Weight[]
+  { outline, weights }: Pick<Ground, "outline" | "weights">
 ) => {
   const from = lineFrom(area, perch);
+  const step = Math.hypot(from.x - perch.x, from.y - perch.y) / ALONG.length;
   let cost = 0;
 
   for (const part of ALONG) {
@@ -136,12 +167,26 @@ const lineCost = (
       }
     }
 
+    if (outline !== null && isInside(outline, x, y)) {
+      cost += PRICE.through * step;
+    }
+
     if (across.some((each) => isInside(each, x, y))) {
       cost += PRICE.across;
     }
   }
 
   return cost;
+};
+
+const shareIn = ({ h, w, x, y }: Area, outline: Outline) => {
+  const touched = TOUCHED.flatMap((across) =>
+    TOUCHED.filter((down) => isInside(outline, x + across * w, y + down * h))
+  );
+
+  return touched.length === 0
+    ? 0
+    : (touched.length + CORNER) / (TOUCHED.length ** 2 + CORNER);
 };
 
 const areaOf = ({ h, w }: Tag, { x, y }: Perch, { dx, dy }: Stood) =>
@@ -153,13 +198,27 @@ const isSame = (one: Stood | null, other: Stood) =>
   one.dx === other.dx &&
   one.dy === other.dy;
 
-const waysOf = ({ h, perches, w }: Tag) =>
+const besides = ({ h, perches, w }: Tag) =>
+  perches.flatMap((perch, at) =>
+    BESIDE.map(([across, up], index) => ({
+      perch,
+      price: (at * BESIDE.length + index) * PRICE.perch,
+      stood: {
+        at,
+        dx: (at === 0 ? 1 : -1) * (across * w + GAP),
+        dy: -h / 2 - up * h,
+      },
+    }))
+  );
+
+const around = ({ h, perches, w }: Tag) =>
   perches.flatMap((perch, at) =>
     UPS.flatMap((up) =>
       SIDES.map((side) => ({
         perch,
         price:
-          up * PRICE.far +
+          Math.min(up, NEAR_BY) * PRICE.far +
+          Math.max(0, up - NEAR_BY) * PRICE.further +
           Math.abs(side) * PRICE.side +
           Math.max(0, Math.abs(side) - UPRIGHT) * PRICE.slant +
           at * PRICE.perch,
@@ -168,16 +227,53 @@ const waysOf = ({ h, perches, w }: Tag) =>
     )
   );
 
+const waysOf = (tag: Tag) => (tag.isSigned ? besides(tag) : around(tag));
+
 const kept = ({ w }: Tag, perch: Perch, { x, w: wide }: Area, dx: number) =>
   clamp(dx, x + w / 2 - perch.x, x + wide - w / 2 - perch.x);
 
+interface Put {
+  readonly area: Area;
+  readonly perch: Perch;
+  readonly stood: Stood;
+}
+
+const isCrossed = (area: Area, from: Point, to: Point) =>
+  overlap(area, { h: 0, w: 0, ...to }, DOT) > 0 ||
+  ALONG.some((part) =>
+    isOver(area, mixed(from.x, to.x, part), mixed(from.y, to.y, part))
+  );
+
+const turn = (one: Point, two: Point, three: Point) =>
+  Math.sign(
+    (two.x - one.x) * (three.y - one.y) - (two.y - one.y) * (three.x - one.x)
+  );
+
+const doMeet = (from: Point, to: Point, start: Point, end: Point) =>
+  turn(from, to, start) * turn(from, to, end) < 0 &&
+  turn(start, end, from) * turn(start, end, to) < 0;
+
+const crossings = (area: Area, perch: Perch, others: readonly Put[]) => {
+  const own = lineFrom(area, perch);
+
+  return others.filter((other) => {
+    const line = lineFrom(other.area, other.perch);
+
+    return (
+      isCrossed(other.area, own, perch) ||
+      isCrossed(area, line, other.perch) ||
+      doMeet(own, perch, line, other.perch)
+    );
+  }).length;
+};
+
 const placed = (
   tag: Tag,
-  room: Area,
-  weights: readonly Weight[],
-  others: readonly Area[]
+  { outline: world, room, weights }: Ground,
+  others: readonly Put[]
 ) => {
-  let best: { area: Area; cost: number; stood: Stood } | null = null;
+  const outline = tag.isSigned ? null : world;
+  let best: (Put & { cost: number }) | null = null;
 
   for (const { perch, price, stood: way } of waysOf(tag)) {
     const stood = { ...way, dx: kept(tag, perch, room, way.dx) };
@@ -187,19 +283,25 @@ const placed = (
     cost -= isSame(tag.had, stood) ? PRICE.stays : 0;
 
     for (const other of others) {
-      cost += overlap(area, other, 6) * PRICE.label;
+      cost += overlap(area, other.area, 6) * PRICE.label;
     }
 
     for (const weight of weights) {
       cost += overlap(area, weight, 2) * weight.weight;
     }
 
-    if (best === null || cost < best.cost) {
-      cost += lineCost(area, perch, tag.across, weights);
+    if (world !== null && (best === null || cost < best.cost)) {
+      cost +=
+        (outline === null ? 0 : shareIn(area, outline) * PRICE.over) +
+        crossings(area, perch, others) * PRICE.crossed;
+    }
+
+    if (!tag.isSigned && (best === null || cost < best.cost)) {
+      cost += lineCost(area, perch, tag.across, { outline, weights });
     }
 
     if (best === null || cost < best.cost) {
-      best = { area, cost, stood };
+      best = { area, cost, perch, stood };
     }
   }
 
@@ -207,40 +309,51 @@ const placed = (
 };
 
 /**
- * Finds a place in `room` for each label, the first of `tags` first, where it covers as little as it
- * can of the others and of `weights`. One that lies well stays where it is, and one with no room at
- * all has none, unless it calls.
+ * Finds a place for each label, the first of `tags` first, where it covers as little as it can of the
+ * others, of their lines and of what has a weight, outside the outline where there is room. Each that is
+ * not spare is looked at once more when the others stand. One that lies well stays where it is, and one
+ * with no room at all has none, unless it calls.
  */
-export const labelsIn = (
-  tags: readonly Tag[],
-  room: Area,
-  weights: readonly Weight[]
-) => {
-  const stood = new Map<string, Stood | null>();
-  const others: Area[] = [];
+export const labelsIn = (tags: readonly Tag[], ground: Ground) => {
+  const { room, weights } = ground;
+  const put = new Map<string, Put>();
 
-  for (const tag of tags) {
-    const isSeen = tag.perches.some(({ x, y }) =>
+  const seen = tags.filter(({ perches }) =>
+    perches.some(({ x, y }) =>
       isOver(
         { h: room.h + 70, w: room.w + 60, x: room.x - 30, y: room.y - 10 },
         x,
         y
       )
-    );
+    )
+  );
 
-    const best = isSeen
-      ? placed(tag, room, [...weights, ...tag.clear], others)
-      : null;
+  const place = (some: readonly Tag[]) => {
+    for (const tag of some) {
+      put.delete(tag.id);
 
-    if (best === null || best.cost > mostFor(tag)) {
-      stood.set(tag.id, null);
-    } else {
-      stood.set(tag.id, best.stood);
-      others.push(best.area);
+      const best = placed(
+        tag,
+        { ...ground, weights: [...weights, ...tag.clear] },
+        [...put.values()]
+      );
+
+      if (best !== null && best.cost <= mostFor(tag)) {
+        put.set(tag.id, best);
+      }
     }
-  }
+  };
 
-  return stood;
+  const { false: first = [], true: spare = [] } = Object.groupBy(
+    seen,
+    ({ isSpare }) => (isSpare ? "true" : "false")
+  );
+
+  place(first);
+  place(first);
+  place(spare);
+
+  return new Map(tags.map(({ id }) => [id, put.get(id)?.stood ?? null]));
 };
 
 interface Parts {
@@ -248,12 +361,12 @@ interface Parts {
   drawn: string;
   dx: number;
   dy: number;
-  readonly h: number;
+  h: number;
   isNew: boolean;
   readonly label: HTMLElement;
   readonly line: Element | null;
   stood: Stood | null;
-  readonly w: number;
+  w: number;
 }
 
 const FOLLOWS = 12;
@@ -273,7 +386,9 @@ const attributes = (
  *
  * `read` looks at which are there now and how large each is, and `place` puts each where `stood` has
  * it. One that has no place is out of sight, but not out of reach. A label with `data-spare` says
- * nothing that the world does not say as well, and one with `data-calls` that somebody waits there.
+ * nothing that the world does not say as well, and one with `data-calls` that somebody waits there. One
+ * with `data-here` is of the place a person is at, which the bar over the world names, so it has none.
+ * `sign` says which name can be read in the world: its label has `data-signed`, and shows no name.
  */
 export const createLabels = (holder: HTMLElement) => {
   let tags = new Map<string, Parts>();
@@ -283,6 +398,7 @@ export const createLabels = (holder: HTMLElement) => {
 
   return {
     ids: () => [...tags.keys()],
+    isSigned: (id: string) => tags.get(id)?.label.dataset.signed !== undefined,
     move: (id: string, perches: readonly Perch[], dt: number) => {
       const tag = tags.get(id);
       const at = perches[tag?.stood?.at ?? 0];
@@ -326,9 +442,11 @@ export const createLabels = (holder: HTMLElement) => {
         tag.isNew ||= tag.stood === null || tag.stood.at !== now?.at;
         tag.stood = now;
 
-        for (const element of [tag.label, tag.line, tag.dot]) {
-          element?.toggleAttribute("data-off", now === null);
-        }
+        const hasLine = now !== null && !("signed" in tag.label.dataset);
+
+        tag.label.toggleAttribute("data-off", now === null);
+        tag.line?.toggleAttribute("data-off", !hasLine);
+        tag.dot?.toggleAttribute("data-off", !hasLine);
       }
     },
     read: () => {
@@ -361,15 +479,27 @@ export const createLabels = (holder: HTMLElement) => {
     show: (isShown: boolean) => {
       holder.toggleAttribute("data-away", !isShown);
     },
+    sign: (id: string, isSigned: boolean) => {
+      const tag = tags.get(id);
+
+      if (tag !== undefined && "signed" in tag.label.dataset !== isSigned) {
+        tag.label.toggleAttribute("data-signed", isSigned);
+        tag.h = tag.label.offsetHeight;
+        tag.w = tag.label.offsetWidth;
+        tag.stood = null;
+        tag.drawn = "";
+      }
+    },
     sizeOf: (id: string) => {
       const tag = tags.get(id);
 
-      return tag === undefined
+      return tag === undefined || tag.label.dataset.here !== undefined
         ? null
         : {
             h: tag.h,
             had: tag.stood,
             isCalling: tag.label.dataset.calls !== undefined,
+            isSigned: tag.label.dataset.signed !== undefined,
             isSpare: tag.label.dataset.spare !== undefined,
             w: tag.w,
           };

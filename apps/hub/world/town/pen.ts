@@ -54,6 +54,8 @@ export const sizeFor = (
 };
 
 const LONG = 15;
+const MOST = 40;
+const ACROSS = 0.58;
 
 const lettersOf = (text: string) =>
   Array.from(LETTERS.segment(text), ({ segment }) => segment);
@@ -65,13 +67,27 @@ const wordsOf = (text: string) =>
 
 /**
  * `name` in one line, or in two where it is long. It breaks after a word or a hyphen that is close to the
- * middle, and never between a Thai letter and the marks that belong to it.
+ * middle, and never between a Thai letter and the marks that belong to it. Of a name that no sign has room
+ * for, it keeps both ends, since machines are often told apart by the last letters.
  */
 export const linesOf = (name: string) => {
   const letters = lettersOf(name);
 
   if (letters.length <= LONG) {
     return [name];
+  }
+
+  if (letters.length > MOST) {
+    return [
+      `${letters
+        .slice(0, MOST / 2 - 1)
+        .join("")
+        .trim()}…`,
+      letters
+        .slice(-MOST / 2)
+        .join("")
+        .trim(),
+    ];
   }
 
   const middle = name.length / 2;
@@ -85,6 +101,17 @@ export const linesOf = (name: string) => {
   const at = best ?? half;
 
   return [name.slice(0, at).trim(), name.slice(at).trim()];
+};
+
+/** How high the letters of `name` are on a sign where one line of them is `high` and has `wide` to fit in. */
+export const lettersOn = (
+  name: string,
+  { high, wide }: { readonly high: number; readonly wide: number }
+) => {
+  const lines = linesOf(name);
+  const longest = Math.max(...lines.map((each) => lettersOf(each).length));
+
+  return Math.min(high / lines.length, wide / (longest * ACROSS));
 };
 
 /** A line through `points`. */

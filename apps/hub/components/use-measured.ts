@@ -1,24 +1,17 @@
 import { useLayoutEffect, useState } from "react";
 import type { RefObject } from "react";
 
-const UNMEASURED = { tall: 900, width: 640 };
+const UNMEASURED = 640;
 
-/** The size of `box` in whole pixels, before the first paint and each time it changes. */
+/** How wide `box` is in whole pixels, before the first paint and each time it changes. */
 export const useMeasured = (box: RefObject<HTMLElement | null>) => {
-  const [size, setSize] = useState(UNMEASURED);
+  const [width, setWidth] = useState(UNMEASURED);
 
   useLayoutEffect(() => {
     const measure = () => {
-      const { clientHeight: tall = 0, clientWidth: width = 0 } =
-        box.current ?? {};
+      const wide = box.current?.clientWidth ?? 0;
 
-      if (width > 0) {
-        setSize((before) =>
-          before.tall === tall && before.width === width
-            ? before
-            : { tall, width }
-        );
-      }
+      setWidth((before) => (wide > 0 ? wide : before));
     };
 
     measure();
@@ -34,5 +27,5 @@ export const useMeasured = (box: RefObject<HTMLElement | null>) => {
     };
   }, [box]);
 
-  return size;
+  return width;
 };

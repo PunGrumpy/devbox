@@ -169,7 +169,7 @@ const draw = async (hub: string, data: Data, addresses: readonly string[]) => {
 
   Object.defineProperty(HTMLElement.prototype, "clientWidth", {
     get(this: HTMLElement) {
-      return this.matches(".factory-gauge > *") ? ROOM_PX : 0;
+      return this.matches(".factory-gauge") ? ROOM_PX : 0;
     },
   });
 

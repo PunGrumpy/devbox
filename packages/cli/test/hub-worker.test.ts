@@ -2320,6 +2320,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
       tokens: NO_TOKENS,
       settings: NOTHING_SET,
       attachments: () => [],
+      listSkills: () => Effect.void,
       linesOf: () => [],
       close: () => {},
       atomically: (write) => write(),

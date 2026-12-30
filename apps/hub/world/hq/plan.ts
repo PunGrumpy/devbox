@@ -17,16 +17,17 @@ import {
   RING,
   restsFor,
   ROOM,
-  ROWS,
   STEPS,
-  SUITE,
   TABLE,
   tableIn,
   WALL,
 } from "@/world/hq/floor";
 import type { Floor, Site, Suite } from "@/world/hq/floor";
+import { BESIDE, byRoom, packed, sizeOf } from "@/world/hq/pack";
 import { waysOver } from "@/world/hq/way";
+import { add } from "@/world/town/drafts";
 import { LENS } from "@/world/town/lens";
+import { lettersOn } from "@/world/town/pen";
 import { plate } from "@/world/town/places";
 import { isRoomFor, machinesOf } from "@/world/town/plan";
 import type { Lot } from "@/world/town/plan";
@@ -36,8 +37,7 @@ const NARROW = 0.9;
 const TIERS = 4;
 const BITS = 6;
 const ON_BELT = 4;
-const ALONE = 1.4;
-const GAP = 0.25;
+const PET = { d: 1.7, w: 0.7 };
 
 /** The sign on the wall at the back. */
 export const SIGN = { high: 1.5, wide: 8.2 } as const;
@@ -50,36 +50,54 @@ export const signIn = ({ main: { w } }: Site) =>
     WALL.d / 2,
   ] satisfies Vec3;
 
-const siteFor = (count: number, back: number, columns: number) => {
+const petFor = (
+  from: number,
+  until: number,
+  isTaken: (x: number) => boolean
+) => {
+  for (let x = from; x < until; x += PET.w / 2) {
+    if (!isTaken(x)) {
+      return x;
+    }
+  }
+
+  return from;
+};
+
+const siteFor = (
+  kinds: readonly Suite["kind"][],
+  columns: number,
+  w: number
+) => {
   const wide = ROOM.w + (columns - TABLE.columns) * TABLE.step;
-  const first = LIFT.x + LIFT.w + GAP;
-
-  const w = Math.max(
-    first + back * SUITE.w + GAP + wide + ROOM.side,
-    PAD.r * 2 + STEPS.beside + STEPS.pair * 2
-  );
-
-  const across = Math.max(1, Math.floor((w - ROWS.side * 2) / SUITE.w));
-  const left = Math.max(0, count - back);
-  const rows = 1 + Math.ceil(left / across);
-  const pitch = SUITE.d + ROWS.apart;
-
-  const d =
-    ROWS.back + rows * pitch - ROWS.apart + (rows === 1 ? ALONE : ROWS.front);
-
+  const room = w - ROOM.side - wide;
+  const { d, spots, things } = packed(kinds, { room, w });
+  const count = kinds.length;
   const most = Math.floor((w - PAD.side - PAD.r - STEPS.beside) / STEPS.pair);
   const pairs = Math.max(1, Math.min(Math.max(2, count), most));
-  const high = Math.max(2, Math.ceil(count / pairs));
+  const busy = kinds.filter((kind) => kind === "open").length;
+  const high = Math.max(2, Math.ceil(busy / pairs));
+  const pad = { x: w - PAD.side, z: d + PAD.front };
+
+  const isTaken = (x: number) =>
+    spots.some((spot, at) => {
+      const { d: deep, w: across } = sizeOf(kinds[at] ?? "free");
+
+      return (
+        spot.z + deep > d - PET.d && Math.abs(spot.x - x) < across / 2 + PET.w
+      );
+    });
 
   return {
-    across,
-    first,
+    spots,
     site: {
       deep: Math.max(d + high * STEPS.d, d + PAD.front + PAD.r),
       main: { d, w },
-      pad: { x: w - PAD.side, z: d + PAD.front },
-      room: { w: wide, x: w - ROOM.side - wide },
+      pet: petFor(pairs * STEPS.pair + PET.w, pad.x, isTaken),
+      room: { w: wide, x: room },
       steps: { count: high, w: pairs * STEPS.pair },
+      pad,
+      things,
     } satisfies Site,
   };
 };
@@ -90,7 +108,8 @@ const hullOf = (site: Site) => {
   const front = main.d + steps.count * STEPS.d;
 
   return [
-    [0, 0, 0],
+    [-0.1, WALL.high + 0.2, 0],
+    [LIFT.x - 0.1, 3.2, LIFT.d + 0.1],
     [LIFT.x + 0.6, LIFT.high + 0.4, LIFT.d],
     [LIFT.x + LIFT.w - 0.6, LIFT.high + 0.4, 0.4],
     [x + SIGN.wide / 2, y + SIGN.high / 2, WALL.d],
@@ -104,8 +123,10 @@ const hullOf = (site: Site) => {
   ] satisfies readonly Vec3[];
 };
 
+const yawIn = (ratio: number) => (ratio < NARROW ? LENS.narrow : LENS.yaw);
+
 const sizeIn = ({ deep, main: { w } }: Site, ratio: number) => {
-  const yaw = ratio < NARROW ? LENS.narrow : LENS.yaw;
+  const yaw = yawIn(ratio);
   const across = w * Math.cos(yaw) + deep * Math.sin(yaw);
 
   const up =
@@ -115,54 +136,48 @@ const sizeIn = ({ deep, main: { w } }: Site, ratio: number) => {
   return Math.min(ratio / across, 1 / up);
 };
 
-const spread = (count: number, wide: number) => {
-  const from = ROWS.side + SUITE.w / 2;
-  const until = wide - ROWS.side - SUITE.w / 2;
+const WIDER = 0.6;
+const FINE = 0.02;
+const PLAIN = 0.88;
 
-  return Array.from({ length: count }, (_, at) =>
-    count === 1 ? from : from + ((until - from) * at) / (count - 1)
-  );
-};
+const laidOut = (
+  kinds: readonly Suite["kind"][],
+  columns: number,
+  ratio: number
+) => {
+  const glass =
+    LIFT.x + LIFT.w + ROOM.w + (columns - TABLE.columns) * TABLE.step;
 
-const laidOut = (count: number, columns: number, ratio: number) => {
-  let best = siteFor(count, 1, columns);
-  let most = 0;
-  let inBack = 1;
+  const least = Math.max(glass + 1, PAD.r * 2 + STEPS.beside + STEPS.pair * 2);
+  const first = sizeOf(kinds.toSorted(byRoom)[0] ?? "free");
+  const whole = Math.max(least, glass + BESIDE + first.w);
+  const most = whole + add(kinds.map((kind) => sizeOf(kind).w));
 
-  for (let back = 1; back <= Math.max(1, count); back += 1) {
-    const laid = siteFor(count, back, columns);
-    const size = sizeIn(laid.site, ratio);
+  let best = siteFor(kinds, columns, whole);
+  let size = sizeIn(best.site, ratio);
+  let w = least;
 
-    if (size > most) {
+  while (w < most && ratio / (w * Math.cos(yawIn(ratio))) > size) {
+    const laid = siteFor(kinds, columns, w);
+    const own = sizeIn(laid.site, ratio) * (w < whole ? PLAIN : 1);
+
+    if (own > size) {
       best = laid;
-      most = size;
-      inBack = back;
+      size = own;
     }
+
+    w += Math.max(WIDER, w * FINE);
   }
 
-  const { across, first, site } = best;
-  const spare = site.room.x - GAP - first - inBack * SUITE.w;
+  return best;
+};
 
-  const behind = Array.from(
-    { length: inBack },
-    (_, at) => first + (at + 0.5) * (SUITE.w + spare / inBack)
-  );
+const kindOf = (isAt: boolean, isOff: boolean) => {
+  if (isAt) {
+    return "open" as const;
+  }
 
-  const before = Array.from(
-    { length: Math.ceil((count - inBack) / across) },
-    (_, row) =>
-      spread(Math.min(across, count - inBack - row * across), site.main.w)
-  );
-
-  return {
-    site,
-    spots: [behind, ...before].flatMap((row, at) =>
-      row.map((x) => ({
-        x,
-        z: ROWS.back + at * (SUITE.d + ROWS.apart),
-      }))
-    ),
-  };
+  return isOff ? ("off" as const) : ("quiet" as const);
 };
 
 const boxAt = (
@@ -187,10 +202,13 @@ const slices = ({ max, min }: Box) =>
 
 /** Where the name of a machine is, by the middle of the back of its corner. */
 export const NAME = {
-  free: [0, 1.62, 0.6],
-  off: [0, 1.62, 0.6],
+  free: [0, 0.5, 1.96],
+  off: [0, 0.5, 1.96],
   open: [0, 1.96, 0.02],
+  quiet: [0, 0.5, 1.96],
 } as const satisfies Record<Suite["kind"], Vec3>;
+
+const LETTERS = { high: 0.46, wide: 2.3 };
 
 const nameAt = ({ kind, x, z }: Suite) => {
   const [dx, y, dz] = NAME[kind];
@@ -200,22 +218,21 @@ const nameAt = ({ kind, x, z }: Suite) => {
 
 const placeOf = (suite: Suite) => {
   const [x, y, z] = nameAt(suite);
-  const front = suite.z + SUITE.d;
+  const { d, w } = sizeOf(suite.kind);
+  const front = suite.z + d;
 
   return {
     anchors: [
       { at: [x, y + 0.33, z] },
       { at: [x - 0.95, y + 0.33, z] },
       { at: [x + 0.95, y + 0.33, z] },
-      { at: [x, 0, suite.z + RING.z - 0.2], isFoot: true },
-      { at: [x + 1.6, 0, front - 0.2], isFoot: true },
+      { at: [x, 0, suite.z + Math.min(d, RING.z) - 0.2], isFoot: true },
+      { at: [x + w * 0.3, 0, front - 0.2], isFoot: true },
       { at: [x + 0.2, 0, front], isFoot: true },
     ],
-    box: boxAt(
-      { d: SUITE.d, w: SUITE.w, x: suite.x, z: suite.z + SUITE.d / 2 },
-      1.8
-    ),
+    box: boxAt({ d, w, x: suite.x, z: suite.z + d / 2 }, 1.8),
     id: `machine:${suite.name}`,
+    sign: { at: [x, y, z], high: lettersOn(suite.name, LETTERS), wide: 2.6 },
   } satisfies Place;
 };
 
@@ -332,10 +349,10 @@ const onTable = ([x, y, z]: Vec3, columns: number, count: number) => {
 
 const lotOf = (
   { at, room, standing }: ReturnType<typeof machinesOf>[number],
-  { x, z }: Suite
+  { kind, x, z }: Suite
 ) =>
   ({
-    ...SUITE,
+    ...sizeOf(kind),
     at,
     room,
     standing,
@@ -343,7 +360,7 @@ const lotOf = (
     benches: [],
     counter: 0,
     mat: null,
-    x: x - SUITE.w / 2,
+    x: x - sizeOf(kind).w / 2,
   }) satisfies Lot;
 
 const seatsAt = (site: Site, { x, z }: Suite, at: number) => {
@@ -359,6 +376,7 @@ const seatsAt = (site: Site, { x, z }: Suite, at: number) => {
 
 const freshFor = (scene: Scene, ratio: number) => {
   const machines = machinesOf(scene);
+  const isAt = new Set(scene.folks.map(({ machine }) => machine));
 
   const lying = (stop: string) =>
     scene.parcels.filter(({ at }) => at === stop).length;
@@ -368,26 +386,28 @@ const freshFor = (scene: Scene, ratio: number) => {
     Math.ceil(lying("pull-request") / (TIERS * 2))
   );
 
-  const { site, spots } = laidOut(machines.length, columns, ratio);
-
-  const suites =
+  const wanted =
     machines.length === 0
-      ? spots.map((spot) => ({ ...spot, kind: "free", name: "" }) as const)
-      : spots.flatMap((spot, at) => {
-          const own = machines[at];
+      ? [{ kind: "free", name: "" } as const]
+      : machines.map(({ room: { name }, standing }) => ({
+          name,
+          kind: kindOf(isAt.has(name), standing === "off"),
+        }));
 
-          return own === undefined
-            ? []
-            : [
-                {
-                  ...spot,
-                  kind: own.standing === "off" ? "off" : "open",
-                  name: own.room.name,
-                } as const,
-              ];
-        });
+  const { site, spots } = laidOut(
+    wanted.map(({ kind }) => kind),
+    columns,
+    ratio
+  );
+
+  const suites = spots.flatMap((spot, at) => {
+    const own = wanted[at];
+
+    return own === undefined ? [] : [{ ...own, ...spot }];
+  });
 
   const named = suites.filter(({ name }) => name !== "");
+  const busy = suites.filter(({ kind }) => kind === "open");
   const { main, pad, room } = site;
   const table = tableIn(site);
   const bring = { x: room.x + 0.35, y: 0, yaw: PI / 2, z: table[2] + 0.1 };
@@ -431,11 +451,7 @@ const freshFor = (scene: Scene, ratio: number) => {
     rows: 1,
     scale: { d: ROOM.d, w: room.w, x: room.x + room.w / 2, z: table[2] },
     seats: new Map(
-      named.flatMap((suite, at) =>
-        suite.kind === "off"
-          ? []
-          : [[suite.name, seatsAt(site, suite, at)] as const]
-      )
+      busy.map((suite, at) => [suite.name, seatsAt(site, suite, at)])
     ),
     shelves: { columns, d: 1, high: 2, w: 3.2, x: table[0], z: table[2] },
     sights: sightsOf(site),

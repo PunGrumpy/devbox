@@ -29,6 +29,18 @@ const Sent = Schema.Struct({
   list: Schema.optionalKey(Schema.String),
 });
 
+const TOLD = {
+  act: "link",
+  skills: 1,
+  accounts: [{ at: 0, count: 1 }],
+  left: {},
+};
+
+const LINKED = {
+  ...listNamed([PRIVATE, "boil-tea"]),
+  readAt: "2026-11-30T12:00:20.000Z",
+};
+
 const Read = Schema.Struct({
   machine: Schema.String,
   state: Schema.String,
@@ -37,6 +49,7 @@ const Read = Schema.Struct({
 
 const m = makeMachine();
 let base = "";
+let list: SkillsList = LIST;
 let hub: ReturnType<typeof start> | undefined;
 let owner = {};
 
@@ -67,9 +80,17 @@ beforeAll(async () => {
 
     const { do: asked, ...fields } = readJson(Sent, body);
 
-    return asked === "skills"
-      ? answersWith(() => LIST)(fields)
-      : { status: 200, body: '{"left":true}' };
+    if (asked === "skills") {
+      return answersWith(() => list)(fields);
+    }
+
+    if (asked === "link") {
+      list = LINKED;
+
+      return { status: 200, body: JSON.stringify(TOLD) };
+    }
+
+    return { status: 200, body: '{"left":true}' };
   };
 
   const port = await Effect.runPromise(freePort);
@@ -97,8 +118,14 @@ afterAll(async () => {
 
 const kept = () => readFileSync(databaseFile(m.home), "utf-8");
 
-const get = async (at: string, method = "GET") => {
-  const answered = await fetch(`${base}${at}`, { method, headers: owner });
+const sending = (body?: string) => (body === undefined ? null : { body });
+
+const get = async (at: string, method = "GET", body?: string) => {
+  const answered = await fetch(`${base}${at}`, {
+    method,
+    headers: owner,
+    ...sending(body),
+  });
 
   return await answered.text();
 };
@@ -131,6 +158,24 @@ test("devbox hub asks a spoke for its skills, keeps them in a file only its owne
     expect(text).not.toContain(PRIVATE);
     expect(text).not.toContain(PRIVATE_USE);
   }
+});
+
+test("devbox hub asks for the list at once after a press that linked skills", async () => {
+  const name = await machineHere();
+
+  await get(
+    `/api/machines/${name}/link`,
+    "POST",
+    JSON.stringify({
+      act: "link",
+      list: LIST.rev,
+      skills: "all",
+      accounts: "all",
+    })
+  );
+
+  const read = readJson(Read, await get(`/api/machines/${name}/skills`));
+  expect(read).toMatchObject({ list: LINKED, state: "current" });
 });
 
 test("devbox hub drops the list of a machine that leaves it", async () => {

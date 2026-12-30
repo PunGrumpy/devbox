@@ -48,7 +48,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(52);
+    expect(RECORDED).toHaveLength(53);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -119,6 +119,8 @@ describe("what a change says it was", () => {
     ],
     ["sign-in", { account: "claudeAgent_2" }, "Sign in to claudeAgent_2"],
     ["clean", { run: "20261229T100000000Z-new000" }, "Clear space"],
+    ["link", { act: "link" }, "Link skills for more accounts"],
+    ["link", { act: "unlink" }, "Take back linked skills"],
     ["add-dotfiles", { dotfiles: "Everyday" }, "Make dotfiles Everyday"],
     ["add-dotfiles", {}, "Make dotfiles with no name"],
     [
@@ -263,6 +265,27 @@ describe("a clear in the record", () => {
     expect(
       cleared({ back: "2000000000", stayed: "x", went: "swift:1,npm:-1,go" })
     ).toBe("2 GB came back from swift.");
+  });
+});
+
+const linked = (about: Change["about"]) =>
+  changeDetail(change(1, { about, action: "link" }));
+
+describe("a press that linked skills in the record", () => {
+  test("says how many for how many accounts, and names none", () => {
+    expect(linked({ accounts: "2", act: "link", skills: "61" })).toBe(
+      "Linked 61 skills for 2 accounts."
+    );
+    expect(linked({ accounts: "1", act: "unlink", skills: "1" })).toBe(
+      "Took back 1 skill from 1 account."
+    );
+    expect(linked({ accounts: "0", act: "link", skills: "0" })).toBe(
+      "Nothing changed."
+    );
+  });
+
+  test("has no more to say when the machine did not do it", () => {
+    expect(linked({ act: "link" })).toBeNull();
   });
 });
 

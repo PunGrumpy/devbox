@@ -1460,6 +1460,7 @@ const skillsAdd = (
 
     if (rest.includes("claude-code")) {
       const dir = path.join(claudeSkills(m, env), skill);
+      rmSync(dir, { force: true, recursive: true });
       mkdirSync(dir, { recursive: true });
       writeFileSync(path.join(dir, "SKILL.md"), `# ${skill}\n`);
     }

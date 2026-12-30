@@ -18,8 +18,12 @@ import type {
   Stage,
 } from "@/world/engine/types";
 
-/** How a world is lit and how much it moves. A person who wants less motion has it `isStill`. */
+/**
+ * How a world is lit and how much it moves. A person who wants less motion has it `isStill`, and so has
+ * one who paused it, but for them the camera still `glides` to what they press.
+ */
 export interface Lit {
+  readonly glides?: boolean;
   readonly isNight: boolean;
   readonly isStill: boolean;
   readonly pace: FactoryLook["pace"];
@@ -34,6 +38,7 @@ const FADES = 0.7;
 const OTHER = 0.35;
 const ARRIVED = 0.03;
 const MARGIN = { bottom: 18, left: 12, right: 22, top: 20 };
+const ROOMY = 700;
 const AROUND = { back: 1.5, front: 1.8, side: 2.3, tall: 3 };
 
 type Changing = { -readonly [Part in keyof Now]: Now[Part] };
@@ -76,19 +81,34 @@ export const createRun = <Own extends Layout>(
   };
 
   let { lit } = first;
+  let isCut = false;
   let isDragged = false;
   let isNamed = false;
   let laid: { layout: Own; ratio: number; scene: Scene } | null = null;
   let marked: ReadonlySet<string> = new Set();
   let night = Number(lit.isNight);
+  let outlined: string | null = null;
   let over: Target | null = null;
   let pointer: { readonly x: number; readonly y: number } | null = null;
   let stage: Stage<Own> | null = null;
   let target: Target | null = null;
 
+  const marginOf = () => {
+    const { bottom, left, right, top } = MARGIN;
+    const { high, wide } = sight.size();
+    const more = Math.min(wide, high) < ROOMY ? 1 : 2;
+
+    return {
+      bottom: bottom * more,
+      left: left * more,
+      right: right * more,
+      top: top * more,
+    };
+  };
+
   const ratioOf = () => {
     const { high, wide } = sight.size();
-    const { bottom, left, right, top } = MARGIN;
+    const { bottom, left, right, top } = marginOf();
 
     return Math.max(1, wide - left - right) / Math.max(1, high - top - bottom);
   };
@@ -119,10 +139,17 @@ export const createRun = <Own extends Layout>(
     names.show(false);
   };
 
+  const cutsAll = () => lit.isStill && lit.glides !== true;
+
+  const cut = () => {
+    eye.cut();
+    isCut = true;
+  };
+
   const aim = () => {
     eye.look(target === null ? null : boxOf(target));
 
-    if (lit.isStill) {
+    if (cutsAll()) {
       eye.cut();
     }
   };
@@ -182,12 +209,17 @@ export const createRun = <Own extends Layout>(
     }
   };
 
-  const name = ({ layout: { places, signs } }: { readonly layout: Own }) => {
+  const name = ({
+    layout: { hull, places, signs },
+  }: {
+    readonly layout: Own;
+  }) => {
     names.solve(
       {
         actors: cast.actors(),
         body: skin.body,
         homeOf: cast.homeOf,
+        hull,
         places,
         signs,
         target,
@@ -199,10 +231,10 @@ export const createRun = <Own extends Layout>(
   };
 
   return {
+    cut,
     root,
     show,
     camera: eye.camera,
-    cut: eye.cut,
     drag: (dx: number, dy: number) => {
       isDragged = true;
       eye.hold(true);
@@ -230,13 +262,15 @@ export const createRun = <Own extends Layout>(
 
       names.move(
         {
+          outlined,
           actors: now.actors,
           body: skin.body,
           places: laid.layout.places,
         },
         eye.camera,
-        lit.isStill ? 1 : dt
+        lit.isStill || isCut ? 1 : dt
       );
+      isCut = false;
     },
     dress: (choices: Choices) => {
       stage?.dress(choices);
@@ -261,7 +295,9 @@ export const createRun = <Own extends Layout>(
           show(laid.scene, "cut");
         }
 
-        eye.cut();
+        if (cutsAll()) {
+          eye.cut();
+        }
       }
     },
     look: (next: Target | null) => {
@@ -281,6 +317,9 @@ export const createRun = <Own extends Layout>(
       root.add(stage.root);
       show(scene, "cut");
     },
+    outline: (id: string | null) => {
+      outlined = id;
+    },
     over: (at: { readonly x: number; readonly y: number } | null) => {
       pointer = at;
     },
@@ -290,7 +329,7 @@ export const createRun = <Own extends Layout>(
     },
     resize: (wide: number, high: number) => {
       sight.resize(wide, high);
-      eye.resize(wide, high, MARGIN);
+      eye.resize(wide, high, marginOf());
       isNamed = false;
 
       if (laid !== null) {

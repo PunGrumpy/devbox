@@ -1,6 +1,7 @@
 import { smooth } from "@/world/engine/motion";
-import { LIFT, PAD, ROOM, STEPS, SUITE, treeIn, WALL } from "@/world/hq/floor";
+import { LIFT, PAD, ROOM, STEPS, SUITE, WALL } from "@/world/hq/floor";
 import type { Floor, Site, Suite } from "@/world/hq/floor";
+import { THINGS } from "@/world/hq/things";
 import { pathsOver } from "@/world/town/paths";
 import type { Patch } from "@/world/town/plan";
 
@@ -29,8 +30,7 @@ const deskOf = ({ kind, x, z }: Suite) => ({
 });
 
 const thingsOf = ({ site, suites }: Pick<Floor, "site" | "suites">) => {
-  const { main, pad, room } = site;
-  const [treeX, treeZ] = treeIn(site);
+  const { main, pad, room, things } = site;
 
   return [
     { d: WALL.d * 2, w: main.w * 2, x: 0, z: 0 },
@@ -48,7 +48,7 @@ const thingsOf = ({ site, suites }: Pick<Floor, "site" | "suites">) => {
       z: ROOM.z + ROOM.d / 2,
     },
     ...suites.map(deskOf),
-    { d: 1.4, w: 1.4, x: treeX, z: treeZ },
+    ...things.map(({ id, x, z }) => ({ x, z, ...THINGS[id] })),
     { d: 2.2, w: 2, x: pad.x + 0.1, z: pad.z + 0.3 },
   ] satisfies readonly Patch[];
 };

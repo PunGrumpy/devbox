@@ -1,5 +1,6 @@
-import type { Anchor, Box, Sight, Vec3 } from "@/world/engine/types";
+import type { Anchor, Box, Sight, Sign, Vec3 } from "@/world/engine/types";
 import { LENS } from "@/world/town/lens";
+import { lettersOn } from "@/world/town/pen";
 import { placesWith, plate } from "@/world/town/places";
 import type { Ground, Lot, Patch, Site } from "@/world/town/plan";
 
@@ -68,6 +69,18 @@ const lotSign = ({ counter, d, standing, w, x, z }: Lot) => {
         wide: Math.min(w, SIGN.wide),
       })
     : plate([middle, 1.7, z + d / 2 - 0.7], { high: 0.6, wide: 1.8 });
+};
+
+const LETTERS = { high: 0.54, wide: 3.2 };
+
+const nameOf = (lot: Lot) => {
+  const { max, min } = lotSign(lot);
+
+  return {
+    at: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]],
+    high: lettersOn(lot.room.name, LETTERS),
+    wide: max[0] - min[0],
+  } satisfies Sign;
 };
 
 const signsOf = ({ bay, board, lots, shelves, slips, w }: Ground) => {
@@ -161,6 +174,7 @@ export const SITE: Site = {
         { at: [shelves.x, 0, front], isFoot: true },
       ];
     },
+    sign: nameOf,
     tall: {
       board: 2,
       merged: 2,

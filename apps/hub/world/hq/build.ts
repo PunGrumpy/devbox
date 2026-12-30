@@ -11,6 +11,7 @@ import { buildPet } from "@/world/hq/pets";
 import type { PetId } from "@/world/hq/pets";
 import { reviewPiece } from "@/world/hq/review";
 import { suitePiece } from "@/world/hq/suite";
+import { thingPiece } from "@/world/hq/things";
 import { towerPieces } from "@/world/hq/tower";
 import type { Piece } from "@/world/town/kit";
 
@@ -40,6 +41,7 @@ export const piecesOf = (
     reviewPiece(floor),
     padPiece(floor),
     boardPiece(floor),
+    ...floor.site.things.map(thingPiece),
     ...floor.suites.map((suite) =>
       suitePiece(suite, SUITES[colours.get(suite.name) ?? "marigold"])
     ),

@@ -1,4 +1,4 @@
-import type { Anchor, Box, Place, Vec3 } from "@/world/engine/types";
+import type { Anchor, Box, Place, Sign, Vec3 } from "@/world/engine/types";
 import type { Ground, Lot, Patch } from "@/world/town/plan";
 
 const round = ({ d, w, x, z }: Patch, high: number) =>
@@ -25,6 +25,7 @@ export interface Named {
   readonly lot: Anchors<Lot>;
   readonly merged: Anchors<Ground>;
   readonly requests: Anchors<Ground>;
+  readonly sign: (lot: Lot) => Sign;
   readonly tall: {
     readonly board: number;
     readonly merged: number;
@@ -37,7 +38,7 @@ export interface Named {
 
 /** What a person can point at in a town: each machine, and each station it has. */
 export const placesWith =
-  ({ board: overBoard, lot: overLot, merged, requests, tall }: Named) =>
+  ({ board: overBoard, lot: overLot, merged, requests, sign, tall }: Named) =>
   (town: Ground) => {
     const { bay, board, lots, scale, shelves, slips } = town;
 
@@ -62,6 +63,7 @@ export const placesWith =
               min: [lot.x, 0, lot.z - 0.2],
             },
             id: `machine:${lot.room.name}`,
+            sign: sign(lot),
           }) satisfies Place
       ),
       ...(board === null
