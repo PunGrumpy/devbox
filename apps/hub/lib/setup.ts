@@ -27,7 +27,7 @@ export const saysSkills = ({ chosen }: Machine) =>
 
 /**
  * What the machine chose, as ticks, or null when its spoke does not say. Skills it does not say are
- * no ticks, and Setup offers none for it.
+ * no ticks, and Add offers none for it.
  */
 export const chosenSpec = ({ chosen }: Machine) =>
   chosen === null
@@ -43,7 +43,7 @@ export const reportOf = (machine: Machine) =>
   ({ chosen: chosenSpec(machine), runs: machine.runs }) satisfies Report;
 
 /**
- * What Apply sends for `ticks`. A machine that does not say its skills gets none named, so it keeps
+ * What a change sends for `ticks`. A machine that does not say its skills gets none named, so it keeps
  * the ones it saved, and a devbox that old ignores them anyway.
  */
 export const applyRequestOf = (machine: Machine, ticks: Spec) =>
@@ -53,9 +53,9 @@ export const applyRequestOf = (machine: Machine, ticks: Spec) =>
 
 export interface SetupState {
   readonly request: Request;
-  /** The ticks on the page, or null while they follow what the machine reports. */
+  /** What the page asks the machine to have, or null while they follow what the machine reports. */
   readonly edited: Spec | null;
-  /** The hub's answer to the last Apply. */
+  /** The hub's answer to the last change. */
   readonly message: { readonly ok: boolean; readonly text: string } | null;
   /** What the machine reported last, so a new report is noticed once. */
   readonly seen: Report;
@@ -112,7 +112,7 @@ export const shownTicks = (machine: Machine, ticks: Spec) => {
 export const isLockedTick = (machine: Machine, { id }: Tick) =>
   id === "t3" && isT3Locked(machine);
 
-/** The ticks the page shows: the user's own, or what the machine has. */
+/** What the page asks the machine to have, or what it chose. */
 export const ticksOf = (state: SetupState, chosen: Spec | null) =>
   state.edited ?? chosen;
 
@@ -321,14 +321,15 @@ export const setupStatus = (
 
 /**
  * What the machine chose and does not have, or null while that is unknown or the machine is known
- * to be working on it: from the click on Apply until its run ends, and while its newest run goes.
+ * to be working on it: from the press that sends a change until its run ends, and while its newest
+ * run goes.
  */
 export const shownDrift = (machine: Machine, { request }: SetupState) =>
   isWorking({ request }) || isSettingUp(machine) ? null : driftOf(machine);
 
 /**
- * What the Users tab marks, so another tab shows it too: a change on its way from the click on
- * Apply until its run ends, or the last one failed, whether the hub refused it or the run did.
+ * What the Users tab marks, so another tab shows it too: a change on its way, from the press that
+ * sends it until its run ends, or the last one failed, whether the hub refused it or the run did.
  */
 export const applyMark = ({ message, request }: SetupState) => {
   if (isWorking({ request })) {
@@ -345,7 +346,7 @@ const lacksSomething = (machine: Machine, state: SetupState) => {
 };
 
 /**
- * Whether Apply can send: the machine trusts this hub, reports what it has, and the ticks ask
+ * Whether a change can go: the machine trusts this hub, reports what it has, and the ticks ask
  * for something it neither has nor is setting itself up with. After a failed run, or when the
  * machine lacks something it chose, the same ticks can go again.
  */

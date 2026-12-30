@@ -1,6 +1,5 @@
 "use client";
 
-import { useAsyncOptions } from "@ui-sdk/react/async-options";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { DotDialog } from "@/components/dotfiles-dialog";
@@ -10,6 +9,7 @@ import { Logo } from "@/components/logo";
 import { Clipped } from "@/components/popover";
 import { useOneStop } from "@/components/setup-things";
 import { Ticked } from "@/components/setup-tick";
+import { useSkillSearch } from "@/components/skill-search";
 import { OwnerPicture } from "@/components/skills";
 import { countText, listed } from "@/lib/count";
 import { thingsHere, thingsToAdd, tickName } from "@/lib/has";
@@ -22,10 +22,7 @@ import {
   NOT_ANSWERING,
   noMatchWords,
   SEARCH_CHARS,
-  SEARCH_PAUSE_MS,
-  SearchFailedError,
   SEARCHING,
-  searchSkills,
   typedRef,
 } from "@/lib/skill-search";
 import {
@@ -38,7 +35,6 @@ import {
   skillOf,
 } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
-import { markSignedOut } from "@/lib/store";
 
 const LOGO = 16;
 
@@ -76,21 +72,8 @@ const holds = (query: string) => {
     words.some((each) => each.toLowerCase().includes(wanted));
 };
 
-const useSkillSearch = () => {
-  const search = useAsyncOptions(
-    async (text, { signal }) => {
-      try {
-        return await searchSkills(text, signal);
-      } catch (error) {
-        if (error instanceof SearchFailedError && error.signedOut) {
-          markSignedOut();
-        }
-
-        throw error;
-      }
-    },
-    { debounce: SEARCH_PAUSE_MS, minLength: SEARCH_CHARS.min }
-  );
+const useAnswers = () => {
+  const search = useSkillSearch();
 
   return {
     setQuery: search.setQuery,
@@ -118,7 +101,7 @@ interface OfferedProps {
 
 const useOffered = ({ fleet, machine, state }: OfferedProps) => {
   const [query, setQuery] = useState("");
-  const { answerTo, setQuery: ask } = useSkillSearch();
+  const { answerTo, setQuery: ask } = useAnswers();
   const hasSkills = saysSkills(machine);
   const isTyped = query.trim() !== "";
   const matches = holds(query);

@@ -31,6 +31,23 @@ import { covers, refWords, repoOf, skillOf, skillRefOf } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 import { markSignedOut } from "@/lib/store";
 
+/** The search of skills.sh through the hub, once a person stops typing. */
+export const useSkillSearch = () =>
+  useAsyncOptions(
+    async (query, { signal }) => {
+      try {
+        return await searchSkills(query, signal);
+      } catch (error) {
+        if (error instanceof SearchFailedError && error.signedOut) {
+          markSignedOut();
+        }
+
+        throw error;
+      }
+    },
+    { debounce: SEARCH_PAUSE_MS, minLength: SEARCH_CHARS.min }
+  );
+
 const TYPED = "typed:";
 
 const ROW = `${POPUP_ITEM} grid-cols-[minmax(0,1fr)_auto_0.875rem]`;
@@ -64,8 +81,6 @@ const Result = ({ found, ticked }: ResultProps) => (
 );
 
 interface SkillSearchProps {
-  /** Whether the row's end says how many refs are chosen. */
-  counted: boolean;
   on: readonly SkillRef[];
   /** Runs with a ref picked that `on` does not cover yet. */
   onAdd: (ref: SkillRef) => void;
@@ -74,29 +89,16 @@ interface SkillSearchProps {
 /**
  * The row that finds skills on skills.sh through the hub, or takes a ref typed in full, which it
  * offers first and adds even while skills.sh is not answering. Picking a result adds its ref,
- * empties the field and keeps focus in it. The row's end says how many refs are chosen when it
- * is `counted`, or what was just added until the next keystroke.
+ * empties the field and keeps focus in it. The row's end says how many refs are chosen, or what
+ * was just added until the next keystroke.
  */
-export const SkillSearch = ({ counted, on, onAdd }: SkillSearchProps) => {
+export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState("");
   const [row, setRow] = useState<HTMLElement | null>(null);
 
-  const search = useAsyncOptions(
-    async (query, { signal }) => {
-      try {
-        return await searchSkills(query, signal);
-      } catch (error) {
-        if (error instanceof SearchFailedError && error.signedOut) {
-          markSignedOut();
-        }
-
-        throw error;
-      }
-    },
-    { debounce: SEARCH_PAUSE_MS, minLength: SEARCH_CHARS.min }
-  );
+  const search = useSkillSearch();
 
   const typed = typedRef(text);
   const searched = text.trim().length >= SEARCH_CHARS.min;
@@ -184,7 +186,7 @@ export const SkillSearch = ({ counted, on, onAdd }: SkillSearchProps) => {
         >
           {said}
         </p>
-        {counted && said === "" && on.length > 0 ? (
+        {said === "" && on.length > 0 ? (
           <span className="text-xs whitespace-nowrap tabular-nums">
             {on.length} chosen
           </span>

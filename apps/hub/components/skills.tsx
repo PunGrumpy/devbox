@@ -137,62 +137,37 @@ const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
 };
 
 interface SkillsProps {
-  /** Whether the field that finds skills says how many are chosen. */
-  counted?: boolean;
   /** The refs the fleet's machines report, which the section offers. */
   fleet: readonly SkillRef[];
-  /** Whether a framed panel already names the section, so its legend is heard and not shown. */
-  framed?: boolean;
   on: readonly SkillRef[];
   onToggle: (ref: SkillRef) => void;
-  readOnly?: boolean;
-  /** The refs the form started with, whose rows come first and stay while they are unticked. */
-  started: readonly SkillRef[];
 }
 
 /**
- * The Skills section of Setup and of New machine: one panel with a field that finds skills, then
- * a row per repo, from the refs the form started with, the refs the fleet reports and the refs
- * found in the field. A found ref keeps its row while it is unticked, until the page reloads. Each
- * row has the owner's GitHub picture, in colour only while one of the repo's skills is ticked, how
- * many of the repo's skills are ticked when it has several, and a toggle per ref.
+ * The Skills section of New machine: one panel with a field that finds skills, then a row per repo,
+ * from the refs the fleet reports and the refs found in the field. A found ref keeps its row while
+ * it is unticked, until the page reloads. Each row has the owner's GitHub picture, in colour only
+ * while one of the repo's skills is ticked, how many of the repo's skills are ticked when it has
+ * several, and a toggle per ref.
  */
-export const Skills = ({
-  counted = true,
-  fleet,
-  framed = false,
-  on,
-  onToggle,
-  readOnly = false,
-  started,
-}: SkillsProps) => {
+export const Skills = ({ fleet, on, onToggle }: SkillsProps) => {
   const [found, setFound] = useState<readonly SkillRef[]>([]);
-
-  const groups = readOnly
-    ? skillGroups(on, [], [])
-    : skillGroups(started, fleet, [...found, ...on]);
+  const groups = skillGroups(fleet, [...found, ...on]);
 
   return (
-    <fieldset className="@container" disabled={readOnly}>
-      <legend className={framed ? "sr-only" : "text-muted mb-2 text-sm"}>
-        Skills
-      </legend>
+    <fieldset className="@container">
+      <legend className="text-muted mb-2 text-sm">Skills</legend>
       <div className={`${PANEL} divide-line divide-y`}>
-        {readOnly ? null : (
-          <SkillSearch
-            counted={counted}
-            on={on}
-            onAdd={(ref) => {
-              setFound((was) => [...was, ref]);
-              onToggle(ref);
-            }}
-          />
-        )}
+        <SkillSearch
+          on={on}
+          onAdd={(ref) => {
+            setFound((was) => [...was, ref]);
+            onToggle(ref);
+          }}
+        />
         {groups.length === 0 ? (
           <p className="text-muted px-4 py-3 text-sm">
-            {readOnly
-              ? "No skill is chosen here."
-              : "No machine has chosen a skill yet. Find one above."}
+            No machine has chosen a skill yet. Find one above.
           </p>
         ) : (
           <ul className="divide-line divide-y">

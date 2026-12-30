@@ -102,18 +102,17 @@ export interface SkillGroup {
 }
 
 /**
- * One group per repo for the Skills section, from the refs the form started with, then those the
- * fleet's machines report, then those found in this visit. Each ref once, each repo where it first
- * appears, and within a repo the refs in the order they first appear after its whole-repo ref.
+ * One group per repo for the Skills section, from the refs the fleet's machines report, then those
+ * found in this visit. Each ref once, each repo where it first appears, and within a repo the refs
+ * in the order they first appear after its whole-repo ref.
  */
 export const skillGroups = (
-  started: readonly SkillRef[],
   fleet: readonly SkillRef[],
   found: readonly SkillRef[]
 ) => {
   const groups: { repo: string; owner: string; refs: SkillRef[] }[] = [];
 
-  for (const ref of uniqueRefs([...started, ...fleet, ...found])) {
+  for (const ref of uniqueRefs([...fleet, ...found])) {
     const group = groups.find(
       ({ repo }) => repo.toLowerCase() === repoKey(ref)
     );

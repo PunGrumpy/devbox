@@ -120,10 +120,10 @@ describe("a list of refs", () => {
 });
 
 describe("the Skills section's rows", () => {
-  test("go by repo, each repo where it first appears: the form's refs, then the fleet's, then those found", () => {
+  test("go by repo, each repo where it first appears: the fleet's refs, then those found", () => {
     const groups = skillGroups(
-      refsOf(["vercel/turborepo@turborepo"]),
       [
+        refOf("vercel/turborepo@turborepo"),
         refOf("acme/skills@one"),
         refOf("Vercel/Turborepo@turborepo"),
         refOf("vercel/turborepo"),
@@ -148,6 +148,6 @@ describe("the Skills section's rows", () => {
   });
 
   test("are none with no ref anywhere", () => {
-    expect(skillGroups([], [], [])).toEqual([]);
+    expect(skillGroups([], [])).toEqual([]);
   });
 });
