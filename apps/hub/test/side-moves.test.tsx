@@ -227,6 +227,22 @@ describe("a folded sidebar that a mouse asks for", () => {
     expect(standing()).toEqual(["folded", null]);
   });
 
+  test("goes at once when the keyboard goes on in the page under it", async () => {
+    await show("#/");
+    await pressKey("[");
+    await pointer(edge(), "pointermove");
+    await wait(REST_MS);
+    await focusOn(find(".side-list:not([inert]) a"));
+
+    expect(standing()).toEqual(["folded", "open"]);
+
+    await focusOn(find("#content a"));
+
+    expect(standing()).toEqual(["folded", null]);
+    expect(isStill()).toBe(true);
+    expect(document.activeElement).toBe(find("#content a"));
+  });
+
   test("does not come for a mouse that only passes, or for a finger", async () => {
     await show("#/");
     await pressKey("[");
