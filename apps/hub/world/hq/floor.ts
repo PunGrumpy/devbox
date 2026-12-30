@@ -43,7 +43,7 @@ export const PAD = { front: 1.9, r: 2.5, side: 2.45 } as const;
 
 /** What people have at work anyhow, along the wall, by its middle. */
 export interface Thing {
-  readonly id: "coffee" | "copies" | "tree";
+  readonly id: "coffee" | "copies";
   readonly x: number;
   readonly z: number;
 }
@@ -117,12 +117,14 @@ export interface Floor extends Town {
 export const petIn = ({ main, pet }: Site) =>
   [pet, main.d - 0.75] satisfies Vec2;
 
-/** Where the two of a machine rest, by which pair they are. */
+/** Where the two of a machine rest, by which pair they are: every second place of a step is filled first. */
 export const restsFor = ({ main, steps }: Site, pair: number) => {
   const across = Math.max(1, Math.round(steps.w / STEPS.pair));
   const row = Math.floor(pair / across);
   const wide = steps.w / across;
-  const x = ((pair % across) + 0.5) * wide;
+  const half = Math.ceil(across / 2);
+  const place = pair % across;
+  const x = ((place < half ? place * 2 : (place - half) * 2 + 1) + 0.5) * wide;
 
   return Array.from({ length: PLACES.rest }, (_, index) => {
     const side = index * 2 - 1;

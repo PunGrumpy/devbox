@@ -12,27 +12,7 @@ const WATER = both(0x8c_cc_e4, 0x74_bc_dc);
 export const THINGS = {
   coffee: { d: 0.9, w: 2.3 },
   copies: { d: 0.9, w: 2.3 },
-  tree: { d: 1.4, w: 1.4 },
 } as const satisfies Record<Thing["id"], { d: number; w: number }>;
-
-const tree = ({ blot, m }: HouseKit) => {
-  blot([0, 0], [1.9, 1.9], 0.5);
-  m.cyl(0.52, 0.62, HOUSE.pot, { at: [0, 0.31, 0], end: 0.62, sides: 12 });
-  m.cyl(0.68, 0.12, HOUSE.cream, {
-    at: [0, 0.64, 0],
-    sides: 12,
-    top: HOUSE.bark,
-  });
-  m.cyl(0.12, 0.9, HOUSE.bark, { at: [0, 1.05, 0], end: 0.09, sides: 7 });
-
-  for (const [x, y, z, size, ink] of [
-    [0, 1.95, 0, 0.72, HOUSE.leaf],
-    [-0.42, 1.6, 0.22, 0.46, HOUSE.leafDark],
-    [0.4, 1.68, 0.2, 0.44, HOUSE.leafDark],
-  ] as const) {
-    m.ball(size, ink, { at: [x, y, z], isFlat: true, rings: 5, sides: 9 });
-  }
-};
 
 const counter = (kit: HouseKit) => {
   const { blot, capped, m } = kit;
@@ -131,7 +111,7 @@ const copies = (kit: HouseKit) => {
   });
 };
 
-const BUILD = { coffee, copies, tree } as const;
+const BUILD = { coffee, copies } as const;
 
 /** What people have at work anyhow, each a group of its own along the wall. */
 export const thingPiece = ({ id, x, z }: Thing) => {

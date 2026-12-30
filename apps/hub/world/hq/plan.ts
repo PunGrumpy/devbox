@@ -74,7 +74,8 @@ const siteFor = (
   const count = kinds.length;
   const most = Math.floor((w - PAD.side - PAD.r - STEPS.beside) / STEPS.pair);
   const pairs = Math.max(1, Math.min(Math.max(2, count), most));
-  const high = Math.max(2, Math.ceil(count / pairs));
+  const busy = kinds.filter((kind) => kind === "open").length;
+  const high = Math.max(2, Math.ceil(busy / pairs));
   const pad = { x: w - PAD.side, z: d + PAD.front };
 
   const isTaken = (x: number) =>
@@ -405,6 +406,7 @@ const freshFor = (scene: Scene, ratio: number) => {
   });
 
   const named = suites.filter(({ name }) => name !== "");
+  const busy = suites.filter(({ kind }) => kind === "open");
   const { main, pad, room } = site;
   const table = tableIn(site);
   const bring = { x: room.x + 0.35, y: 0, yaw: PI / 2, z: table[2] + 0.1 };
@@ -448,11 +450,7 @@ const freshFor = (scene: Scene, ratio: number) => {
     rows: 1,
     scale: { d: ROOM.d, w: room.w, x: room.x + room.w / 2, z: table[2] },
     seats: new Map(
-      named.flatMap((suite, at) =>
-        suite.kind === "open"
-          ? [[suite.name, seatsAt(site, suite, at)] as const]
-          : []
-      )
+      busy.map((suite, at) => [suite.name, seatsAt(site, suite, at)])
     ),
     shelves: { columns, d: 1, high: 2, w: 3.2, x: table[0], z: table[2] },
     sights: sightsOf(site),
