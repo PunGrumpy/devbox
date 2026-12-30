@@ -143,7 +143,7 @@ describe("the blocks of a page", () => {
       const place = await early(at);
 
       expect(place.dataset.of).toBe(sketchOf(at));
-      expect(asked).toEqual([`/bones/${sketchOf(at)}.html`]);
+      expect(asked).toEqual([`/bones/${sketchOf(at)}.txt`]);
     }
   );
 

@@ -14,7 +14,10 @@ const RULES = [
   ["^$", "overview"],
 ] as const;
 
-/** The file in `public/bones` that has the blocks of the page at `path`, an address without its `#/`. */
+/**
+ * The file in `public/bones` that has the blocks of the page at `path`, an address without its `#/`.
+ * It ends in `.txt`, since Cloudflare sends a request for one in `.html` to another address first.
+ */
 export const sketchOf = (path: string) => {
   let sketch = path;
 
@@ -28,7 +31,7 @@ export const sketchOf = (path: string) => {
 const kept = new Map<string, Promise<string>>();
 
 const ask = async (sketch: string) => {
-  const response = await fetch(`/bones/${sketch}.html`);
+  const response = await fetch(`/bones/${sketch}.txt`);
 
   if (!response.ok) {
     throw new Error(`No blocks for ${sketch}`);
@@ -105,4 +108,4 @@ export const putBones = async (
  * Does the same before the page's own code is here, so that a cold open shows the page it opens and
  * not an empty sheet. It leaves its mark in `data-of`, where {@link putBones} finds it.
  */
-export const SET_BONES = `{const place=document.querySelector("[data-bones]"),at=location.hash.replace(/^#\\/?/u,""),of=${JSON.stringify(RULES)}.reduce((path,[from,to])=>path.replace(new RegExp(from,"u"),to),at),state=/${STATE}/u.exec(at)?.[1];if(place){place.dataset.of=of;fetch("/bones/"+of+".html").then(async got=>{if(!got.ok)return;const html=await got.text();if(place.dataset.of!==of)return;place.replaceChildren(document.createRange().createContextualFragment(html));if(state)for(const tab of place.querySelectorAll("[data-tab]"))tab.toggleAttribute("data-chosen",tab.dataset.tab===state)}).catch(()=>{})}}`;
+export const SET_BONES = `{const place=document.querySelector("[data-bones]"),at=location.hash.replace(/^#\\/?/u,""),of=${JSON.stringify(RULES)}.reduce((path,[from,to])=>path.replace(new RegExp(from,"u"),to),at),state=/${STATE}/u.exec(at)?.[1];if(place){place.dataset.of=of;fetch("/bones/"+of+".txt").then(async got=>{if(!got.ok)return;const html=await got.text();if(place.dataset.of!==of)return;place.replaceChildren(document.createRange().createContextualFragment(html));if(state)for(const tab of place.querySelectorAll("[data-tab]"))tab.toggleAttribute("data-chosen",tab.dataset.tab===state)}).catch(()=>{})}}`;

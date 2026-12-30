@@ -123,7 +123,7 @@ const keep = async (at: string) => {
   window.location.hash = `#/${at}`;
   window.dispatchEvent(new Event("hashchange"));
   const page = await settled(at);
-  const file = path.join(OUT, `${sketchOf(at)}.html`);
+  const file = path.join(OUT, `${sketchOf(at)}.txt`);
 
   await mkdir(path.dirname(file), { recursive: true });
 
