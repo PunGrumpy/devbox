@@ -30,8 +30,8 @@ export type Side =
 /**
  * What happens to the sidebar. A `key` or a `press` folds it or brings it back. A mouse comes to its
  * `button`, to the window's `edge` or to the `side`bar over the page, and goes `off` them. `wait` is
- * that the time its state waits for has passed, `hide` that the tab went to the back, and `narrow`
- * that the window has no room for a sidebar.
+ * that the time its state waits for has passed, `hide` that the tab went to the back or the keyboard
+ * went on in the page the sidebar is over, and `narrow` that the window has no room for a sidebar.
  */
 export type SideEvent =
   | Spot
