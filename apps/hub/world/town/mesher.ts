@@ -52,9 +52,6 @@ export interface Glow {
 
 type Paint = (up: number, round: number) => number;
 
-/** What a tone makes of a colour, which may go by how the thing glows. */
-export type Toned = (ink: number, look: Glow) => number;
-
 export interface FaceLook extends Glow {
   readonly cell?: Cell;
 }
@@ -92,8 +89,6 @@ const NORMAL = 127;
 
 const COARSE = { bevel: 0.03, rings: 3, round: 0.7, sides: 4 };
 
-const asIs: Toned = (ink) => ink;
-
 const cornerOf = ({ u0, u1, v0, v1 }: Cell, index: number) =>
   [index === 1 || index === 2 ? u1 : u0, index > 1 ? v1 : v0] satisfies Vec2;
 
@@ -106,9 +101,6 @@ export interface MesherLook {
   readonly glow?: number;
   /** For a view from far off: no edge thinner than a pixel, and fewer sides to what is round. */
   readonly isCoarse?: boolean;
-  /** The colour of every cut edge of a box, so that it looks drawn. */
-  readonly line?: number;
-  readonly toned?: Toned;
 }
 
 /**
@@ -122,12 +114,10 @@ export interface MesherLook {
  * between them. All that is made within `part` moves as one, and `drawn` is how many corners of
  * triangles there are so far. What one sees through is not in what `build` makes: `glass` has it, with the
  * corners of that whole.
- *
- * Every colour goes through `toned`, but for that of a picture.
  */
 export const createMesher = (
   white: Vec2,
-  { glow: always = 0, isCoarse = false, line, toned = asIs }: MesherLook = {}
+  { glow: always = 0, isCoarse = false }: MesherLook = {}
 ) => {
   const places: number[] = [];
   const normals: number[] = [];
@@ -214,12 +204,11 @@ export const createMesher = (
 
     const normal: Vec3 = [along.x, along.y, along.z];
     const { cell } = look;
-    const own = cell === undefined && ink !== line ? toned(ink, look) : ink;
 
     const made = corners.map((corner, index) => {
       const uv: Vec2 = cell === undefined ? white : cornerOf(cell, index);
 
-      return vertex(corner, normal, own, uv, look);
+      return vertex(corner, normal, ink, uv, look);
     });
 
     const [start = 0] = made;
@@ -304,8 +293,7 @@ export const createMesher = (
         return;
       }
 
-      const edge = line ?? mix(lid, WHITE, 0.12);
-      const corner = line ?? ink;
+      const edge = mix(lid, WHITE, 0.12);
 
       for (const way of [1, -1]) {
         face(
@@ -335,7 +323,7 @@ export const createMesher = (
             [x * way, Y, Z * way],
             [X * way, Y, z * way],
           ],
-          corner,
+          ink,
           lit
         );
         face(
@@ -345,7 +333,7 @@ export const createMesher = (
             [-X * way, Y, z * way],
             [-x * way, Y, Z * way],
           ],
-          corner,
+          ink,
           lit
         );
         face(
@@ -375,7 +363,7 @@ export const createMesher = (
               [-X * way, -y, Z * way],
               [X * way, -y, Z * way],
             ],
-            corner,
+            ink,
             lit
           );
           face(
@@ -385,7 +373,7 @@ export const createMesher = (
               [X * way, -y, Z * way],
               [X * way, -y, -Z * way],
             ],
-            corner,
+            ink,
             lit
           );
         }
@@ -446,7 +434,7 @@ export const createMesher = (
         return vertex(
           at(row, column),
           [Math.sin(angle) * out, lift, Math.cos(angle) * out],
-          toned(paint(row / last, column / sides), look),
+          paint(row / last, column / sides),
           white,
           look
         );

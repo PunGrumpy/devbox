@@ -68,7 +68,6 @@ export const houseTrade = () => {
           sign,
           pet: pickedOf(PETS, pet, "cat"),
         }).map(outfitted),
-      tone: "",
     }) satisfies Dress<Floor>;
 
   return {

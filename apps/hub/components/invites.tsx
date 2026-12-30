@@ -10,7 +10,7 @@ import {
   BusyLabel,
   PRIMARY,
   SMALL_ACTION,
-  SMALL_QUIET,
+  SMALL_QUIET_END,
 } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import { Refusal } from "@/components/mark";
@@ -448,7 +448,7 @@ export const InviteRow = ({
         aria-busy={doing === "withdraw"}
         aria-expanded={asking === "withdraw"}
         aria-label={`Withdraw the invite for ${invite.for}`}
-        className={SMALL_QUIET}
+        className={SMALL_QUIET_END}
         disabled={sending}
         onClick={() => {
           setAsking((was) => (was === "withdraw" ? null : "withdraw"));

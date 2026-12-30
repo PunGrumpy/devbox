@@ -42,7 +42,7 @@ The Factory's worlds write their signs in four fonts, in `world`. Each file is c
 | --- | --- | --- |
 | `market/fonts/sign.woff2`, `market/fonts/sign-thai.woff2` | [Mitr](https://github.com/cadsondemak/mitr) SemiBold, Copyright 2015 The Mitr Project Authors | OFL-1.1, in [`licenses/OFL-1.1-mitr.txt`](licenses/OFL-1.1-mitr.txt) |
 | `market/fonts/brush.woff2` | [Pattaya](https://github.com/cadsondemak/pattaya) Regular, Copyright (c) 2015 Cadson Demak, (c) 2010 Pablo Impallari, (c) 2010, 2011 Alexei Vanyashin, with Reserved Font Name Lobster | OFL-1.1, in [`licenses/OFL-1.1-pattaya.txt`](licenses/OFL-1.1-pattaya.txt) |
-| `market/fonts/hand.woff2`, `boxes/fonts/hand.woff2`, `boxes/fonts/hand-thai.woff2` | [Mali](https://github.com/cadsondemak/Mali) Bold, Copyright 2018 The Mali Project Authors | OFL-1.1, in [`licenses/OFL-1.1-mali.txt`](licenses/OFL-1.1-mali.txt) |
+| `market/fonts/hand.woff2` | [Mali](https://github.com/cadsondemak/Mali) Bold, Copyright 2018 The Mali Project Authors | OFL-1.1, in [`licenses/OFL-1.1-mali.txt`](licenses/OFL-1.1-mali.txt) |
 | `hq/fonts/sign.woff2`, `hq/fonts/sign-thai.woff2` | [Prompt](https://github.com/cadsondemak/prompt) SemiBold, Copyright (c) 2015, Cadson Demak (info@cadsondemak.com) | OFL-1.1, in [`licenses/OFL-1.1-prompt.txt`](licenses/OFL-1.1-prompt.txt) |
 
 The worlds are drawn with [three.js](https://github.com/mrdoob/three.js) 0.188.0, under the MIT licence below. Their models are written in code, in `world`, and come from nobody else.

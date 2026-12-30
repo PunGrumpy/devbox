@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { Box3, BufferGeometry, Mesh, Vector3 } from "three";
+import { Box3, Mesh, Vector3 } from "three";
 
 import type { Run } from "@/world/engine/run";
 import type { Vec3 } from "@/world/engine/types";
 
 import { factsOf } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
-import { eyesOn, placesOf, runOf } from "./support/runs";
+import { eyesOn, isGeometry, placesOf, runOf } from "./support/runs";
 import { atWork, thread } from "./support/work";
 import { house, SKINS } from "./support/worlds";
 
@@ -39,17 +39,17 @@ const sizeIn = ({ root }: Run) => {
   const parcels = root.getObjectByName("parcels");
   const cut: unknown = parcels instanceof Mesh ? parcels.geometry : null;
 
-  if (!(cut instanceof BufferGeometry)) {
+  if (!isGeometry(cut)) {
     throw new TypeError("no work lies in this world");
   }
 
-  const corners = Array.from(
-    { length: cut.getAttribute("position").count },
-    (_, at) =>
-      new Vector3().fromBufferAttribute(cut.getAttribute("position"), at)
-  );
+  const places = cut.getAttribute("position");
 
-  const { max } = new Box3().setFromPoints(corners);
+  const { max } = new Box3().setFromPoints(
+    Array.from({ length: places.count }, (_, at) =>
+      new Vector3().fromBufferAttribute(places, at)
+    )
+  );
 
   return { deep: max.z, high: max.y, wide: max.x };
 };

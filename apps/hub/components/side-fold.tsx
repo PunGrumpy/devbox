@@ -95,7 +95,7 @@ export const SideOpener = ({
       <FoldButton
         {...ON_BUTTON}
         aria-label={label}
-        className="pointer-fine:side:group-data-[side=folded]/shell:grid relative hidden"
+        className="pointer-fine:side:group-data-[side=folded]/shell:grid relative -ml-2 hidden"
         onClick={toggleSide}
       >
         <SidebarIcon className="size-4" />

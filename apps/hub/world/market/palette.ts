@@ -9,8 +9,6 @@ export interface Tarp {
   readonly letters: number;
   readonly plain: number;
   readonly stripe: number;
-  /** The light of the tubes round it, where its shutter is down. */
-  readonly tube?: number;
 }
 
 /** The colours of the market. */

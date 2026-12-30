@@ -1,7 +1,6 @@
 import type { Vec2, Vec3 } from "@/world/engine/types";
 import type { MarketKit } from "@/world/market/kit";
 import { weighs } from "@/world/market/motions";
-import { STREET } from "@/world/market/neon";
 import { MARKET, TARPS } from "@/world/market/palette";
 import { buildCat } from "@/world/market/pets";
 import { DEEP, gateOf, ROAD, TIERS } from "@/world/market/site";
@@ -319,7 +318,7 @@ const buildPole = (kit: MarketKit, w: number) => {
 };
 
 const buildGate = (kit: MarketKit, w: number, sign: string | null) => {
-  const { atlas, frame, halo, m, neon } = kit;
+  const { atlas, halo, m } = kit;
   const { high, wide, x, y, z } = gateOf(w);
   const print = atlas.gate(sign ?? WORDS.market, sign === null);
 
@@ -347,14 +346,8 @@ const buildGate = (kit: MarketKit, w: number, sign: string | null) => {
     m.box([wide + 0.22, high + 0.22, 0.16], MARKET.yellow, { bevel: 0.05 });
     m.sign(wide, high, print, {
       at: [0, 0, 0.086],
-      shine: neon === null ? 0.4 : 0.95,
+      shine: 0.4,
     });
-
-    if (neon !== null) {
-      frame(wide + 0.1, high + 0.1, 0.11, neon);
-
-      return;
-    }
 
     for (const side of [-1, 1]) {
       for (let index = 0; index <= count; index += 1) {
@@ -573,14 +566,6 @@ const buildRoad = (kit: MarketKit, { d, road, w }: Ground) => {
 
   for (let x = 0.4; x < w - 0.9; x += 1.5) {
     stripe(kit, [x, d + road.d - 0.3], [0.85, LINE], MARKET.crossing);
-  }
-
-  if (kit.neon !== null) {
-    for (const [index, ink] of STREET.entries()) {
-      for (let x = 2 + index * 3; x < w; x += 6) {
-        kit.pool([x, road.z + 0.2], 3.2, ink, 0.8);
-      }
-    }
   }
 };
 

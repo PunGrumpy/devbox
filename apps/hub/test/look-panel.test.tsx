@@ -34,7 +34,7 @@ const market = await import("@/world/market");
 const { factoryLook } = await import("@/lib/factory-look");
 
 const MARKET = lookOf("night-market");
-const WORKS = lookOf("box-works");
+const HEADQUARTERS = lookOf("headquarters");
 const KEPT = "devbox.factory-look";
 const A_WHILE_MS = 1000;
 const LONGEST_MS = 5000;
@@ -240,14 +240,14 @@ describe("the Look of the Factory", () => {
   test("stays open where the world of a preset does not load, for a person to ask again or pick another", async () => {
     await openLook();
     letCome(false);
-    await pick("Presets", "blueprint");
+    await pick("Presets", "headquarters");
     await until(() => button("Try again") !== undefined);
     expect(isLooking()).toBe(true);
     await pick("Presets", "night-market");
     await until(isWorldOpen);
     expect(button("Try again")).toBeUndefined();
     letCome(true);
-    await pick("Presets", "blueprint");
+    await pick("Presets", "headquarters");
     await press("Try again");
     await until(isWorldOpen);
     expect(isLooking()).toBe(true);
@@ -258,15 +258,15 @@ describe("the Look of the Factory", () => {
 
     const before = cards.length;
 
-    await pick("Presets", "box-works");
+    await pick("Presets", "headquarters");
     await until(() => cards.length > before && isWorldOpen());
     expect(isLooking()).toBe(true);
-    expect(factoryLook.get()).toEqual(WORKS);
+    expect(factoryLook.get()).toEqual(HEADQUARTERS);
     await leave();
     await show();
     await until(isWorldOpen);
     await press("Look");
-    expect(document.activeElement?.getAttribute("value")).toBe("box-works");
+    expect(document.activeElement?.getAttribute("value")).toBe("headquarters");
     await pick("Presets", "night-market");
     expect(factoryLook.get()).toEqual(MARKET);
   });
@@ -299,12 +299,9 @@ describe("the Look of the Factory", () => {
   test("does not go to another world because a mouse is on it", async () => {
     await openLook();
     jest.useFakeTimers();
-    await points("pointerover", option("Presets", "box-works"));
+    await points("pointerover", option("Presets", "headquarters"));
     await passes(A_WHILE_MS);
     expect(factoryLook.get()).toEqual(MARKET);
-    await points("pointerover", option("Presets", "neon-market"));
-    await passes(A_WHILE_MS);
-    expect(factoryLook.get()).toEqual(lookOf("neon-market"));
   });
 
   test.each([
@@ -355,7 +352,6 @@ describe("the Look of the Factory", () => {
     const before = cards.length;
     const canvas = find("canvas");
 
-    await pick("Presets", "neon-market");
     await pick("Codex is", "coconut");
     await pick("Claude Code is", "coconut");
     await pick("edge-1 is", "violet");
@@ -371,7 +367,6 @@ describe("the Look of the Factory", () => {
           paint: { "edge-1": "violet" },
           pet: "none",
           sign: "เปิดแล้ว",
-          tone: "neon",
         },
       },
       pace: "calm",
@@ -406,7 +401,7 @@ describe("the Look of the Factory", () => {
 
   test("says with each Undo what is back, also when that is the same as the last time", async () => {
     await openLook();
-    await pick("Presets", "box-works");
+    await pick("Presets", "headquarters");
     await pick("Light", "night");
     await pick("Presets", "night-market");
     await pick("Claude Code is", "coconut");
@@ -433,7 +428,7 @@ describe("the Look of the Factory", () => {
       "Claude Code is back to Young coconut.",
       "Pet is back to Dog in a shirt.",
       "Claude Code is back to Orange.",
-      "Box works is back as you had it.",
+      "Headquarters is back as you had it.",
       "Light is back to As the page.",
       "Night market is back.",
     ]);
@@ -451,24 +446,10 @@ describe("the Look of the Factory", () => {
   test("names the preset that a person changed as it says there: Yours", async () => {
     await openLook();
 
-    expect(presetNames()).toEqual([
-      "Headquarters",
-      "Night market",
-      "Neon market",
-      "Box works",
-      "Blueprint",
-    ]);
+    expect(presetNames()).toEqual(["Headquarters", "Night market"]);
     await pick("Pet", "hen");
-    expect(presetNames()).toEqual([
-      "Headquarters",
-      "Night market, yours",
-      "Neon market",
-      "Box works",
-      "Blueprint",
-    ]);
-    expect(said(".look-presets")).toBe(
-      "HeadquartersNight marketYoursNeon marketBox worksBlueprint"
-    );
+    expect(presetNames()).toEqual(["Headquarters", "Night market, yours"]);
+    expect(said(".look-presets")).toBe("HeadquartersNight marketYours");
   });
 
   test("takes what is pressed in the world for what to change, and stays at its address", async () => {
@@ -546,7 +527,7 @@ describe("the Look of the Factory", () => {
     await until(isWorldOpen);
     await press("Look");
     giveCard(false);
-    await pick("Presets", "box-works");
+    await pick("Presets", "headquarters");
     await until(() => button("Try again") !== undefined);
 
     let about = subjects();

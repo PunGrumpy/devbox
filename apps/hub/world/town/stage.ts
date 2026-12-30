@@ -88,8 +88,8 @@ const roomsAsBuilt = ({ rooms }: Scene) =>
     ])
   );
 
-const solidAsChosen = ({ paint, pet, sign, tone }: Choices) =>
-  JSON.stringify([paint, pet, sign, tone]);
+const solidAsChosen = ({ paint, pet, sign }: Choices) =>
+  JSON.stringify([paint, pet, sign]);
 
 const STANDS: Vec3 = [1, 1, 1];
 
@@ -331,8 +331,6 @@ export const openTown = <Own extends Town>(
     solidNow = atlas.fitting(() =>
       buildPieces(atlas, [...pieces, ...leaving], {
         isCoarse: isCrowded(town.lots.length),
-        line: dressed.line,
-        toned: dressed.toned,
       })
     );
     goings = goingFrom(
@@ -462,15 +460,9 @@ export const openTown = <Own extends Town>(
     between(materials.page.color, 0x4a_34_24, 0x00_00_00);
   };
 
-  const pave = () => {
-    for (const [at, { wear }] of grounds.entries()) {
-      const paint = dressed.grounds[at === 0 ? 0 : 1];
-
-      wear(tileOf(paint));
-    }
-  };
-
-  pave();
+  for (const [at, { wear }] of grounds.entries()) {
+    wear(tileOf(dressed.grounds[at === 0 ? 0 : 1]));
+  }
 
   return {
     root,
@@ -522,17 +514,10 @@ export const openTown = <Own extends Town>(
       crowd.end();
     },
     dress: (next: Choices) => {
-      const { tone } = dressed;
       const was = chosen;
 
       chosen = solidAsChosen(next);
       dressed = trade.dress(next);
-
-      if (dressed.tone !== tone) {
-        crowd.undress();
-        pave();
-        lit(night);
-      }
 
       if (laid !== null && chosen !== was) {
         build(laid.scene, laid.town);

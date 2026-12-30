@@ -3,8 +3,6 @@ import { afterEach, expect, test } from "bun:test";
 import { InstancedMesh, Matrix4, Raycaster, Vector3 } from "three";
 
 import { OWN_CHOICES } from "@/lib/factory-look";
-import { boxWorks } from "@/world/boxes";
-import { BOXES_CHOICES } from "@/world/boxes/choices";
 import { createRun } from "@/world/engine/run";
 import { HQ_CHOICES } from "@/world/hq/choices";
 import { nightMarket } from "@/world/market";
@@ -27,7 +25,6 @@ afterEach(() => {
 
 const EVERYBODY = [
   ...MARKET_CHOICES.characters.map(({ id }) => [id, nightMarket] as const),
-  ...BOXES_CHOICES.characters.map(({ id }) => [id, boxWorks] as const),
   ...HQ_CHOICES.characters.map(({ id }) => [id, house] as const),
 ];
 

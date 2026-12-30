@@ -15,7 +15,7 @@ import { errorsIn } from "./support/errors";
 import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { BROKE, graphicsCard } from "./support/graphics-card";
 import { atWork, thread } from "./support/work";
-import { SKINS, TOWNS } from "./support/worlds";
+import { SKINS } from "./support/worlds";
 
 const { cards, leftBehind, state } = graphicsCard();
 
@@ -127,12 +127,12 @@ const turnsOf = async (world: OpenWorld) => {
   return world.meter().frames - before;
 };
 
-describe.each(TOWNS)("%s on a graphics card", (_, skin, choices) => {
+describe.each(SKINS)("%s on a graphics card", (_, skin) => {
   test.each([1, 4, 5, 6, 9, 12])(
     "draws 36 agents on %d machines in at most 60 calls and 150,000 triangles",
     async (machines) => {
       const scene = sceneWith(machines, 36);
-      const { world } = await openIn({ choices, scene }, skin);
+      const { world } = await openIn({ scene }, skin);
       const { calls, triangles } = world.meter();
 
       expect(calls).toBeGreaterThan(10);
@@ -144,7 +144,7 @@ describe.each(TOWNS)("%s on a graphics card", (_, skin, choices) => {
 
   test("draws 200 agents in no more calls", async () => {
     const scene = sceneWith(8, 200);
-    const { world } = await openIn({ choices, scene }, skin);
+    const { world } = await openIn({ scene }, skin);
 
     expect(world.meter().calls).toBeLessThanOrEqual(60);
   });
@@ -449,7 +449,6 @@ const solidIn = ({ root }: ReturnType<typeof createRun>) => {
 };
 
 const CHANGES = [
-  ["a tone", { tone: "neon" }],
   ["a word on the sign", { sign: "Night shift" }],
   ["another pet", { pet: "none" }],
   ["a colour", { paint: { "edge-1": "violet" } }],

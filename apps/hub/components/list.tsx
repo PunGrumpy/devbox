@@ -346,7 +346,7 @@ interface ListBarProps extends PropsWithChildren {
   /** Set inside a panel, where the bar is as wide as the panel and scrolls with it. */
   inPanel?: boolean;
   /** What the list holds, such as `12 domains`, where it has no tabs to say it. */
-  said?: string;
+  said?: ReactNode;
   /** The tabs that filter the list. */
   tabs?: Pick<TabRowProps, "current" | "label" | "onChoose" | "tabs">;
 }
@@ -362,7 +362,7 @@ export const ListBar = ({
   tabs,
 }: ListBarProps) => (
   <div
-    className={`border-line side:pr-2 flex items-center gap-2 border-b pr-1 ${inPanel ? "min-h-12 [--page-x:1rem]" : "list-bar bg-page -mx-(--page-x)"}`}
+    className={`border-line flex items-center gap-2 border-b pr-(--page-x) ${inPanel ? "min-h-12 [--page-x:1rem]" : "list-bar bg-page -mx-(--page-x)"}`}
   >
     {tabs === undefined ? (
       <p className="text-muted min-w-0 flex-auto truncate pl-(--page-x) text-sm tabular-nums">
@@ -805,7 +805,7 @@ export const MenuCell = ({ children }: PropsWithChildren) => (
   <td
     className={`${PINNED} group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
   >
-    <span className="flex w-[1.8rem] justify-end">{children}</span>
+    <span className="ml-auto flex w-[1.8rem] justify-end">{children}</span>
   </td>
 );
 

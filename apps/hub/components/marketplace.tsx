@@ -42,7 +42,7 @@ export const Marketplace = (props: Parameters<typeof MarketPage>[0]) => {
     <Coming
       title={
         props.route.entry === undefined
-          ? "Marketplace"
+          ? undefined
           : entryName(props.route.entry)
       }
       what="the Marketplace"

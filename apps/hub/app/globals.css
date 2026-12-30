@@ -500,6 +500,22 @@
 }
 
 .list-tools {
+  /* The last tool's glyph is on the page's edge, and its hover past it. One with a line of its own ends there. */
+  & > .tool-button:last-child,
+  &
+    > .tool-search:last-child:not(
+      :focus-within,
+      :has(input:not(:placeholder-shown))
+    ) {
+    margin-right: -0.5rem;
+  }
+
+  @media (pointer: coarse) {
+    & > .tool-button:last-child {
+      margin-right: -0.75rem;
+    }
+  }
+
   & .tool-search {
     flex: none;
     width: 1.75rem;
@@ -676,7 +692,8 @@
 
   @container (width >= 40rem) {
     .topology-room {
-      min-height: max(42.5rem, 100dvh - 10.125rem);
+      margin-top: 1rem;
+      min-height: max(42.5rem, 100dvh - 9.625rem);
       overflow: clip;
       border: 1px solid var(--line);
       border-radius: 1.5rem;
@@ -695,7 +712,7 @@
 
   @container (width >= 62.5rem) {
     .topology-room {
-      min-height: max(38.75rem, 100dvh - 10.125rem);
+      min-height: max(38.75rem, 100dvh - 9.625rem);
     }
   }
 
@@ -1451,8 +1468,13 @@
 
 .bones-light {
   position: absolute;
-  inset: calc(-1 * var(--page-y, 0px)) calc(-1 * var(--page-x, 0px));
+  inset: calc(-1 * var(--page-y)) calc(-1 * var(--page-x));
   overflow: clip;
+
+  /* The blocks of the whole page, bars and all, reach the sheet's edges themselves. */
+  main > .bones > & {
+    inset: 0;
+  }
 
   &::after {
     @apply passing-light;

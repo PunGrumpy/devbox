@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { InstancedMesh, Matrix4, SkinnedMesh, Vector3 } from "three";
 
+import { OWN_CHOICES } from "@/lib/factory-look";
 import type { Machine } from "@/lib/machines";
 import { createRun } from "@/world/engine/run";
 import type { Vec3 } from "@/world/engine/types";
@@ -10,7 +11,7 @@ import { sceneOf, walksOf } from "@/world/scene";
 import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
 import { atWork, thread } from "./support/work";
-import { TOWNS } from "./support/worlds";
+import { SKINS } from "./support/worlds";
 
 graphicsCard();
 
@@ -39,15 +40,20 @@ const holderOf = () => {
 };
 
 const runOf = (
-  [, skin, choices]: (typeof TOWNS)[number],
+  skin: (typeof SKINS)[number][1],
   machines: readonly Machine[]
 ) => {
-  const run = createRun(skin, holderOf(), { choices, lit: LIT }, nobody);
+  const run = createRun(
+    skin,
+    holderOf(),
+    { choices: OWN_CHOICES, lit: LIT },
+    nobody
+  );
 
   let facts = factsOf(machines, TASKS);
 
   run.resize(1000, 760);
-  run.open(sceneOf(facts), choices);
+  run.open(sceneOf(facts), OWN_CHOICES);
   run.draw(0);
 
   return {
@@ -157,9 +163,9 @@ const cornersIn = ({ root }: ReturnType<typeof runOf>["run"]) => {
   return corners;
 };
 
-describe.each(TOWNS)("%s as it is laid out again", (...town) => {
+describe.each(SKINS)("%s as it is laid out again", (_, skin) => {
   test("has nothing that stands still move where there are 70 machines", () => {
-    const { run } = runOf(town, crowdOn(70, 70));
+    const { run } = runOf(skin, crowdOn(70, 70));
     const before = cornersIn(run);
     let furthest = 0;
 
@@ -194,8 +200,8 @@ describe.each(TOWNS)("%s as it is laid out again", (...town) => {
     ["all agents of a stall are gone", [atWork("edge-1", []), OTHER]],
     ["a machine is gone", [OTHER]],
     ["machines come", [...BUSY, ...crowdOn(6, 20).slice(2)]],
-  ])("has nothing jump where %s", (_, next) => {
-    const { run, show } = runOf(town, BUSY);
+  ])("has nothing jump where %s", (__, next) => {
+    const { run, show } = runOf(skin, BUSY);
     const before = pointsIn(run);
 
     show(next);
