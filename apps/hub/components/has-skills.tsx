@@ -544,7 +544,7 @@ const linkedWords = ({ lines, linked }: Linkable) => {
 };
 
 const LINE_OF_FACT =
-  "flex min-h-11 flex-wrap items-center justify-end gap-x-4 py-2 pr-2 pl-4 text-sm";
+  "flex min-h-11 flex-wrap items-center justify-end gap-x-4 px-4 py-2 text-sm";
 
 interface ShowThemProps {
   count: number;
@@ -558,7 +558,7 @@ const ShowThem = ({ count, filter, onFilter, which }: ShowThemProps) => {
 
   return (
     <button
-      className="text-muted hover:text-fg relative shrink-0 cursor-pointer rounded-full px-2 py-1 text-sm transition-[color] duration-(--speed-quick) pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+      className="text-muted hover:text-fg relative shrink-0 cursor-pointer rounded-full px-2 py-1 text-sm transition-[color] duration-(--speed-quick) last:-mr-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
       onClick={() => {
         onFilter(isOn ? "all" : which);
       }}
