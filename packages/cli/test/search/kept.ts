@@ -183,7 +183,7 @@ const oldOf = (steps: readonly Step[]) => {
   const isLost = (id: Id) => newPath && (id === "claude" || id === "rust");
 
   const isWhole = (id: Id) =>
-    ["data", "theirs"].includes(things.get(id)?.place ?? "gone") && !isLost(id);
+    isTheirs(id) || (things.get(id)?.place === "data" && !isLost(id));
 
   const isThere = (list: List, id: Id) =>
     isHere(id) ||
