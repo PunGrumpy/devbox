@@ -24,8 +24,16 @@ const rows = (html: string) =>
     .slice(2)
     .map((row) => textOf(`<tr${row}`));
 
+const lines = (html: string) =>
+  elementsOf(html, "[data-line]").map(({ text }) => text);
+
+const groups = (html: string) =>
+  elementsOf(html, "section h2").map(({ text }) => text);
+
 const hrefs = (html: string) =>
-  elementsOf(html, "tbody a").map(({ attributes }) => attributes.get("href"));
+  elementsOf(html, "tbody a, [data-line] a").map(({ attributes }) =>
+    attributes.get("href")
+  );
 
 const SHOP = project("shop", {
   deployment: { kept: "1", live: "2", next: null },
@@ -60,12 +68,13 @@ const releases = (
 
 describe("the Releases page", () => {
   test("lists every project's releases together, newest first, with who asked", () => {
-    const [first, second, third] = rows(releases([API, SHOP]));
+    const [first, second, third] = lines(releases([API, SHOP]));
 
     expect(first).toContain("shopRelease 3 on edge-7Failed at check");
     expect(first).toContain("agent Codex");
     expect(second).toContain("apiRelease 1");
     expect(third).toContain("shopRelease 2");
+    expect(groups(releases([API, SHOP]))).toEqual(["Today2", "Yesterday1"]);
   });
 
   test("counts each tab, and lists only what the address asks for", () => {
@@ -74,11 +83,11 @@ describe("the Releases page", () => {
     expect(
       elementsOf(html, 'nav[aria-label="State"] a').map(({ text }) => text)
     ).toEqual(["All 3", "Live 2", "Failed 1"]);
-    expect(rows(html)).toHaveLength(1);
+    expect(lines(html)).toHaveLength(1);
   });
 
   test("says that a machine is away in place of what its project runs, and keeps what failed", () => {
-    const [failed, live] = rows(releases([{ ...SHOP, online: false }]));
+    const [failed, live] = lines(releases([{ ...SHOP, online: false }]));
 
     expect(failed).toContain("Failed at check");
     expect(live).toContain("Offline");
@@ -92,7 +101,7 @@ describe("the Releases page", () => {
 
     const html = releases([many]);
 
-    expect(rows(html)).toHaveLength(100);
+    expect(lines(html)).toHaveLength(100);
     expect(textOf(html)).toContain("The newest 100 of 130.");
   });
 
@@ -232,12 +241,18 @@ describe("the Backups page", () => {
       }
     );
 
-    expect(rows(html)).toEqual([
-      "forum2 folders, on edge-7The last one failedLet the hub act31h ago",
-      "build-2Agent memoryBacked up6h ago",
-      "edge-7Agent memoryNot set upNone",
-      "lab-3Agent memoryOfflineNone",
-      "shop1 folder, on edge-7Backed up7h ago",
+    expect(groups(html)).toEqual([
+      "Needs a look1",
+      "Not backed up1",
+      "Backed up2",
+      "Offline1",
+    ]);
+    expect(lines(html)).toEqual([
+      "forum2 folders, on edge-7The last one failedLet the hub actWorked 31h ago",
+      "edge-7Agent memoryNot set up",
+      "build-2Agent memoryBacked upWorked 6h ago",
+      "shop1 folder, on edge-7Backed upWorked 7h ago",
+      "lab-3Agent memoryOffline",
     ]);
   });
 
@@ -251,7 +266,9 @@ describe("the Backups page", () => {
       ],
     });
 
-    expect(rows(html)).toEqual(["edge-7Agent memoryNone for too long12d ago"]);
+    expect(lines(html)).toEqual([
+      "edge-7Agent memoryNone for too longWorked 12d ago",
+    ]);
   });
 
   test("counts the folders the Data tab lists, with one the next release adds and one it drops", () => {
@@ -259,7 +276,7 @@ describe("the Backups page", () => {
       data: [FOLDER, { path: "/old", volume: "devbox-shop-old" }],
     });
 
-    const [row] = rows(
+    const [row] = lines(
       backups([{ ...shop, spec: { ...shop.spec, data: ["/data", "/new"] } }])
     );
 
@@ -281,7 +298,7 @@ describe("the Backups page", () => {
 
     expect(textOf(html)).toContain("The hub did not say what it deploys");
     expect(textOf(html)).toContain("Try again");
-    expect(rows(html)).toHaveLength(1);
+    expect(lines(html)).toHaveLength(1);
   });
 
   test("leads to a project's Data tab", () => {

@@ -28,14 +28,6 @@ export const ACTIVITY_TABS = {
   setup: "Setup runs",
 } satisfies Record<ActivityShow, string>;
 
-export const ACTIVITY_HEADS = [
-  "When",
-  "What",
-  "Who",
-  "Machine",
-  "Outcome",
-] as const;
-
 /** One thing that happened: a change someone asked for, the run it started, or both. */
 export type Happening = { readonly at: string; readonly key: string } & (
   | { readonly change: Change; readonly ran: FleetRun }

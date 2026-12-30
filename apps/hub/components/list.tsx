@@ -19,6 +19,7 @@ import {
 } from "react";
 import type {
   ComponentProps,
+  ComponentType,
   KeyboardEvent,
   PropsWithChildren,
   ReactNode,
@@ -585,8 +586,15 @@ interface GapProps {
   onSeen: (from: number, to: number) => void;
 }
 
-const Gap = ({ count, onSeen }: GapProps) => {
-  const gap = useRef<HTMLTableRowElement>(null);
+/**
+ * Tells `onSeen` which rows of a gap of `count` a person has scrolled to. Give the ref to what
+ * stands in the place of them.
+ */
+export const useGap = <Stand extends HTMLElement>({
+  count,
+  onSeen,
+}: GapProps) => {
+  const gap = useRef<Stand>(null);
 
   const seen = useEffectEvent(({ height, top }: DOMRectReadOnly) => {
     const row = height / count;
@@ -619,50 +627,47 @@ const Gap = ({ count, onSeen }: GapProps) => {
     };
   }, []);
 
-  return (
-    <tr aria-hidden="true" data-gap={count} ref={gap}>
-      <td
-        aria-hidden="true"
-        style={{ height: `calc(var(--drawn-row, var(--row)) * ${count})` }}
-      />
-    </tr>
-  );
+  return gap;
 };
 
-interface ListRowsProps<Item> extends Omit<
-  ComponentProps<"tbody">,
-  "children"
-> {
+const Gap = ({ count, onSeen }: GapProps) => (
+  <tr
+    aria-hidden="true"
+    data-gap={count}
+    ref={useGap<HTMLTableRowElement>({ count, onSeen })}
+  >
+    <td
+      aria-hidden="true"
+      style={{ height: `calc(var(--drawn-row, var(--row)) * ${count})` }}
+    />
+  </tr>
+);
+
+interface FilledRowsProps<Item> {
   children: (item: Item) => ReactNode;
-  fill: Pick<Filled<Item>, "items" | "left" | "show">;
-  /** A row above the others. */
-  head?: ReactNode;
-  /** The items of one group, where the table has several. */
-  of?: readonly Item[];
+  fill: Pick<Filled<Item>, "left" | "show">;
+  gap: ComponentType<GapProps & { from: number }>;
+  of: readonly Item[];
 }
 
-/**
- * The `tbody` of a list, each row drawn by `children`. The ones that `fill` has not drawn yet leave
- * a gap as tall as they will be, so the way back finds its place, the scrollbar stays, and nothing
- * moves as they come.
- */
-export const ListRows = <Item,>({
+/** The rows of a list that are drawn, with one `gap` in the place of each run that is not yet. */
+export const FilledRows = <Item,>({
   children,
-  fill: { items, left, show },
-  head,
-  of = items,
-  ...tbody
-}: ListRowsProps<Item>) => {
+  fill: { left, show },
+  gap: Stand,
+  of,
+}: FilledRowsProps<Item>) => {
   const rows: ReactNode[] = [];
-  let gap: number[] = [];
+  let run: number[] = [];
 
   const closeGap = () => {
-    const [from] = gap;
+    const [from] = run;
 
     if (from !== undefined) {
       rows.push(
-        <Gap
-          count={gap.length}
+        <Stand
+          count={run.length}
+          from={from}
           key={`gap ${from}`}
           onSeen={(start, end) => {
             show(from + start, from + end);
@@ -671,7 +676,7 @@ export const ListRows = <Item,>({
       );
     }
 
-    gap = [];
+    run = [];
   };
 
   for (const item of of) {
@@ -681,19 +686,39 @@ export const ListRows = <Item,>({
       closeGap();
       rows.push(children(item));
     } else {
-      gap.push(index);
+      run.push(index);
     }
   }
 
   closeGap();
 
-  return (
-    <tbody {...tbody}>
-      {head}
-      {rows}
-    </tbody>
-  );
+  return rows;
 };
+
+interface ListRowsProps<Item> extends Omit<
+  ComponentProps<"tbody">,
+  "children"
+> {
+  children: (item: Item) => ReactNode;
+  fill: Pick<Filled<Item>, "items" | "left" | "show">;
+}
+
+/**
+ * The `tbody` of a list, each row drawn by `children`. The ones that `fill` has not drawn yet leave
+ * a gap as tall as they will be, so the way back finds its place, the scrollbar stays, and nothing
+ * moves as they come.
+ */
+export const ListRows = <Item,>({
+  children,
+  fill,
+  ...tbody
+}: ListRowsProps<Item>) => (
+  <tbody {...tbody}>
+    <FilledRows fill={fill} gap={Gap} of={fill.items}>
+      {children}
+    </FilledRows>
+  </tbody>
+);
 
 interface WidestRowsProps<Item> {
   children: (item: Item) => ReactNode;

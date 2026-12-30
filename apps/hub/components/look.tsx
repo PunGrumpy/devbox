@@ -2,7 +2,6 @@ import { memo } from "react";
 import type { ReactNode } from "react";
 
 import { ItemAct } from "@/components/attention";
-import { Band } from "@/components/band";
 import { DatabaseMending } from "@/components/database-acts";
 import {
   EmptyCard,
@@ -11,6 +10,14 @@ import {
   WHOLE_LINK,
 } from "@/components/frame";
 import { Outline } from "@/components/icons";
+import {
+  Line,
+  LINE_ACT,
+  LINE_LEAD,
+  LINE_NOTE,
+  LineGroup,
+  Lines,
+} from "@/components/lines";
 import {
   MachineRowMenu,
   MachineRowNotice,
@@ -28,6 +35,7 @@ import {
 import { SubjectMark } from "@/components/subject-mark";
 import type { Reach } from "@/lib/actions";
 import { saidOf, SEVERITY_LABEL } from "@/lib/attention";
+import { useFilled } from "@/lib/filled";
 import { databaseTabFor, idOf, LOOK_BANDS, tabFor } from "@/lib/look";
 import type { Look } from "@/lib/look";
 import { ago } from "@/lib/machines";
@@ -130,16 +138,19 @@ const subjectOf = (look: Exclude<Look, { readonly kind: "requests" }>) => {
     : look;
 };
 
+const LookMark = ({ look }: { look: Look }) =>
+  look.kind === "requests" ? (
+    <Outline className="text-muted size-5 shrink-0" name="people" />
+  ) : (
+    <SubjectMark className="size-5" subject={subjectOf(look)} />
+  );
+
 const Subject = ({ look }: { look: Look }) => {
   const [name, about] = namesOf(look);
 
   return (
     <div className="flex min-w-0 items-center gap-3 @max-4xl:pr-10">
-      {look.kind === "requests" ? (
-        <Outline className="text-muted size-5 shrink-0" name="people" />
-      ) : (
-        <SubjectMark className="size-5" subject={subjectOf(look)} />
-      )}
+      <LookMark look={look} />
       <div className="min-w-0 flex-1">
         <h3 className="font-heading text-sm leading-5.25">
           <Clipped>{name}</Clipped>
@@ -163,7 +174,7 @@ interface ShellProps {
   now: number;
 }
 
-const Shell = ({ act, look, menu, notice, now }: ShellProps) => {
+const CardShell = ({ act, look, menu, notice, now }: ShellProps) => {
   const { detail, href, sentence } = saysOf(look);
 
   return (
@@ -196,15 +207,69 @@ const Shell = ({ act, look, menu, notice, now }: ShellProps) => {
   );
 };
 
-type Of<Kind extends Look["kind"]> = Extract<Look, { readonly kind: Kind }>;
+const LineShell = ({ act, look, menu, notice, now }: ShellProps) => {
+  const { detail, href, sentence } = saysOf(look);
+  const [name = "", about] = namesOf(look);
 
-const ACT = "relative z-1 mt-2 flex empty:hidden";
+  return (
+    <Line
+      about={about}
+      act={act}
+      end={
+        look.at === null ? null : (
+          <time dateTime={look.at}>{ago(look.at, now)}</time>
+        )
+      }
+      id={idOf(look)}
+      mark={<LookMark look={look} />}
+      menu={menu}
+      name={<Clipped className="text-fg">{name}</Clipped>}
+      words={
+        <>
+          <SeverityMark severity={look.severity} />
+          <span className="sr-only">{`${SEVERITY_LABEL[look.severity]}: `}</span>
+          <PageLink className={LINE_LEAD} href={href}>
+            <Clipped under=".line">
+              {sentence}
+              {detail === null ? null : (
+                <span className="text-muted">{` ${detail}`}</span>
+              )}
+            </Clipped>
+          </PageLink>
+        </>
+      }
+    >
+      {notice === undefined ? null : <div className={LINE_NOTE}>{notice}</div>}
+    </Line>
+  );
+};
+
+const CARD = {
+  act: "relative z-1 mt-2 flex empty:hidden",
+  note: "relative z-1 mt-2 empty:hidden",
+  Shell: CardShell,
+  saidUnder: "relative z-1 empty:hidden [&>*]:mt-2",
+};
+
+const LINE = {
+  act: LINE_ACT,
+  note: LINE_NOTE,
+  Shell: LineShell,
+  saidUnder: LINE_NOTE,
+} satisfies typeof CARD;
+
+interface FramedProps {
+  frame: typeof CARD;
+}
+
+type Of<Kind extends Look["kind"]> = Extract<Look, { readonly kind: Kind }>;
 
 const MachineLook = ({
   look,
   now,
   reach: { cloudflare, latest },
-}: LookRowProps & { look: Of<"machine"> }) => {
+  frame: { act, saidUnder, Shell },
+}: LookRowProps & FramedProps & { look: Of<"machine"> }) => {
   const { item, machine } = look;
   const controls = useMachineControls(machine, latest, cloudflare);
 
@@ -213,9 +278,9 @@ const MachineLook = ({
       act={
         <ItemAct
           cells={{
-            act: ACT,
+            act,
             button: SMALL_ACTION,
-            note: "relative z-1 empty:hidden [&>*]:mt-2",
+            note: saidUnder,
           }}
           item={item}
           machine={machine}
@@ -240,7 +305,8 @@ const KnownLook = ({
   known,
   look,
   now,
-}: {
+  frame: { act, note, Shell },
+}: FramedProps & {
   known: Project;
   look: Of<"project">;
   now: number;
@@ -257,10 +323,10 @@ const KnownLook = ({
     <Shell
       act={
         <>
-          <div className={ACT}>
+          <div className={act}>
             <Mending control={control} mend={mend} now={now} project={known} />
           </div>
-          <div className="relative z-1 mt-2 empty:hidden">
+          <div className={note}>
             <Refused control={control} />
           </div>
         </>
@@ -273,7 +339,7 @@ const KnownLook = ({
           control={control}
           now={now}
           project={known}
-          shown={acts.find((act) => act === mend)}
+          shown={acts.find((each) => each === mend)}
         />
       }
       now={now}
@@ -281,11 +347,15 @@ const KnownLook = ({
   );
 };
 
-const DatabaseRow = ({ look, now }: { look: Of<"database">; now: number }) => (
+const DatabaseRow = ({
+  look,
+  now,
+  frame: { act, Shell },
+}: FramedProps & { look: Of<"database">; now: number }) => (
   <Shell
     act={
       <DatabaseMending
-        className={ACT}
+        className={act}
         database={look.database}
         mend={look.mend}
         tab={databaseTabFor(look.trouble)}
@@ -303,13 +373,15 @@ interface LookRowProps {
   reach: Reach;
 }
 
-const LookRowView = ({ look, now, reach }: LookRowProps) => {
+const Framed = ({ look, now, reach, frame }: LookRowProps & FramedProps) => {
+  const { Shell } = frame;
+
   if (look.kind === "machine") {
-    return <MachineLook look={look} now={now} reach={reach} />;
+    return <MachineLook look={look} now={now} reach={reach} frame={frame} />;
   }
 
   if (look.kind === "database") {
-    return <DatabaseRow look={look} now={now} />;
+    return <DatabaseRow look={look} now={now} frame={frame} />;
   }
 
   return look.kind === "notice-place" ||
@@ -317,23 +389,34 @@ const LookRowView = ({ look, now, reach }: LookRowProps) => {
     look.known === null ? (
     <Shell act={null} look={look} menu={null} now={now} />
   ) : (
-    <KnownLook known={look.known} look={look} now={now} />
+    <KnownLook known={look.known} look={look} now={now} frame={frame} />
   );
 };
 
+const isSame = saysTheSame(({ look, now }: LookRowProps) => [
+  look.at === null ? null : ago(look.at, now),
+  ...(look.kind === "project" && look.known !== null
+    ? releaseAges(look.known, now)
+    : []),
+]);
+
 /**
- * One thing that needs a look: what it is about, what is wrong, since when, the one act that mends
- * it best, and a menu of everything else that can be done to what it names.
+ * One thing that needs a look, as Home has it: what it is about, what is wrong, since when, the one
+ * act that mends it best, and a menu of everything else that can be done to what it names.
  */
 export const LookRow = memo(
-  LookRowView,
-  saysTheSame(({ look, now }) => [
-    look.at === null ? null : ago(look.at, now),
-    ...(look.kind === "project" && look.known !== null
-      ? releaseAges(look.known, now)
-      : []),
-  ])
+  (row: LookRowProps) => <Framed {...row} frame={CARD} />,
+  isSame
 );
+
+const LookLine = memo(
+  (row: LookRowProps) => <Framed {...row} frame={LINE} />,
+  isSame
+);
+
+LookRow.displayName = "LookRow";
+
+LookLine.displayName = "LookLine";
 
 interface NeedsALookProps {
   looks: readonly Look[];
@@ -346,26 +429,28 @@ interface NeedsALookProps {
  * database that is down or failed, a place notices do not reach, or people who asked to join, by how soon it wants the person. Home says one thing for each machine;
  * this page says them all, and is where a link about any of them can lead.
  */
-export const NeedsALook = ({ looks, now, reach }: NeedsALookProps) =>
-  looks.length === 0 ? (
+export const NeedsALook = ({ looks, now, reach }: NeedsALookProps) => {
+  const groups = LOOK_BANDS.map(({ severity, title }) => ({
+    held: looks.filter((look) => look.severity === severity),
+    title,
+  }));
+
+  const fill = useFilled(groups.flatMap(({ held }) => held));
+
+  return looks.length === 0 ? (
     <EmptyCard>
       Nothing needs a look. A deploy that fails, a machine that goes offline and
       an agent that waits for you show here.
     </EmptyCard>
   ) : (
-    <div className="@container flex flex-col gap-6">
-      {LOOK_BANDS.map(({ severity, title }) => {
-        const held = looks.filter((look) => look.severity === severity);
-
-        return held.length === 0 ? null : (
-          <Band
-            key={severity}
-            rows={held.map((look) => (
-              <LookRow key={idOf(look)} look={look} now={now} reach={reach} />
-            ))}
-            title={title}
-          />
-        );
-      })}
-    </div>
+    <Lines show={fill.show}>
+      {groups.map(({ held, title }) => (
+        <LineGroup fill={fill} key={title} of={held} title={title}>
+          {(look) => (
+            <LookLine key={idOf(look)} look={look} now={now} reach={reach} />
+          )}
+        </LineGroup>
+      ))}
+    </Lines>
   );
+};

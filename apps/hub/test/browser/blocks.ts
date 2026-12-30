@@ -40,7 +40,7 @@ const WAIT_MS = 5000;
 const ALIKE = `
   *, *::before, *::after { animation: none !important; transition: none !important }
   :is(ul, tbody) > :is(li, tr):nth-child(n + ${ROWS + 1}) { display: none !important }
-  tbody ~ tbody { display: none !important }
+  :is(tbody ~ tbody, [data-line-group] ~ [data-line-group]) { display: none !important }
 `;
 
 const measured: (at: string) => Seen | null = (at) => {
@@ -55,7 +55,9 @@ const measured: (at: string) => Seen | null = (at) => {
   return {
     height,
     isWider: document.documentElement.scrollWidth > window.innerWidth,
-    words: [...part.querySelectorAll("h2, thead th")].flatMap((word) =>
+    words: [
+      ...part.querySelectorAll("h2:not([data-line-title]), thead th"),
+    ].flatMap((word) =>
       word.checkVisibility()
         ? [[word.textContent, word.getBoundingClientRect().top - top] as const]
         : []

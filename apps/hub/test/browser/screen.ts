@@ -220,6 +220,26 @@ const cutRows = () =>
     ];
   });
 
+const LINE_PARTS = [".line-name", ".line-words"];
+
+const cutLines = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-line] > .line")].flatMap(
+    (line) => {
+      const isCut =
+        line.checkVisibility() &&
+        (line.scrollWidth > line.clientWidth + 1 ||
+          LINE_PARTS.some((at) => {
+            const part = line.querySelector(at);
+
+            return part === null || !isShownAtAll(part) || isSqueezed(part);
+          }));
+
+      return isCut
+        ? [`a row hides its name or how it stands: ${aboutOf(line)}`]
+        : [];
+    }
+  );
+
 const spilled = () =>
   [...document.querySelectorAll("[popover][data-open]")].flatMap((popup) =>
     popup.scrollWidth > popup.clientWidth + 1 &&
@@ -430,6 +450,7 @@ export const look = () => {
     faults: [
       ...nameless(),
       ...sideways(),
+      ...cutLines(),
       ...cutRows(),
       ...spilled(),
       ...endless(),
