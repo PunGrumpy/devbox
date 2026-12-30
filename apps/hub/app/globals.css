@@ -512,6 +512,10 @@
         flex: 0 1 12rem;
         width: auto;
         min-width: 5rem;
+
+        &:last-child {
+          margin-right: 0.75rem;
+        }
       }
     }
 
