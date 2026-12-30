@@ -190,6 +190,20 @@ test("a name that could only stand poorly has none, unless somebody waits there"
   expect(isNamed(true)).toBe(true);
 });
 
+test("a name has its line to a point of its place that is in view, and none when none is", () => {
+  const away = { isFoot: false, x: 700, y: 150 };
+  const seen = { isFoot: false, x: 160, y: 300 };
+
+  const nameOf = (perches: Tag["perches"]) =>
+    labelsIn(
+      [{ ...tagAt("board", seen), perches, isCalling: true }],
+      NARROW
+    ).get("board");
+
+  expect(nameOf([away, seen])?.at).toBe(1);
+  expect(nameOf([away])).toBeNull();
+});
+
 const svg = (name: string) =>
   document.createElementNS("http://www.w3.org/2000/svg", name);
 

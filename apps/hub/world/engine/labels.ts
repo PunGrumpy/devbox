@@ -190,9 +190,9 @@ const isSame = (one: Stood | null, other: Stood) =>
   one.dx === other.dx &&
   one.dy === other.dy;
 
-const waysOf = ({ h, perches, w }: Tag) =>
+const waysOf = ({ h, perches, w }: Tag, room: Area) =>
   perches.flatMap((perch, at) =>
-    UPS.flatMap((up) =>
+    (isOver(room, perch.x, perch.y) ? UPS : []).flatMap((up) =>
       SIDES.map((side) => ({
         perch,
         price:
@@ -258,7 +258,7 @@ const placed = (
 ) => {
   let best: Put | null = null;
 
-  for (const { perch, price, stood: way } of waysOf(tag)) {
+  for (const { perch, price, stood: way } of waysOf(tag, room)) {
     const stood = { ...way, dx: kept(tag, perch, room, way.dx) };
     const area = areaOf(tag, perch, stood);
     let cost = price + outside(area, room) * PRICE.out;
@@ -349,20 +349,8 @@ const inTurn = (tags: readonly Tag[], ground: Ground) => {
  * unless it calls.
  */
 export const labelsIn = (tags: readonly Tag[], ground: Ground) => {
-  const { room } = ground;
-
-  const seen = tags.filter(({ perches }) =>
-    perches.some(({ x, y }) =>
-      isOver(
-        { h: room.h + 70, w: room.w + 60, x: room.x - 30, y: room.y - 10 },
-        x,
-        y
-      )
-    )
-  );
-
   const { false: first = [], true: spare = [] } = Object.groupBy(
-    seen,
+    tags,
     ({ isSpare }) => (isSpare ? "true" : "false")
   );
 
