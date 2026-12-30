@@ -240,7 +240,7 @@ const useSignInWay = () => {
     isShown.current = true;
 
     const ask = async () => {
-      const way = await requestSignInWay(askOnce);
+      const way = await requestSignInWay();
 
       if (way.signIn === "not-set-up") {
         await helpPart.ask();

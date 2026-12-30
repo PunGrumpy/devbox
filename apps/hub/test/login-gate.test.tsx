@@ -125,33 +125,6 @@ describe("the sign-in gate", () => {
     }
   );
 
-  test("takes the answer the page asked for before its own code was here", async () => {
-    answer = Promise.withResolvers();
-    globalThis.devboxEarly = {
-      answers: new Map([
-        [
-          "/api/login",
-          Promise.resolve(Response.json({ signIn: "ready", user: null })),
-        ],
-      ]),
-      at: Date.now(),
-    };
-
-    const root = createRoot(document.body);
-
-    await settledStep(() => {
-      root.render(<LoginGate />);
-    });
-
-    expect(document.querySelector("button")?.textContent).toBe(
-      "Sign in with GitHub"
-    );
-
-    await settledStep(() => {
-      root.unmount();
-    });
-  });
-
   test("on a hub that is ready, offers only Sign in with GitHub", () => {
     const html = renderToStaticMarkup(
       <SignIn
