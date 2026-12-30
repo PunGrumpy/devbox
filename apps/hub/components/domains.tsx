@@ -10,10 +10,10 @@ import {
   NoneShown,
   RowName,
   TEXT_LINK,
-  Toolbar,
   ToolSearch,
   ListRows,
   WidestRows,
+  ListBar,
 } from "@/components/list";
 import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
@@ -28,6 +28,7 @@ import {
 } from "@/lib/domains";
 import type { DomainRow } from "@/lib/domains";
 import { useFilled } from "@/lib/filled";
+import { foundWords } from "@/lib/found-words";
 import { useKeptWords } from "@/lib/kept";
 import { machineNamed } from "@/lib/machines";
 import type { Machine, Snapshot } from "@/lib/machines";
@@ -143,9 +144,9 @@ export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
 
   return (
     <>
-      <Toolbar>
+      <ListBar said={foundWords(found, rows, "domain")}>
         <ToolSearch label="Search domains" onChange={setQuery} value={query} />
-      </Toolbar>
+      </ListBar>
       {found.length === 0 ? (
         <NoneShown
           onClear={() => {

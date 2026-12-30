@@ -22,7 +22,7 @@ export const TAP =
  * On a phone there is no sidebar to stand off from, and it is the page.
  */
 export const SHEET =
-  "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
+  "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:overflow-clip side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
 
 /** A page of text in one column of the measure, in the middle of the sheet. */
 export const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
@@ -163,7 +163,7 @@ export const POPUP_SURFACE =
   "edge rounded-panel text-fg border border-line transition-opacity duration-(--speed-pop) ease-(--ease-open) [--fill:var(--surface)] data-ending-style:opacity-0 data-ending-style:duration-(--speed-quick) data-starting-style:opacity-0";
 
 /** A list that pops from a trigger, as the house select and a machine's menu draw it. */
-export const POPUP = `${POPUP_SURFACE} max-h-[min(24rem,var(--available-height))] pointer-coarse:max-h-[min(32rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;
+export const POPUP = `${POPUP_SURFACE} max-h-[min(25rem,var(--available-height))] pointer-coarse:max-h-[min(32rem,var(--available-height))] min-w-[max(13rem,var(--anchor-width))] overflow-y-auto overscroll-contain p-1`;
 
 /** One row of a `POPUP` list, taller for a finger. */
 export const POPUP_ITEM =

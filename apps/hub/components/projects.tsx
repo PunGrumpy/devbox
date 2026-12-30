@@ -13,12 +13,11 @@ import {
   NoneShown,
   Retry,
   RowName,
-  TabRow,
   TEXT_LINK,
-  Toolbar,
   ToolSearch,
   ListRows,
   WidestRows,
+  ListBar,
 } from "@/components/list";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
@@ -272,22 +271,23 @@ const ProjectList = ({
 
   return (
     <>
-      <TabRow
-        current={state ?? "all"}
-        label="State"
-        tabs={PROJECT_LIST_TABS.map(({ key, label }) => ({
-          count: counts[key],
-          href:
-            key === "all"
-              ? ALL_PROJECTS
-              : hrefOf({ kind: "projects", state: key }),
-          key,
-          label,
-        }))}
-      />
-      <Toolbar>
+      <ListBar
+        tabs={{
+          current: state ?? "all",
+          label: "State",
+          tabs: PROJECT_LIST_TABS.map(({ key, label }) => ({
+            count: counts[key],
+            href:
+              key === "all"
+                ? ALL_PROJECTS
+                : hrefOf({ kind: "projects", state: key }),
+            key,
+            label,
+          })),
+        }}
+      >
         <ToolSearch label="Search projects" onChange={setQuery} value={query} />
-      </Toolbar>
+      </ListBar>
       {found.length === 0 ? (
         <NoneShown
           onClear={() => {
