@@ -821,7 +821,8 @@
     transition: var(--speed-enter) var(--ease-out);
     transition-property: opacity, translate;
 
-    &[data-level="areas"] {
+    &[data-level="areas"],
+    &:has(~ [data-level="settings"]:not([inert])) {
       --aside: -0.5rem;
     }
 
