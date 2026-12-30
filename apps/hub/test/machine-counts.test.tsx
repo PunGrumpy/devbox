@@ -39,17 +39,17 @@ const draw = (address: string, machines: readonly Machine[]) =>
     />
   );
 
-const numbersIn = (text = "") => [...text.matchAll(/\d+/gu)].map(Number);
-
 const homeSays = (machines: readonly Machine[]) => {
-  const [figure] = elementsOf(
-    draw("#/", machines),
-    'ul[aria-label="The fleet"] > li:first-child > p:nth-of-type(1)'
-  );
+  const figure = elementsOf(draw("#/", machines), "main li")
+    .map(({ text }) =>
+      /(?<!\d)(?<online>\d+) of (?<all>\d+) online/u.exec(text)
+    )
+    .find((found) => found !== null);
 
-  const [online = 0, all = 0] = numbersIn(figure?.text);
-
-  return { all, online };
+  return {
+    all: Number(figure?.groups?.all ?? 0),
+    online: Number(figure?.groups?.online ?? 0),
+  };
 };
 
 const tabsSay = (html: string) =>
