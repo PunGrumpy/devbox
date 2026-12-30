@@ -251,7 +251,7 @@ export const StoragePage = ({ machines, now }: StoragePageProps) => {
   }
 
   return (
-    <div className="side:pt-2 mx-auto flex w-full max-w-256 flex-col gap-4 sm:gap-6">
+    <div className="flex flex-col gap-4 sm:gap-6">
       <Head
         canClear={canClear}
         hero={heroOf(seens)}

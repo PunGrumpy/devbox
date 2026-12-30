@@ -309,7 +309,7 @@ export const TabRow = ({
 
 interface ListBarProps extends PropsWithChildren {
   /** What the list holds, such as `12 domains`, where it has no tabs to say it. */
-  said?: string;
+  said?: ReactNode;
   /** The tabs that filter the list. */
   tabs?: Pick<TabRowProps, "current" | "label" | "tabs">;
 }

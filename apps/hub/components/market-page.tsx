@@ -235,7 +235,7 @@ export const MarketPage = ({
   };
 
   return (
-    <div className={`${MARKET_COLUMN} gap-8`}>
+    <>
       <MarketHead
         count={isWaiting ? null : all.filter(({ isIn }) => isIn).length}
         hasNeeds={all.some(({ needs }) => needs.length > 0)}
@@ -243,7 +243,7 @@ export const MarketPage = ({
       >
         <ToolSearch label={MARKET_SEARCH} onChange={setQuery} value={query} />
       </MarketHead>
-      {body()}
-    </div>
+      <div className={`${MARKET_COLUMN} gap-8`}>{body()}</div>
+    </>
   );
 };

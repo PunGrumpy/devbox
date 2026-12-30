@@ -213,7 +213,7 @@ export const stepsOf = (
 
     case "marketplace": {
       return route.entry === undefined
-        ? ([{ href: null, label: "Marketplace" }] satisfies Step[])
+        ? ([{ href: null, label: "Marketplace", title: true }] satisfies Step[])
         : ([
             { href: hrefOf({ kind: "marketplace" }), label: "Marketplace" },
             {
@@ -245,7 +245,7 @@ export const stepsOf = (
           href: hrefOf({ kind: "settings", section: "profile" }),
           label: "Settings",
         },
-        { href: null, label: SETTINGS_LABEL[route.section] },
+        { href: null, label: SETTINGS_LABEL[route.section], title: true },
       ] satisfies Step[];
     }
 

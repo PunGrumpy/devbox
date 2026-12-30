@@ -659,7 +659,8 @@
 
   @container (width >= 40rem) {
     .topology-room {
-      min-height: max(42.5rem, 100dvh - 10.125rem);
+      margin-top: 1rem;
+      min-height: max(42.5rem, 100dvh - 9.625rem);
       overflow: clip;
       border: 1px solid var(--line);
       border-radius: 1.5rem;
@@ -678,7 +679,7 @@
 
   @container (width >= 62.5rem) {
     .topology-room {
-      min-height: max(38.75rem, 100dvh - 10.125rem);
+      min-height: max(38.75rem, 100dvh - 9.625rem);
     }
   }
 

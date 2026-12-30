@@ -50,12 +50,9 @@ interface FirstTimeProps extends Pick<SetupsPageProps, "machines"> {
 const FirstTime = ({ machines, named, setups }: FirstTimeProps) => {
   if (!useMay()("add-setup")) {
     return (
-      <>
-        <h1 className="font-heading text-lg">Setups</h1>
-        <RoleNote ask="add-setup" what="Linking machines">
-          You see here what they share once somebody did.
-        </RoleNote>
-      </>
+      <RoleNote ask="add-setup" what="Linking machines">
+        You see here what they share once somebody did.
+      </RoleNote>
     );
   }
 
@@ -75,13 +72,11 @@ const FirstTime = ({ machines, named, setups }: FirstTimeProps) => {
 };
 
 interface ContentsProps extends SetupsPageProps {
-  hasNewFiles: boolean;
   isStale: boolean;
   setups: readonly Setup[];
 }
 
 const Contents = ({
-  hasNewFiles,
   isStale,
   machines,
   now,
@@ -90,15 +85,7 @@ const Contents = ({
   trust,
 }: ContentsProps) => {
   if (route.kind === "setups") {
-    return setups.length === 0 && !hasNewFiles ? (
-      <FirstTime machines={machines} setups={setups} />
-    ) : (
-      <SetupsList
-        hasNewFiles={hasNewFiles}
-        machines={machines}
-        setups={setups}
-      />
-    );
+    return <FirstTime machines={machines} setups={setups} />;
   }
 
   if (route.kind === "setup-form") {
@@ -173,6 +160,10 @@ export const SetupsPage = ({
 
   const isComing = lead !== null || (rows === null && why === null);
 
+  const kept = lead === null ? rows : null;
+  const count = (kept?.length ?? 0) + (hasNewFiles ? 1 : 0);
+  const isList = route.kind === "setups" && count > 0;
+
   if (isFilesOnly(route, rows)) {
     return <Dotfiles machines={machines} now={now} route={route} />;
   }
@@ -191,15 +182,21 @@ export const SetupsPage = ({
         </div>
       )}
       {isComing ? <Coming key="coming" what="its setups" /> : null}
-      {rows === null || lead !== null ? null : (
+      {isList && kept !== null ? (
+        <SetupsList
+          hasNewFiles={hasNewFiles}
+          machines={machines}
+          setups={kept}
+        />
+      ) : null}
+      {isList || kept === null ? null : (
         <div className={SETUP_COLUMN} key="here">
           <Contents
-            hasNewFiles={hasNewFiles}
             isStale={why !== null}
             machines={machines}
             now={now}
             route={route}
-            setups={rows}
+            setups={kept}
             trust={trust}
           />
         </div>

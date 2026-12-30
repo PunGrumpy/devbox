@@ -491,11 +491,11 @@
     }
 
     .topology-panel {
-      top: 0.75rem;
+      top: calc(var(--bars) + 0.75rem);
       bottom: auto;
       place-self: start end;
       width: 20rem;
-      max-height: calc(max(38.75rem, 100dvh - 10.125rem) - 1.5rem);
+      max-height: calc(max(38.75rem, 100dvh - 9.625rem) - 1.5rem);
     }
 
     .topology-parts {

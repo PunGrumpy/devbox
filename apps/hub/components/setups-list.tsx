@@ -2,9 +2,14 @@
 
 import type { ReactNode } from "react";
 
-import { EmptyCard, PANEL, PRIMARY, WHOLE_LINK } from "@/components/frame";
+import {
+  EmptyCard,
+  PANEL,
+  SMALL_ACTION_LINK,
+  WHOLE_LINK,
+} from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
-import { TEXT_LINK } from "@/components/list";
+import { ListBar, TEXT_LINK } from "@/components/list";
 import { PageLink } from "@/components/page-link";
 import { RoleNote } from "@/components/role";
 import { DEVBOX_ID } from "@/lib/dotfiles";
@@ -105,14 +110,16 @@ export const SetupsList = ({
 
   return (
     <>
-      <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <h1 className="font-heading text-lg">Setups</h1>
+      <ListBar said={countWords(setups.length, "setup")}>
         {mayAdd && machines.length > 0 ? (
-          <PageLink className={PRIMARY} href={hrefOf({ kind: "setup-form" })}>
+          <PageLink
+            className={SMALL_ACTION_LINK}
+            href={hrefOf({ kind: "setup-form" })}
+          >
             New setup
           </PageLink>
         ) : null}
-      </header>
+      </ListBar>
       {mayAdd ? null : (
         <RoleNote ask="add-setup" what="Changing setups">
           You see what each holds, and which machines share it.
