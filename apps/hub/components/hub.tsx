@@ -83,7 +83,13 @@ import { madeInvitesStore } from "@/lib/made-invites";
 import { getServerMe, meStore } from "@/lib/me-store";
 import { RoleContext, useMay } from "@/lib/my-role";
 import { noticePlacesStore } from "@/lib/notice-places-store";
-import { noteMachine } from "@/lib/page-focus";
+import {
+  focusFollowed,
+  goneLink,
+  isFocusFree,
+  noteMachine,
+} from "@/lib/page-focus";
+import type { FollowedLink } from "@/lib/page-focus";
 import { refreshParts } from "@/lib/part-refresh";
 import { peopleStore } from "@/lib/people-store";
 import { isProject } from "@/lib/projects";
@@ -102,6 +108,7 @@ import {
   isBackups,
   isDatabases,
   isSetups,
+  parseRoute,
   router,
   setupPageOf,
 } from "@/lib/route";
@@ -337,8 +344,12 @@ const isSamePage = (left: Route, route: Route) => {
   );
 };
 
+const isOpenedBy = (route: Route, { href }: FollowedLink) =>
+  hrefOf(route) === href || isSamePage(route, parseRoute(href));
+
 const usePlaceOnRoute = (route: Route) => {
   const last = useRef<Route | null>(null);
+  const followed = useRef(new Map<string, FollowedLink>());
 
   useLayoutEffect(() => {
     const left = last.current;
@@ -346,7 +357,13 @@ const usePlaceOnRoute = (route: Route) => {
     noteMachine(route.kind === "machine" ? route.name : null);
 
     if (left !== null && isSamePage(left, route)) {
-      return;
+      return () => null;
+    }
+
+    const link = goneLink();
+
+    if (left !== null && link !== null) {
+      followed.current.set(hrefOf(left), link);
     }
 
     const row =
@@ -360,13 +377,22 @@ const usePlaceOnRoute = (route: Route) => {
       row.scrollIntoView({ block: "center" });
     }
 
-    if (left !== null && document.activeElement === document.body) {
-      const place =
-        row?.querySelector("a") ??
-        document.querySelector<HTMLElement>(`#${CONTENT}`);
-
-      place?.focus({ preventScroll: true });
+    if (left === null || !isFocusFree()) {
+      return () => null;
     }
+
+    const place = row?.querySelector("a") ?? null;
+    const back = followed.current.get(hrefOf(route));
+
+    if (place === null && back !== undefined && isOpenedBy(left, back)) {
+      return focusFollowed(back);
+    }
+
+    const content = document.querySelector<HTMLElement>(`#${CONTENT}`);
+
+    (place ?? content)?.focus({ preventScroll: true });
+
+    return () => null;
   }, [route]);
 };
 
