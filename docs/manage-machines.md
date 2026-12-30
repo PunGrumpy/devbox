@@ -215,7 +215,7 @@ The hub keeps which skills each machine has, so it can say so while the machine 
 
 - its name, and the repo it came from when the `skills` command wrote that down
 - a short hash of its text, or more than one where copies differ
-- which Claude accounts see it
+- which Claude accounts see it, whether it can be linked for the others, and for which a press on the hub linked it
 - why no agent can read it, when it is broken
 - its description, up to 1,000 letters, without the emails and secrets devbox can tell
 
@@ -239,6 +239,7 @@ The page sends these, and you can too, with a session of [someone who may](hub.m
 | `POST /api/machines/<name>/pair` | Makes a pairing link | 200 with the link |
 | `POST /api/machines/<name>/apply` with `{"agents": ["claude"], "apps": ["t3"], "tools": [], "skills": ["vercel/turborepo"]}` | Changes what the machine has. Without `skills` it keeps those it has | 202 `{"asked": true, "run": "<id>"}` |
 | `POST /api/machines/<name>/copy` with `{"agents": ["codex"], "apps": [], "tools": [], "skills": [], "accounts": [{"driver": "codex", "id": "codex_1", "name": "Work", "color": "#2563eb"}], "restart": false}` | Adds these to the machine, and takes nothing off. `color` can be left out. `restart` lets it end open agent sessions | 202 `{"asked": true, "run": "<id>"}` |
+| `POST /api/machines/<name>/link` with `{"act": "link", "list": "<rev>", "skills": "all", "accounts": [1]}` | Links skills for accounts, or takes such links back with `"act": "unlink"`. Both name places in [the list](#the-list-of-its-skills) with that `rev`, or `"all"`. It leaves each other thing with the name of a skill as it is. `~/.config/devbox/skill-links.json` on the machine says which links it made | 200 `{"act", "skills", "accounts": [{"at", "count"}], "left"}`, where `left` counts what it left as it is by why. 412 when the machine has another list now, and then it does nothing |
 | `POST /api/machines/<name>/sign-in` with `{"act": "start", "account": "claudeAgent_2"}` | Starts the [sign-in of an agent account](#sign-in-to-an-agent-account). `look` says how it goes, `stop` ends it, and `code` with `"code"` gives it the code claude.ai showed | 202 `{"at": "waiting", "driver": "claudeAgent", "link": "https://claude.ai/…", "secondsLeft": 899}`, with a `code` for Codex. 200 `{"at": "signed-in"}`. 409 `{"at": "failed", "why": "wrong-code"}` |
 | `POST /api/machines/<installer>/install` with `{"name", "user", "host", "port", "jump", "agents", "apps", "tools", "skills"}` | Has `<installer>` install devbox on another machine | 202 `{"run": "<id>"}` |
 | `POST /api/machines/<name>/clean` with `{"act": "look"}` | Has the machine look at [what can go](#get-disk-space-back) | 202 `{"looking": true}`, or 200 `{"looked": "<time>"}` when it looked in the last 10 minutes |
