@@ -13,8 +13,9 @@ import {
   shadeGeometry,
   staffGeometry,
 } from "@/world/hq/figures";
+import { TABLE } from "@/world/hq/floor";
 import type { Floor } from "@/world/hq/floor";
-import { planks, terrazzo } from "@/world/hq/ground";
+import { tiles } from "@/world/hq/ground";
 import { createHouseKit } from "@/world/hq/kit";
 import type { HouseKit } from "@/world/hq/kit";
 import { LOOKS } from "@/world/hq/looks";
@@ -31,8 +32,6 @@ import {
 } from "@/world/hq/props";
 import type { Piece } from "@/world/town/kit";
 import type { Character, Dress, Trade } from "@/world/town/trade";
-
-const TABLE = 0.88;
 
 /** All that the headquarters brings to a town. */
 export const houseTrade = () => {
@@ -61,7 +60,7 @@ export const houseTrade = () => {
           mask: maskOf(staff, look) ?? undefined,
         } satisfies Character;
       },
-      grounds: [terrazzo, planks],
+      grounds: [tiles, tiles],
       light: LIGHT,
       piecesOf: (floor, rooms) =>
         piecesOf(floor, rooms, {
@@ -76,14 +75,15 @@ export const houseTrade = () => {
     atlas,
     dress,
     acts: houseActs,
-    dish: ({ scale: { w, x, z } }) => [x - w / 2 + 1, TABLE, z + 0.06],
+    dish: ({ scale: { w, x, z } }) => [x - w / 2 + 1.2, TABLE.high, z],
     ride: copter(atlas),
-    slips: { at: slipAt, most: 10, size: 0.27 },
+    slips: { at: slipAt, most: 10, size: 0.32 },
     sun: SUN,
     things: {
       arm: (isFine) => armGeometry(atlas, isFine),
       ask: () => askGeometry(atlas),
       broke: () => brokeGeometry(atlas),
+      count: { at: [0, 0.79, 0.07], isRound: true, size: 0.93 },
       crate: () => crateGeometry(atlas),
       leg: (isFine) => legGeometry(atlas, isFine),
       more: moreThings(atlas),

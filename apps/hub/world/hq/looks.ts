@@ -1,32 +1,17 @@
 import type { Staff } from "@/world/hq/choices";
 import { HOUSE } from "@/world/hq/palette";
 
-/** What somebody can have before its eyes, which is drawn with its face. */
-export type EyeId = "glasses" | "shades";
-
 /** What somebody can have on beside its shirt. */
-export type WearId =
-  | "apron"
-  | "beanie"
-  | "bow"
-  | "bucket"
-  | "cap"
-  | "flower"
-  | "headset"
-  | "hood"
-  | "scarf"
-  | "straw"
-  | "stripes"
-  | "tie";
+export type WearId = "beanie" | "bucket" | "cap" | "glasses" | "scarf";
 
 /** How one of a kind of animal looks, so that two of them are two. */
 export interface Look {
-  /** The colour of its hat, its scarf or its tie. */
+  /** The one spot of colour: its hat or its scarf. */
   readonly extra: number;
   readonly fur: number;
   readonly shirt: number;
   readonly size: number;
-  readonly wears: readonly (EyeId | WearId)[];
+  readonly wears: readonly WearId[];
 }
 
 const look = (
@@ -37,51 +22,65 @@ const look = (
   ...wears: Look["wears"]
 ) => ({ extra, fur, shirt, size, wears }) satisfies Look;
 
-const NAVY = 0x2f_4a_78;
-const MOSS = 0x6a_8a_4a;
-const PLUM = 0x6c_54_9c;
-const SAND = 0xe8_cc_98;
+const FUR = {
+  brown: 0x8c_64_48,
+  cream: 0xf2_e4_cc,
+  dark: 0x60_4a_40,
+  grey: 0xa4_ac_b4,
+  sand: 0xd8_bc_98,
+  silver: 0xc8_ce_d2,
+  white: 0xf8_f6_f0,
+};
 
+const SHIRT = {
+  bone: 0xe6_de_ce,
+  coal: 0x4c_58_60,
+  oat: 0xc8_b8_a0,
+  petrol: 0x3c_6c_74,
+  slate: 0x7c_8c_94,
+};
+
+const LEAF = 0x6c_ac_58;
+const NAVY = 0x4c_6c_b4;
+const PLUM = 0x8c_74_c8;
+
+/** Everybody has a coat of its own and quiet clothes, with one spot of colour on them. */
 export const LOOKS = {
   capybara: [
-    look(0x9a_6a_3e, HOUSE.aqua, HOUSE.cream, 1.02, "bucket"),
-    look(0x84_5a_38, HOUSE.cream, MOSS, 0.96, "scarf"),
+    look(FUR.brown, SHIRT.bone, HOUSE.aqua, 1.02, "bucket"),
+    look(FUR.dark, SHIRT.oat, LEAF, 0.96, "scarf"),
   ],
   cat: [
-    look(0xf2_e2_c4, HOUSE.teal, HOUSE.marigold, 1, "tie"),
-    look(0xe4_cc_a6, PLUM, HOUSE.cream, 0.95, "glasses", "hood"),
-    look(0xf8_ee_da, HOUSE.marigold, NAVY, 1.03, "beanie"),
-    look(0xd8_c4_a8, NAVY, HOUSE.aqua, 0.98, "stripes", "headset"),
+    look(FUR.cream, SHIRT.petrol, HOUSE.marigold, 1, "scarf"),
+    look(FUR.silver, SHIRT.bone, NAVY, 0.95, "cap"),
+    look(FUR.sand, SHIRT.coal, HOUSE.aqua, 1.03, "beanie"),
+    look(FUR.white, SHIRT.slate, LEAF, 0.98, "glasses", "scarf"),
   ],
   dog: [
-    look(0xd8_a0_58, HOUSE.sky, HOUSE.marigold, 1, "cap"),
-    look(0xf0_e0_c4, MOSS, HOUSE.cream, 1.04, "scarf"),
-    look(0x7c_5a_40, HOUSE.cream, HOUSE.teal, 0.94, "stripes"),
+    look(FUR.sand, SHIRT.bone, NAVY, 1, "cap"),
+    look(FUR.white, SHIRT.coal, HOUSE.marigold, 1.04, "scarf"),
+    look(FUR.brown, SHIRT.oat, HOUSE.aqua, 0.94, "beanie"),
   ],
   elephant: [
-    look(0x92_a4_bc, HOUSE.marigold, NAVY, 1.06, "tie"),
-    look(0xa8_b4_bc, MOSS, HOUSE.cream, 1, "straw"),
+    look(FUR.grey, SHIRT.bone, HOUSE.marigold, 1.06, "scarf"),
+    look(FUR.silver, SHIRT.petrol, LEAF, 1, "cap"),
   ],
   fox: [
-    look(0xf0_86_24, HOUSE.cream, HOUSE.teal, 1, "apron"),
-    look(0xd9_6c_1e, NAVY, HOUSE.marigold, 1.06, "beanie"),
-    look(0xf4_a2_4c, HOUSE.teal, HOUSE.cream, 0.95, "glasses", "hood"),
-    look(0xe6_dc_d0, PLUM, HOUSE.aqua, 1, "scarf"),
-    look(0xf0_90_34, HOUSE.sky, HOUSE.coal, 1.02, "headset", "stripes"),
-    look(0x5e_5a_62, HOUSE.marigold, HOUSE.cream, 0.98, "shades"),
-    look(0xe8_78_20, MOSS, SAND, 1.04, "straw"),
-    look(0xf6_b2_6a, HOUSE.cream, NAVY, 0.92, "stripes", "bow"),
-    look(0xc8_78_3c, HOUSE.aqua, HOUSE.cream, 1, "cap"),
-    look(0xf0_86_24, 0x3c_50_58, HOUSE.marigold, 1.05, "tie", "glasses"),
-    look(0xf8_c8_90, HOUSE.marigold, HOUSE.white, 0.96, "flower"),
-    look(0xda_74_28, HOUSE.oakPale, HOUSE.teal, 1.02, "bucket"),
+    look(FUR.white, SHIRT.petrol, HOUSE.marigold, 1, "scarf"),
+    look(FUR.brown, SHIRT.bone, HOUSE.aqua, 1.05, "cap"),
+    look(FUR.grey, SHIRT.oat, NAVY, 0.96, "beanie"),
+    look(FUR.cream, SHIRT.coal, LEAF, 1.02, "scarf"),
+    look(FUR.dark, SHIRT.bone, HOUSE.marigold, 0.97, "beanie"),
+    look(FUR.silver, SHIRT.slate, HOUSE.aqua, 1.04, "glasses", "scarf"),
+    look(FUR.sand, SHIRT.petrol, HOUSE.cream, 1, "cap"),
+    look(FUR.white, SHIRT.oat, PLUM, 0.95, "beanie"),
   ],
   owl: [
-    look(0x8a_64_40, HOUSE.cream, HOUSE.teal, 1, "tie"),
-    look(0xc8_b4_94, NAVY, HOUSE.marigold, 0.95, "scarf"),
+    look(FUR.brown, SHIRT.bone, HOUSE.aqua, 1, "scarf"),
+    look(FUR.silver, SHIRT.coal, HOUSE.marigold, 0.95, "cap"),
   ],
   rabbit: [
-    look(0xf4_ee_e6, HOUSE.teal, HOUSE.marigold, 1, "bow"),
-    look(0xb4_a4_98, HOUSE.marigold, HOUSE.cream, 0.96, "hood"),
+    look(FUR.white, SHIRT.slate, HOUSE.marigold, 1, "scarf"),
+    look(FUR.grey, SHIRT.bone, LEAF, 0.96, "cap"),
   ],
 } as const satisfies Record<Staff, readonly Look[]>;

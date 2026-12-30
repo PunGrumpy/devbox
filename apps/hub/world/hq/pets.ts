@@ -13,7 +13,7 @@ const eyes = ({ m }: HouseKit, [x, y, z]: Vec3, apart: number) => {
   }
 };
 
-/** Who lives in the lift. */
+/** Who lives at the headquarters. */
 export const buildPet = {
   cat: (kit, [x, y, z]) => {
     const { m } = kit;
@@ -114,7 +114,7 @@ export const buildPet = {
         });
       }
 
-      m.cyl(0.175, 0.04, HOUSE.teal, {
+      m.cyl(0.175, 0.04, HOUSE.aqua, {
         at: [0, 0.27, 0.16],
         sides: 10,
         turn: [0.5, 0, 0],

@@ -19,30 +19,32 @@ const made = (atlas: HouseAtlas, make: (m: Mesher) => void) => {
 /** A piece of work: a stack of folders with a band round it. */
 export const parcelGeometry = (atlas: HouseAtlas) =>
   made(atlas, (m) => {
-    for (const [index, [ink, turn]] of (
-      [
-        [HOUSE.marigold, 0.05],
-        [COVER, -0.05],
-        [0x2f_9a_84, 0.03],
-        [COVER, -0.02],
-      ] as const
-    ).entries()) {
-      m.box([0.46, 0.058, 0.34], ink, {
-        at: [0, 0.031 + index * 0.066, 0],
-        bevel: index % 3 === 0 ? 0.012 : 0,
-        turn: [0, turn, 0],
-      });
-
-      if (index > 0) {
-        m.box([0.42, 0.02, 0.31], 0xff_ff_ff, {
-          at: [0.01, index * 0.066 - 0.002, 0],
+    m.group({ size: 1.36 }, () => {
+      for (const [index, [ink, turn]] of (
+        [
+          [HOUSE.marigold, 0.05],
+          [COVER, -0.05],
+          [0x2f_9a_84, 0.03],
+          [COVER, -0.02],
+        ] as const
+      ).entries()) {
+        m.box([0.46, 0.058, 0.34], ink, {
+          at: [0, 0.031 + index * 0.066, 0],
+          bevel: index % 3 === 0 ? 0.012 : 0,
           turn: [0, turn, 0],
         });
-      }
-    }
 
-    m.box([0.07, 0.275, 0.356], HOUSE.marigold, { at: [-0.12, 0.134, 0] });
-    m.box([0.12, 0.012, 0.09], HOUSE.paper, { at: [0.09, 0.262, 0.05] });
+        if (index > 0) {
+          m.box([0.42, 0.02, 0.31], 0xff_ff_ff, {
+            at: [0.01, index * 0.066 - 0.002, 0],
+            turn: [0, turn, 0],
+          });
+        }
+      }
+
+      m.box([0.07, 0.275, 0.356], HOUSE.marigold, { at: [-0.12, 0.134, 0] });
+      m.box([0.12, 0.012, 0.09], HOUSE.paper, { at: [0.09, 0.262, 0.05] });
+    });
   });
 
 /** The sign somebody holds over the railing who waits for a person: round, on a stick. */
@@ -71,7 +73,7 @@ export const askGeometry = (atlas: HouseAtlas) =>
       at: [0, 0.79, 0.062],
       shine: 0.9,
     });
-    m.bar([0, -0.14, -0.01], [0, 0.31, -0.01], 0.034, HOUSE.oakPale);
+    m.box([0.11, 0.5, 0.07], HOUSE.oakPale, { at: [0, 0.08, -0.01] });
   });
 
 /** A cloud of its own for whoever failed, with the lightning that comes out of it. */
@@ -159,92 +161,29 @@ export const tornGeometry = (atlas: HouseAtlas) =>
     });
   });
 
-/** A step, to be seen over the railing. */
+/** The block that somebody stands on who wants to be seen. */
 export const crateGeometry = (atlas: HouseAtlas) =>
   made(atlas, (m) => {
-    m.box([0.68, 0.06, 0.5], HOUSE.oakPale, { at: [0, 0.28, 0], bevel: 0.015 });
-
-    for (const side of [-1, 1]) {
-      m.box([0.05, 0.27, 0.44], HOUSE.oak, { at: [side * 0.27, 0.135, 0] });
-    }
-
-    m.box([0.54, 0.05, 0.08], HOUSE.oak, { at: [0, 0.12, 0.18] });
+    m.box([0.62, 0.22, 0.46], HOUSE.oak, { at: [0, 0.11, 0] });
+    m.box([0.7, 0.09, 0.54], HOUSE.oakPale, { at: [0, 0.265, 0], bevel: 0.02 });
   });
 
 /** Which things are drawn without a shadow, since nobody would miss it. */
 export const SLIGHT = new Set([
-  "board",
   "broken",
   "crates",
-  "cup",
   "draft",
   "drop",
-  "float",
-  "iron",
   "laptop",
   "pencil",
-  "puddle",
-  "puff",
   "torn",
 ]);
 
 /** What only the staff of the headquarters have about them, by the names their poses use. */
 export const moreThings = (atlas: HouseAtlas) => ({
-  bag: () =>
-    made(atlas, (m) => {
-      m.lathe(
-        [
-          [0.36, 0],
-          [0.48, 0.1],
-          [0.46, 0.24],
-          [0.36, 0.33],
-          [0, 0.3],
-        ],
-        11,
-        0xff_ff_ff,
-        { tint: 1 }
-      );
-      m.ball(1, 0xff_ff_ff, {
-        at: [0, 0.38, -0.26],
-        rings: 5,
-        scale: [0.42, 0.4, 0.2],
-        sides: 10,
-        tint: 1,
-      });
-    }),
-  board: () =>
-    made(atlas, (m) => {
-      m.box([0.24, 0.03, 0.18], 0x2c_8a_5c, { at: [0, 0.03, 0] });
-
-      for (const [x, z, ink] of [
-        [-0.06, 0.03, HOUSE.coal],
-        [0.05, -0.03, HOUSE.coal],
-        [0.07, 0.05, HOUSE.brass],
-      ] as const) {
-        m.box([0.055, 0.03, 0.045], ink, { at: [x, 0.055, z] });
-      }
-
-      m.cyl(0.07, 0.03, HOUSE.slate, { at: [0.32, 0.015, -0.02], sides: 9 });
-      m.bar([0.32, 0.02, -0.02], [0.28, 0.2, 0.04], 0.014, HOUSE.steel);
-    }),
-  cup: () =>
-    made(atlas, (m) => {
-      m.lathe(
-        [
-          [0.035, 0],
-          [0.09, 0.06],
-          [0.08, 0.2],
-          [0.02, 0.25],
-        ],
-        7,
-        HOUSE.coffee,
-        { isFlat: true, paint: (up) => (up > 0.62 ? 0xe8_f0_f4 : 0x7a_48_28) }
-      );
-      m.bar([0, 0.15, 0], [0.05, 0.38, -0.02], 0.014, HOUSE.leafPale);
-    }),
   draft: () =>
     made(atlas, (m) => {
-      m.box([0.62, 0.016, 0.42], HOUSE.sky, { at: [0, 0.012, 0] });
+      m.box([0.62, 0.016, 0.42], HOUSE.aqua, { at: [0, 0.012, 0] });
       m.sign(0.58, 0.387, atlas.picture("board"), {
         at: [0, 0.023, 0],
         glow: 0.35,
@@ -263,36 +202,6 @@ export const moreThings = (atlas: HouseAtlas) => ({
         HOUSE.white,
         { glow: 0.7, tint: 1 }
       );
-    }),
-  float: () =>
-    made(atlas, (m) => {
-      const steps = 18;
-
-      for (let step = 0; step < steps; step += 1) {
-        const [one, other] = [
-          (step / steps) * PI * 2,
-          ((step + 1) / steps) * PI * 2,
-        ];
-
-        m.bar(
-          [Math.sin(one) * 0.37, 0.06, Math.cos(one) * 0.37],
-          [Math.sin(other) * 0.37, 0.06, Math.cos(other) * 0.37],
-          0.125,
-          Math.floor(step / 3) % 2 === 0 ? HOUSE.white : HOUSE.teal,
-          { sides: 8, tint: Math.floor(step / 3) % 2 === 0 ? 1 : 0 }
-        );
-      }
-    }),
-  iron: () =>
-    made(atlas, (m) => {
-      m.bar([0, 0, 0], [0.09, 0.16, -0.05], 0.022, HOUSE.teal);
-      m.bar([-0.035, -0.06, 0.02], [0, 0, 0], 0.009, HOUSE.steel);
-      m.ball(0.02, HOUSE.lit, {
-        at: [-0.035, -0.06, 0.02],
-        rings: 3,
-        shine: 1,
-        sides: 5,
-      });
     }),
   laptop: () =>
     made(atlas, (m) => {
@@ -320,37 +229,12 @@ export const moreThings = (atlas: HouseAtlas) => ({
     }),
   pencil: () =>
     made(atlas, (m) => {
-      m.bar([0, 0.05, 0], [0.09, 0.3, -0.09], 0.022, HOUSE.yellow, {
+      m.bar([0, 0.05, 0], [0.09, 0.3, -0.09], 0.022, HOUSE.marigold, {
         sides: 6,
       });
       m.bar([0, 0.05, 0], [-0.016, 0.004, 0.016], 0.022, HOUSE.oakPale, {
         end: 0.004,
         sides: 6,
-      });
-    }),
-  puddle: () =>
-    made(atlas, (m) => {
-      for (const [x, z, size] of [
-        [0, 0.1, 0.52],
-        [0.34, 0.24, 0.26],
-        [-0.36, 0.02, 0.24],
-      ] as const) {
-        m.cyl(size, 0.008, 0x54_a8_bc, {
-          at: [x, 0.012, z],
-          glow: 0.25,
-          sides: 16,
-        });
-      }
-    }),
-  puff: () =>
-    made(atlas, (m) => {
-      m.ball(0.15, 0xff_ff_ff, { glow: 0.35, rings: 4, sides: 7, tint: 1 });
-      m.ball(0.1, 0xff_ff_ff, {
-        at: [0.12, 0.05, 0.03],
-        glow: 0.35,
-        rings: 3,
-        sides: 6,
-        tint: 1,
       });
     }),
 });

@@ -30,7 +30,7 @@ const CAST = new Map<string, Staff>(
 /** The animal of an agent. One the hub has no name for is a dog. */
 export const staffOf = (app: string) => CAST.get(app) ?? "dog";
 
-/** Who lives in the garden. */
+/** Who lives at the headquarters. */
 export const PETS = [
   { id: "cat", name: "Office cat" },
   { id: "dog", name: "Street dog" },
@@ -55,7 +55,7 @@ export const HQ_CHOICES = {
   characters: STAFF,
   colours: SUITE_IDS.map((id) => ({
     id,
-    css: cssOf(SUITES[id].floor),
+    css: cssOf(SUITES[id]),
     name: COLOURS[id],
   })),
   machine: "corner",

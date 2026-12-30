@@ -1,17 +1,7 @@
 import { smooth } from "@/world/engine/motion";
 import type { Pose, Vec2 } from "@/world/engine/types";
-import {
-  GARDEN,
-  HAMMOCK,
-  LIFT,
-  MAT,
-  PAD,
-  POOL,
-  ROOM,
-  STEPS,
-  WALL,
-} from "@/world/hq/floor";
-import type { Floor, Site, Table } from "@/world/hq/floor";
+import { LIFT, PAD, ROOM, STEPS, SUITE, treeIn, WALL } from "@/world/hq/floor";
+import type { Floor, Site, Suite } from "@/world/hq/floor";
 import type { Patch } from "@/world/town/plan";
 
 const CELL = 0.25;
@@ -33,80 +23,52 @@ const NEXT = [
 const isIn = (x: number, z: number, own: Patch) =>
   Math.abs(x - own.x) < own.w / 2 && Math.abs(z - own.z) < own.d / 2;
 
-const floorsOf = ({ garden, main, pad }: Site) => {
-  const half = STEPS.wide / 2 - 0.2;
-
-  return [
+const floorsOf = ({ main, pad, steps }: Site) =>
+  [
     {
-      d: main.d - 0.55,
+      d: main.d - 0.3,
       w: main.w - 0.4,
       x: main.w / 2,
-      z: 0.2 + (main.d - 0.55) / 2,
+      z: 0.1 + main.d / 2,
     },
     {
-      d: garden.d - 0.4,
-      w: garden.w - 0.4,
-      x: garden.w / 2,
-      z: garden.z + garden.d / 2,
+      d: steps.count * STEPS.d,
+      w: steps.w - 0.4,
+      x: steps.w / 2,
+      z: main.d + (steps.count * STEPS.d) / 2 - 0.1,
     },
-    { d: 1.4, w: half * 2, x: STEPS.garden, z: main.d + 0.2 },
-    { d: 2, w: half * 2, x: main.w - STEPS.pad, z: main.d + 0.4 },
-    { d: PAD.r * 1.3, w: PAD.r * 1.3, x: pad.x, z: pad.z },
+    { d: PAD.r * 1.5, w: PAD.r * 1.3, x: pad.x, z: pad.z - 0.4 },
   ] satisfies readonly Patch[];
-};
 
-const groundsOf = ({ form, w, x, z }: Table) => {
-  switch (form) {
-    case "bench": {
-      return { x, d: 1.6, w: 2.5, z: z - 0.2 };
-    }
+const deskOf = ({ kind, x, z }: Suite) => ({
+  x,
+  d: kind === "open" ? 2.5 : 1.7,
+  w: kind === "open" ? SUITE.w - 0.2 : 2.4,
+  z: z + 1.25,
+});
 
-    case "high": {
-      return { d: 1, w: 2, x, z };
-    }
-
-    case "long": {
-      return { d: 1.5, w: w - 0.6, x, z };
-    }
-
-    case "ring": {
-      return { d: 3.6, w: 3.6, x, z };
-    }
-
-    case "dust":
-    case "free": {
-      return { d: 1.8, w: 2.2, x, z };
-    }
-
-    default: {
-      return form satisfies never;
-    }
-  }
-};
-
-const thingsOf = ({
-  circles,
-  site,
-  tables,
-}: Pick<Floor, "circles" | "site" | "tables">) => {
-  const { garden, lift, pad, room, wall } = site;
+const thingsOf = ({ site, suites }: Pick<Floor, "site" | "suites">) => {
+  const { main, pad, room } = site;
+  const [treeX, treeZ] = treeIn(site);
 
   return [
-    { d: WALL.d * 2, w: wall * 2, x: 0, z: 0 },
-    { d: LIFT.d * 2, w: LIFT.w, x: lift, z: 0 },
-    { d: LIFT.long, w: 1, x: lift, z: LIFT.d + LIFT.long / 2 },
+    { d: WALL.d * 2, w: main.w * 2, x: 0, z: 0 },
+    { d: LIFT.d * 2, w: LIFT.w, x: LIFT.x + LIFT.w / 2, z: 0 },
+    {
+      d: LIFT.belt,
+      w: 1.2,
+      x: LIFT.x + LIFT.middle,
+      z: LIFT.d + LIFT.belt / 2,
+    },
     {
       d: ROOM.d + 0.3,
-      w: room.w + 0.3,
+      w: room.w + 0.2,
       x: room.x + room.w / 2,
       z: ROOM.z + ROOM.d / 2,
     },
-    ...tables.map(groundsOf),
-    { d: 2.6, w: 2.6, x: POOL.x, z: garden.z + POOL.z },
-    { d: 0.8, w: 3.4, x: HAMMOCK.x, z: garden.z + HAMMOCK.z },
-    { d: 1.4, w: 1.8, x: MAT.x, z: garden.z + MAT.z },
-    { d: 2.4, w: 2, x: pad.x, z: pad.z + 0.3 },
-    ...circles.map(([x, z]) => ({ x, d: 1.4, w: 2.2, z: garden.z + z })),
+    ...suites.map(deskOf),
+    { d: 1.4, w: 1.4, x: treeX, z: treeZ },
+    { d: 2.2, w: 2, x: pad.x + 0.1, z: pad.z + 0.3 },
   ] satisfies readonly Patch[];
 };
 
@@ -163,8 +125,8 @@ const createQueue = () => {
 };
 
 /** The ways over the floor and its decks, round all that stands there, and how high they lie. */
-export const waysOver = (floor: Pick<Floor, "circles" | "site" | "tables">) => {
-  const { deep, garden, main, pad } = floor.site;
+export const waysOver = (floor: Pick<Floor, "site" | "suites">) => {
+  const { deep, main, steps } = floor.site;
   const floors = floorsOf(floor.site);
   const things = thingsOf(floor);
   const across = Math.ceil(main.w / CELL);
@@ -258,10 +220,10 @@ export const waysOver = (floor: Pick<Floor, "circles" | "site" | "tables">) => {
   };
 
   const isClear = ([x, z]: Vec2, [toX, toZ]: Vec2) => {
-    const steps = Math.max(1, Math.ceil(Math.hypot(toX - x, toZ - z) / STEP));
+    const most = Math.max(1, Math.ceil(Math.hypot(toX - x, toZ - z) / STEP));
 
-    for (let step = 0; step <= steps; step += 1) {
-      const part = step / steps;
+    for (let step = 0; step <= most; step += 1) {
+      const part = step / most;
 
       if (costAt(x + (toX - x) * part, z + (toZ - z) * part) !== 1) {
         return false;
@@ -306,15 +268,14 @@ export const waysOver = (floor: Pick<Floor, "circles" | "site" | "tables">) => {
     return kept;
   };
 
-  const ground = (x: number, z: number) => {
-    if (z < main.d - 0.05) {
-      return 0;
-    }
-
-    return x < garden.w + 0.3
-      ? GARDEN.y * smooth(main.d - 0.05, garden.z + 0.45, z)
-      : PAD.y * smooth(main.d - 0.05, pad.z - PAD.r + 0.4, z);
-  };
+  const ground = (x: number, z: number) =>
+    x > steps.w
+      ? 0
+      : Array.from({ length: steps.count }, (_, step) => step).reduce(
+          (y, step) =>
+            y - STEPS.drop * smooth(-0.12, 0.12, z - main.d - step * STEPS.d),
+          0
+        );
 
   return { ground, way };
 };

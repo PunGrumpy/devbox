@@ -5,11 +5,9 @@ import type { Look, WearId } from "@/world/hq/looks";
 import { HOUSE } from "@/world/hq/palette";
 import type { Atlas } from "@/world/town/atlas";
 import type { Build } from "@/world/town/figures";
-import { mix, shade } from "@/world/town/ink";
+import { shade } from "@/world/town/ink";
 import { createMesher } from "@/world/town/mesher";
 import type { Mesher } from "@/world/town/mesher";
-
-const { PI } = Math;
 
 const CHEST = { middle: 0.45, reach: [0.27, 0.25, 0.2] } as const;
 const TROUSERS = 0x33_44_54;
@@ -56,10 +54,6 @@ export const maskOf = (staff: Staff, { wears }: Look) => {
 
   if (staff !== "fox") {
     return MASK[staff];
-  }
-
-  if (wears.includes("shades")) {
-    return "foxShades";
   }
 
   return wears.includes("glasses") ? "foxGlasses" : "fox";
@@ -117,16 +111,6 @@ const HEADS = {
         sides: 7,
       });
     }
-
-    m.ball(0.115, 0xf8_9c_1c, {
-      at: [0.02, middle + 0.4, -0.02],
-      rings: 6,
-      sides: 9,
-    });
-    m.box([0.1, 0.02, 0.06], HOUSE.leaf, {
-      at: [0.06, middle + 0.515, -0.02],
-      turn: [0, 0.5, 0.3],
-    });
   },
   cat: (made) => {
     const { m, middle } = made;
@@ -301,7 +285,7 @@ const HEADS = {
   },
 } satisfies Record<Staff, (made: Made) => void>;
 
-type Worn = Exclude<WearId, "stripes">;
+type Worn = Exclude<WearId, "glasses">;
 
 const isWorn = (wear: Look["wears"][number]): wear is Worn =>
   Object.hasOwn(WEARS, wear);
@@ -311,14 +295,6 @@ const pushedBack = ({ m, middle }: Made, tilt: number, make: () => void) => {
 };
 
 const WEARS = {
-  apron: ({ m }, { extra }) => {
-    m.box([0.34, 0.36, 0.03], extra, {
-      at: [0, 0.4, 0.2],
-      bevel: 0.012,
-      turn: [0.12, 0, 0],
-    });
-    m.box([0.2, 0.09, 0.02], shade(extra, 0.78), { at: [0, 0.31, 0.23] });
-  },
   beanie: ({ m, middle, reach }, { extra }) => {
     m.lathe(
       [
@@ -344,25 +320,6 @@ const WEARS = {
       at: [0, middle + reach[1] * 0.68 + 0.27, -0.07],
       rings: 5,
       sides: 8,
-    });
-  },
-  bow: ({ m, middle, reach }, { extra }) => {
-    const y = middle + reach[1] * 0.94;
-
-    for (const side of [-1, 1]) {
-      m.ball(1, extra, {
-        at: [0.12 + side * 0.075, y, 0.08],
-        rings: 4,
-        scale: [0.085, 0.06, 0.035],
-        sides: 7,
-        turn: [0, 0, side * 0.35],
-      });
-    }
-
-    m.ball(0.035, shade(extra, 0.75), {
-      at: [0.12, y, 0.1],
-      rings: 4,
-      sides: 6,
     });
   },
   bucket: (made, { extra }) => {
@@ -413,61 +370,6 @@ const WEARS = {
       });
     });
   },
-  flower: ({ m, middle, reach }, { extra }) => {
-    for (let index = 0; index < 11; index += 1) {
-      const turn = (index / 11) * PI * 2;
-
-      m.ball(0.052, index % 2 === 0 ? extra : HOUSE.marigold, {
-        at: [
-          Math.sin(turn) * reach[0] * 0.72,
-          middle + reach[1] * 0.74,
-          Math.cos(turn) * reach[2] * 0.72,
-        ],
-        rings: 4,
-        sides: 6,
-      });
-    }
-  },
-  headset: ({ m, middle, reach }, { extra }) => {
-    for (let step = 0; step < 8; step += 1) {
-      const [one, other] = [(step / 8) * PI, ((step + 1) / 8) * PI];
-
-      const at = (turn: number) =>
-        [
-          Math.cos(turn) * reach[0] * 1.07,
-          middle + 0.02 + Math.sin(turn) * reach[1] * 1.12,
-          -0.02,
-        ] satisfies Vec3;
-
-      m.bar(at(one), at(other), 0.026, extra, { sides: 5 });
-    }
-
-    for (const side of [-1, 1]) {
-      m.cyl(0.115, 0.08, extra, {
-        at: [side * reach[0] * 1.05, middle + 0.02, 0],
-        sides: 10,
-        turn: [0, 0, PI / 2],
-      });
-      m.cyl(0.075, 0.09, HOUSE.marigold, {
-        at: [side * reach[0] * 1.06, middle + 0.02, 0],
-        glow: 0.6,
-        sides: 9,
-        turn: [0, 0, PI / 2],
-      });
-    }
-  },
-  hood: ({ m }, { extra, shirt }) => {
-    m.ball(1, shade(shirt, 0.84), {
-      at: [0, 0.64, -0.15],
-      rings: 5,
-      scale: [0.25, 0.13, 0.15],
-      sides: 10,
-    });
-
-    for (const side of [-1, 1]) {
-      m.bar([side * 0.08, 0.62, 0.17], [side * 0.09, 0.44, 0.22], 0.013, extra);
-    }
-  },
   scarf: ({ m }, { extra }) => {
     m.lathe(
       [
@@ -493,57 +395,14 @@ const WEARS = {
       turn: [0.1, 0, 0.1],
     });
   },
-  straw: (made, { extra }) => {
-    const { m, reach } = made;
-
-    pushedBack(made, 0.42, () => {
-      m.lathe(
-        [
-          [reach[0] * 1.34, 0],
-          [reach[0] * 0.8, 0.09],
-          [reach[0] * 0.4, 0.2],
-          [0.02, 0.29],
-        ],
-        16,
-        extra,
-        {
-          at: [0, reach[1] * 0.74, 0],
-          isFlat: true,
-          paint: (up) => (up > 0.3 && up < 0.6 ? shade(extra, 0.86) : extra),
-        }
-      );
-      m.lathe(
-        [
-          [0.04, 0.03],
-          [reach[0] * 1.32, -0.005],
-        ],
-        16,
-        shade(extra, 0.6),
-        { at: [0, reach[1] * 0.74, 0], isOpen: true }
-      );
-    });
-  },
-  tie: ({ m }, { extra }) => {
-    m.box([0.075, 0.05, 0.03], shade(extra, 0.85), { at: [0, 0.625, 0.17] });
-    m.box([0.085, 0.24, 0.02], extra, {
-      at: [0, 0.48, 0.215],
-      bevel: 0.006,
-      turn: [-0.14, 0, 0],
-    });
-  },
 } satisfies Record<Worn, (made: Made, look: Look) => void>;
 
-const clothes = ({ isFine, m }: Made, { extra, shirt, size, wears }: Look) => {
+const clothes = ({ isFine, m }: Made, { shirt, size }: Look) => {
   const { middle, reach } = CHEST;
   const [x, y, z] = sized(reach, size);
-  const isStriped = wears.includes("stripes");
 
   m.ball(1, shirt, {
     at: [0, middle, 0],
-    paint: (up) =>
-      isStriped && Math.floor(up * 9) % 2 === 0
-        ? mix(shirt, extra, 0.65)
-        : shirt,
     rings: isFine ? 9 : 5,
     scale: [x, y, z],
     sides: isFine ? 12 : 7,
@@ -582,9 +441,7 @@ export const staffGeometry = (
 
   clothes(made, look);
 
-  if (!wears.includes("apron")) {
-    badge(made);
-  }
+  badge(made);
 
   m.ball(1, fur, {
     at: [0, middle, 0],
