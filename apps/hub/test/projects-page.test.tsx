@@ -86,8 +86,11 @@ const mainLinksTo = (html: string, href: string) =>
 
 const mainOf = (html: string) => textsOf(html, "main").join("");
 
-const headOf = (projects: ProjectsState) =>
-  textsOf(at("#/projects/edge-7/shop", projects), "main header")[0];
+const stateOf = (projects: ProjectsState) =>
+  textsOf(
+    at("#/projects/edge-7/shop", projects),
+    ".page-top > div:nth-child(2) > div:first-child"
+  )[0];
 
 const linksTo = (html: string, href: string) =>
   elementsOf(html, `a[href="${href}"]`).length;
@@ -272,9 +275,9 @@ describe("a project's own page", () => {
     expect(textsOf(html, "h1")).toEqual(["No such project"]);
   });
 
-  test("says how it stands beside its name, as the list does", () => {
-    expect(headOf(READY)).toBe("shopDeploy failed");
-    expect(headOf(listing({ ...SHOP, online: false }))).toBe("shopOffline");
+  test("says how it stands in the bar over it, as the list does", () => {
+    expect(stateOf(READY)).toBe("Deploy failed");
+    expect(stateOf(listing({ ...SHOP, online: false }))).toBe("Offline");
   });
 
   test.each([

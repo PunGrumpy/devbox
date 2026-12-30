@@ -56,7 +56,7 @@ test("the page takes the keyboard from a filter that leaves with the last machin
 
 test("the page takes the keyboard from a machine's page when the machine leaves", async () => {
   await show("#/machines/edge-7", [machine("edge-7"), machine("edge-9")]);
-  await focusOn("[role=tab]", "Users");
+  await focusOn(".page-top a", "Users");
   await show("#/machines/edge-7", [machine("edge-9")]);
 
   expect(document.body.textContent).toContain("No such machine");
@@ -71,10 +71,10 @@ test("the page takes the keyboard from Try again when the answer takes it away",
   expect(await focusedId()).toBe("content");
 });
 
-test("the page takes the keyboard from what a tab hides", async () => {
+test("the page takes the keyboard from what another place hides", async () => {
   await show("#/machines/edge-7");
 
-  const panel = document.querySelector("main [role=tabpanel]");
+  const panel = document.querySelector("main section[id^=place-]");
   const link = document.createElement("a");
 
   link.href = "#/machines";

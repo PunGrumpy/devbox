@@ -35,7 +35,7 @@ export const UnwrittenSecrets = ({
         <SeverityMark severity="urgent" />
         <p className="min-w-0 wrap-anywhere">
           {`${name} deploys without ${names.format(secrets)}. ${why}`}
-          {signedOut ? " Its Settings tab takes them once you are in." : null}
+          {signedOut ? " Its Settings take them once you are in." : null}
         </p>
       </div>
       {signedOut || !listed ? null : (

@@ -21,6 +21,8 @@ import { loadTopology } from "@/components/use-topology-page";
 import { waiting } from "@/lib/machines";
 import { areasFor, currentOf, navLevelOf, SETTINGS_GROUPS } from "@/lib/nav";
 import type { Area } from "@/lib/nav";
+import { isThing, placesOf } from "@/lib/places";
+import type { Places } from "@/lib/places";
 import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
 import { sidePreference } from "@/lib/view";
@@ -57,55 +59,91 @@ const SideBack = () => {
   return <SideRow current={false} icon="back" label="Back" to={to} />;
 };
 
-const Side = ({ route }: SideProps) => {
-  const groups = areasFor(null, useListed(route ?? router.getServerRoute()));
+const SidePlaces = ({
+  shown: { current, from, name, places },
+}: {
+  shown: Places;
+}) => (
+  <>
+    <SideRow current={false} icon="back" {...from} />
+    <div>
+      <span className={SIDE_TITLE}>
+        <span className="truncate">{name}</span>
+      </span>
+      <div className="flex flex-col gap-px">
+        {places.map(({ icon, key, label, to }) => (
+          <SideRow
+            current={key === current}
+            icon={icon}
+            key={key}
+            label={label}
+            to={to}
+          />
+        ))}
+      </div>
+    </div>
+  </>
+);
+
+const SideRows = ({ route }: SideProps) => {
+  const isIn = useListed(route ?? router.getServerRoute());
+
+  if (route !== null && isThing(route)) {
+    return <SidePlaces shown={placesOf(route)} />;
+  }
+
+  const inSettings = route?.kind === "settings";
 
   return (
-    <aside aria-hidden="true" className="side max-side:hidden transition-none">
-      <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
-        <span className="text-nav flex h-7 flex-1 items-center gap-2 pl-1 font-semibold">
-          <HubLogo className="size-5 shrink-0" />
-          <Word letters={9} />
-        </span>
-        <span className={`grid ${ROUND}`}>
-          <SearchIcon className="size-3.5" />
-        </span>
-        <span className={`hidden pointer-fine:grid ${ROUND}`}>
-          <SidebarIcon className="size-4" />
-        </span>
-      </div>
-      <div
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-3 pt-2"
-        data-guess={route === null ? "" : undefined}
-        key={navLevelOf(route)}
-      >
-        {route?.kind === "settings" ? <SideBack /> : null}
-        {(route?.kind === "settings" ? SETTINGS_GROUPS : groups).map(
-          ({ areas, title }) => (
-            <div key={title}>
-              {title === null ? null : (
-                <span className={SIDE_TITLE}>{title}</span>
-              )}
-              <div className="flex flex-col gap-px">
-                {areas.map(({ icon, label, to }) => (
-                  <SideRow
-                    current={
-                      route !== null && currentOf(route, to) !== undefined
-                    }
-                    icon={icon}
-                    key={label}
-                    label={label}
-                    to={to}
-                  />
-                ))}
-              </div>
+    <>
+      {inSettings ? <SideBack /> : null}
+      {(inSettings ? SETTINGS_GROUPS : areasFor(null, isIn)).map(
+        ({ areas, title }) => (
+          <div key={title}>
+            {title === null ? null : (
+              <span className={SIDE_TITLE}>{title}</span>
+            )}
+            <div className="flex flex-col gap-px">
+              {areas.map(({ icon, label, to }) => (
+                <SideRow
+                  current={route !== null && currentOf(route, to) !== undefined}
+                  icon={icon}
+                  key={label}
+                  label={label}
+                  to={to}
+                />
+              ))}
             </div>
-          )
-        )}
-      </div>
-    </aside>
+          </div>
+        )
+      )}
+    </>
   );
 };
+
+const Side = ({ route }: SideProps) => (
+  <aside aria-hidden="true" className="side max-side:hidden transition-none">
+    <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
+      <span className="text-nav flex h-7 flex-1 items-center gap-2 pl-1 font-semibold">
+        <HubLogo className="size-5 shrink-0" />
+        <Word letters={9} />
+      </span>
+      <span className={`grid ${ROUND}`}>
+        <SearchIcon className="size-3.5" />
+      </span>
+      <span className={`hidden pointer-fine:grid ${ROUND}`}>
+        <SidebarIcon className="size-4" />
+      </span>
+    </div>
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-3 pt-2"
+      data-guess={route === null ? "" : undefined}
+      key={navLevelOf(route)}
+    >
+      <SideRows route={route} />
+    </div>
+  </aside>
+);
 
 const Icons = ({ count }: { count: number }) => (
   <span>
