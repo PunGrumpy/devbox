@@ -259,6 +259,17 @@ describe("the list of a machine's skills", () => {
     expect(filters()).toEqual([]);
   });
 
+  test("keeps the last letters of a name that is cut", async () => {
+    says(listOf([told("tides")]));
+    await show(HERE, [has()]);
+    await open();
+
+    const name = panel()?.querySelector("[data-row='skill tides'] .kept");
+
+    expect(name?.firstChild).toBeInstanceOf(Text);
+    expect(name?.textContent).toBe("tides");
+  });
+
   test("shows what others wrote as text", async () => {
     const mean = "<img src=x onerror=alert(1)> **bold** [a](javascript:b)";
 

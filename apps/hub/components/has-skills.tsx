@@ -346,11 +346,9 @@ const Skill = ({
       {hasRepo ? <Face repo={repo} /> : null}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-3">
-          <span className="max-w-full shrink-0 not-last:max-w-3/5">
-            <Clipped>
-              <bdi>{title}</bdi>
-            </Clipped>
-          </span>
+          <bdi className="max-w-full shrink-0 not-last:max-w-3/5">
+            <Clipped>{title}</Clipped>
+          </bdi>
           <Note
             shares
             words={[ours?.note ?? null, oddWords(skill, accounts)]}
