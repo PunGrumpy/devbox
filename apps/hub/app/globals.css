@@ -500,6 +500,17 @@
 }
 
 .list-tools {
+  /* What has an edge of its own stands in from a phone's by the page's inset, and a glyph by less. */
+  @media (width < 60rem) {
+    &
+      > :last-child:not(
+        .tool-button,
+        .tool-search:not(:focus-within, :has(input:not(:placeholder-shown)))
+      ) {
+      margin-right: 0.75rem;
+    }
+  }
+
   & .tool-search {
     flex: none;
     width: 1.75rem;
@@ -512,10 +523,6 @@
         flex: 0 1 12rem;
         width: auto;
         min-width: 5rem;
-
-        &:last-child {
-          margin-right: 0.75rem;
-        }
       }
     }
 
