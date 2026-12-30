@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-/** The worlds a person can have the Factory drawn as. */
-export const WORLDS = ["market", "boxes", "hq"] as const;
+/** The worlds a person can have the Factory drawn as. The first is what a new person sees. */
+export const WORLDS = ["hq", "market", "boxes"] as const;
 
 export type WorldId = (typeof WORLDS)[number];
 
@@ -75,7 +75,7 @@ const lookSchema = z.object({
   of: z.object({ boxes: own, hq: own, market: own }).catch({}),
   pace: z.enum(PACES).catch("lively"),
   v: z.literal(1).catch(1),
-  world: z.enum(WORLDS).catch("market"),
+  world: z.enum(WORLDS).catch(WORLDS[0]),
 });
 
 /** How one person has the Factory drawn. It holds no code, no address and no picture. */
@@ -86,16 +86,16 @@ export type Light = FactoryLook["light"];
 /** The looks to start from. The first is what a new person sees, and picking one replaces the look. */
 export const PRESETS = [
   {
-    id: "night-market",
-    look: { light: "page", of: {}, pace: "lively", v: 1, world: "market" },
-    name: "Night market",
-    says: "Each machine is a stall, and your agents keep it.",
-  },
-  {
     id: "headquarters",
     look: { light: "page", of: {}, pace: "lively", v: 1, world: "hq" },
     name: "Headquarters",
     says: "Each machine is a corner of the top floor, and your agents work there.",
+  },
+  {
+    id: "night-market",
+    look: { light: "page", of: {}, pace: "lively", v: 1, world: "market" },
+    name: "Night market",
+    says: "Each machine is a stall, and your agents keep it.",
   },
   {
     id: "neon-market",

@@ -1,4 +1,12 @@
-import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  spyOn,
+  test,
+} from "bun:test";
 
 import type { Target } from "@/world/engine/sight";
 
@@ -32,6 +40,10 @@ const A_WHILE_MS = 1000;
 const LONGEST_MS = 5000;
 
 const opening = spyOn(market, "open");
+
+beforeEach(() => {
+  localStorage.setItem(KEPT, JSON.stringify(MARKET));
+});
 
 afterEach(async () => {
   jest.useRealTimers();
@@ -276,7 +288,7 @@ describe("the Look of the Factory", () => {
     await passes(A_WHILE_MS);
     expect(castOf()).toEqual({ claude: "durian" });
     expect(factoryLook.kept()).toEqual(MARKET);
-    expect(localStorage.getItem(KEPT)).toBeNull();
+    expect(localStorage.getItem(KEPT)).toBe(JSON.stringify(MARKET));
     await points("pointerout", option("Claude Code is", "durian"));
     expect(factoryLook.get()).toEqual(MARKET);
     await pick("Claude Code is", "mango");
@@ -439,19 +451,23 @@ describe("the Look of the Factory", () => {
   test("names the preset that a person changed as it says there: Yours", async () => {
     await openLook();
 
-    const own = [
-      "Night market",
+    expect(presetNames()).toEqual([
       "Headquarters",
+      "Night market",
       "Neon market",
       "Box works",
       "Blueprint",
-    ];
-
-    expect(presetNames()).toEqual(own);
+    ]);
     await pick("Pet", "hen");
-    expect(presetNames()).toEqual(["Night market, yours", ...own.slice(1)]);
+    expect(presetNames()).toEqual([
+      "Headquarters",
+      "Night market, yours",
+      "Neon market",
+      "Box works",
+      "Blueprint",
+    ]);
     expect(said(".look-presets")).toBe(
-      "Night marketYoursHeadquartersNeon marketBox worksBlueprint"
+      "HeadquartersNight marketYoursNeon marketBox worksBlueprint"
     );
   });
 

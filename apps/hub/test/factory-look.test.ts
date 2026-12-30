@@ -16,6 +16,7 @@ import type { FactoryLook } from "@/lib/factory-look";
 
 import { lookOf } from "./support/looks";
 
+const HEADQUARTERS = lookOf("headquarters");
 const MARKET = lookOf("night-market");
 const NEON = lookOf("neon-market");
 const WORKS = lookOf("box-works");
@@ -48,18 +49,19 @@ const storing = (first: string | null = null) => {
 };
 
 describe("how the Factory is drawn", () => {
-  test("is the night market for a new person, and for one whose look cannot be read", () => {
-    for (const text of [null, "", "{", "[]", "null", "7", '"market"']) {
-      expect(readLook(text)).toEqual(MARKET);
+  test("is the headquarters for a new person, and for one whose look cannot be read", () => {
+    for (const text of [null, "", "{", "{}", "[]", "null", "7", '"market"']) {
+      expect(readLook(text)).toEqual(HEADQUARTERS);
     }
   });
 
-  test("comes back as it was kept", () => {
-    expect(readLook(JSON.stringify(OWN))).toEqual(OWN);
-    expect(readLook(JSON.stringify(WORKS))).toEqual(WORKS);
+  test("comes back as it was kept, also when that is the look that used to come first", () => {
+    for (const look of [OWN, WORKS, MARKET]) {
+      expect(readLook(JSON.stringify(look))).toEqual(look);
+    }
   });
 
-  test("is the night market for a person who had the flat plan, which is gone", () => {
+  test("is the headquarters for a person who had the flat plan, which is gone", () => {
     const flat = {
       light: "page",
       of: { plan: { ...OWN_CHOICES, sign: "ours" } },
@@ -68,8 +70,8 @@ describe("how the Factory is drawn", () => {
       world: "plan",
     };
 
-    expect(readLook(JSON.stringify(flat))).toEqual(MARKET);
-    expect(presetOf(readLook(JSON.stringify(flat)))).toBe("night-market");
+    expect(readLook(JSON.stringify(flat))).toEqual(HEADQUARTERS);
+    expect(presetOf(readLook(JSON.stringify(flat)))).toBe("headquarters");
   });
 
   test("falls back one field at a time, so a newer look never breaks an older page", () => {
@@ -96,14 +98,14 @@ describe("how the Factory is drawn", () => {
       },
     });
     expect(readLook(JSON.stringify({ ...OWN, world: "orbit" })).world).toBe(
-      "market"
+      "hq"
     );
   });
 
   test("is still a preset until something in it is the person's own", () => {
     expect(PRESETS.map(({ look }) => presetOf(look))).toEqual([
-      "night-market",
       "headquarters",
+      "night-market",
       "neon-market",
       "box-works",
       "blueprint",
@@ -154,7 +156,7 @@ describe("how the Factory is drawn", () => {
       told += 1;
     });
 
-    expect(store.get()).toEqual(MARKET);
+    expect(store.get()).toEqual(HEADQUARTERS);
     store.choose(WORKS);
     expect(store.get()).toEqual(WORKS);
     expect(store.get()).toBe(store.get());
@@ -169,7 +171,7 @@ describe("how the Factory is drawn", () => {
       throw new Error("no storage here");
     }, "look");
 
-    expect(store.get()).toEqual(MARKET);
+    expect(store.get()).toEqual(HEADQUARTERS);
     store.choose(WORKS);
     expect(store.get()).toEqual(WORKS);
   });
@@ -180,10 +182,10 @@ describe("how the Factory is drawn", () => {
 
     store.preview(NEON);
     expect(store.get()).toEqual(NEON);
-    expect(store.kept()).toEqual(MARKET);
-    expect(createLook(() => storage, "look").get()).toEqual(MARKET);
+    expect(store.kept()).toEqual(HEADQUARTERS);
+    expect(createLook(() => storage, "look").get()).toEqual(HEADQUARTERS);
     store.preview(null);
-    expect(store.get()).toEqual(MARKET);
+    expect(store.get()).toEqual(HEADQUARTERS);
     store.preview(NEON);
     store.choose(WORKS);
     expect(store.get()).toEqual(WORKS);
@@ -207,10 +209,10 @@ describe("how the Factory is drawn", () => {
     store.undo();
     expect(store.get()).toEqual(NEON);
     store.undo();
-    expect(store.get()).toEqual(MARKET);
+    expect(store.get()).toEqual(HEADQUARTERS);
     expect(store.canUndo()).toBe(false);
     store.undo();
-    expect(store.get()).toEqual(MARKET);
+    expect(store.get()).toEqual(HEADQUARTERS);
   });
 });
 
