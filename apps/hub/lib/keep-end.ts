@@ -47,25 +47,64 @@ export const endIn = (text: string, { from, room, whole }: Room) => {
   return null;
 };
 
+const textsIn = (holder: Element) => {
+  const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+  const found: Text[] = [];
+
+  while (walker.nextNode() !== null) {
+    if (walker.currentNode instanceof Text) {
+      found.push(walker.currentNode);
+    }
+  }
+
+  return found;
+};
+
+/** The text a letter of the whole is in, and where in it: a name found by a search is cut into parts. */
+export const partAt = <Part extends { readonly length: number }>(
+  parts: readonly Part[],
+  start: number
+) => {
+  let left = start;
+
+  for (const part of parts) {
+    if (left < part.length) {
+      return { at: left, part };
+    }
+
+    left -= part.length;
+  }
+
+  return null;
+};
+
 const fitOf = (box: HTMLElement) => {
   const holder = box.firstElementChild;
-  const words = holder?.firstChild;
+  const parts = holder === null ? [] : textsIn(holder);
+  const last = parts.at(-1);
+  const text = parts.map(({ data }) => data).join("");
 
-  if (!(words instanceof Text) || words.data !== box.textContent) {
+  if (holder === null || last === undefined || text !== box.textContent) {
     return null;
   }
 
   const range = document.createRange();
-  range.setEnd(words, words.length);
 
-  return endIn(words.data, {
+  return endIn(text, {
     from: (start) => {
-      range.setStart(words, start);
+      const found = partAt(parts, start);
+
+      if (found === null) {
+        return 0;
+      }
+
+      range.setStart(found.part, found.at);
+      range.setEnd(last, last.length);
 
       return range.getBoundingClientRect().width;
     },
     room: box.clientWidth,
-    whole: holder?.scrollWidth ?? 0,
+    whole: holder.scrollWidth,
   });
 };
 
