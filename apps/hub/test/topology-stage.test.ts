@@ -85,6 +85,17 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
+test("leaves a phone's map at once, with nothing of the stage still moving", () => {
+  const { ground } = staged();
+
+  control?.zoomBy(1);
+  expect(ground.dataset).toHaveProperty("glide");
+
+  control?.stop();
+  expect(ground.dataset).not.toHaveProperty("glide");
+  expect(ground.style.transform).toBe("");
+});
+
 describe("a hand on the stage", () => {
   test("drags the map with it, and picks nothing where it lets go", () => {
     const { ground, icon, room } = staged();

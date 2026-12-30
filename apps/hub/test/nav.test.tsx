@@ -457,11 +457,13 @@ describe("the crumb in the top bar", () => {
     }
   );
 
-  test("on the Marketplace adds no title, since the page has its own", () => {
+  test("on the Marketplace names it as the title, whatever of it shows", () => {
     const html = crumb({ kind: "marketplace", show: "installed" });
 
     expect(steps(html)).toEqual(["devbox", "Marketplace"]);
-    expect(elementsOf(html, "h1")).toEqual([]);
+    expect(elementsOf(html, "h1").map(({ text }) => text)).toEqual([
+      "Marketplace",
+    ]);
     expect(here(html)).toEqual(["Marketplace"]);
     expect(links(html)).toEqual(["#/"]);
   });

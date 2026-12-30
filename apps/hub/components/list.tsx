@@ -346,7 +346,7 @@ interface ListBarProps extends PropsWithChildren {
   /** Set inside a panel, where the bar is as wide as the panel and scrolls with it. */
   inPanel?: boolean;
   /** What the list holds, such as `12 domains`, where it has no tabs to say it. */
-  said?: string;
+  said?: ReactNode;
   /** The tabs that filter the list. */
   tabs?: Pick<TabRowProps, "current" | "label" | "onChoose" | "tabs">;
 }

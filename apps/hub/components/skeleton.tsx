@@ -13,9 +13,9 @@ import {
   SearchIcon,
   SidebarIcon,
 } from "@/components/icons";
+import { ListBar } from "@/components/list";
 import { SIDE_ROW, SIDE_TITLE } from "@/components/sidebar";
-import { SearchBox, Word } from "@/components/skeleton-parts";
-import { FIND_LABEL, MapBar } from "@/components/topology-frame";
+import { Word } from "@/components/skeleton-parts";
 import { useListed } from "@/components/use-listed";
 import { loadTopology } from "@/components/use-topology-page";
 import { waiting } from "@/lib/machines";
@@ -164,12 +164,7 @@ export const TopologySkeleton = () => {
 
   return (
     <div className="topology">
-      <MapBar>
-        <span className="text-sm">
-          <Word letters={22} />
-        </span>
-        <SearchBox>{FIND_LABEL}</SearchBox>
-      </MapBar>
+      <ListBar said={<Word letters={22} />} />
       <div className="topology-room">
         <div className="topology-bones">
           <Icons count={1} />
