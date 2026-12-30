@@ -34,15 +34,20 @@ const ready = async (page: Page) => {
     .catch(() => null);
 };
 
-const lookAt = async (page: Page) =>
-  await page
-    .evaluate(() => bot.look())
-    .catch(async () => {
-      await page.waitForLoadState();
-      await ready(page);
+const lookOnce = async (page: Page) =>
+  await page.evaluate(async () => {
+    await bot.painted();
 
-      return await page.evaluate(() => bot.look());
-    });
+    return bot.look();
+  });
+
+const lookAt = async (page: Page) =>
+  await lookOnce(page).catch(async () => {
+    await page.waitForLoadState();
+    await ready(page);
+
+    return await lookOnce(page);
+  });
 
 const reload = async (page: Page) => {
   await page.reload().catch(async () => {
