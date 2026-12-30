@@ -13,9 +13,11 @@ import { chosenHere } from "@devbox/daemon/chosen.ts";
 import { AGENTS } from "@devbox/machine/agent-list.ts";
 import type { AgentId } from "@devbox/machine/agent-list.ts";
 import { agentBin } from "@devbox/machine/agents.ts";
+import { pathsOf } from "@devbox/machine/config.ts";
 import { setupMarker } from "@devbox/machine/setting-up.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import { miseName } from "@devbox/machine/tools.ts";
+import { constUndefined } from "effect/Function";
 
 import { recordedUp, recordFile, write } from "../support/files.ts";
 import { makeMachine } from "../support/host.ts";
@@ -46,7 +48,9 @@ const isAgent = (id: string): id is (typeof AGENT_IDS)[number] =>
 const isTool = (id: string): id is (typeof TOOL_IDS)[number] =>
   TOOL_IDS.some((each) => each === id);
 
-const PLACES = ["data", "data", "data", "theirs", "half"] as const;
+const FROM_NPM = ["codex", "opencode"] as const;
+
+const PLACES = ["data", "data", "data", "theirs", "half", "gone"] as const;
 
 const DAMAGED = ["", "not json", '{"agents": "claude", "tools": 3}'] as const;
 
@@ -66,9 +70,16 @@ type Step =
       readonly text: string;
     }
   | { readonly do: "volume"; readonly homeRebuilt: boolean }
+  | { readonly do: "t3 code" }
+  | { readonly do: "logs" }
   | {
       readonly do: "another still installs";
       readonly ids: readonly (typeof TOOL_IDS)[number][];
+    }
+  | {
+      readonly do: "another updates";
+      readonly ids: readonly (typeof FROM_NPM)[number][];
+      readonly backAt: number;
     }
   | { readonly do: "names"; readonly list: List; readonly ids: readonly Id[] }
   | { readonly do: "removes"; readonly id: Id }
@@ -114,6 +125,24 @@ const filesOf = (
   return { damaged, savedIn, notedIn };
 };
 
+const otherOf = (
+  steps: readonly Step[],
+  things: ReadonlyMap<Id, Of<"has">>
+) => {
+  const installs = lastOf(steps, "another still installs");
+  const updates = lastOf(steps, "another updates");
+
+  return installs === undefined && updates === undefined
+    ? undefined
+    : {
+        tools: installs?.ids ?? [],
+        aside: (updates?.ids ?? []).filter(
+          (id) => things.get(id)?.place === "data"
+        ),
+        backAt: updates?.backAt ?? 0,
+      };
+};
+
 const oldOf = (steps: readonly Step[]) => {
   const things = new Map(
     allOf(steps, "has").map((step) => [step.id, step] as const)
@@ -121,36 +150,48 @@ const oldOf = (steps: readonly Step[]) => {
 
   const files = filesOf(steps, things);
   const ran = lastOf(steps, "ran");
-  const homeRebuilt = lastOf(steps, "volume")?.homeRebuilt === true;
+  const volume = lastOf(steps, "volume");
+  const homeRebuilt = volume?.homeRebuilt === true;
+  const isRecorded = ran !== undefined && !homeRebuilt;
 
-  const other =
-    ran === undefined || homeRebuilt
-      ? undefined
-      : lastOf(steps, "another still installs");
+  const hasT3 =
+    lastOf(steps, "t3 code") !== undefined &&
+    (ran !== undefined || volume === undefined);
 
+  const isKnownToRun = isRecorded || (hasT3 && volume !== undefined);
+  const other = isRecorded ? otherOf(steps, things) : undefined;
   const isTheirs = (id: Id) => things.get(id)?.place === "theirs";
 
-  const isHere = (id: Id) =>
-    things.has(id) && !(isTool(id) && homeRebuilt && isTheirs(id));
+  const wentWithHome = (id: Id) => isTool(id) && homeRebuilt && isTheirs(id);
 
-  const mayBeDevboxs = (list: List, id: Id) =>
-    (ran !== undefined && ONCE_GIVEN.has(id)) ||
+  const isHere = (id: Id) =>
+    (things.get(id)?.place ?? "gone") !== "gone" && !wentWithHome(id);
+
+  const isNoted = (list: List, id: Id) =>
     files.notedIn(list).some((each) => each === id);
 
+  const isThere = (list: List, id: Id) =>
+    other !== undefined || isHere(id) || (isAgent(id) && isNoted(list, id));
+
+  const mayBeDevboxs = (list: List, id: Id) =>
+    (isKnownToRun && ONCE_GIVEN.has(id)) || isNoted(list, id);
+
   const keeps = (list: List, id: Id) =>
-    ((isTool(id) && other !== undefined) || isHere(id)) &&
-    mayBeDevboxs(list, id);
+    isThere(list, id) && mayBeDevboxs(list, id);
 
   return {
     ...files,
     things,
     ran,
-    isRecorded: ran !== undefined && !homeRebuilt,
-    isRecordWhole: ran?.whole === true && !homeRebuilt,
+    hasT3,
+    isRecorded,
+    isRecordWhole: isRecorded && ran.whole,
     homeRebuilt,
     other,
     isTheirs,
     isHere,
+    isAside: (id: Id) => other?.aside.some((each) => each === id) === true,
+    hasLogs: ran !== undefined || lastOf(steps, "logs") !== undefined,
     hadIn: (list: List) =>
       inOrder(
         list,
@@ -199,7 +240,7 @@ const placeTools = (home: string, data: string, old: Old) => {
 
 const placeAgents = (m: FakeMachine, data: string, old: Old) => {
   for (const { id, place } of old.things.values()) {
-    if (isAgent(id) && place === "data") {
+    if (isAgent(id) && place === "data" && !old.isAside(id)) {
       write(agentBin(data, id), "from before");
     }
 
@@ -256,8 +297,12 @@ const build = (steps: readonly Step[], old: Old) => {
   placeAgents(m, data, old);
   writeLists(data, old);
 
-  if (old.ran !== undefined) {
-    mkdirSync(path.join(data, ".devbox-logs"));
+  if (old.hasLogs) {
+    mkdirSync(path.join(data, ".devbox-logs/runs"), { recursive: true });
+  }
+
+  if (old.hasT3) {
+    write(pathsOf(data).t3Package, '{"version":"0.0.0"}');
   }
 
   if (old.isRecorded) {
@@ -293,17 +338,46 @@ const build = (steps: readonly Step[], old: Old) => {
 
 type Built = ReturnType<typeof build>;
 
-const otherEnds = ({ m, data }: Built, { isTheirs, other }: Old) => {
+const putBack = (data: string, { other }: Old) => {
+  for (const id of other?.aside ?? []) {
+    if (!existsSync(agentBin(data, id))) {
+      write(agentBin(data, id), "npm put it back");
+    }
+  }
+};
+
+const npmEndsDuring = ({ m, data }: Built, old: Old) => {
+  let commands = 0;
+
+  m.respond = () => {
+    commands += 1;
+
+    if (commands === old.other?.backAt && m.processes.includes(OTHER)) {
+      putBack(data, old);
+    }
+  };
+
+  return () => commands >= (old.other?.backAt ?? 0);
+};
+
+const otherEnds = ({ m, data }: Built, old: Old, isNpmOver: boolean) => {
+  const { isTheirs, other } = old;
+  m.respond = constUndefined;
+
   if (other === undefined || !m.processes.includes(OTHER)) {
     return;
   }
 
   m.processes = m.processes.filter((each) => each !== OTHER);
 
+  if (!isNpmOver) {
+    putBack(data, old);
+  }
+
   const file = path.join(m.home, ".config/mise/config.toml");
   const before = existsSync(file) ? readFileSync(file, "utf-8") : "[tools]\n";
 
-  const ids = other.ids
+  const ids = other.tools
     .filter((id) => !isTheirs(id))
     .filter((id) => !before.includes(`${miseName(id)} = `));
 
@@ -417,7 +491,7 @@ const thingWrong = (
   const isChosen = chosen.includes(id);
   const savedWithout = old.savedIn(list) !== null && !isChosen;
   const mayGo = savedWithout || asked.removed.includes(id);
-  const mayCome = isChosen || old.other?.ids.some((each) => each === id);
+  const mayCome = isChosen || old.other?.tools.some((each) => each === id);
   const isInstalled = isAgent(id) || old.ran?.noSetup !== true;
 
   if (after.has(id)) {
@@ -435,23 +509,39 @@ const thingWrong = (
     : null;
 };
 
-const chosenAfter = (
-  { asked, old }: Case,
-  list: List,
-  killedUnsaved: boolean
-) =>
-  asked
-    .chosen(list)
-    .filter(
-      (id) =>
-        !killedUnsaved ||
-        isAgent(id) ||
-        old.isHere(id) ||
-        old.other?.ids.some((each) => each === id) === true
-    );
+const foundAfterKill = ({ asked, built, old }: Case, list: List) => {
+  const textOf = (name: string) => {
+    const file = configIn(built.data, name);
 
-const listWrong = (one: Case, list: List, killedUnsaved: boolean) => {
-  const chosen = chosenAfter(one, list, killedUnsaved);
+    return existsSync(file) ? readFileSync(file, "utf-8") : null;
+  };
+
+  if (
+    old.other === undefined ||
+    asked.isNamed(list) ||
+    old.savedIn(list) !== null ||
+    textOf(`${list}.json`) !== old.damaged(list, "saved")
+  ) {
+    return null;
+  }
+
+  const installed = `installed-${list}.json`;
+
+  const noted =
+    list === "tools" || textOf(installed) === old.damaged(list, "installed")
+      ? ""
+      : (textOf(installed) ?? "");
+
+  return (id: Id) =>
+    old.isHere(id) ||
+    noted.includes(`"${id}"`) ||
+    old.other?.tools.some((each) => each === id) === true;
+};
+
+type Found = ReturnType<typeof foundAfterKill>;
+
+const listWrong = (one: Case, list: List, found: Found) => {
+  const chosen = one.asked.chosen(list).filter((id) => found?.(id) ?? true);
   const saved = idsIn(configIn(one.built.goesTo, `${list}.json`), list);
 
   if (saved !== chosen.join(",")) {
@@ -467,23 +557,13 @@ const listWrong = (one: Case, list: List, killedUnsaved: boolean) => {
   );
 };
 
-const wereToolsUnsaved = ({ asked, built, old }: Case) => {
-  const file = configIn(built.data, "tools.json");
-  const text = existsSync(file) ? readFileSync(file, "utf-8") : null;
-
-  return (
-    old.other !== undefined &&
-    !asked.isNamed("tools") &&
-    old.savedIn("tools") === null &&
-    text === old.damaged("tools", "saved")
-  );
-};
-
 const broken = async (steps: readonly Step[]) => {
   const old = oldOf(steps);
   const built = build(steps, old);
   const asked = askedOf(steps, old);
-  const one = { old, asked, built, before: onDisk(built) } satisfies Case;
+
+  const before = new Set([...onDisk(built), ...(old.other?.aside ?? [])]);
+  const one = { old, asked, built, before } satisfies Case;
   const { m, flags } = built;
   const env = { HOME: m.home, PATH: "/usr/bin:/bin" };
 
@@ -505,6 +585,8 @@ const broken = async (steps: readonly Step[]) => {
       : "it does not stop to ask before it takes off what nobody named";
   }
 
+  const isNpmOver = npmEndsDuring(built, old);
+
   const first = await up(
     [...flags, ...asked.flags],
     lastOf(steps, "stops")?.trouble
@@ -514,8 +596,12 @@ const broken = async (steps: readonly Step[]) => {
     return `the first run ended with ${first.code}`;
   }
 
-  const killedUnsaved = first.code === null && wereToolsUnsaved(one);
-  otherEnds(built, old);
+  const found = {
+    agents: first.code === null ? foundAfterKill(one, "agents") : null,
+    tools: first.code === null ? foundAfterKill(one, "tools") : null,
+  };
+
+  otherEnds(built, old, isNpmOver());
 
   const again = [...flags, ...asked.flags];
   const second = await up(first.code === null ? again : recordedUp(m));
@@ -524,7 +610,7 @@ const broken = async (steps: readonly Step[]) => {
     return "the second run failed";
   }
 
-  const list = LISTS.map((each) => listWrong(one, each, killedUnsaved)).find(
+  const list = LISTS.map((each) => listWrong(one, each, found[each])).find(
     (why) => why !== null
   );
 
@@ -556,8 +642,11 @@ const some = <T>(random: Random, from: readonly T[], of: number) =>
  * `ran` is a `devbox up` before, whose record may not be whole. A thing is in `data`, where devbox
  * puts it, or in the person's own place (`theirs`): on PATH, or in mise's `conf.d`. One that is
  * `half` there is a launcher that leads nowhere since the data moved, or a tool mise's config does
- * not name. A `volume` holds the data, and the home beside it may be a new one, as an Upstash Box
- * has after each rebuild. One process may still install the tools of the run before.
+ * not name, and one that is `gone` was there once. A `volume` holds the data, and the home beside it
+ * may be a new one, as an Upstash Box has after each rebuild: `t3 code` in it is what then tells of
+ * the run before. `logs` are there before any run where `devboxd` or the Upstash script made them.
+ * One process may still install the tools of the run before, or update the agents: npm moves the
+ * command of one aside, and puts it back at command `backAt` of the first run, or when that ends.
  */
 export const kept: Search<Step> = {
   steps: (random) => {
@@ -597,9 +686,16 @@ export const kept: Search<Step> = {
         do: "volume",
         homeRebuilt: random.chance(0.4),
       })),
+      ...maybe(0.5, () => ({ do: "t3 code" })),
+      ...maybe(0.3, () => ({ do: "logs" })),
       ...maybe(0.15, () => ({
         do: "another still installs",
         ids: some(random, ["go", "rust"], 0.6),
+      })),
+      ...maybe(0.2, () => ({
+        do: "another updates",
+        ids: some(random, FROM_NPM, 0.7),
+        backAt: 1 + random.int(40),
       })),
       ...listed(0.1, (list) => ({
         list,
