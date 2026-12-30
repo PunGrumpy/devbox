@@ -49,6 +49,7 @@ import type { FakeMachine, FakeSocket } from "./support/host.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { writeRoot } from "./support/proc.ts";
 import { machineLayer, poll, runWith, start } from "./support/run.ts";
+import { NO_SKILLS } from "./support/skill-homes.ts";
 import { readAnswer } from "./support/spoke.ts";
 import { sealToOf } from "./support/storage.ts";
 
@@ -323,7 +324,10 @@ describe("devbox spoke --hub-url", () => {
       expect(socket.headers).toEqual({
         authorization: `Bearer ${JOIN_TOKEN}`,
       });
-      expect(reportsOn(socket)[0]).toEqual({
+
+      const [report] = reportsOn(socket);
+
+      expect(report).toEqual({
         name: "box-1.example.internal",
         kind: "vm",
         vitals: m.vitals,
@@ -364,6 +368,11 @@ describe("devbox spoke --hub-url", () => {
         platform: "linux",
         links: [LINK],
         hubMs: null,
+        skills: {
+          ...NO_SKILLS,
+          rev: report?.skills?.rev ?? "",
+          readAt: report?.skills?.readAt ?? "",
+        },
         storage: NEVER_LOOKED,
         tailnet: {
           self: {
