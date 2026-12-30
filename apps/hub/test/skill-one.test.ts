@@ -112,10 +112,10 @@ describe("where else a skill is", () => {
     });
 
     expect(wordsOn([other("desk", {}, "untold")], [off])).toEqual([
-      "Had the same text 2d ago. It went off 3h ago.",
+      "Had the same text, 2d ago. It went off 3h ago.",
     ]);
     expect(wordsOn([other("desk", null, "untold")], [off])).toEqual([
-      "Did not have it 2d ago. It went off 3h ago.",
+      "Did not have it, 2d ago. It went off 3h ago.",
     ]);
     expect(wordsOn([none("desk", "untold")], [off])).toEqual([
       "The hub has not read its skills. It went off 3h ago.",
@@ -124,7 +124,7 @@ describe("where else a skill is", () => {
 
   test("does not take what a machine had before for what it has", () => {
     expect(wordsOn([other("desk", {}, "no-answer")])).toEqual([
-      "Had the same text 2d ago. It did not answer when the hub asked.",
+      "Had the same text, 2d ago. It did not answer when the hub asked.",
     ]);
   });
 
@@ -188,7 +188,7 @@ describe("which accounts see a skill", () => {
     expect(seenWords(seen().slice(0, 1))).toBe(
       "Its one account does not see it."
     );
-    expect(seenWords([])).toBeNull();
+    expect(seenWords([])).toBe("It has no Claude account.");
   });
 });
 
@@ -203,6 +203,6 @@ test("what is gone or old says so, and only of what the list can tell", () => {
     "This is what it had 2d ago."
   );
   expect(heldWords({ readAt: "soon" }, NOW)).toBe(
-    "This is what it had when the hub read it last."
+    "This is what it had earlier."
   );
 });

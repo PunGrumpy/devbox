@@ -48,13 +48,13 @@ export const seersOf = (
     : [];
 };
 
-/** How many of `seers` do not see a skill, or null where there is no account to say it of. */
+/** How many of `seers` do not see a skill. */
 export const seenWords = (seers: readonly Seer[]) => {
   const [only] = seers;
   const missing = seers.filter(({ sees }) => !sees).length;
 
   if (only === undefined) {
-    return null;
+    return "It has no Claude account.";
   }
 
   if (seers.length === 1) {
@@ -186,9 +186,7 @@ const offWords = (machine: Machine, now: number) => {
 };
 
 const whenOf = (readAt: string, now: number) =>
-  Number.isNaN(Date.parse(readAt))
-    ? "when the hub read it last"
-    : ago(readAt, now);
+  Number.isNaN(Date.parse(readAt)) ? "earlier" : ago(readAt, now);
 
 const isPast = (name: string, { left, skills }: NonNullable<Other["list"]>) =>
   left > 0 && name > (skills.at(-1)?.name ?? "");
@@ -221,20 +219,23 @@ const placeOf = (
   }
 
   const there = list.skills.find((each) => each.name === here.name);
-  const when = why === null ? "" : ` ${whenOf(list.readAt, now)}`;
+  const when = whenOf(list.readAt, now);
 
   if (there !== undefined) {
     const { isSame, what } = whatOf(here, there);
 
     return said(
       isSame ? "same" : "differs",
-      `${why === null ? "Has" : "Had"} ${what}${when}.`
+      why === null ? `Has ${what}.` : `Had ${what}, ${when}.`
     );
   }
 
   return isPast(here.name, list)
     ? said("unsure", "It has more skills than its list holds.")
-    : said("without", `${why === null ? "Does" : "Did"} not have it${when}.`);
+    : said(
+        "without",
+        why === null ? "Does not have it." : `Did not have it, ${when}.`
+      );
 };
 
 /**
