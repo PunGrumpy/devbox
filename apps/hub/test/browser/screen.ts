@@ -240,6 +240,23 @@ const cutLines = () =>
     }
   );
 
+const coveredHeads = () => {
+  const bar = document.querySelector(".list-bar")?.getBoundingClientRect();
+
+  return bar === undefined
+    ? []
+    : [...document.querySelectorAll(".line-head")].flatMap((head) => {
+        const { height, top } = head.getBoundingClientRect();
+
+        const { bottom = 0 } =
+          head.parentElement?.getBoundingClientRect() ?? {};
+
+        return top < bar.bottom - 1 && bottom > bar.bottom + height
+          ? [`the bar over a list covers the head of a group: ${aboutOf(head)}`]
+          : [];
+      });
+};
+
 const spilled = () =>
   [...document.querySelectorAll("[popover][data-open]")].flatMap((popup) =>
     popup.scrollWidth > popup.clientWidth + 1 &&
@@ -452,6 +469,7 @@ export const look = () => {
       ...sideways(),
       ...cutLines(),
       ...cutRows(),
+      ...coveredHeads(),
       ...spilled(),
       ...endless(),
       ...cutText(),
