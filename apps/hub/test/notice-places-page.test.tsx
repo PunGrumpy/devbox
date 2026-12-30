@@ -9,6 +9,7 @@ import {
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
+import { helpPart } from "@/components/help-part";
 import type { NoticeService } from "@/lib/notice-places";
 import type { Role } from "@/lib/roles";
 
@@ -82,6 +83,9 @@ GlobalRegistrator.register({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { Market, NO_FLEET } = await import("./support/market");
+
+// WARNING: a busy machine reads a late file slower than a test waits.
+await helpPart.ask();
 
 const { draw, leave } = createDrawing();
 
