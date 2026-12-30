@@ -18,7 +18,7 @@ type Key = (typeof KEYS)[number];
 type View = Record<Key, number>;
 
 const PACE = 10.5;
-const NEAREST = 19;
+const NEAREST = 5.7;
 const EPS = { move: 1e-3, turn: 1e-4 };
 const MOST = { pitch: 0.2, yaw: 0.5 };
 const GIVES = { pitch: 0.0028, yaw: 0.0042 };
@@ -176,7 +176,7 @@ export const createEye = (lens: Lens) => {
 
     if (sight !== null) {
       goal = fit(cornersOf(sight), {
-        least: NEAREST,
+        least: NEAREST / (2 * Math.tan((lens.fov * Math.PI) / 360)),
         pitch: lens.pitch * 0.95,
         yaw: yaw * 0.92,
       });
