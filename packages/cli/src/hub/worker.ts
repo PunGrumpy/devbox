@@ -32,6 +32,7 @@ import { listsOnce, stillJoined } from "./enroll.ts";
 import type { Kv } from "./enroll.ts";
 import { gateOf, responseOf } from "./github.ts";
 import type { Gate } from "./github.ts";
+import { ANSWER_HEADERS } from "./headers.ts";
 import { isInvites, MAX_INVITES_BYTES } from "./invite-ask.ts";
 import { askLatestT3, askLatestT3os } from "./latest.ts";
 import type { Received } from "./login.ts";
@@ -454,6 +455,16 @@ export class Hub {
   }
 
   async fetch(request: HubAsked) {
+    const response = await this.#answer(request);
+
+    for (const [name, value] of Object.entries(ANSWER_HEADERS)) {
+      response.headers.set(name, value);
+    }
+
+    return response;
+  }
+
+  async #answer(request: HubAsked) {
     const gated = await this.#gate(await read(request, this.#edge.tokens));
 
     if (gated instanceof Response) {

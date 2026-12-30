@@ -126,6 +126,12 @@ const onVisibility = () => {
   }
 };
 
+const onFocusIn = ({ target }: FocusEvent) => {
+  if (target instanceof Element && target.matches("main :focus-visible")) {
+    sidebar.send("hide");
+  }
+};
+
 const followWindow = () => {
   const room = matchMedia(FOLDS);
 
@@ -137,10 +143,12 @@ const followWindow = () => {
 
   room.addEventListener("change", onRoom);
   document.addEventListener("visibilitychange", onVisibility);
+  document.addEventListener("focusin", onFocusIn);
 
   return () => {
     room.removeEventListener("change", onRoom);
     document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("focusin", onFocusIn);
     sidebar.send("narrow");
   };
 };

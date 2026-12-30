@@ -517,6 +517,23 @@ export const paste = (text: string) => {
   );
 };
 
+const NO_FRAME_MS = 200;
+
+/**
+ * Waits until the page has drawn what it holds: a cut name gets its end back in the frame it is
+ * first drawn in, so a look before that frame sees what no person does. A tab at the back draws no
+ * frames.
+ */
+export const painted = async () => {
+  const { promise, resolve } = Promise.withResolvers<null>();
+
+  requestAnimationFrame(() => {
+    setTimeout(resolve, 0, null);
+  });
+  setTimeout(resolve, NO_FRAME_MS, null);
+  await promise;
+};
+
 /** Whether the page has loaded what it shows at its address. */
 export const isReady = () =>
   document.querySelector("main") !== null &&
