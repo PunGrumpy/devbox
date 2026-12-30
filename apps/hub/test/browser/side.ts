@@ -5,6 +5,7 @@ export type Spot = (typeof SPOTS)[number];
 
 const OPENER = "main button[aria-keyshortcuts='[']";
 const LISTS = ".side-list";
+const COUNT = ".side-list .tabular-nums";
 const COUNTS = ".side-list[data-level=areas]:not([inert]) .tabular-nums";
 const PAGE_FROM_RIGHT = 60;
 const LEAST_WIDE = 960;
@@ -14,7 +15,11 @@ const moves: string[] = [];
 
 interface Shift extends PerformanceEntry {
   readonly hadRecentInput: boolean;
-  readonly sources: readonly { readonly node: Node | null }[];
+  readonly sources: readonly {
+    readonly currentRect: DOMRectReadOnly;
+    readonly node: Node | null;
+    readonly previousRect: DOMRectReadOnly;
+  }[];
 }
 
 const isShift = (entry: PerformanceEntry): entry is Shift =>
@@ -25,6 +30,13 @@ type InSide = Shift["sources"][number] & { readonly node: Element };
 const isInSide = (source: Shift["sources"][number]): source is InSide =>
   source.node instanceof Element &&
   source.node.closest(".side, .menu") !== null;
+
+const KEPT = ["height", "right", "top"] as const;
+
+const isWiderCount = ({ currentRect, node, previousRect }: InSide) =>
+  node.matches(COUNT) &&
+  currentRect.width !== previousRect.width &&
+  KEPT.every((side) => currentRect[side] === previousRect[side]);
 
 const said = ({ tagName, textContent }: Element) =>
   `${tagName.toLowerCase()} ${textContent.replaceAll(/\d+/gu, "0").slice(0, SAID)}`;
@@ -63,7 +75,8 @@ const isRowOfPage = ({ startTime }: Shift) =>
 /**
  * From now on, notes each time something in the sidebar moves that nobody moved, or moves for a person
  * who wants less of that. The row of a page that was taken out comes and goes with the page, also when
- * the browser's own Back changes it, which the browser does not count as a press.
+ * the browser's own Back changes it, which the browser does not count as a press. A count that gets a
+ * digit grows from its right end, and nothing else in its row moves.
  */
 export const followMoves = () => {
   document.addEventListener("transitionrun", onTransition);
@@ -71,7 +84,9 @@ export const followMoves = () => {
 
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries().filter(isShift)) {
-      const source = entry.sources.find(isInSide);
+      const source = entry.sources
+        .filter(isInSide)
+        .find((each) => !isWiderCount(each));
 
       if (
         !entry.hadRecentInput &&
