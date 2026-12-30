@@ -239,6 +239,7 @@ export const workerHub = (
         signer: SIGNER,
         sealer: Option.none(),
         attachments: () => [reporting(Date.now())],
+        listSkills: () => Effect.void,
         linesOf: (name) => (name === KNOWN_MACHINE ? [line] : []),
         close: () => {
           asked.push("close");
@@ -313,6 +314,7 @@ export const machineHub = (
       machines: [{ name: KNOWN_MACHINE }],
       secrets: SIGNER,
       skillLists: memoryKv(),
+      listSkills: () => Effect.void,
       spokePort: 3782,
       t3Port: 3773,
     };

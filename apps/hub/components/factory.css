@@ -11,42 +11,203 @@
       min-width: 0;
     }
 
+    /* The floor takes all the page has left of the panel, and stays while the page scrolls that. */
     &[data-beside] {
       display: grid;
-      grid-template-rows: auto 1fr;
-      align-items: start;
+      grid-template-rows: repeat(3, auto) 1fr;
+      row-gap: 1.5rem;
+      grid-template-columns: minmax(0, 1fr) 21rem;
+      column-gap: 1.5rem;
 
-      /* Chrome holds what is sticky in a grid to the whole of it, so the floor sticks in a box as
-         tall as the work, and stops above the accounts. */
-      > .factory-side {
-        grid-row: 1 / span 2;
+      /* The foot of the page is the floor's as well. */
+      margin-bottom: -2rem;
+
+      > * {
         grid-column: 2;
-        align-self: stretch;
+      }
+
+      /* What is out of the flow goes by its columns too, and the gauge has to have all of them. */
+      > :is(.list-bar, .factory-gauge, .factory-trouble) {
+        grid-column: 1 / -1;
+      }
+
+      > .factory-accounts {
+        padding-bottom: 2rem;
+      }
+
+      /* Chrome holds what is sticky in a grid to the whole of it, so the floor sticks in a box of its own. */
+      > .factory-side {
+        grid-row: 2 / -1;
+        grid-column: 1;
+        margin: calc(-1 * var(--page-y)) 0 0 calc(-1 * var(--page-x));
 
         > div {
           position: sticky;
 
-          /* In a low window the foot of the floor stays in view: it is 26rem with its head at the least. */
-          top: min(var(--bar) + 1rem, 100dvh - 26rem);
+          /* In a low window its foot stays in view, where its tools are. */
+          top: min(var(--bars), 100dvh - 23rem);
         }
-      }
-
-      > .factory-accounts {
-        grid-column: 1 / -1;
       }
     }
   }
 
-  /* As wide as the page and as tall as the window, to measure both by, and seen by nobody. */
+  /* As wide as the page, to measure it by, and seen by nobody. */
   .factory-gauge {
     position: absolute;
     inset: 0 0 auto;
     height: 0;
-    overflow: hidden;
+  }
+
+  .factory-trouble {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
+  /* A glyph that does one thing to the floor, in the bar or over it. */
+  .factory-tool {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2rem;
+    height: 1.75rem;
+    color: var(--muted);
+    cursor: pointer;
+    border-radius: 999px;
+    transition:
+      color var(--speed-quick),
+      background-color var(--speed-quick);
+
+    &:is([aria-pressed="true"], [data-on]) {
+      color: var(--fg);
+    }
+
+    &[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--fg);
+      }
+
+      &:hover:not([aria-pressed="true"]) {
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+
+    @media (pointer: coarse) {
+      width: 2.5rem;
+      height: 2.25rem;
+    }
+
+    /* The last one's glyph is on the page's edge, and its hover past it. */
+    .list-tools > &:last-of-type {
+      margin-right: -0.5rem;
+
+      @media (pointer: coarse) {
+        margin-right: -0.75rem;
+      }
+    }
+  }
+
+  .factory-worlds {
+    display: flex;
+    flex: none;
+    gap: 0.25rem;
+    margin-inline: 0.25rem;
+  }
+
+  /* On a phone the glyph of the world is the one button that opens all of them. */
+  .factory-world-now {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    gap: 0.25rem;
+    align-items: center;
+    height: 2.25rem;
+    padding-inline: 0.5rem;
+    cursor: pointer;
+    border-radius: 999px;
+
+    > :not(svg) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    &[data-open] {
+      background: color-mix(in srgb, var(--fg) 8%, transparent);
+    }
+  }
+
+  /* Text at twice its size leaves room for the count or for the worlds, which Look has as well. */
+  @media (width < 18rem) {
+    .factory-world-now {
+      display: none;
+    }
+  }
+
+  /* From near it has the ways to the next place, and the worlds are under Look. */
+  @media (width < 40rem) {
+    .factory-steps ~ .factory-world-now {
+      display: none;
+    }
+
+    .factory-steps > span {
+      display: none;
+    }
+  }
+
+  .factory-steps {
+    display: flex;
+    flex: none;
+    align-items: center;
 
     > span {
-      display: block;
-      height: 100svh;
+      margin-right: 0.5rem;
+    }
+  }
+
+  .factory-near {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .factory-back {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    gap: 0.25rem;
+    align-items: center;
+    height: 1.75rem;
+    padding-inline: 0.5rem 0.75rem;
+    margin-left: -0.5rem;
+    outline-offset: -2px;
+    border-radius: 999px;
+    transition:
+      color var(--speed-quick),
+      background-color var(--speed-quick);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+
+    @media (pointer: coarse) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -0.5rem 0;
+      }
     }
   }
 
@@ -68,16 +229,60 @@
     flex-direction: column;
     justify-content: space-between;
     gap: 1rem;
-    min-height: 15.75rem;
-    padding: 1.5rem;
+    padding: 1rem;
     border: 1px solid var(--fg);
-    border-radius: var(--radius-card);
+    border-radius: var(--radius-panel);
 
     &[data-quiet] {
-      justify-content: flex-start;
       gap: 0.25rem;
-      min-height: 0;
       border-color: var(--line);
+    }
+  }
+
+  /* All cards have the same lines but for the second one of a title, so that going from one to the next
+     moves nothing by more than that. */
+  .factory-asked {
+    display: -webkit-box;
+    margin-top: 0.5rem;
+    overflow: hidden;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .factory-facts {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    min-width: 0;
+    height: 1rem;
+    margin-top: 0.25rem;
+  }
+
+  .factory-request-of {
+    display: inline-flex;
+    flex: none;
+    gap: 0.25rem;
+    align-items: center;
+    padding-left: 0.5rem;
+    margin-left: auto;
+  }
+
+  /* Always two lines, which hold all but the longest names. The row of the work has those whole. */
+  .factory-words {
+    display: -webkit-box;
+    min-height: 2lh;
+    margin-top: 0.75rem;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+
+    @container (width < 16rem) {
+      display: block;
     }
   }
 
@@ -91,6 +296,11 @@
     align-items: center;
     gap: 0.75rem 1rem;
     min-width: 0;
+
+    /* With large text on a phone a button wraps its words before it leaves the card. */
+    > * {
+      max-width: 100%;
+    }
   }
 
   .factory-step {
@@ -377,8 +587,7 @@
       flex-direction: row;
       gap: 3rem;
       align-items: center;
-      min-height: 9.25rem;
-      padding-inline: 2rem;
+      padding-inline: 1.5rem;
 
       > :first-child {
         flex: 1;
@@ -395,6 +604,10 @@
   }
 
   @container (width >= 60rem) {
+    .factory-words {
+      min-height: 0;
+    }
+
     .factory-request {
       width: 11rem;
     }
@@ -411,25 +624,62 @@
     }
   }
 
-  .factory-place {
-    position: relative;
+  /* From near the floor comes first, and starts at the foot of the bar as it does beside the panel. */
+  .factory:not([data-beside]) > .factory-gauge + .factory-side {
+    margin-top: -1.5rem;
   }
 
-  /* The world has no frame: it stands on the page, and its own ground is its edge. */
+  .factory-place {
+    position: relative;
+    container-type: inline-size;
+
+    /* With nothing beside it, it goes from edge to edge of the sheet. */
+    .factory:not([data-beside]) & {
+      margin-inline: calc(-1 * var(--page-x));
+    }
+  }
+
+  /* The world has no frame: it stands on the page, over a faint grid that is gone before its edges. */
   .factory-world {
     position: relative;
+    height: clamp(22.5rem, 68cqi, min(38.75rem, 100svh - 8.5rem));
     overflow: hidden;
-    border-radius: var(--radius-panel);
     user-select: none;
 
-    /* Beside the list it takes the gap to it and the edge of the page as well, where nothing stands. */
-    [data-beside] & {
-      margin-inline: -1.5rem calc(-1 * var(--page-x));
+    @media (width < 40rem) {
+      height: clamp(18rem, 120cqi, 100svh - var(--bars) - 4rem);
     }
 
-    /* The camera comes near for what a person changes, and fills this up to its edge. */
-    [data-beside][data-looking] & > canvas {
-      clip-path: inset(0 0 0 0.75rem round var(--radius-panel));
+    /* What stands round the sheet of the page is the page's own: 8 px and a line at each end. */
+    [data-beside] & {
+      height: max(22.5rem, 100svh - var(--bars) - var(--round));
+      --round: 0px;
+
+      @media (width >= 60rem) {
+        --round: 1.125rem;
+      }
+    }
+
+    [data-looking]:not([data-beside]) & {
+      height: calc(50svh - var(--bars));
+    }
+
+    &:fullscreen {
+      height: 100%;
+      background: var(--page);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(var(--grid) 1px, transparent 1px) center / 3rem 3rem,
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px) center / 3rem
+          3rem;
+      mask: radial-gradient(closest-side, #000 60%, transparent);
+
+      --grid: color-mix(in srgb, var(--fg) 8%, transparent);
     }
 
     > canvas {
@@ -438,8 +688,20 @@
       width: 100%;
       height: 100%;
       cursor: grab;
+
       opacity: 0;
       transition: opacity var(--speed-enter) var(--ease-out);
+    }
+
+    /* What reaches past the floor is gone long before the panel, so that no edge shows. */
+    [data-beside] & > canvas {
+      mask: linear-gradient(
+        to left,
+        transparent 1rem,
+        rgb(0 0 0 / 20%) 3rem,
+        rgb(0 0 0 / 80%) 8rem,
+        #000 10rem
+      );
     }
 
     > canvas:active {
@@ -455,6 +717,96 @@
       visibility: hidden;
       opacity: 0;
     }
+
+    /* With the labels off, one shows for as long as its place is pointed at. */
+    &[data-bare] :is(.factory-name, .factory-strings) {
+      pointer-events: none;
+
+      &:not([data-over], :focus-visible) {
+        opacity: 0;
+      }
+    }
+
+    /* On a wall there is nothing to press but the way out. */
+    &[data-full] > :is(canvas, nav) {
+      pointer-events: none;
+    }
+  }
+
+  .factory-tools {
+    position: absolute;
+    bottom: 1rem;
+    left: var(--page-x);
+    z-index: 3;
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+
+    .factory-tool {
+      width: 2rem;
+      height: 2rem;
+
+      @media (pointer: coarse) {
+        width: 2.75rem;
+        height: 2.75rem;
+      }
+    }
+  }
+
+  /* The one line of the tour. On a phone only the tool that ends it stays beside it, so that the line
+     lies on nobody. */
+  .factory-told {
+    position: absolute;
+    inset: auto var(--page-x) 1rem;
+    z-index: 3;
+    width: fit-content;
+    padding: 0.5rem 1rem;
+    margin-inline: auto;
+    color: var(--page);
+    background: var(--fg);
+    border-radius: 999px;
+    animation: factory-says var(--speed-enter) var(--ease-out) backwards;
+
+    @container (width < 40rem) {
+      left: calc(var(--page-x) + 3.5rem);
+      margin-left: 0;
+
+      [data-full] > & {
+        bottom: 4rem;
+        left: var(--page-x);
+      }
+    }
+  }
+
+  @container (width < 40rem) {
+    .factory-world:has(> .factory-told) .factory-tool-row > :not([data-tour]) {
+      display: none;
+    }
+  }
+
+  .factory-tool-row {
+    display: flex;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+
+  .factory-out {
+    position: absolute;
+    bottom: 1rem;
+    left: var(--page-x);
+    z-index: 3;
+    height: 2rem;
+    padding-inline: 1rem;
+    color: var(--muted);
+    cursor: pointer;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+
+    &:hover {
+      color: var(--fg);
+    }
   }
 
   .factory-strings {
@@ -466,6 +818,13 @@
 
     line {
       stroke: color-mix(in srgb, var(--fg) 62%, var(--surface));
+    }
+
+    polygon {
+      fill: color-mix(in srgb, var(--fg) 6%, transparent);
+      stroke: var(--fg);
+      stroke-linejoin: round;
+      stroke-width: 1.5;
     }
 
     circle {
@@ -580,18 +939,6 @@
     }
   }
 
-  .factory-back {
-    position: absolute;
-    top: 0.75rem;
-    left: 0.75rem;
-    z-index: 2;
-    background: var(--surface);
-
-    [data-beside] & {
-      left: 1.5rem;
-    }
-  }
-
   /* It says so only where the world takes longer than a glance, its code and its first picture as one. */
   .factory-opening {
     position: absolute;
@@ -613,51 +960,32 @@
       container-type: inline-size;
     }
 
-    .factory {
-      grid-template-columns: clamp(21rem, 36cqi, 24rem) minmax(0, 1fr) !important;
-    }
-
-    .factory-world {
-      height: max(22.5rem, 100svh - 8.5rem) !important;
-    }
-
     @container (width < 55rem) {
       .factory {
         display: flex;
-        align-items: stretch;
-      }
+        margin-bottom: 0;
 
-      .factory-world {
-        height: clamp(
-          22.5rem,
-          68cqi,
-          min(38.75rem, 100svh - 8.5rem)
-        ) !important;
-        margin-inline: 0;
-      }
+        > .factory-side {
+          order: 1;
+          margin: 0;
+        }
 
-      .factory > :has(> .factory-work),
-      .factory-accounts {
-        order: 1;
-      }
-    }
+        .factory-place {
+          margin-inline: calc(-1 * var(--page-x));
+        }
 
-    @media (width < 40rem) {
-      .factory-world {
-        height: min(38.75rem, 100svh - 8.5rem, 155cqi) !important;
-      }
+        > :has(> .factory-work),
+        > .factory-accounts {
+          order: 1;
+        }
 
-      .factory-side {
-        order: 1;
-      }
+        .factory-world {
+          height: clamp(22.5rem, 68cqi, min(38.75rem, 100svh - 8.5rem));
 
-      /* A phone has the kinds of work as tabs under the head. */
-      .factory-work > header {
-        margin-bottom: 3rem;
-      }
-
-      .factory-accounts {
-        order: 2;
+          @media (width < 40rem) {
+            height: clamp(18rem, 120cqi, 100svh - var(--bars) - 4rem);
+          }
+        }
       }
     }
   }

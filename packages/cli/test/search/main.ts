@@ -29,6 +29,7 @@ import type { Look } from "./search.ts";
 import { settingUp } from "./setting-up.ts";
 import { signed } from "./signed.ts";
 import { skillLists } from "./skill-lists.ts";
+import { skillPresses } from "./skill-presses.ts";
 import { storage } from "./storage.ts";
 import { up } from "./up.ts";
 import { visitors } from "./visitors.ts";
@@ -70,6 +71,7 @@ const SEARCHES = new Map<string, Look>([
   ["visitors", searching(visitors)],
   ["dotfiles", searching(dotfiles)],
   ["skill-lists", searching(skillLists)],
+  ["skill-presses", searching(skillPresses)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

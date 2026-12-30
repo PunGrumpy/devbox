@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { RefObject } from "react";
 
+import { hub } from "@/components/factory-hub";
 import type { Choices } from "@/lib/factory-look";
 import type { Change } from "@/world/engine/cast";
 import type { OpenWorld, Start, Told } from "@/world/engine/open";
@@ -19,8 +20,12 @@ export type OpenIn = (
 
 interface Shown {
   readonly choices: Choices;
+  /** Whether the camera goes from place to place by itself, also where a key started that. */
+  readonly isTouring: boolean;
   readonly lit: Lit;
   readonly marked: ReadonlySet<string>;
+  /** The id of the place that has a line round it, or null. */
+  readonly outlined: string | null;
   readonly pieces: Facts["pieces"];
   /** When the report it shows was made. */
   readonly readAt: string;
@@ -42,7 +47,18 @@ export const useWorld = (
   shown: Shown,
   told: Told
 ) => {
-  const { choices, lit, marked, pieces, readAt, scene, target } = shown;
+  const {
+    choices,
+    isTouring,
+    lit,
+    marked,
+    outlined,
+    pieces,
+    readAt,
+    scene,
+    target,
+  } = shown;
+
   const world = useRef<OpenWorld | null>(null);
   const last = useRef<Last | null>(null);
 
@@ -80,13 +96,25 @@ export const useWorld = (
     void world.current?.dress(choices);
   }, [choices]);
 
+  const look = useEffectEvent((next: Target | null) => {
+    world.current?.look(next);
+
+    if (hub().isByKey() && !isTouring) {
+      world.current?.cut();
+    }
+  });
+
   useEffect(() => {
-    world.current?.look(target);
+    look(target);
   }, [target]);
 
   useEffect(() => {
     world.current?.mark(marked);
   }, [marked]);
+
+  useEffect(() => {
+    world.current?.outline(outlined);
+  }, [outlined]);
 
   useEffect(() => {
     const was = last.current;

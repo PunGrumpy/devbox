@@ -13,7 +13,7 @@ import { settledStep } from "./support/step";
 
 const { factoryLook } = await import("@/lib/factory-look");
 
-const line = () => find(".factory-side output");
+const line = () => find(".factory-place > output");
 
 test("each world says that it comes from the first moment of its code to its first picture, in one line that stays put", async () => {
   await show();

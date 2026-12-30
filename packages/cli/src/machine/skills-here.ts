@@ -2,13 +2,12 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { claudeHomesBeside } from "@devbox/daemon/agents/here.ts";
 import { inFrame } from "@devbox/daemon/fit.ts";
-import type { SkillsReader } from "@devbox/daemon/skills.ts";
-import { named, t3BaseDir } from "@devbox/daemon/t3-reader.ts";
+import { dataOf } from "@devbox/daemon/runs.ts";
+import type { NotLinked, SkillsReader } from "@devbox/daemon/skills.ts";
+import { named } from "@devbox/daemon/t3-reader.ts";
 import { MOST_ACCOUNTS } from "@devbox/machine/accounts.ts";
-import { lastSetUp } from "@devbox/machine/config.ts";
-import { exists, expandHome } from "@devbox/machine/paths.ts";
+import type { LinkAsk } from "@devbox/machine/skill-link.ts";
 import {
   MOST_COPIES,
   MOST_DESCRIPTION_CHARS,
@@ -23,93 +22,26 @@ import type {
   SkillsPage,
 } from "@devbox/machine/skills-list.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
-import {
-  DateTime,
-  Effect,
-  FileSystem,
-  Option,
-  Result,
-  Schema,
-  Semaphore,
-} from "effect";
+import { DateTime, Effect, Option, Result, Schema, Semaphore } from "effect";
 
-import { isFolder, realOf } from "../clean/folder.ts";
-import { claudeHomes, defaultClaudeHome } from "./instructions.ts";
-import { t3SettingsPath } from "./plan.ts";
+import { isIn, realOf } from "../clean/folder.ts";
+import { claudeHomesHere } from "./claude-homes-here.ts";
+import type { Home } from "./claude-homes-here.ts";
+import { defaultClaudeHome } from "./instructions.ts";
+import { intoOf, linkRows, pickedOf, unlinkRows } from "./press-links.ts";
+import type { Linkable } from "./press-links.ts";
+import {
+  holdPressed,
+  linkAt,
+  NONE_PRESSED,
+  readPressed,
+} from "./pressed-links.ts";
+import type { Pressed } from "./pressed-links.ts";
 import { attempt, entriesIn, heldIn } from "./skill-folders.ts";
 import type { Held } from "./skill-folders.ts";
 import { skillsDir } from "./skill-links.ts";
 import { saidIn } from "./skill-says.ts";
 import type { Said } from "./skill-says.ts";
-import { t3Reader } from "./t3-reader.ts";
-
-const USUAL = "claudeAgent";
-
-interface Home {
-  readonly account: string;
-  readonly dir: string;
-}
-
-const once = (homes: readonly Home[], also: readonly Home[]) => {
-  const all = [...homes];
-
-  for (const home of also) {
-    if (!all.some(({ dir }) => realOf(dir) === realOf(home.dir))) {
-      all.push(home);
-    }
-  }
-
-  return all;
-};
-
-const claudeHomesHere = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const baseDir = yield* t3BaseDir(home);
-    const setUp = yield* lastSetUp(home);
-
-    const data = Option.match(setUp, {
-      onNone: () => home,
-      onSome: (each) => each.data,
-    });
-
-    const usual = defaultClaudeHome(data);
-
-    const settings = yield* fs
-      .readFileString(t3SettingsPath(baseDir))
-      .pipe(Effect.option);
-
-    const places = yield* t3Reader.places(baseDir);
-
-    const inT3 = places.flatMap((place) =>
-      place.driver !== "claudeAgent" ||
-      (place.dir === null && place.home === "own")
-        ? []
-        : [
-            {
-              account: place.id,
-              dir:
-                place.dir === null
-                  ? usual
-                  : path.resolve(expandHome(place.dir, home)),
-            },
-          ]
-    );
-
-    const known = new Set(claudeHomes(settings, home, data).map(realOf));
-
-    const beside = yield* Effect.filter(
-      yield* claudeHomesBeside(home),
-      ({ dir }) =>
-        known.has(realOf(dir))
-          ? Effect.succeed(false)
-          : exists(path.join(dir, ".claude.json"))
-    );
-
-    return once(inT3, [{ account: USUAL, dir: usual }, ...beside]).filter(
-      ({ dir }) => isFolder(realOf(dir))
-    );
-  });
 
 const Lock = Schema.fromJsonString(
   Schema.Struct({
@@ -170,11 +102,13 @@ interface Folder {
   readonly accounts: readonly string[];
 }
 
+const sharedDir = (home: string) => path.join(home, ".agents", "skills");
+
 const foldersOf = (home: string, homes: readonly Home[]) => {
   const byFolder = Map.groupBy(homes, ({ dir }) => skillsDir(dir));
 
   return [
-    { dir: path.join(home, ".agents", "skills"), accounts: [] },
+    { dir: sharedDir(home), accounts: [] },
     ...[...byFolder].map(([dir, some]) => ({
       dir,
       accounts: some.map(({ account }) => account),
@@ -183,6 +117,7 @@ const foldersOf = (home: string, homes: readonly Home[]) => {
 };
 
 interface Place {
+  readonly dir: string;
   readonly folder: string;
   readonly name: string;
   readonly accounts: readonly string[];
@@ -226,7 +161,7 @@ const placesIn = (folders: readonly Folder[]) => {
 
     for (const { ends, name } of entries.success) {
       if (Result.isSuccess(ends)) {
-        places.push({ accounts, name, folder: ends.success });
+        places.push({ accounts, dir, name, folder: ends.success });
       } else if (ends.failure === "gone") {
         add(name, "gone", accounts);
       } else {
@@ -253,13 +188,38 @@ const nameOf = (
 interface Skill {
   readonly accounts: Set<string>;
   readonly copies: Map<string, Said | null>;
+  readonly forAll: Map<string, string>;
 }
+
+const forAllIn = (home: string, data: string, folders: readonly Folder[]) => {
+  const reals = new Map(folders.map(({ dir }) => [dir, realOf(dir)]));
+
+  const dirs = [
+    sharedDir(home),
+    skillsDir(realOf(defaultClaudeHome(data))),
+  ].map(realOf);
+
+  const apart = [...reals.values()].filter((dir) => !dirs.includes(dir));
+
+  return {
+    dirs,
+    of: ({ dir, folder }: Place) => {
+      const at = reals.get(dir) ?? dir;
+
+      return dirs.includes(at) && !apart.some((own) => isIn(folder, own))
+        ? [at]
+        : [];
+    },
+  };
+};
 
 const skillsIn = (
   folders: readonly Folder[],
+  forAll: ReturnType<typeof forAllIn>,
   before: ReadonlyMap<string, Held>
 ) =>
   Effect.gen(function* () {
+    const rowAt = new Map<string, string>();
     const { add, broken, places, unread } = placesIn(folders);
     const own = new Set(folders.map(({ dir }) => realOf(dir)));
     const held = new Map<string, Held>();
@@ -272,6 +232,10 @@ const skillsIn = (
       const name = nameOf(folder, some, own);
       const seenBy = some.flatMap(({ accounts }) => accounts);
 
+      for (const place of some) {
+        rowAt.set(path.join(place.dir, place.name), name);
+      }
+
       if (Result.isSuccess(now)) {
         held.set(folder, now.success);
       }
@@ -280,7 +244,12 @@ const skillsIn = (
         const skill = skills.get(name) ?? {
           accounts: new Set(),
           copies: new Map(),
+          forAll: new Map(),
         };
+
+        for (const at of some.flatMap((place) => forAll.of(place))) {
+          skill.forAll.set(at, folder);
+        }
 
         for (const account of seenBy) {
           skill.accounts.add(account);
@@ -298,21 +267,37 @@ const skillsIn = (
 
     return {
       held,
+      rowAt,
       skills,
       unread,
       broken: [...broken].filter(([name]) => !skills.has(name)),
     };
   });
 
+const pressedHere = (
+  pressed: Pressed,
+  dirs: ReadonlyMap<string, string>,
+  rowAt: ReadonlyMap<string, string>
+) =>
+  [...pressed].flatMap(([home, links]) => {
+    const into = skillsDir(dirs.get(home) ?? home);
+
+    return [...links].flatMap(([name, to]) => {
+      const file = path.join(into, name);
+
+      return linkAt(file) === to
+        ? [{ home, name, row: rowAt.get(file) ?? name }]
+        : [];
+    });
+  });
+
 const REV_CHARS = 12;
 
 const MOST_LIST_BYTES = 500_000;
 
-interface Row {
-  readonly name: string;
+interface Row extends Linkable {
   readonly hashes: readonly string[];
   readonly source: string | null;
-  readonly accounts: readonly string[];
   readonly broken: Broken | null;
   readonly said: Said | null;
 }
@@ -332,19 +317,26 @@ const revOf = (list: Listed) =>
 
 const SAYS_NOTHING = { description: null, isCut: false };
 
+const placesOf = (some: readonly string[], accounts: readonly string[]) =>
+  accounts.flatMap((account, at) => (some.includes(account) ? [at] : []));
+
 const skillOf = (
-  { accounts: seeing, hashes, said, ...row }: Row,
+  { accounts: seeing, folder, hashes, linkedFor, said, ...row }: Row,
   accounts: readonly string[],
   cutAt: number
-) =>
-  ({
+) => {
+  const skill = {
     ...row,
     hashes: hashes.slice(0, MOST_COPIES),
-    seenBy: accounts.flatMap((account, at) =>
-      seeing.includes(account) ? [at] : []
-    ),
+    seenBy: placesOf(seeing, accounts),
+    canLink: folder !== null,
     ...(said === null ? SAYS_NOTHING : saidIn(said, cutAt)),
-  }) satisfies SkillRow;
+  } satisfies SkillRow;
+
+  return linkedFor.length === 0
+    ? skill
+    : { ...skill, linkedFor: placesOf(linkedFor, accounts) };
+};
 
 const bytesOf = (skill: SkillRow) => inFrame(JSON.stringify(skill)) + 1;
 
@@ -431,48 +423,84 @@ const pageOf = (
  * that its skill changed since the read before. `now` counts and names nothing. `page` names them, and
  * reads the folders again for each page, so that a list never holds two states of the machine. Where a
  * list is too long for the hub to fetch and keep, every description in it gives way alike, and names never.
+ * `link` changes only links, as `linkRows` and `unlinkRows` say.
  */
 export const newSkillsReader = () => {
   const oneAtATime = Semaphore.makeUnsafe(1);
   let last: ReadonlyMap<string, Held> = new Map();
   let cut = { rev: "", at: MOST_DESCRIPTION_CHARS };
 
-  const readHere = (home: string) =>
+  const lookHere = (home: string) =>
     Effect.gen(function* () {
+      const data = yield* dataOf(home);
       const homes = yield* claudeHomesHere(home);
       const sources = sourcesHere(home);
+      const folders = foldersOf(home, homes);
+      const forAll = forAllIn(home, data, folders);
 
-      const { broken, held, skills, unread } = yield* skillsIn(
-        foldersOf(home, homes),
+      const { broken, held, rowAt, skills, unread } = yield* skillsIn(
+        folders,
+        forAll,
         last
       );
 
       last = held;
 
+      const pressed = pressedHere(
+        Result.getOrElse(readPressed(data), () => NONE_PRESSED),
+        new Map(homes.map(({ dir }) => [realOf(dir), dir])),
+        rowAt
+      );
+
+      const linked = Map.groupBy(pressed, ({ row }) => row);
+
+      const reals = homes.map(({ account, dir }) => ({
+        account,
+        at: realOf(dir),
+      }));
+
       const rowOf = (
         name: string,
         accounts: ReadonlySet<string>,
-        rest: Pick<Row, "broken" | "hashes" | "said">
-      ) =>
-        ({
+        rest: Pick<Row, "broken" | "folder" | "hashes" | "said">
+      ) => {
+        const dirs = new Set(
+          (linked.get(name) ?? []).map(({ home: at }) => at)
+        );
+
+        return {
           name,
           ...rest,
           source: sources?.get(name) ?? null,
           accounts: [...accounts].toSorted(),
-        }) satisfies Row;
+          linkedFor: reals
+            .flatMap(({ account, at }) => (dirs.has(at) ? [account] : []))
+            .toSorted(),
+        } satisfies Row;
+      };
 
       const rows = [
-        ...[...skills].map(([name, { accounts, copies }]) => {
+        ...[...skills].map(([name, { accounts, copies, forAll: some }]) => {
           const hashes = [...copies.keys()].toSorted();
 
+          const [folder = null] = forAll.dirs.flatMap(
+            (dir) => some.get(dir) ?? []
+          );
+
           return rowOf(name, accounts, {
+            folder,
             hashes,
             broken: null,
             said: copies.get(hashes[0] ?? "") ?? null,
           });
         }),
         ...broken.map(([name, { accounts, why }]) =>
-          rowOf(name, accounts, { broken: why, hashes: [], said: null })
+          rowOf(name, accounts, {
+            broken: why,
+            folder: null,
+            hashes: [],
+            said: null,
+          })
         ),
       ].toSorted((a, b) => (a.name < b.name ? -1 : 1));
 
@@ -484,11 +512,17 @@ export const newSkillsReader = () => {
       } satisfies Listed;
 
       return {
+        data,
+        homes,
         list,
+        pressed,
         rev: revOf(list),
         readAt: DateTime.formatIso(yield* DateTime.now),
       };
-    }).pipe(Semaphore.withPermit(oneAtATime));
+    });
+
+  const readHere = (home: string) =>
+    Semaphore.withPermit(oneAtATime, lookHere(home));
 
   const now = (home: string) =>
     Effect.map(
@@ -535,5 +569,41 @@ export const newSkillsReader = () => {
       return Option.some(pageOf(list, { readAt, rev, cutAt: cut.at }, from));
     });
 
-  return { now, page } satisfies SkillsReader;
+  const link = (home: string, asked: LinkAsk) =>
+    Effect.gen(function* () {
+      const data = yield* dataOf(home);
+      const held = yield* holdPressed(data, false);
+
+      if (held !== null) {
+        return Result.fail<NotLinked>(held === "busy" ? "busy" : "unwritten");
+      }
+
+      const { homes, list, pressed, rev } = yield* lookHere(home);
+
+      if (asked.rev !== rev) {
+        return Result.fail<NotLinked>("changed");
+      }
+
+      const accounts = pickedOf(
+        asked.accounts,
+        list.accounts.slice(0, MOST_ACCOUNTS)
+      );
+
+      const rows = pickedOf(asked.skills, list.rows.slice(0, MOST_SKILLS));
+
+      if (accounts === null || rows === null) {
+        return Result.fail<NotLinked>("no-place");
+      }
+
+      const into = intoOf(accounts, homes);
+
+      return yield* asked.act === "link"
+        ? linkRows(data, into, rows)
+        : unlinkRows(home, data, into, {
+            pressed,
+            rows: asked.skills === "all" ? null : rows,
+          });
+    }).pipe(Effect.scoped, Semaphore.withPermit(oneAtATime));
+
+  return { link, now, page } satisfies SkillsReader;
 };

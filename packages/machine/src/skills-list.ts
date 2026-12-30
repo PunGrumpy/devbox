@@ -48,6 +48,10 @@ export const SkillRow = Schema.Struct({
   description: Schema.NullOr(textOf(MOST_DESCRIPTION_CHARS)),
   /** Whether it says more than `description` holds. */
   isCut: Schema.Boolean,
+  /** Whether a press can link it for an account that misses it. Left out by a devbox that links none. */
+  canLink: Schema.optionalKey(Schema.Boolean),
+  /** The accounts that see it by a link a press made, by their place in `accounts`. Left out for none. */
+  linkedFor: Schema.optionalKey(Schema.Array(NonNegative)),
 });
 
 export type SkillRow = typeof SkillRow.Type;

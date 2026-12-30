@@ -464,6 +464,8 @@ interface FactoryListProps {
   filter: WorkFilter;
   hasTabs: boolean;
   holder: RefObject<HTMLDivElement | null>;
+  /** Whether it has the work of one place alone, whose name and count the bar says. */
+  isNear: boolean;
   isWhole: boolean;
   /** Those of `all` in the filter that hold the words of the search. */
   lines: readonly WorkLine[];
@@ -489,6 +491,7 @@ export const FactoryList = memo(
     filter,
     hasTabs,
     holder,
+    isNear,
     isWhole,
     lines,
     now,
@@ -520,7 +523,10 @@ export const FactoryList = memo(
       <section aria-labelledby={heading} className="factory-work" ref={holder}>
         <header className="factory-head">
           <h2 className="font-heading shrink-0 text-sm" id={heading}>
-            Work <span className="text-muted tabular-nums">{count}</span>
+            Work{" "}
+            {isNear ? null : (
+              <span className="text-muted tabular-nums">{count}</span>
+            )}
           </h2>
           {all.length === 0 ? null : (
             <div className="ml-auto flex min-w-0 flex-1 justify-end">
@@ -535,7 +541,7 @@ export const FactoryList = memo(
         {hasTabs && all.length > 0 ? (
           <StationTabs filter={filter} pieces={pieces} />
         ) : null}
-        {isFiltered ? (
+        {isFiltered && !isNear ? (
           <div className="factory-chips">
             <Chips filter={filter} />
           </div>

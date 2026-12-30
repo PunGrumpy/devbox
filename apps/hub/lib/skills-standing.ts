@@ -3,8 +3,8 @@ import { ago } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 
-/** What a person can do so that the hub can name the skills of a machine. */
-export type SkillsMend = "update-devbox" | "update-devboxd";
+/** What a person can do so that the hub can name the skills of a machine, or link them. */
+export type SkillsMend = "let-hub-act" | "update-devbox" | "update-devboxd";
 
 interface Standing {
   readonly mend: SkillsMend | null;

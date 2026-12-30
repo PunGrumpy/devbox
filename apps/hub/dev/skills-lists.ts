@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { z } from "zod";
+
 import type { SkillsHere } from "@/lib/machines";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 
@@ -8,7 +10,12 @@ import { refuse } from "./refuse";
 
 type Skill = SkillsList["skills"][number];
 
+const HTTP_BAD_REQUEST = 400;
+const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+const HTTP_CHANGED = 412;
+const HTTP_BAD_GATEWAY = 502;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const digest = (text: string, letters: number) =>
@@ -270,28 +277,46 @@ const LISTED = [
 
 const CLAUDES = Array.from({ length: 10 }, (_, at) => `claudeAgent_${at + 1}`);
 
+const MOST_ACCOUNTS = 32;
+
+const CROWD = [
+  ...CLAUDES,
+  "claudeAgent",
+  "homewithoutaname".repeat(4),
+  ...Array.from(
+    { length: MOST_ACCOUNTS - CLAUDES.length - 2 },
+    (_, at) => `claudeAgent_${CLAUDES.length + at + 1}`
+  ),
+];
+
 const FOURTH = 3;
 const NINTH = 8;
 
 const readable = (
   { description, name, source }: Told,
   blind: readonly number[] = [],
-  text = "a"
-) =>
-  ({
+  text = "a",
+  accounts: readonly string[] = CLAUDES
+) => {
+  const missing = new Set(blind);
+
+  return {
     description,
     name,
     source,
     broken: null,
+    canLink: true,
     hashes: [digest(`${name} ${text}`, 8)],
     isCut: false,
-    seenBy: CLAUDES.flatMap((_, at) => (blind.includes(at) ? [] : [at])),
-  }) satisfies Skill;
+    seenBy: accounts.flatMap((_, at) => (missing.has(at) ? [] : [at])),
+  } satisfies Skill;
+};
 
 const unreadable = (name: string, broken: string) =>
   ({
     broken,
     name,
+    canLink: false,
     description: null,
     hashes: [],
     isCut: false,
@@ -347,9 +372,15 @@ const blindAt = (at: number) => {
   return at / 3 < MISSED_BY_BOTH ? [FOURTH, NINTH] : [FOURTH];
 };
 
+const OWN = new Set(["garden", "printer"]);
+
 /** The 124 skills of the demo's first machine, and two folders that hold none. */
 export const EDGE_SKILLS = listOf([
-  ...LISTED.map((told, at) => readable(told, blindAt(at))),
+  ...LISTED.map((told, at) =>
+    OWN.has(told.name)
+      ? { ...readable(told), canLink: false, seenBy: [NINTH] }
+      : readable(told, blindAt(at))
+  ),
   unreadable("old-notes", "no-file"),
   unreadable("tide-chart", "gone"),
 ]);
@@ -437,8 +468,15 @@ const worstSkill = (at: number) => {
             : THAI.repeat(12).slice(0, LONG_ABOUT),
         source: kind < 3 ? `${LONG_REPO}-${at % 40}` : null,
       },
-      at % 2 === 0 ? [0, 1, 6, 11] : []
+      at % 2 === 0
+        ? CROWD.flatMap((_, one) =>
+            one % 3 === 2 || at % (one + 2) === 0 ? [] : [one]
+          )
+        : [],
+      "a",
+      CROWD
     ),
+    canLink: at % 7 !== 0,
     hashes: [digest(`${at}`, 8), ...(kind === 5 ? [digest(`${at} b`, 8)] : [])],
     isCut: true,
   } satisfies Skill;
@@ -450,7 +488,7 @@ const LEFT = 11_968;
 export const WORST_SKILLS = listOf(
   Array.from({ length: MANY }, (_, at) => worstSkill(at)),
   {
-    accounts: [...CLAUDES, "claudeAgent", "homewithoutaname".repeat(4)],
+    accounts: CROWD,
     left: LEFT,
   }
 );
@@ -473,8 +511,14 @@ const STATES = [
   "untrusted",
 ] as const satisfies readonly SkillsAnswer["state"][];
 
+const pressed = new Map<string, SkillsList>();
+
 const keptOf = ({ name, skills }: FakeMachine) => {
-  const now = skills === undefined ? undefined : LISTS.get(skills.rev);
+  const now =
+    skills === undefined
+      ? undefined
+      : (pressed.get(`${name} ${skills.rev}`) ?? LISTS.get(skills.rev));
+
   const before = OFF_LISTS.get(name);
 
   return (
@@ -527,4 +571,176 @@ export const skillsReply = (
       each === machine ? [] : [{ machine: each.name, ...answerOf(each) }]
     ),
   });
+};
+
+const placesSchema = z.union([
+  z.literal("all"),
+  z.array(z.number().int().nonnegative()).min(1),
+]);
+
+const linkSchema = z.strictObject({
+  accounts: placesSchema,
+  act: z.enum(["link", "unlink"]),
+  list: z.string().regex(/^[0-9a-f]{12}$/u),
+  skills: placesSchema,
+});
+
+type Linking = z.infer<typeof linkSchema>;
+
+const LINK = /(?:^|;\s*)devbox-link=(?<end>[a-z-]+)/u;
+
+const REFUSALS = new Map([
+  [
+    "busy",
+    {
+      status: HTTP_CONFLICT,
+      why: "is linking skills already. Try again when it is done.",
+    },
+  ],
+  [
+    "changed",
+    {
+      status: HTTP_CHANGED,
+      why: "has other skills since, so nothing was done. Check its new list, then try again.",
+    },
+  ],
+  [
+    "no-answer",
+    {
+      status: HTTP_BAD_GATEWAY,
+      why: "did not answer, and it may have done it. The list of its skills shows whether it did.",
+    },
+  ],
+  [
+    "not-allowed",
+    {
+      status: HTTP_FORBIDDEN,
+      why: "does not allow linking skills for more accounts, so nothing was done.",
+    },
+  ],
+]);
+
+const TAKEN_EACH = 23;
+
+const leftOf = (
+  { broken, canLink, linkedFor = [], seenBy }: Skill,
+  at: number,
+  { act, isTaken }: Pick<Linking, "act"> & { readonly isTaken: boolean }
+) => {
+  if (act === "unlink") {
+    return linkedFor.includes(at) ? null : "not-linked";
+  }
+
+  if (broken !== null) {
+    return "broken";
+  }
+
+  if (seenBy.includes(at)) {
+    return "seen";
+  }
+
+  if (canLink === false) {
+    return "own";
+  }
+
+  return isTaken ? "there" : null;
+};
+
+const linkedAs = (
+  { linkedFor = [], seenBy, ...skill }: Skill,
+  act: Linking["act"],
+  places: readonly number[]
+) => {
+  const own = new Set(places);
+
+  const next = (had: readonly number[]) =>
+    act === "link"
+      ? [...had, ...places].toSorted((a, b) => a - b)
+      : had.filter((at) => !own.has(at));
+
+  return {
+    ...skill,
+    linkedFor: next(linkedFor),
+    seenBy: next(seenBy),
+  } satisfies Skill;
+};
+
+const linkIn = (list: SkillsList, { accounts, act, skills }: Linking) => {
+  const counts = new Map<number, number>();
+  const left = new Map<string, number>();
+  const whose = accounts === "all" ? list.accounts.keys().toArray() : accounts;
+  const which = skills === "all" ? null : new Set(skills);
+  let done = 0;
+
+  const next = list.skills.map((skill, index) => {
+    if (which?.has(index) === false) {
+      return skill;
+    }
+
+    const places = whose.filter((at) => {
+      const why = leftOf(skill, at, {
+        act,
+        isTaken: list.skills.length === MANY && index % TAKEN_EACH === 0,
+      });
+
+      if (why !== null) {
+        left.set(why, (left.get(why) ?? 0) + 1);
+      }
+
+      return why === null;
+    });
+
+    for (const at of places) {
+      counts.set(at, (counts.get(at) ?? 0) + 1);
+    }
+
+    done += places.length === 0 ? 0 : 1;
+
+    return places.length === 0 ? skill : linkedAs(skill, act, places);
+  });
+
+  return {
+    list: listOf(next, { accounts: list.accounts, left: list.left }),
+    told: {
+      act,
+      accounts: [...counts].map(([at, count]) => ({ at, count })),
+      left: Object.fromEntries(left),
+      skills: done,
+    },
+  };
+};
+
+/**
+ * Links the skills of `machine` for its accounts, or takes links back, in the list this hub shows
+ * and nowhere else. The machine still reports the list from before, as a real one does for up to a
+ * minute. Set `devbox-link=changed` as a cookie to have it refuse for that, or `busy`, `no-answer`
+ * or `not-allowed`.
+ */
+export const linkOp = async (request: Request, machine: FakeMachine) => {
+  const asked = linkSchema.safeParse(await request.json().catch(() => null));
+  const { name, skills } = machine;
+  const list = keptOf(machine);
+
+  if (!asked.success || skills === undefined || list === null) {
+    return refuse(
+      HTTP_BAD_REQUEST,
+      "Send act link or unlink, a list, and the places of its skills and accounts."
+    );
+  }
+
+  const end = LINK.exec(request.headers.get("cookie") ?? "")?.groups?.end ?? "";
+
+  const refusal =
+    REFUSALS.get(end) ??
+    (asked.data.list === list.rev ? undefined : REFUSALS.get("changed"));
+
+  if (refusal !== undefined) {
+    return refuse(refusal.status, `${name} ${refusal.why}`);
+  }
+
+  const { list: next, told } = linkIn(list, asked.data);
+
+  pressed.set(`${name} ${skills.rev}`, next);
+
+  return Response.json(told);
 };
