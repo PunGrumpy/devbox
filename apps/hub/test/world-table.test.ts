@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { Box3, BufferGeometry, Mesh, Vector3 } from "three";
+
 import type { Run } from "@/world/engine/run";
 import type { Vec3 } from "@/world/engine/types";
 
@@ -12,8 +14,6 @@ import { house, SKINS } from "./support/worlds";
 graphicsCard();
 
 const COUNT = 3;
-const HIGH = 0.27;
-const HALF = [0.23, 0.17] as const;
 const ENDS = [-1, 1] as const;
 const PARTS = [-0.7, -0.35, 0, 0.35, 0.7];
 const APART = 2;
@@ -35,18 +35,45 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const CORNERS = ENDS.flatMap((side) =>
-  ENDS.flatMap((front) =>
-    [0, HIGH].map((up) => [side * HALF[0], up, front * HALF[1]] satisfies Vec3)
-  )
-);
+const sizeIn = ({ root }: Run) => {
+  const parcels = root.getObjectByName("parcels");
+  const cut: unknown = parcels instanceof Mesh ? parcels.geometry : null;
 
-const TOPS = PARTS.flatMap((side) =>
-  PARTS.map((front) => [side * HALF[0], HIGH, front * HALF[1]] satisfies Vec3)
-);
+  if (!(cut instanceof BufferGeometry)) {
+    throw new TypeError("no work lies in this world");
+  }
+
+  const corners = Array.from(
+    { length: cut.getAttribute("position").count },
+    (_, at) =>
+      new Vector3().fromBufferAttribute(cut.getAttribute("position"), at)
+  );
+
+  const { max } = new Box3().setFromPoints(corners);
+
+  return { deep: max.z, high: max.y, wide: max.x };
+};
+
+const cornersIn = (run: Run) => {
+  const { deep, high, wide } = sizeIn(run);
+
+  return ENDS.flatMap((side) =>
+    ENDS.flatMap((front) =>
+      [0, high].map((up) => [side * wide, up, front * deep] satisfies Vec3)
+    )
+  );
+};
+
+const topsIn = (run: Run) => {
+  const { deep, high, wide } = sizeIn(run);
+
+  return PARTS.flatMap((side) =>
+    PARTS.map((front) => [side * wide, high, front * deep] satisfies Vec3)
+  );
+};
 
 const spansIn = (run: Run, wide: number) => {
-  const corners = CORNERS.map((corner) =>
+  const corners = cornersIn(run).map((corner) =>
     placesOf(run, "parcels", corner).map(
       (at) => ((at.project(run.camera).x + 1) / 2) * wide
     )
@@ -64,7 +91,7 @@ const mean = (all: readonly number[]) =>
 
 const contrasts = (run: Run, isNight: boolean) => {
   const seenAt = eyesOn(run, isNight);
-  const tops = TOPS.map((top) => placesOf(run, "parcels", top));
+  const tops = topsIn(run).map((top) => placesOf(run, "parcels", top));
 
   return Array.from({ length: COUNT }, (_, at) => {
     const pairs = tops.flatMap((points) => {

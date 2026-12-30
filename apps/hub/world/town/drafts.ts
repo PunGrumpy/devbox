@@ -1,7 +1,6 @@
 import { clamp } from "@/world/engine/motion";
-import type { Folk, Room, Scene } from "@/world/engine/types";
-import { bestStall, SMALL_LOT, stallOf } from "@/world/town/lots";
-import type { Need, Stall } from "@/world/town/lots";
+import type { Room, Scene } from "@/world/engine/types";
+import { OPEN_LOT, SMALL_LOT } from "@/world/town/lots";
 import type { Site } from "@/world/town/plan";
 
 export const STRIP = 2.45;
@@ -11,13 +10,12 @@ export const MARGIN = 0.45;
 export const TOP = 0.55;
 const MANY = 5;
 const FEW_SMALL = 3;
-export const SLOT = 0.62;
-const RATIOS = [0.62, 0.8, 1, 1.25, 1.6, 2.1];
+export const SLOT = 0.68;
 const MOST_ROWS = 7;
 const KEEPS = 1.07;
+const COVERS = 0.9;
 const NARROW = 0.9;
 export const LONE = 5.4;
-const WIDER = 1.45;
 export const APART = 0.35;
 
 /** Whether there are so many machines that each is drawn small. */
@@ -42,8 +40,6 @@ export const add = (numbers: readonly number[]) => {
 
 export interface Machine {
   readonly at: number;
-  readonly folks: readonly Folk[];
-  readonly need: Need;
   readonly room: Room;
   readonly standing: Room["kind"];
 }
@@ -52,19 +48,13 @@ export interface Machine {
 export interface Sized {
   readonly d: number;
   readonly machine: Machine;
-  readonly stall: Stall | null;
   readonly w: number;
 }
 
-const sized = (machine: Machine, ratio: number, counter: number) => {
-  if (machine.standing !== "open") {
-    return { machine, stall: null, ...SMALL_LOT } satisfies Sized;
-  }
-
-  const stall = bestStall(machine.need, ratio, counter);
-
-  return { machine, stall, d: stall.d, w: stall.w } satisfies Sized;
-};
+const sized = (machine: Machine, counter: number) =>
+  (machine.standing === "open"
+    ? { machine, d: counter + OPEN_LOT.d, w: OPEN_LOT.w }
+    : { machine, ...SMALL_LOT }) satisfies Sized;
 
 const wideOf = (row: readonly Sized[]) =>
   add(row.map(({ w }) => w)) + GAP * Math.max(0, row.length - 1);
@@ -100,21 +90,6 @@ const balanced = (lots: readonly Sized[], count: number) => {
   }
 
   return filled(lots, most + 0.01);
-};
-
-const widened = (row: readonly Sized[], inner: number, counter: number) => {
-  const room = inner - GAP * Math.max(0, row.length - 1);
-  const by = clamp(room / add(row.map(({ w }) => w)), 1, WIDER);
-
-  return row.map((lot) => {
-    if (lot.stall === null) {
-      return lot;
-    }
-
-    const stall = stallOf(lot.machine.need, lot.w * by, counter);
-
-    return { ...lot, stall, d: stall.d, w: stall.w } satisfies Sized;
-  });
 };
 
 const rackFor = (count: number, tiers: number) => {
@@ -185,9 +160,10 @@ const drafted = (
   strip: Strip,
   { count, stays, view }: { count: number; stays: boolean; view: number }
 ) => {
-  const { counter, lane } = sizesFor(site, all.length);
-  const small = stays ? all.filter(({ stall }) => stall === null) : [];
-  const large = stays ? all.filter(({ stall }) => stall !== null) : all;
+  const { lane } = sizesFor(site, all.length);
+  const isSmall = ({ machine }: Sized) => stays && machine.standing !== "open";
+  const small = all.filter(isSmall);
+  const large = all.filter((lot) => !isSmall(lot));
   const rows = balanced(large, count);
   const besides = add(small.map(({ w }) => w + APART));
 
@@ -196,24 +172,23 @@ const drafted = (
     ...rows.map((row) => wideOf(row) + MARGIN * 2)
   );
 
-  const wide = rows.map((row) => widened(row, across - MARGIN * 2, counter));
-
   const deep =
     rows.length === 0
       ? LONE
-      : TOP + add(wide.map((row) => Math.max(...row.map(({ d }) => d)) + lane));
+      : TOP + add(rows.map((row) => Math.max(...row.map(({ d }) => d)) + lane));
 
   return {
     across,
     small,
-    rows: wide,
+    rows,
     score: scaleOf(site, [across, deep + STRIP + ROAD_WIDE], view),
   } satisfies Draft;
 };
 
 /**
  * The town that is drawn the largest in a view of `view`, wide over high, and what stands by its
- * road. One with as many `rows` as before is as good as one a little larger.
+ * road. One with as many `rows` as before is as good as one a little larger, and so is one with fewer, since
+ * a row hides some of what is behind it.
  */
 export const bestDraft = (
   site: Terms,
@@ -227,22 +202,22 @@ export const bestDraft = (
   const mayStay = small <= FEW_SMALL;
   const isEither = mayStay && isNarrow(view) && small > 0;
   const most = clamp(machines.length, 1, MOST_ROWS);
-  const start = machines.map((machine) => sized(machine, 1, counter));
-  let draft = drafted(site, start, strip, { count: 1, stays: mayStay, view });
+  const all = machines.map((machine) => sized(machine, counter));
+  let draft = drafted(site, all, strip, { count: 1, stays: mayStay, view });
   let score = 0;
 
-  for (const ratio of RATIOS) {
-    const all = machines.map((machine) => sized(machine, ratio, counter));
+  for (const stays of isEither ? [true, false] : [mayStay]) {
+    for (let count = 1; count <= most; count += 1) {
+      const next = drafted(site, all, strip, { count, stays, view });
 
-    for (const stays of isEither ? [true, false] : [mayStay]) {
-      for (let count = 1; count <= most; count += 1) {
-        const next = drafted(site, all, strip, { count, stays, view });
-        const own = next.score * (next.rows.length === rows ? KEEPS : 1);
+      const own =
+        next.score *
+        COVERS ** (count - 1) *
+        (next.rows.length === rows ? KEEPS : 1);
 
-        if (own > score) {
-          draft = next;
-          score = own;
-        }
+      if (own > score) {
+        draft = next;
+        score = own;
       }
     }
   }

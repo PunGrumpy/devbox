@@ -1,3 +1,4 @@
+import { PLACES } from "@/world/engine/few";
 import { smooth } from "@/world/engine/motion";
 import { holds } from "@/world/engine/seating";
 import type {
@@ -8,7 +9,6 @@ import type {
   Pose,
   Room,
   Scene,
-  Seat,
   Seats,
   Sight,
   Stand,
@@ -33,17 +33,13 @@ import type { Draft, Machine, Sized, Strip } from "@/world/town/drafts";
 import {
   BENCH_ROW,
   EDGE,
-  frontRow,
-  needOf,
+  FRONT_AT,
   REST,
   SEAT,
   standingOf,
 } from "@/world/town/lots";
-import type { Stall } from "@/world/town/lots";
 import { wayIn } from "@/world/town/way";
 import type { Street, Yard } from "@/world/town/way";
-
-const SPARE = 3;
 
 export interface Bench {
   readonly host: string | null;
@@ -145,71 +141,45 @@ export interface Ground {
   readonly w: number;
 }
 
-const seat = (x: number, z: number, y: number, host: string | null = null) =>
-  ({ host, x, y, z, yaw: 0 }) satisfies Seat;
+const seat = (x: number, z: number, y: number) =>
+  ({ x, y, z, yaw: 0 }) satisfies Pose;
 
 const NO_SEATS: Seats = { bench: [], front: [], rest: [] };
 
 const between = (count: number, step: number) =>
   Array.from({ length: count }, (_, index) => (index - (count - 1) / 2) * step);
 
-const seatsIn = (stall: Stall, floor: number, [x, z]: Vec2) => {
-  const front = z + stall.rows * BENCH_ROW;
-
-  const bench = stall.benches.flatMap(({ host, row, seats, x: middle }) =>
-    between(seats, SEAT).map((off) =>
-      seat(x + middle + off, z + row * BENCH_ROW + 0.5, floor, host)
-    )
-  );
-
-  const zone = Array.from(
-    { length: stall.zone },
-    (_, row) => front + frontRow(row)
-  );
-
-  return {
-    bench,
-    front: zone.flatMap((at, row) =>
-      Array.from({ length: stall.fronts }, (_, index) =>
-        seat(
-          x + stall.w - EDGE - (index + 0.5) * SEAT - (row % 2) * 0.2,
-          at,
-          floor
-        )
+const seatsIn = ({ w }: Sized, floor: number, [x, z]: Vec2) =>
+  ({
+    bench: between(PLACES.bench, SEAT).map((off) =>
+      seat(x + w / 2 + off, z + 0.5, floor)
+    ),
+    front: Array.from({ length: PLACES.front }, (_, index) =>
+      seat(
+        x + w - EDGE - (((index + 1) % PLACES.front) + 0.5) * SEAT,
+        z + FRONT_AT,
+        floor
       )
     ),
-    rest: zone.flatMap((at, row) =>
-      Array.from({ length: stall.rests }, (_, index) =>
-        seat(
-          x + EDGE + 0.1 + (index + 0.5) * REST + (row % 2) * 0.1,
-          at - 0.12,
-          floor + 0.03
-        )
+    rest: Array.from({ length: PLACES.rest }, (_, index) =>
+      seat(
+        x + EDGE + 0.1 + (index + 0.5) * REST,
+        z + FRONT_AT - 0.12,
+        floor + 0.03
       )
     ),
-  } satisfies Seats;
-};
-
-const matIn = ({ rests, rows, zone }: Stall, x: number, z: number) => {
-  const first = z + rows * BENCH_ROW + frontRow(0);
-  const last = z + rows * BENCH_ROW + frontRow(zone - 1);
-
-  return {
-    d: last - first + 1.02,
-    w: rests * REST + 0.2,
-    x: x + EDGE + 0.1 + (rests * REST) / 2,
-    z: (first + last) / 2 - 0.1,
-  } satisfies Patch;
-};
+  }) satisfies Seats;
 
 const lotAt = (
-  { d, machine, stall, w }: Sized,
+  { d, machine, w }: Sized,
   x: number,
   z: number,
   counter: number
 ) => {
   const { at, room, standing } = machine;
   const from = z + counter;
+  const isOpen = standing === "open";
+  const wide = PLACES.rest * REST + 0.2;
 
   return {
     at,
@@ -220,13 +190,19 @@ const lotAt = (
     w,
     x,
     z,
-    benches: (stall?.benches ?? []).map(({ host, row, seats, x: middle }) => ({
-      host,
-      w: seats * SEAT - 0.1,
-      x: x + middle,
-      z: from + row * BENCH_ROW + 1.08,
-    })),
-    mat: stall === null ? null : matIn(stall, x, from),
+    benches: isOpen
+      ? [
+          {
+            host: null,
+            w: PLACES.bench * SEAT - 0.1,
+            x: x + w / 2,
+            z: from + 1.08,
+          },
+        ]
+      : [],
+    mat: isOpen
+      ? { d: 1.3, w: wide, x: x + EDGE + wide / 2, z: from + FRONT_AT - 0.1 }
+      : null,
   } satisfies Lot;
 };
 
@@ -239,22 +215,17 @@ interface Laid {
 }
 
 const put = (laid: Laid, lot: Sized, counter: number, x: number, z: number) => {
-  const { machine, stall } = lot;
+  const { d, machine, w } = lot;
+  const isOpen = machine.standing === "open";
 
   laid.lots.push(lotAt(lot, x, z, counter));
   laid.seats.set(
     machine.room.name,
-    stall === null ? NO_SEATS : seatsIn(stall, laid.floor, [x, z + counter])
+    isOpen ? seatsIn(lot, laid.floor, [x, z + counter]) : NO_SEATS
   );
 
-  if (stall !== null) {
-    laid.yards.push({
-      x,
-      z,
-      d: lot.d,
-      w: lot.w,
-      zone: z + counter + stall.rows * BENCH_ROW,
-    });
+  if (isOpen) {
+    laid.yards.push({ d, w, x, z, zone: z + counter + BENCH_ROW });
   }
 };
 
@@ -434,8 +405,6 @@ export const machinesOf = ({ folks, rooms }: Scene) => {
     return {
       at,
       room,
-      folks: own,
-      need: needOf(own),
       standing: standingOf(room, own),
     } satisfies Machine;
   });
@@ -541,16 +510,6 @@ const fresh = (site: Site, scene: Scene, view: number, before: Town | null) => {
   } satisfies Town;
 };
 
-const seatsLeft = (town: Town) => {
-  let all = 0;
-
-  for (const { bench, front, rest } of town.seats.values()) {
-    all += bench.length + front.length + rest.length;
-  }
-
-  return all;
-};
-
 /** Whether everybody and everything of `scene` has its place in `town` as that is. */
 export const isRoomFor = (scene: Scene, town: Town) => {
   const by = Map.groupBy(scene.folks, ({ machine }) => machine);
@@ -580,16 +539,12 @@ export const isRoomFor = (scene: Scene, town: Town) => {
   );
 };
 
-const stillHolds = (scene: Scene, town: Town) =>
-  isRoomFor(scene, town) &&
-  seatsLeft(town) <= scene.folks.length * SPARE + scene.rooms.length * 6;
-
 /**
  * Lays a town of `site` out so that it fills a view of `ratio`, wide over high, as well as it can. It
  * stays as it was `before` while everybody has a place in it, and close to that where they do not.
  */
 export const planOf =
   (site: Site) => (scene: Scene, ratio: number, before: Town | null) =>
-    before !== null && stillHolds(scene, before)
+    before !== null && isRoomFor(scene, before)
       ? before
       : fresh(site, scene, ratio, before);

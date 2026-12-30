@@ -481,7 +481,7 @@ const PUDDLE = 2.4;
 const sentFrom = ({ bay }: Ground) => bay.x - bay.w / 2 - 0.25 - SENT;
 
 const buildPaving = (kit: MarketKit, { d, w }: Ground) => {
-  const { m, plant } = kit;
+  const { m } = kit;
   const { bed, earth, lip, masonry } = MARKET;
   const kerbs = Math.round(w / 0.7);
   const paved = { d, w, x: w / 2, z: d / 2 } satisfies Patch;
@@ -516,8 +516,6 @@ const buildPaving = (kit: MarketKit, { d, w }: Ground) => {
       }
     );
   }
-
-  plant([0.5, d - 0.42], 1.05);
 };
 
 const LINE = 0.09;
@@ -670,6 +668,16 @@ export const street = (town: Ground) => {
       key: "paving",
       x: 0,
       z: 0,
+    },
+    {
+      build: ({ plant }) => {
+        plant([0.5, d - 0.42], 1.05);
+      },
+      d: 1,
+      key: "plant",
+      w: 1,
+      x: 0,
+      z: d - 1,
     },
     {
       ...along,

@@ -36,7 +36,7 @@ import { drawGone, drawLying, kickOf, weighedIn } from "@/world/town/work";
 const { PI } = Math;
 const MAP = 2048;
 const FAR = 4;
-const SPILL = 10;
+const SPILL = 5;
 const PAGE = 60;
 const LEVEL = 5;
 
@@ -201,15 +201,21 @@ export const openTown = <Own extends Town>(
     return { ...patch, x: x + w / 2, z: z + d / 2 } satisfies Patch;
   };
 
-  const townNow = (town: Own) =>
-    settled === 1
-      ? town
-      : ({
-          ...town,
-          bay: patchNow("bay", town.bay),
-          scale: patchNow("scale", town.scale),
-          slips: patchNow("slips", town.slips),
-        } satisfies Own);
+  const townNow = (town: Own) => {
+    if (settled === 1) {
+      return town;
+    }
+
+    const wide = mixed(sizeBefore[0], sizeNow[0], settled);
+
+    return {
+      ...town,
+      bay: patchNow("bay", town.bay),
+      ground: (x, z) => town.ground(x > wide / 2 ? x - wide + town.w : x, z),
+      scale: patchNow("scale", town.scale),
+      slips: patchNow("slips", town.slips),
+    } satisfies Own;
+  };
 
   const place = () => {
     if (solidNow === null) {
@@ -264,7 +270,7 @@ export const openTown = <Own extends Town>(
     }
 
     crowd.halos.keep();
-    crowd.startGround(blots.length + people + 40, letters.length + 40);
+    crowd.startGround(blots.length + people + 40, letters.length);
 
     for (const { at, part, power, size: wide } of blots) {
       const [x, z] = pointAt(part, at[0], at[2]);
@@ -445,7 +451,6 @@ export const openTown = <Own extends Town>(
     uniforms.uLampPower.value = mixed(day.lamp, dark.lamp, next);
     uniforms.uRim.value = mixed(day.rim, dark.rim, next);
     between(uniforms.uRimInk.value, day.rimInk, dark.rimInk);
-    between(materials.warm, day.spill, dark.spill);
     sun.intensity = mixed(day.sunPower, dark.sunPower, next);
     sun.shadow.intensity = mixed(day.shadow, dark.shadow, next);
     between(sun.color, day.sun, dark.sun);
