@@ -125,17 +125,17 @@ const startHub = async () => {
   throw new Error("The fake hub did not start.");
 };
 
-const PAGE_HEADERS = pageHeaders(
-  await Bun.file(path.join(OUT, HEADERS_FILE)).text()
-);
-
-const sendFile = async ({ pathname }: URL, response: ServerResponse) => {
+const sendFile = async (
+  { pathname }: URL,
+  response: ServerResponse,
+  headers: ReturnType<typeof pageHeaders>
+) => {
   const file = Bun.file(
     path.join(OUT, pathname === "/" ? "index.html" : pathname)
   );
 
   if (await file.exists()) {
-    response.writeHead(200, { ...PAGE_HEADERS, "content-type": file.type });
+    response.writeHead(200, { ...headers, "content-type": file.type });
     response.end(await file.bytes());
   } else {
     response.writeHead(404, ANSWER_HEADERS).end();
@@ -162,6 +162,10 @@ const sendOn = async (response: ServerResponse, from: Response) => {
  * wrong meanwhile.
  */
 export const openStage = async () => {
+  const headersOfPage = pageHeaders(
+    await Bun.file(path.join(OUT, HEADERS_FILE)).text()
+  );
+
   const { hub, url: hubUrl } = await startHub();
   const fates: Record<Way, Fate[]> = { read: [], write: [] };
   const scene: Scene = { data: "demo", docker: "there", role: "owner" };
@@ -275,7 +279,7 @@ export const openStage = async () => {
     );
 
     if (!url.pathname.startsWith("/api/")) {
-      void sendFile(url, response);
+      void sendFile(url, response, headersOfPage);
 
       return;
     }
