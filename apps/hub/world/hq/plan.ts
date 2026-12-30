@@ -66,11 +66,11 @@ const petFor = (
 const siteFor = (
   kinds: readonly Suite["kind"][],
   columns: number,
-  { hasThings, w }: { hasThings: boolean; w: number }
+  w: number
 ) => {
   const wide = ROOM.w + (columns - TABLE.columns) * TABLE.step;
   const room = w - ROOM.side - wide;
-  const { d, spots, things } = packed(kinds, { hasThings, room, w });
+  const { d, spots, things } = packed(kinds, { room, w });
   const count = kinds.length;
   const most = Math.floor((w - PAD.side - PAD.r - STEPS.beside) / STEPS.pair);
   const pairs = Math.max(1, Math.min(Math.max(2, count), most));
@@ -137,31 +137,28 @@ const sizeIn = ({ deep, main: { w } }: Site, ratio: number) => {
 
 const WIDER = 0.6;
 const FINE = 0.02;
+const PLAIN = 0.88;
 
 const laidOut = (
   kinds: readonly Suite["kind"][],
   columns: number,
   ratio: number
 ) => {
-  const hasThings = ratio >= NARROW;
+  const glass =
+    LIFT.x + LIFT.w + ROOM.w + (columns - TABLE.columns) * TABLE.step;
 
-  const least = Math.max(
-    LIFT.x +
-      LIFT.w +
-      ROOM.w +
-      (columns - TABLE.columns) * TABLE.step +
-      (hasThings ? BESIDE + sizeOf(kinds.toSorted(byRoom)[0] ?? "free").w : 1),
-    PAD.r * 2 + STEPS.beside + STEPS.pair * 2
-  );
+  const least = Math.max(glass + 1, PAD.r * 2 + STEPS.beside + STEPS.pair * 2);
+  const first = sizeOf(kinds.toSorted(byRoom)[0] ?? "free");
+  const whole = Math.max(least, glass + BESIDE + first.w);
+  const most = whole + add(kinds.map((kind) => sizeOf(kind).w));
 
-  const most = least + add(kinds.map((kind) => sizeOf(kind).w));
-  let best = siteFor(kinds, columns, { hasThings, w: least });
+  let best = siteFor(kinds, columns, whole);
   let size = sizeIn(best.site, ratio);
-  let w = least + WIDER;
+  let w = least;
 
   while (w < most && ratio / (w * Math.cos(yawIn(ratio))) > size) {
-    const laid = siteFor(kinds, columns, { hasThings, w });
-    const own = sizeIn(laid.site, ratio);
+    const laid = siteFor(kinds, columns, w);
+    const own = sizeIn(laid.site, ratio) * (w < whole ? PLAIN : 1);
 
     if (own > size) {
       best = laid;
@@ -232,6 +229,7 @@ const placeOf = (suite: Suite) => {
     ],
     box: boxAt({ d, w, x: suite.x, z: suite.z + d / 2 }, 1.8),
     id: `machine:${suite.name}`,
+    sign: { at: [x, y, z], high: lettersOn(suite.name, LETTERS), wide: 2.6 },
   } satisfies Place;
 };
 
