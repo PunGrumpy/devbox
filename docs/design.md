@@ -9,7 +9,7 @@ The hub is for people who run servers. A page that says something is wrong and l
 - **A row that says something is wrong has one button, and that button mends it best.** A deploy that failed offers Deploy. A project that is down offers Roll back, then Deploy when its machine keeps no other release. A backup that failed offers Back up now.
 - **When the hub cannot do it, the button leads to where a person can.** A repo that waits for its key offers Add its key. A machine that does not allow the act offers Let the hub act, which leads to the command root runs there. A row whose own link already leads there has no button.
 - **A row that names a machine or a project ends in a menu of what else can be done to it.** The menu leaves out the act the row has a button for. It is not there when it would be empty. In a table wider than the window it stays at the edge while the other columns scroll.
-- **On a phone, a row is two lines and no list scrolls sideways.** The name and the state come first, over what tells the row apart and one fact. Mark those cells with `data-narrow`, in the row and in its skeleton, and [`narrow-lists.test.tsx`](../apps/hub/test/narrow-lists.test.tsx) fails on a list that does not. A button in the row has a line of its own under them.
+- **On a phone, a row is two lines and no list scrolls sideways.** The name and the state come first, over what tells the row apart and one fact. Mark those cells with `data-narrow`, and [`narrow-lists.test.tsx`](../apps/hub/test/narrow-lists.test.tsx) fails on a list that does not. A button in the row has a line of its own under them.
 - **An act has one name.** It is the same on the project's page, in a menu, on a button and in the question. The names of a project's acts are in `ACT_WORDS`, and of a machine's in `HUB_ACTIONS`.
 - **From a row, an act that changes what visitors get or stops a machine asks first.** The question says what happens and to whom, and its button repeats the act's name. A backup changes neither, so it runs at once. So does Deploy on the project's own page, which already says what it takes.
 - **The answer stands under the row that asked.** A refusal gives the machine's own reason. A deploy that was taken leads to its project, where its steps show.
@@ -74,7 +74,7 @@ A card has at most one `PRIMARY`. A row has none, since a list of filled buttons
 
 Five colours draw the page: `page`, `surface`, `line`, `fg` and `muted`. Two say a state and nothing else: `destructive` for what failed or needs the person now, and `severity-warning` for what wants a look. A colour never says a state alone. A word or a mark says it too.
 
-Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. Nothing has a gradient or a shadow under it, and no part has a colour of its own. The Marketplace has two exceptions, and nothing else on its pages has one:
+Text is `fg` or `muted`, and reads 4.5:1 on what it stands on, in both themes. Nothing has a gradient or a shadow under it, and no part has a colour of its own. The light that passes over the blocks of a page that loads is a gradient of the page's own colour, and the only one. The Marketplace has two exceptions, and nothing else on its pages has one:
 
 - A tile keeps its brand's own colour, so that a person finds an entry by the look they know. A hairline around it keeps a black tile apart from a dark page, and a white one from a light page.
 - A picture may show a window with a shadow under it, on a tint of the entry's colour, since it is a picture of a page and not a part of one. It is drawn with the page's own marks and says nothing to a screen reader.
@@ -126,6 +126,8 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | The map, when it moves to what is picked or makes room for a machine that opens | 220 ms |
 | The phone's menu, a dialog from the bottom edge | 320 ms, or as fast as the finger that let it go |
 | The sidebar, beside the page or over it | 360 ms |
+| The blocks of a page that loads | Nothing for 200 ms, then 100 ms to come |
+| The light that passes over them | 1.5 s a pass, six times, and then it rests |
 | Work that moves on the Factory's floor | As long as a walk there takes |
 | The camera of a world, when a person picks or changes something in it | About a second, and it turns round at once when they pick again |
 
@@ -134,6 +136,24 @@ Things fade. Only what comes from an edge of the window slides, a chevron turns,
 Work on the Factory's floor is the one thing that takes longer than the sidebar. Its character walks to the new place, so a person sees where it went. Nobody waits for it, since the card and the list have changed before it starts. It does not move when the page opens, after a minute with no report, in a tab in the back, or when more than four pieces change at once.
 
 Around that a world may move a little by itself, such as a flame or a flag. It stands still for a person who asked for less motion, and draws nothing while nobody sees it.
+
+## Waiting
+
+A page shows what it waits for only where it waits. From one page to the next the hub has its answer already, so nothing stands in for it.
+
+| What a person waits for | What they see | Where it is |
+| --- | --- | --- |
+| The page they opened, or a part of it whose code or data is not here | Its blocks | `Bones`, `Coming` or `Later` |
+| One part of a page that is there, such as a picture | One grey block of that size | `Skeleton`, or `Word` for a line |
+| What they pressed | The button says so, such as "Saving…", and keeps its size, its place and the focus | `BusyLabel` |
+| Work on a machine | Three dots and the step it is at | `RunMark`, `Steps` |
+| Nothing, since the list is empty | What would be here | `EmptyCard` |
+
+- **The build draws the blocks from the page itself.** `bones/draw.tsx` opens every page with made-up machines and keeps its shape, so the blocks follow a page that changes. Do not write a skeleton by hand. A new page needs its address in [`bones/pages.ts`](../apps/hub/bones/pages.ts), and a test fails without it.
+- A block has the size and the corners of the real thing. Words that are the same whatever the hub answers stand as themselves. A list has eight rows at most.
+- The page takes the place of its blocks at once. Nothing slides, and nothing below moves by more than a line.
+- Nothing in the blocks takes focus, and a screen reader hears one sentence, such as "Asking the hub for its projects."
+- After 8 seconds the page says what has not come and offers to try again. For a person who asked for less motion no light passes.
 
 ## Words
 

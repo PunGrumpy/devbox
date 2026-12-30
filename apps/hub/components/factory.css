@@ -613,4 +613,59 @@
       opacity: 0;
     }
   }
+
+  /* The page measures its room itself. Its blocks, which come before its code, go by these rules. */
+  .bones {
+    :has(> .factory) {
+      container-type: inline-size;
+    }
+
+    .factory {
+      grid-template-columns: clamp(21rem, 36cqi, 24rem) minmax(0, 1fr) !important;
+    }
+
+    .factory-world {
+      height: max(22.5rem, 100svh - 8.5rem) !important;
+    }
+
+    @container (width < 55rem) {
+      .factory {
+        display: flex;
+        align-items: stretch;
+      }
+
+      .factory-world {
+        height: clamp(
+          22.5rem,
+          68cqi,
+          min(38.75rem, 100svh - 8.5rem)
+        ) !important;
+        margin-inline: 0;
+      }
+
+      .factory > :has(> .factory-work),
+      .factory-accounts {
+        order: 1;
+      }
+    }
+
+    @media (width < 40rem) {
+      .factory-world {
+        height: min(38.75rem, 100svh - 8.5rem, 155cqi) !important;
+      }
+
+      .factory-side {
+        order: 1;
+      }
+
+      /* A phone has the kinds of work as tabs under the head. */
+      .factory-work > header {
+        margin-bottom: 3rem;
+      }
+
+      .factory-accounts {
+        order: 2;
+      }
+    }
+  }
 }

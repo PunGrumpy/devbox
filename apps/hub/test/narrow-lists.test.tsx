@@ -2,13 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import type { Machine } from "@/lib/machines";
 
+import { bonesOf } from "../bones/bone";
 import { database, databaseMachine } from "./support/databases";
 import { livePage, machine } from "./support/live-page";
 import { project, release } from "./support/projects";
 import { change } from "./support/record";
 import { settle } from "./support/step";
 
-const { load, show } = livePage(
+const { show } = livePage(
   390,
   844,
   async (path) =>
@@ -87,9 +88,18 @@ describe("a row of a list on a phone says its name, its state and one fact", () 
     expectTwoLines();
   });
 
-  test.each(LISTS)("on %s before the hub has answered", async (page) => {
-    window.location.hash = `#/${page}`;
-    await load();
+  test.each(LISTS)("on %s while it loads, as blocks", async (page) => {
+    await show(`#/${page}`, fleet, [], "signed-in", "owner", {
+      phase: "ready",
+      projects: [SHOP],
+    });
+    await settle();
+
+    const blocks = bonesOf(document.body);
+
+    document.body.replaceChildren(
+      new DOMParser().parseFromString(blocks, "text/html").body
+    );
 
     expectTwoLines();
   });

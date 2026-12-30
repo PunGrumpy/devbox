@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 import type { ReactNode } from "react";
 
+import { Coming } from "@/components/bones";
 import { DatabaseMending, RefusedOr } from "@/components/database-acts";
 import { DocsLink } from "@/components/docs-link";
 import { EmptyCard, PILL, PRIMARY } from "@/components/frame";
@@ -33,7 +34,6 @@ import {
   useProjectActs,
 } from "@/components/project-acts";
 import { RoleNote } from "@/components/role";
-import { BackupsSkeleton } from "@/components/skeleton-projects";
 import { Away } from "@/components/standing";
 import { SubjectMark } from "@/components/subject-mark";
 import { When } from "@/components/when";
@@ -448,11 +448,7 @@ export const FleetBackups = ({
   const may = useMay();
 
   if (projects.phase === "asking") {
-    return (
-      <div aria-busy="true" className="flex flex-col gap-4" inert>
-        <BackupsSkeleton />
-      </div>
-    );
+    return <Coming what="its backups" />;
   }
 
   return (

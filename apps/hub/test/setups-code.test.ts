@@ -34,14 +34,7 @@ const reachedFrom = (start: string) => {
   return reached;
 };
 
-const EARLY = [
-  "components/dotfiles-frame.tsx",
-  "components/dotfiles-tab.tsx",
-  "components/setups-frame.tsx",
-  "lib/dotfiles-forget.ts",
-  "lib/dotfiles-names.ts",
-  "lib/setups-tabs.ts",
-];
+const EARLY = ["lib/dotfiles-forget.ts", "lib/dotfiles-names.ts"];
 
 test("the pages about setups come later, and every other page loads only these of what they are made of", () => {
   const others = reachedFrom("components/hub.tsx");

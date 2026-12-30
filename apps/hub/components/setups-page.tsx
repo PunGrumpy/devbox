@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
+import { Coming } from "@/components/bones";
 import { Dotfiles } from "@/components/dotfiles";
 import { Retry } from "@/components/list";
 import { NoSuch } from "@/components/no-such";
@@ -10,7 +11,7 @@ import { RoleNote } from "@/components/role";
 import { SetupLink } from "@/components/setup-link";
 import { SetupPage } from "@/components/setup-page";
 import { SetupWalk } from "@/components/setup-walk";
-import { SETUP_COLUMN, SetupsSkeleton } from "@/components/setups-frame";
+import { SETUP_COLUMN } from "@/components/setups-frame";
 import { DevboxFiles, SetupsList } from "@/components/setups-list";
 import { NEW_SET } from "@/lib/dotfiles-kept";
 import { setNames } from "@/lib/dotfiles-names";
@@ -170,6 +171,8 @@ export const SetupsPage = ({
     }
   }, [lead]);
 
+  const isComing = lead !== null || (rows === null && why === null);
+
   if (isFilesOnly(route, rows)) {
     return <Dotfiles machines={machines} now={now} route={route} />;
   }
@@ -187,13 +190,8 @@ export const SetupsPage = ({
           </Retry>
         </div>
       )}
-      {rows === null || lead !== null ? (
-        <div aria-busy="true" inert key="coming">
-          {why === null || lead !== null ? (
-            <SetupsSkeleton route={route} />
-          ) : null}
-        </div>
-      ) : (
+      {isComing ? <Coming key="coming" what="its setups" /> : null}
+      {rows === null || lead !== null ? null : (
         <div className={SETUP_COLUMN} key="here">
           <Contents
             hasNewFiles={hasNewFiles}

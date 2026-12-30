@@ -222,7 +222,7 @@ describe("somebody the hub does not let in", () => {
   test("is let in while the page is open, which then reads the hub", async () => {
     await show("sent");
 
-    expect(others).toEqual([]);
+    expect(others).toEqual(["/bones/overview.txt"]);
 
     isIn = true;
     await pass(POLL_MS);
