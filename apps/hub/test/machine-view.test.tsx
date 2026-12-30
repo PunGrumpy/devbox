@@ -2,13 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { useMachineControls } from "@/components/machine-card";
-import {
-  MachineActions,
-  MachineTop,
-  MachineView,
-} from "@/components/machine-view";
-import { useRemoval } from "@/components/remove";
+import { MachineView } from "@/components/machine-view";
 import { silentSentences } from "@/lib/activity";
 import { attention } from "@/lib/attention";
 import { latencyBands, latencyPercentiles } from "@/lib/latency";
@@ -20,10 +14,18 @@ import type {
   Outage,
   Snapshot,
 } from "@/lib/machines";
+import { placesOf } from "@/lib/places";
+import { PlacesContext } from "@/lib/places-around";
 import type { Spec } from "@/lib/recipe";
-import { MACHINE_TABS } from "@/lib/route";
+import { MACHINE_TABS, TAB_LABEL } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
-import { chosenSpec, reportOf, setupReducer, setupStart } from "@/lib/setup";
+import {
+  applyMark,
+  chosenSpec,
+  reportOf,
+  setupReducer,
+  setupStart,
+} from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
 import { tableRows } from "@/lib/table";
 import { machineUsage } from "@/lib/usage";
@@ -128,33 +130,41 @@ const page = (shot: Snapshot, tab: MachineTab = "overview") => {
   const [m = machine()] = shot.machines;
   const [row] = tableRows(shot, NOW);
   const samples = shot.history.latency[m.name] ?? [];
+  const items = attention(shot, NOW);
+
+  const shown = placesOf(
+    { tab, kind: "machine", name: m.name },
+    { items, machines: shot.machines }
+  );
 
   return renderToStaticMarkup(
-    <MachineView
-      cloudflare={shot.cloudflare}
-      hubKey="hub-key-1"
-      items={attention(shot, NOW)}
-      latency={{
-        bands: latencyBands([samples], 60),
-        note: latencyNote(shot.history, [m.name]),
-        percentiles: latencyPercentiles(samples),
-        readouts: [],
-      }}
-      latest={LATEST}
-      layout={(actions, content) => (
-        <>
-          <div data-slot="actions">{actions}</div>
-          {content}
-        </>
-      )}
-      machine={m}
-      month={row?.month}
-      now={NOW}
-      outages={shot.outages}
-      sampled={isSampled(shot.history.states[m.name] ?? "")}
-      tab={tab}
-      usage={machineUsage(shot, m.name)}
-    />
+    <PlacesContext value={{ shown, siblings: [] }}>
+      <MachineView
+        cloudflare={shot.cloudflare}
+        hubKey="hub-key-1"
+        items={items}
+        latency={{
+          bands: latencyBands([samples], 60),
+          note: latencyNote(shot.history, [m.name]),
+          percentiles: latencyPercentiles(samples),
+          readouts: [],
+        }}
+        latest={LATEST}
+        layout={(actions, content) => (
+          <>
+            <div data-slot="actions">{actions}</div>
+            {content}
+          </>
+        )}
+        machine={m}
+        month={row?.month}
+        now={NOW}
+        outages={shot.outages}
+        sampled={isSampled(shot.history.states[m.name] ?? "")}
+        tab={tab}
+        usage={machineUsage(shot, m.name)}
+      />
+    </PlacesContext>
   );
 };
 
@@ -167,8 +177,8 @@ const view = (
   watched?: Snapshot["watched"]
 ) => page(snapshot(m, { cloudflare, outages, states, watched }), tab);
 
-const headerOf = (html: string) =>
-  html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+const barOf = (html: string) =>
+  elementsOf(html, ".page-top > div:nth-child(2)").map(({ text }) => text);
 
 const factsOf = (html: string) => {
   const terms = elementsOf(html, "dt").map(({ text }) => text);
@@ -188,7 +198,7 @@ const readingsOf = (html: string) =>
   );
 
 const sectionOf = (whole: string, title: string) => {
-  const html = whole.slice(0, whole.lastIndexOf('-users-panel"'));
+  const html = whole.slice(0, whole.lastIndexOf('id="place-users"'));
   const heading = html.indexOf(`>${title}</h2>`);
 
   if (heading === -1) {
@@ -219,7 +229,7 @@ const attributesOf = (html: string, selector: string) =>
   elementsOf(html, selector).map(({ attributes }) => attributes);
 
 const topBarOf = (html: string) =>
-  html.slice(html.indexOf('data-slot="actions"'), html.indexOf("<h1"));
+  html.slice(html.indexOf('data-slot="actions"'), html.indexOf("page-top"));
 
 const actionsOf = (html: string) =>
   elementsOf(topBarOf(html), "button, a").map(
@@ -230,51 +240,6 @@ const menuOf = (html: string) =>
   elementsOf(topBarOf(html), '[role="menuitem"]').map(({ text }) => text);
 
 const CLOUDFLARE = { kind: "token", zone: "example.com" } satisfies Cloudflare;
-
-interface TopProps {
-  m: Machine;
-  setup: SetupState;
-  stuck: boolean;
-}
-
-const Top = ({ m, setup, stuck }: TopProps) => {
-  const controls = useMachineControls(m, LATEST, null);
-
-  const removal = useRemoval({
-    control: controls.action,
-    enroll: false,
-    hubKey: null,
-    machine: m,
-  });
-
-  return (
-    <>
-      <MachineActions
-        controls={controls}
-        machine={m}
-        removal={removal}
-        stuck={stuck}
-      />
-      <MachineTop
-        controls={controls}
-        idBase="m"
-        items={[]}
-        machine={m}
-        now={NOW}
-        removal={removal}
-        setup={setup}
-        stuck={stuck}
-        tab="overview"
-      />
-    </>
-  );
-};
-
-const top = (
-  m: Machine,
-  stuck: boolean,
-  setup: SetupState = setupStart(reportOf(m))
-) => renderToStaticMarkup(<Top m={m} setup={setup} stuck={stuck} />);
 
 const after = (m: Machine, events: readonly SetupEvent[]) => {
   let state: SetupState = setupStart(reportOf(m));
@@ -296,43 +261,8 @@ const SPEC: Spec = {
 const answered = (ok: boolean) =>
   ({ ok, run: null, sent: SPEC, text: "", type: "answered" }) as const;
 
-const reachableLinks = (html: string) => {
-  const links: string[] = [];
-  const open: { inert: boolean; link: number | null }[] = [];
-
-  new HTMLRewriter()
-    .on("*", {
-      element: (element) => {
-        const inert =
-          element.hasAttribute("inert") || open.at(-1)?.inert === true;
-
-        const link =
-          element.tagName === "a" && !inert ? links.push("") - 1 : null;
-
-        if (element.canHaveContent) {
-          open.push({ inert, link });
-          element.onEndTag(() => {
-            open.pop();
-          });
-        }
-      },
-    })
-    .onDocument({
-      text: ({ text }) => {
-        for (const { link } of open) {
-          if (link !== null) {
-            links[link] += text;
-          }
-        }
-      },
-    })
-    .transform(html);
-
-  return links;
-};
-
-describe("a machine's header", () => {
-  test("names the machine and says what state it is really in", () => {
+describe("the bar over a machine's places", () => {
+  test("says what state the machine is really in", () => {
     const cases = [
       [machine(), "Online"],
       [machine({ state: "online", t3: null }), "Online"],
@@ -348,13 +278,11 @@ describe("a machine's header", () => {
     ] as const;
 
     for (const [m, words] of cases) {
-      const header = textOf(headerOf(view(m)));
-
-      expect(header).toStartWith(`edge-7${words}`);
+      expect(barOf(view(m)).join("")).toStartWith(words);
     }
   });
 
-  test("says what the machine is under its name, and leaves where it answers to its facts, which offer each address to copy", () => {
+  test("says what the machine is after its state, and leaves where it answers to its facts, which offer each address to copy", () => {
     const html = view(
       machine({
         host: {
@@ -370,9 +298,7 @@ describe("a machine's header", () => {
 
     const facts = factsOf(html);
 
-    expect(textOf(headerOf(html))).toBe(
-      "edge-7OnlineUbuntu 24.04 · VM · DigitalOcean"
-    );
+    expect(barOf(html)).toEqual(["OnlineUbuntu 24.04 · VM · DigitalOcean"]);
     expect(facts.has("System")).toBe(false);
     expect(facts.has("Provider")).toBe(false);
     expect(facts.get("Address")).toBe("tailscale-ip-21");
@@ -455,19 +381,7 @@ describe("a machine's header", () => {
   });
 });
 
-describe("Open T3 Code", () => {
-  test("can be reached once, whether the top bar shows or the bar that stands in for the header", () => {
-    for (const stuck of [false, true]) {
-      expect(
-        reachableLinks(top(machine(), stuck)).filter((name) =>
-          name.startsWith("Open")
-        )
-      ).toEqual(["Open T3 Code"]);
-    }
-  });
-});
-
-describe("a machine's tabs", () => {
+describe("a machine's places", () => {
   test("does not offer a Linux root install on native Windows, but does on WSL", () => {
     const client = { ...tailscale(), os: "windows" };
 
@@ -479,11 +393,11 @@ describe("a machine's tabs", () => {
     expect(services("wsl")).toContain("Install devboxd as root");
   });
 
-  test("are a tab list with the chosen tab alone in the Tab order", () => {
+  test("are links in their order, with the one that shows marked", () => {
     for (const tab of MACHINE_TABS) {
-      const tabs = attributesOf(view(machine(), tab), "[data-tab]");
+      const places = attributesOf(view(machine(), tab), "[data-tab]");
 
-      expect(tabs.map((attrs) => attrs.get("href"))).toEqual([
+      expect(places.map((attrs) => attrs.get("href"))).toEqual([
         "#/machines/edge-7",
         "#/machines/edge-7/users",
         "#/machines/edge-7/services",
@@ -493,43 +407,33 @@ describe("a machine's tabs", () => {
         "#/machines/edge-7/logs",
         "#/machines/edge-7/activity",
       ]);
-      expect(
-        tabs.map((attrs) => [
-          attrs.get("data-tab"),
-          attrs.get("aria-selected"),
-          attrs.get("tabindex"),
-        ])
-      ).toEqual(
-        MACHINE_TABS.map((key) =>
-          key === tab ? [key, "true", "0"] : [key, "false", "-1"]
-        )
+      expect(places.map((attrs) => attrs.get("aria-current"))).toEqual(
+        MACHINE_TABS.map((key) => (key === tab ? "true" : undefined))
       );
     }
   });
 
-  test("label each panel by its tab, and show only the chosen one", () => {
-    const html = view(machine(), "users");
-    const tabs = attributesOf(html, "[data-tab]");
-    const panels = attributesOf(html, "section[role=tabpanel]");
+  test("each show under their name, and only the one that is open", () => {
+    const shown = attributesOf(view(machine(), "users"), "section[id^=place-]");
 
-    expect(panels).toHaveLength(MACHINE_TABS.length);
-
-    for (const [at, panel] of panels.entries()) {
-      expect(panel.get("aria-labelledby")).toBe(tabs[at]?.get("id") ?? "");
-      expect(tabs[at]?.get("aria-controls")).toBe(panel.get("id") ?? "");
-      expect(panel.has("hidden")).toBe(MACHINE_TABS[at] !== "users");
-    }
+    expect(shown.map((attrs) => attrs.get("aria-label"))).toEqual(
+      MACHINE_TABS.map((key) => TAB_LABEL[key])
+    );
+    expect(shown.map((attrs) => attrs.has("hidden"))).toEqual(
+      MACHINE_TABS.map((key) => key !== "users")
+    );
   });
 
-  test("keep Users in the page while another tab shows, so what was opened is there on the way back", () => {
+  test("keep Users in the page while another place shows, so what was opened is there on the way back", () => {
     for (const tab of ["overview", "activity"] as const) {
       const html = view(machine(), tab);
 
-      const [tag = ""] = /<section [^>]*-users-panel"[^>]*>/u.exec(html) ?? [];
+      const [tag = ""] =
+        /<section [^>]*id="place-users"[^>]*>/u.exec(html) ?? [];
 
       const [own = ""] = html
         .slice(html.indexOf(tag) + tag.length)
-        .split('role="tabpanel"');
+        .split('id="place-');
 
       expect(tag).toContain('hidden=""');
       expect(own).toContain("What edge-7 has");
@@ -599,7 +503,7 @@ describe("a machine's tabs", () => {
     ]);
   });
 
-  test("Users says when a change is being applied, and when the last one failed, from any tab", () => {
+  test("Users says when a change is being applied, and when the last one failed, from any place", () => {
     const m = machine();
 
     const sending: SetupEvent = {
@@ -629,9 +533,16 @@ describe("a machine's tabs", () => {
     ];
 
     for (const [events, name] of cases) {
-      const tabs = elementsOf(top(m, false, after(m, events)), "[data-tab]");
+      const { places } = placesOf(
+        { kind: "machine", name: "edge-7", tab: "logs" },
+        { applying: applyMark(after(m, events)), machines: [m] }
+      );
 
-      expect(tabs.map(({ text }) => text)).toEqual([
+      expect(
+        places.map(({ label, mark }) =>
+          mark === null ? label : `${label}, ${mark.said}`
+        )
+      ).toEqual([
         "Overview",
         name,
         "Services",
@@ -690,7 +601,7 @@ const VITALS_SINCE = (bootedAt: string) => ({
   network: null,
 });
 
-describe("a machine's header", () => {
+describe("the bar over a machine's places", () => {
   test("says how long the machine has been up beside its state, whatever runs on it", () => {
     const ready = textOf(
       view(machine({ vitals: VITALS_SINCE("2026-11-20T10:00:00Z") }))
@@ -712,20 +623,18 @@ describe("a machine's header", () => {
   });
 
   test("says nothing of uptime for a machine whose spoke does not say when it booted, or that is offline", () => {
-    const silent = textOf(headerOf(view(machine())));
+    const silent = barOf(view(machine())).join("");
 
-    const offline = textOf(
-      headerOf(
-        view(
-          machine({
-            state: "offline",
-            t3: null,
-            tailscale: tailscale("2026-12-02T08:00:00Z"),
-            vitals: VITALS_SINCE("2026-11-20T10:00:00Z"),
-          })
-        )
+    const offline = barOf(
+      view(
+        machine({
+          state: "offline",
+          t3: null,
+          tailscale: tailscale("2026-12-02T08:00:00Z"),
+          vitals: VITALS_SINCE("2026-11-20T10:00:00Z"),
+        })
       )
-    );
+    ).join("");
 
     expect(silent).not.toContain("Up ");
     expect(offline).not.toContain("Up 12d");
@@ -804,7 +713,7 @@ describe("a machine's Overview", () => {
     );
   });
 
-  test("leaves an offline machine with nothing else to say to its header", () => {
+  test("leaves an offline machine with nothing else to say to the bar over it", () => {
     const offline = view(
       machine({
         state: "offline",
@@ -814,7 +723,7 @@ describe("a machine's Overview", () => {
 
     expect(attentionOf(offline)).toBeNull();
     expect(offline).not.toContain("Nothing needs a look.");
-    expect(textOf(headerOf(offline))).toBe("edge-7Offline2h agoLinux · VM");
+    expect(barOf(offline)).toEqual(["Offline2h agoLinux · VM"]);
   });
 
   test("titles what needs a look and counts it, a row each", () => {
@@ -1070,7 +979,7 @@ describe("a machine's Uptime", () => {
 });
 
 describe("a machine's facts", () => {
-  test("say where the machine answers, what its daemon runs and how it stands with this hub, and leave what it is and how big to the header", () => {
+  test("say where the machine answers, what its daemon runs and how it stands with this hub, and leave what it is and how big to the bar over them", () => {
     const html = view(
       machine({
         devbox: { commit: "ac202d2f00d", version: "0.1.0" },
@@ -1082,7 +991,7 @@ describe("a machine's facts", () => {
       })
     );
 
-    expect(textOf(headerOf(html))).toEndWith("Linux · VM · 8 cores · 30 GiB");
+    expect(barOf(html).join("")).toEndWith("Linux · VM · 8 cores · 30 GiB");
     expect([...factsOf(html)]).toEqual([
       ["Address", "tailscale-ip-21"],
       ["Tailnet name", "edge-7.tail1234.ts.net"],

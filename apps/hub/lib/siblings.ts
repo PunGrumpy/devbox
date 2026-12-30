@@ -180,3 +180,14 @@ export const siblingsOf = (route: Route, fleet: Fleet) => {
 
   return all.some(({ isCurrent }) => !isCurrent) ? all : [];
 };
+
+/** The one before the one that shows and the one after it, round from the last to the first, or null where it has none beside it. */
+export const besideOf = (siblings: readonly Sibling[]) => {
+  const at = siblings.findIndex(({ isCurrent }) => isCurrent);
+  const before = siblings.at(at - 1);
+  const after = siblings.at((at + 1) % siblings.length);
+
+  return at === -1 || before === undefined || after === undefined
+    ? null
+    : { after, before, nth: at + 1 };
+};

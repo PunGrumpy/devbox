@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import type { PropsWithChildren } from "react";
 
 import {
   DeployFoot,
@@ -16,21 +16,13 @@ import { OpsNote } from "@/components/host";
 import { LinkOutIcon } from "@/components/icons";
 import { KeptData } from "@/components/kept-data";
 import { TEXT_LINK } from "@/components/list";
-import { STATE_PILL } from "@/components/machine-view";
 import { RunMark } from "@/components/mark";
 import { NoSuch } from "@/components/no-such";
 import { PageLink } from "@/components/page-link";
-import {
-  Failed,
-  Going,
-  PageTabs,
-  PageTop,
-  TabPanel,
-  Waiting,
-} from "@/components/page-tabs";
+import { PlacePanel, PlaceTop } from "@/components/place-top";
 import { Clipped } from "@/components/popover";
 import { ProjectDatabases } from "@/components/project-databases";
-import { ProjectBody, ProjectHead } from "@/components/project-frame";
+import { ProjectBody } from "@/components/project-frame";
 import { ProjectLogs } from "@/components/project-logs";
 import {
   AllReleases,
@@ -42,7 +34,6 @@ import { RemoveProject } from "@/components/remove-project";
 import { Secrets } from "@/components/secrets";
 import { SetUp } from "@/components/set-up";
 import { StandingText } from "@/components/standing";
-import { ProjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
 import { ProjectUptime } from "@/components/watch";
 import { When } from "@/components/when";
@@ -64,9 +55,9 @@ import {
 } from "@/lib/projects";
 import type { Domain, Project, ProjectName } from "@/lib/projects";
 import { hostAndPath, repoPage } from "@/lib/repo";
-import { hrefOf, PROJECT_TAB_LABEL, PROJECT_TABS, router } from "@/lib/route";
+import { hrefOf, PROJECT_TAB_LABEL, router } from "@/lib/route";
 import type { ProjectTab, Route } from "@/lib/route";
-import { tabIdsOf } from "@/lib/tabs";
+import { focusPlace } from "@/lib/tabs";
 
 const Source = ({ project }: { project: Project }) => {
   const { image, url } = project.source;
@@ -288,49 +279,16 @@ const Withheld = ({ hub, machine, project, tab }: HeldProps) => {
   );
 };
 
-const ReleasesMark = ({ project }: { project: Project }) => {
-  if (project.deployment.next !== null) {
-    return <Going said="a deploy is on its way" />;
-  }
-
-  return standingOf(project).kind !== "locked" &&
-    project.releases.at(0)?.outcome === "failed" ? (
-    <Failed said="the last deploy failed" />
-  ) : null;
-};
-
-interface TabMarkProps {
-  isStale: boolean;
-  project: Project;
-  shown: ProjectTab;
-  tab: ProjectTab;
+interface PlaceProps extends PropsWithChildren {
+  current: ProjectTab;
+  place: ProjectTab;
 }
 
-const TabMark = ({ isStale: stale, project, shown, tab }: TabMarkProps) => {
-  if (!project.online) {
-    return null;
-  }
-
-  if (tab === "data") {
-    return stale || project.backup?.last.last === "failed" ? (
-      <Waiting said="its backups need a look" />
-    ) : null;
-  }
-
-  if (shown === "overview") {
-    return null;
-  }
-
-  if (tab === "releases") {
-    return <ReleasesMark project={project} />;
-  }
-
-  const { kind } = standingOf(project);
-
-  return tab === "overview" && (kind === "down" || kind === "silent") ? (
-    <Failed said="it does not answer" />
-  ) : null;
-};
+const Place = ({ children, current, place }: PlaceProps) => (
+  <PlacePanel current={current} label={PROJECT_TAB_LABEL[place]} place={place}>
+    {children}
+  </PlacePanel>
+);
 
 type KnownProps = Omit<ProjectPageProps, "project"> & {
   project: Project;
@@ -344,7 +302,6 @@ const Known = ({
   route: { release, tab },
   troubles,
 }: KnownProps) => {
-  const base = useId();
   const allowed = allowedOps(machine);
   const readable = allowed.has("project-log");
   const control = useDeploy(project);
@@ -363,21 +320,14 @@ const Known = ({
     <DeployFoot control={control} now={now} project={project} />
   ) : undefined;
 
-  const routeOf = (to: ProjectTab) =>
-    ({
+  const showOverview = () => {
+    router.navigate({
       name,
       kind: "project",
       machine: project.machine,
-      tab: to,
-    }) satisfies Route;
-
-  const showOverview = () => {
-    router.navigate(routeOf("overview"));
-    document
-      .querySelector<HTMLElement>(
-        `#${CSS.escape(tabIdsOf(base, "overview").tab)}`
-      )
-      ?.focus();
+      tab: "overview",
+    });
+    focusPlace("overview");
   };
 
   const deployFromSettings = () => {
@@ -387,48 +337,12 @@ const Known = ({
 
   return (
     <>
-      <PageTop
-        base={base}
+      <PlaceTop
+        about={`On ${project.machine}, from ${sourceText(project)}`}
         current={tab}
-        head={
-          <div>
-            <ProjectHead
-              mark={<ProjectMark className="size-5" project={project} />}
-              name={name}
-            >
-              <span className={`${STATE_PILL} bg-fg/4 px-3`}>
-                <StandingText alone project={project} standing={standing} />
-              </span>
-            </ProjectHead>
-            <p className="text-muted mt-2 flex text-sm leading-normal">
-              <Clipped>
-                {`On ${project.machine}, from ${sourceText(project)}`}
-              </Clipped>
-            </p>
-          </div>
-        }
-        tabs={
-          <PageTabs
-            base={base}
-            current={tab}
-            label={name}
-            tabs={PROJECT_TABS.map((key) => ({
-              key,
-              label: PROJECT_TAB_LABEL[key],
-              mark: (
-                <TabMark
-                  isStale={stale}
-                  project={project}
-                  shown={tab}
-                  tab={key}
-                />
-              ),
-              to: routeOf(key),
-            }))}
-          />
-        }
+        state={<StandingText alone project={project} standing={standing} />}
       />
-      <TabPanel base={base} current={tab} tab="overview">
+      <Place current={tab} place="overview">
         <ProjectBody
           facts={
             <ProjectFacts
@@ -466,8 +380,8 @@ const Known = ({
           )}
           <NewestReleases now={now} project={project} readable={readable} />
         </ProjectBody>
-      </TabPanel>
-      <TabPanel base={base} current={tab} tab="releases">
+      </Place>
+      <Place current={tab} place="releases">
         <Withheld {...held} tab="releases" />
         <AllReleases
           canRollBack={actsOn(project, machine).includes("roll-back")}
@@ -476,8 +390,8 @@ const Known = ({
           project={project}
           readable={readable}
         />
-      </TabPanel>
-      <TabPanel base={base} current={tab} tab="logs">
+      </Place>
+      <Place current={tab} place="logs">
         {readable ? (
           <ProjectLogs
             project={project}
@@ -487,8 +401,8 @@ const Known = ({
         ) : (
           <Withheld {...held} tab="logs" />
         )}
-      </TabPanel>
-      <TabPanel base={base} current={tab} tab="data">
+      </Place>
+      <Place current={tab} place="data">
         <Withheld {...held} tab="data" />
         <KeptData
           allowed={allowed.has("backup-project")}
@@ -504,8 +418,8 @@ const Known = ({
             project={project}
           />
         )}
-      </TabPanel>
-      <TabPanel base={base} current={tab} tab="settings">
+      </Place>
+      <Place current={tab} place="settings">
         <Withheld {...held} tab="settings" />
         <SetUp canChange={allowed.has("project")} project={project} />
         <Secrets
@@ -529,7 +443,7 @@ const Known = ({
             project={project}
           />
         ) : null}
-      </TabPanel>
+      </Place>
     </>
   );
 };
@@ -598,7 +512,7 @@ interface ProjectPageProps {
 }
 
 /**
- * One project's own page: its name and how it stands, and five tabs under it. Overview says what
+ * One project's own page: how it stands, and five places under it. Overview says what
  * visitors get, the deploy on its way or the one that failed, how it has answered and its newest
  * releases, beside the facts that do not change by themselves. Releases, Logs and Data each hold
  * all there is of one thing, and Settings what it is set to, its secrets and the way to remove it.

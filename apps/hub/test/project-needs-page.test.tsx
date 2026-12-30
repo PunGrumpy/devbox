@@ -192,7 +192,8 @@ const mount = async (hash: string, ...on: readonly Machine[]) => {
 };
 
 const shown = () =>
-  document.querySelector('[role="tabpanel"]:not([hidden])') ?? document.body;
+  document.querySelector('section[id^="place-"]:not([hidden])') ??
+  document.body;
 
 const said = () => shown().textContent;
 
@@ -466,7 +467,7 @@ describe("a project's secrets", () => {
     expect(document.activeElement).toBe(button("Add secrets") ?? null);
   });
 
-  test("open Overview at the deploy they ask for, with the focus on its tab", async () => {
+  test("open Overview at the deploy they ask for, with the focus on that place", async () => {
     await mount(`${AT}/settings`, EDGE);
     await press("Add secrets");
     await paste(ENV, "Name");
@@ -480,7 +481,7 @@ describe("a project's secrets", () => {
     expect(posted("deploy")).toHaveLength(1);
     expect(said()).toContain("Deploying release 2");
     expect(document.activeElement).toBe(
-      document.querySelector('[role="tab"][data-tab="overview"]')
+      document.querySelector("#place-overview")
     );
   });
 

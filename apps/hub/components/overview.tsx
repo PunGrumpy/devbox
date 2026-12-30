@@ -55,8 +55,8 @@ const CopyValue = ({ text }: { text: string }) => {
 };
 
 const Fact = ({ code, copy, label, note, value }: SummaryRow) => (
-  <div className="min-w-0">
-    <dt className="text-muted mb-1">{label}</dt>
+  <div className="flex min-w-0 items-baseline gap-4 @md:block">
+    <dt className="text-muted w-24 shrink-0 @md:mb-1 @md:w-auto">{label}</dt>
     <dd className="min-w-0 leading-normal">
       {copy ? (
         <CopyValue text={value} />
@@ -259,8 +259,8 @@ interface MachineOverviewProps {
  * A machine's Overview, which says each thing once: what needs the person, what the machine uses,
  * how it has stayed up, its apps, and its t3os, where it answers and what it runs, which a wide page
  * sets in a column of its own at the right. Only Usage has a border, since its tabs and chart are one
- * control. What another tab lists, and what the header already says, such as what the machine is
- * and how big, is left to them.
+ * control. What another place lists, and what the bar over it already says, such as what the machine
+ * is and how big, is left to them.
  */
 export const MachineOverview = ({
   cloudflare,
@@ -280,7 +280,7 @@ export const MachineOverview = ({
 
   return (
     <div className="@container">
-      <div className="grid gap-12 @5xl:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="grid gap-12 @5xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="flex min-w-0 flex-col gap-12 empty:hidden">
           {stale === null ? null : (
             <p className="text-muted text-sm leading-normal">{stale}</p>
@@ -325,11 +325,11 @@ export const MachineOverview = ({
             <Units items={items} machine={machine} />
           </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-8 self-start @5xl:sticky @5xl:top-6">
+        <div className="beside flex min-w-0 flex-col gap-8 self-start @5xl:sticky">
           <Lately machine={machine} now={now} />
           <T3osSection latest={latestT3os} machine={machine} now={now} />
           <Section title="Machine">
-            <dl className="grid gap-x-8 gap-y-4 text-sm @2xs:grid-cols-2 @3xl:grid-cols-4">
+            <dl className="grid gap-x-8 gap-y-3 text-sm @md:grid-cols-2 @md:gap-y-4 @3xl:grid-cols-4">
               {summaryOf(machine, now, cloudflare, items).map((row) => (
                 <Fact key={row.label} {...row} />
               ))}

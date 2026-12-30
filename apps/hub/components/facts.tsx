@@ -13,14 +13,14 @@ export const Fact = ({
   label,
 }: PropsWithChildren<{ label: string }>) => (
   <div className="flex max-w-full min-w-0 items-start gap-2">
-    <dt className="text-muted w-20 shrink-0 @lg:w-auto @4xl:w-20">{label}</dt>
+    <dt className="text-muted w-20 shrink-0 @lg:w-auto @5xl:w-20">{label}</dt>
     <dd className="flex min-w-0 items-center gap-2">{children}</dd>
   </div>
 );
 
 /** The facts of a project or a database: a list where it is narrow, a line or two where it is not, and a column at the right of a wide page. */
 export const Facts = ({ children }: PropsWithChildren) => (
-  <dl className="flex min-w-0 flex-col gap-x-8 gap-y-3 text-sm @lg:flex-row @lg:flex-wrap @4xl:flex-col @4xl:flex-nowrap">
+  <dl className="flex min-w-0 flex-col gap-x-8 gap-y-3 text-sm @lg:flex-row @lg:flex-wrap @5xl:flex-col @5xl:flex-nowrap">
     {children}
   </dl>
 );
