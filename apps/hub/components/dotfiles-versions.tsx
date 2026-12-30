@@ -5,8 +5,8 @@ import { useState } from "react";
 import { Ask, useAnchor, useFocusBack } from "@/components/actions";
 import { SavedBy } from "@/components/dotfiles-head";
 import {
+  ACTION,
   Section,
-  SMALL_ACTION,
   SMALL_ACTION_LINK,
   WHOLE_LINK,
 } from "@/components/frame";
@@ -274,7 +274,7 @@ export const GoBack = ({ onSaved, row, shelf, to }: GoBackProps) => {
       <button
         aria-busy={isSending}
         aria-label={`Go back to version ${to.n}`}
-        className={SMALL_ACTION}
+        className={ACTION}
         disabled={isSending}
         onClick={() => {
           setGoing({ kind: going.kind === "asking" ? "idle" : "asking" });

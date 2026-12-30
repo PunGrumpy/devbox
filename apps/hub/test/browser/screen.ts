@@ -1,4 +1,5 @@
 import { cutForGood } from "./cut";
+import { uneven } from "./line";
 import { wrongWithSide } from "./side";
 import { followFocus, unasked } from "./unasked";
 
@@ -335,6 +336,14 @@ const isCovered = (element: Element) => {
   );
 };
 
+const unevenLines = () =>
+  uneven(
+    shown.flatMap(({ element }) => (isCovered(element) ? [] : [element]))
+  ).map(
+    ([one, other]) =>
+      `two heights on a line: ${aboutOf(one)} and ${aboutOf(other)}`
+  );
+
 const isCoveredInView = (element: Element) => {
   if (!isCovered(element)) {
     return false;
@@ -524,6 +533,7 @@ export const look = () => {
       ...spilled(),
       ...endless(),
       ...cutText(),
+      ...unevenLines(),
       ...unreadable(),
       ...covered(),
       ...offScreen(),

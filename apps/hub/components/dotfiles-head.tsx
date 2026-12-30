@@ -100,7 +100,7 @@ export const PageHead = ({
     >
       <div className="min-w-0 flex-[1_1_12rem]">
         {isInTab ? (
-          <div className="flex min-h-9 flex-wrap content-center items-baseline gap-x-2 text-sm">
+          <div className="flex min-h-(--control) flex-wrap content-center items-baseline gap-x-2 text-sm">
             <h2 className="font-heading">{title}</h2>
             <p className="text-muted min-w-0 wrap-anywhere">{meta}</p>
           </div>
@@ -112,7 +112,7 @@ export const PageHead = ({
         )}
         <Refused why={why} />
       </div>
-      <div className="flex min-h-9 items-center gap-2 empty:hidden">
+      <div className="flex min-h-(--control) items-center gap-2 empty:hidden">
         {children}
       </div>
     </header>
