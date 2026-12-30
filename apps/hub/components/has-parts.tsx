@@ -185,11 +185,12 @@ const Cell = ({ children }: PropsWithChildren) => (
 );
 
 const Note = ({ words }: { words: readonly (string | null)[] }) => {
+  const { Clipped } = hub();
   const said = words.filter((word) => word !== null).join(", ");
 
   return said === "" ? null : (
-    <span className="text-muted max-w-1/2 shrink-0 truncate text-xs tabular-nums last:pr-1">
-      {said}
+    <span className="text-muted max-w-1/2 shrink-0 text-xs tabular-nums last:pr-1">
+      <Clipped>{said}</Clipped>
     </span>
   );
 };
