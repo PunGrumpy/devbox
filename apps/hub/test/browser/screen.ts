@@ -285,12 +285,6 @@ const cutText = () =>
     (element) => `cut with no way to read it: ${plain(element.textContent)}`
   );
 
-const unevenLines = () =>
-  uneven(shown.map(({ element }) => element)).map(
-    ([one, other]) =>
-      `two heights on a line: ${aboutOf(one)} and ${aboutOf(other)}`
-  );
-
 const readable = () =>
   [...document.body.querySelectorAll("*")]
     .flatMap((element) =>
@@ -341,6 +335,14 @@ const isCovered = (element: Element) => {
     !over.contains(element)
   );
 };
+
+const unevenLines = () =>
+  uneven(
+    shown.flatMap(({ element }) => (isCovered(element) ? [] : [element]))
+  ).map(
+    ([one, other]) =>
+      `two heights on a line: ${aboutOf(one)} and ${aboutOf(other)}`
+  );
 
 const isCoveredInView = (element: Element) => {
   if (!isCovered(element)) {
