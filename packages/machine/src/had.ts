@@ -48,10 +48,18 @@ interface Places {
 
 const upRanBefore = ({ home, data }: Places) =>
   Effect.gen(function* () {
-    const recorded = yield* exists(machineFile(home));
+    const fs = yield* FileSystem.FileSystem;
+
+    if (yield* exists(machineFile(home))) {
+      return true;
+    }
+
+    const real = (dir: string) =>
+      fs.realPath(dir).pipe(Effect.orElseSucceed(() => dir));
 
     return (
-      recorded || (data !== home && (yield* exists(pathsOf(data).t3Package)))
+      (yield* real(data)) !== (yield* real(home)) &&
+      (yield* exists(pathsOf(data).t3Package))
     );
   });
 

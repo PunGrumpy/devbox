@@ -461,6 +461,22 @@ describe("a machine whose --data is another directory", () => {
     }
   );
 
+  test("is the home, where it is a link to it", async () => {
+    const m = makeMachine({
+      userBus: true,
+      binaries: new Set(["npm", "claude", "codex"]),
+    });
+
+    const data = path.join(m.base, "link");
+    symlinkSync(m.home, data);
+    write(pathsOf(m.home).t3Package, '{"version":"0.0.0"}');
+    const { code, err } = await up(m, "--data", data);
+
+    expect(code).toBe(0);
+    expect(err).toContain("agents      none (default)");
+    expect(nowIn(m.home, "agents")).toBe('{"agents":[]}');
+  });
+
   test("gets an agent back whose launcher leads nowhere, since somebody moved the directory", async () => {
     const m = makeMachine({ userBus: true });
     const data = path.join(m.base, "data");
