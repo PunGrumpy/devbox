@@ -632,17 +632,23 @@ describe("a machine whose --data is another directory", () => {
     expect(after.value.join(",")).toBe("go,rust");
   });
 
-  test("brings back no tool whose version a person deleted", async () => {
-    const m = makeMachine({ userBus: true, binaries: new Set(["npm"]) });
-    const data = path.join(m.base, "volume");
-    write(launcher(data, "mise"));
-    write(pathsOf(data).t3Package, '{"version":"0.0.0"}');
-    mkdirSync(installsOf(data, "go"), { recursive: true });
-    symlinkSync("./1.0.0", path.join(installsOf(data, "go"), "latest"));
-    const { err } = await up(m, "--data", data);
+  test.each([
+    ["go", "latest", () => "./1.0.0"],
+    ["rust", "1.0.0", (data: string) => path.join(data, ".cargo/bin")],
+  ])(
+    "does not bring %s back where a person deleted its version",
+    async (tool, link, to) => {
+      const m = makeMachine({ userBus: true, binaries: new Set(["npm"]) });
+      const data = path.join(m.base, "volume");
+      write(launcher(data, "mise"));
+      write(pathsOf(data).t3Package, '{"version":"0.0.0"}');
+      mkdirSync(installsOf(data, tool), { recursive: true });
+      symlinkSync(to(data), path.join(installsOf(data, tool), link));
+      const { err } = await up(m, "--data", data);
 
-    expect(err).toContain("tools       none (kept)");
-  });
+      expect(err).toContain("tools       none (kept)");
+    }
+  );
 
   test("is the home, where it is a link to it", async () => {
     const m = makeMachine({

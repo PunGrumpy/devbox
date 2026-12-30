@@ -188,8 +188,8 @@ export const hasVersion = (data: string, id: ToolId) =>
 
 /**
  * Whether `<data>` holds a version of a tool that leads nowhere since `<data>` has another path:
- * Rust's is a link to the whole path of CARGO_HOME. The names mise gives a version, such as
- * `latest`, are links beside it, and one that leads nowhere is of a version somebody deleted.
+ * Rust's is a link to the whole path of CARGO_HOME, so it still names the old one. A link to a place
+ * in this `<data>` that leads nowhere, `latest` too, is of a version somebody deleted.
  */
 export const hasLostVersion = (data: string, id: ToolId) =>
   Effect.gen(function* () {
@@ -197,9 +197,15 @@ export const hasLostVersion = (data: string, id: ToolId) =>
 
     return yield* someVersion(data, id, (file) =>
       Effect.gen(function* () {
-        const to = yield* fs.readLink(file).pipe(Effect.option);
+        const link = yield* fs.readLink(file).pipe(Effect.option);
 
-        return Option.exists(to, path.isAbsolute) && !(yield* exists(file));
+        const isOutside = Option.exists(link, (to) =>
+          path
+            .relative(data, path.resolve(path.dirname(file), to))
+            .startsWith("..")
+        );
+
+        return isOutside && !(yield* exists(file));
       })
     );
   });
