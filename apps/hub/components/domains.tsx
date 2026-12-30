@@ -156,7 +156,7 @@ export const FleetDomains = ({ projects, snapshot }: FleetDomainsProps) => {
           searched="domain, project or machine"
         />
       ) : (
-        <FlushTable label="Domains">
+        <FlushTable label="Domains" show={fill.show}>
           <FlushHead heads={DOMAIN_HEADS} menu />
           <ListRows fill={fill}>{draw}</ListRows>
           <WidestRows of={fill.widest}>{draw}</WidestRows>

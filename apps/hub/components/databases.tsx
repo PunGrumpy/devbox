@@ -221,7 +221,7 @@ const DatabaseList = ({ machines, now }: ListProps) => {
           No databases.
         </NoneShown>
       ) : (
-        <FlushTable label="Databases">
+        <FlushTable label="Databases" show={fill.show}>
           <FlushHead heads={DATABASE_HEADS} />
           <ListRows fill={fill}>{draw}</ListRows>
           <WidestRows of={fill.widest}>{draw}</WidestRows>

@@ -2,7 +2,6 @@
 
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
-import { flushSync } from "react-dom";
 
 import { AppMarks } from "@/components/apps";
 import { SystemMark } from "@/components/brand";
@@ -39,7 +38,6 @@ import {
   isTailscaleOnly,
   lastSeen,
   LEVEL_WORD,
-  osOf,
   STATE_LABEL,
 } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -53,8 +51,7 @@ import {
   COLUMN_HIDES,
   COLUMNS,
   machineLabel,
-  PLATFORM_BADGE,
-  rowAfter,
+  PLATFORM_SAID,
   sortLabel,
   sortRows,
   tailnetName,
@@ -107,16 +104,8 @@ const Usage = ({
   );
 };
 
-const Platform = ({ machine }: { machine: Machine }) => {
-  const brand = systemBrand(machine);
-
-  return (
-    <span className="flex w-fit items-center gap-2">
-      <SystemMark machine={machine} />
-      {brand === null ? <Unknown /> : brand.name.split(" ")[0]}
-    </span>
-  );
-};
+const platformOf = (machine: Machine) =>
+  systemBrand(machine)?.name.split(" ")[0] ?? null;
 
 const Days = ({ row: { month } }: { row: Row }) => {
   if (month === null) {
@@ -158,17 +147,15 @@ const CELLS = {
       <StateText held={age} machine={machine} now={ALREADY_SAID} />
     </span>
   ),
-  system: ({ row: { machine } }) => <Platform machine={machine} />,
+  system: ({ row: { machine } }) => platformOf(machine) ?? <Unknown />,
 } satisfies Record<
   Exclude<ColumnKey, "name">,
   (cell: { age: string | null; row: Row }) => ReactNode
 >;
 
-const hasT3os = (machine: Machine) => osOf(machine)?.t3os !== undefined;
-
 const NARROW_BAR = "@max-[54rem]:hidden";
 const SNUG_NAME = "@min-[69rem]:@max-[75rem]:max-w-34";
-const NARROW_NAME = "@max-[46rem]:max-w-28 @max-[40rem]:max-w-full";
+const NARROW_NAME = "@max-[54rem]:max-w-28 @max-[40rem]:max-w-full";
 
 const PINNED =
   "bg-page sticky left-0 z-10 @max-[40rem]:static transition-[background-color] duration-(--speed-quick)";
@@ -217,11 +204,12 @@ const NameCell = ({
             {severity === null ? null : <SeverityMark severity={severity} />}
           </span>
         ) : null}
-        <span className="flex min-w-0 flex-col">
+        <SystemMark machine={machine} />
+        <span className="row-name">
           <span className="flex min-w-0 items-center gap-2">
             <PageLink
               aria-label={label}
-              className="text-fg min-w-0 outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
+              className="line-lead text-fg min-w-0 outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
               data-row
               href={hrefOf({
                 kind: "machine",
@@ -238,16 +226,12 @@ const NameCell = ({
               {machine.here ? <Badge>this machine</Badge> : null}
               {isTailscaleOnly(machine) ? <Badge>Tailscale only</Badge> : null}
             </span>
-            {hasT3os(machine) ? (
-              <span className={`${PLATFORM_BADGE} @max-[40rem]:hidden`}>
-                <Badge>t3os</Badge>
-              </span>
-            ) : null}
             <MissingBadge machine={machine} {...own} />
+            <span className={PLATFORM_SAID}>{platformOf(machine)}</span>
           </span>
           {address === null ? null : (
             <Clipped
-              className={`text-muted max-w-56 font-mono text-xs leading-normal ${NARROW_NAME}`}
+              className={`text-muted max-w-56 font-mono text-xs leading-normal @min-[40rem]:@max-[82rem]:hidden ${NARROW_NAME}`}
             >
               {address}
             </Clipped>
@@ -347,7 +331,6 @@ const widthWords = ({ held, machine }: Row, now: number) => [
     machine.name,
     ...(machine.here ? ["this machine"] : []),
     ...(isTailscaleOnly(machine) ? ["Tailscale only"] : []),
-    ...(hasT3os(machine) ? ["t3os"] : []),
   ].join(" "),
   tailnetName(machine) ?? "",
   `${STATE_LABEL[machine.state]} ${held ?? lastSeen(machine, now)}`,
@@ -467,68 +450,25 @@ export const MachineTable = ({
     }
   }, []);
 
-  const { show } = fill;
-  const last = useRef({ peeking, sorted });
+  const isPeeking = useRef(peeking);
 
   useLayoutEffect(() => {
-    last.current = { peeking, sorted };
-  }, [peeking, sorted]);
+    isPeeking.current = peeking;
+  }, [peeking]);
 
-  const moveFrom = useCallback(
-    (event: KeyboardEvent<HTMLAnchorElement>) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-        return;
-      }
+  const peekBy = useCallback((event: KeyboardEvent<HTMLAnchorElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
 
-      if (event.key === " ") {
-        event.preventDefault();
-        setPeeking((was) => !was);
-
-        return;
-      }
-
-      if (event.key === "Escape" && last.current.peeking) {
-        event.preventDefault();
-        setPeeking(false);
-
-        return;
-      }
-
-      const names = last.current.sorted.map(({ machine }) => machine.name);
-      const row = event.currentTarget.closest("tr");
-
-      const next = rowAfter(
-        event.key,
-        names.findIndex((name) => anchorOf(name) === row?.id),
-        names.length
-      );
-
-      if (next === null) {
-        return;
-      }
-
+    if (event.key === " ") {
       event.preventDefault();
-
-      const link = () =>
-        body.current?.querySelector<HTMLElement>(
-          `#${CSS.escape(anchorOf(names[next] ?? ""))} a[data-row]`
-        );
-
-      const drawn = link();
-
-      if (drawn) {
-        drawn.focus();
-
-        return;
-      }
-
-      flushSync(() => {
-        show(next, next + 1);
-      });
-      link()?.focus();
-    },
-    [show]
-  );
+      setPeeking((was) => !was);
+    } else if (event.key === "Escape" && isPeeking.current) {
+      event.preventDefault();
+      setPeeking(false);
+    }
+  }, []);
 
   const draw = (row: Row) => {
     const { machine } = row;
@@ -546,7 +486,7 @@ export const MachineTable = ({
         marked={marked}
         onBlur={leave}
         onFocusOf={setCurrent}
-        onKeyDown={moveFrom}
+        onKeyDown={peekBy}
         row={row}
         severity={mark?.severity ?? null}
         tabIndex={machine.name === stop ? 0 : -1}
@@ -563,7 +503,7 @@ export const MachineTable = ({
           row={peeked}
         />
       )}
-      <FlushTable label="Machines">
+      <FlushTable label="Machines" show={fill.show}>
         <caption className="sr-only">
           {`Sorted by ${sortLabel(sort.key)}, ${sort.direction}. Choose a name to see that machine. Arrow keys, J and K move between machines, and Space peeks at one.`}
         </caption>

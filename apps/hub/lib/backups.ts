@@ -15,9 +15,6 @@ import type { Route } from "@/lib/route";
 import { remember } from "@/lib/same";
 import type { Subject } from "@/lib/subject";
 
-/** The columns of the list of backups. */
-export const BACKUP_HEADS = ["Name", "State", "Last one that worked"] as const;
-
 const STATES = [
   "failed",
   "never",
@@ -66,17 +63,20 @@ export interface BackupRow {
   readonly worked: string | null;
 }
 
-const RANK = {
-  failed: 0,
-  never: 2,
-  none: 3,
-  off: 3,
-  offline: 3,
-  ok: 3,
-  old: 3,
-  running: 1,
-  stale: 0,
-} satisfies Record<BackupState, number>;
+/** The groups of the list of backups, in order. */
+export const BACKUP_GROUPS = [
+  { holds: ["failed", "stale"], title: "Needs a look" },
+  { holds: ["running"], title: "Backing up now" },
+  { holds: ["never", "none", "off", "old"], title: "Not backed up" },
+  { holds: ["ok"], title: "Backed up" },
+  { holds: ["offline"], title: "Offline" },
+] as const satisfies readonly {
+  holds: readonly BackupState[];
+  title: string;
+}[];
+
+const rankOf = (state: BackupState) =>
+  BACKUP_GROUPS.findIndex(({ holds }) => holds.some((held) => held === state));
 
 const stateOf = (last: Backup | null | undefined, stale: boolean) => {
   if (last === null || last === undefined) {
@@ -230,7 +230,8 @@ export const backupRows = (
         : [machineRow(machine, backupTroubles?.[machine.name])]
     ),
   ].toSorted(
-    (a, b) => RANK[a.state] - RANK[b.state] || collator.compare(a.name, b.name)
+    (a, b) =>
+      rankOf(a.state) - rankOf(b.state) || collator.compare(a.name, b.name)
   );
 };
 

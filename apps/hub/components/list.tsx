@@ -19,6 +19,7 @@ import {
 } from "react";
 import type {
   ComponentProps,
+  ComponentType,
   KeyboardEvent,
   PropsWithChildren,
   ReactNode,
@@ -28,6 +29,8 @@ import { EmptyCard, POPUP, POPUP_ITEM, TAP } from "@/components/frame";
 import { CheckIcon, SearchIcon, Solid } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
+import { useRowKeys } from "@/components/row-keys";
+import type { Show } from "@/components/row-keys";
 import { bringClear } from "@/lib/clear";
 import { countText } from "@/lib/count";
 import { fadesAcross, setFades } from "@/lib/fade";
@@ -40,16 +43,16 @@ export const TEXT_LINK =
   "text-fg hover:text-muted cursor-pointer underline underline-offset-3 transition-[color] duration-(--speed-quick) ease-out";
 
 const ROW_LINK =
-  "text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
+  "line-lead text-fg outline-none after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)";
 
 export const NAME_WIDTH =
   "max-w-[max(9rem,min(20rem,24cqw))] @max-[40rem]:max-w-full";
 
 export const LONG_WIDTH =
-  "max-w-[max(11rem,min(32rem,40cqw))] @max-[40rem]:max-w-full";
+  "max-w-[max(11rem,min(32rem,34cqw))] @max-[40rem]:max-w-full";
 
 interface RowNameProps {
-  /** What the row says of itself under its name. */
+  /** What the row says of itself beside its name, and under it on a phone. */
   about?: ReactNode;
   href: string | null;
   /** Set where names are long and tell rows apart by their ends, as domains do. */
@@ -60,8 +63,8 @@ interface RowNameProps {
 }
 
 /**
- * The first cell of a `FlushTable`'s row: its name, whose link covers the whole row, over a quieter
- * line about it. The row is `relative`.
+ * The first cell of a `FlushTable`'s row: its name, whose link covers the whole row, and in quieter
+ * letters what there is to say about it. The row is `relative`.
  */
 export const RowName = ({
   about,
@@ -72,7 +75,7 @@ export const RowName = ({
 }: RowNameProps) => (
   <span className="flex min-w-0 items-center gap-3">
     {mark}
-    <span className="flex min-w-0 flex-col">
+    <span className="row-name">
       {href === null ? (
         <Clipped className={`text-fg ${isLong ? LONG_WIDTH : NAME_WIDTH}`}>
           {name}
@@ -85,7 +88,10 @@ export const RowName = ({
         </PageLink>
       )}
       {about === undefined ? null : (
-        <Clipped className={`text-muted text-xs ${NAME_WIDTH}`} under="tr">
+        <Clipped
+          className={`text-muted text-xs @min-[40rem]:@max-[60rem]:hidden ${NAME_WIDTH}`}
+          under="tr"
+        >
           {about}
         </Clipped>
       )}
@@ -562,23 +568,25 @@ const measureRows = (table: HTMLTableElement) => {
 interface FlushTableProps extends PropsWithChildren {
   /** What the table lists, for assistive tech. */
   label: string;
+  /** The `show` of the list's `useFilled`. */
+  show: Show;
 }
 
 /**
  * A list page's table, flush to the main panel's edges with no frame of its own, under a rule:
- * 41 px heads that each carry a glyph, 52 px rows, rules between them. Where the person has larger
- * letters every row grows alike, and the gaps of a `ListRows` go by the height a drawn one has. Give
+ * 41 px heads and rows of 44 px on one line. Its rows are gone through by `useRowKeys`. Where the
+ * person has larger letters every row grows alike, and the gaps of a `ListRows` go by the height a drawn one has. Give
  * it a `FlushHead` and a `tbody`. Where it is wider than its box it scrolls sideways, and fades where
  * there is more. It is a size container, so a row's link can reach across the whole row with
  * `after:w-[100cqw]`, as a `RowName` does.
  *
- * On a phone it has no heads, and a row is two lines of the cells marked for it by `data-narrow`:
+ * On a phone it has no heads, and a row is 60 px, two lines of the cells marked for it by `data-narrow`:
  * `name` and `state`, over `fact` at the right. Where the name says nothing of itself, the cell
  * marked `about` is under it. A `row-act` in the state, which is there to press, has a line of its
  * own. Every other cell is left out, so what a row says there must not need its head.
  */
-export const FlushTable = ({ children, label }: FlushTableProps) => {
-  const box = useRef<HTMLDivElement>(null);
+export const FlushTable = ({ children, label, show }: FlushTableProps) => {
+  const box = useRowKeys(show);
 
   useLayoutEffect(() => {
     const observer = new ResizeObserver(() => {
@@ -602,7 +610,7 @@ export const FlushTable = ({ children, label }: FlushTableProps) => {
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [box]);
 
   return (
     <div
@@ -629,8 +637,15 @@ interface GapProps {
   onSeen: (from: number, to: number) => void;
 }
 
-const Gap = ({ count, onSeen }: GapProps) => {
-  const gap = useRef<HTMLTableRowElement>(null);
+/**
+ * Tells `onSeen` which rows of a gap of `count` a person has scrolled to. Give the ref to what
+ * stands in the place of them.
+ */
+export const useGap = <Stand extends HTMLElement>({
+  count,
+  onSeen,
+}: GapProps) => {
+  const gap = useRef<Stand>(null);
 
   const seen = useEffectEvent(({ height, top }: DOMRectReadOnly) => {
     const row = height / count;
@@ -663,50 +678,47 @@ const Gap = ({ count, onSeen }: GapProps) => {
     };
   }, []);
 
-  return (
-    <tr aria-hidden="true" data-gap={count} ref={gap}>
-      <td
-        aria-hidden="true"
-        style={{ height: `calc(var(--drawn-row, var(--row)) * ${count})` }}
-      />
-    </tr>
-  );
+  return gap;
 };
 
-interface ListRowsProps<Item> extends Omit<
-  ComponentProps<"tbody">,
-  "children"
-> {
+const Gap = ({ count, onSeen }: GapProps) => (
+  <tr
+    aria-hidden="true"
+    data-gap={count}
+    ref={useGap<HTMLTableRowElement>({ count, onSeen })}
+  >
+    <td
+      aria-hidden="true"
+      style={{ height: `calc(var(--drawn-row, var(--row)) * ${count})` }}
+    />
+  </tr>
+);
+
+interface FilledRowsProps<Item> {
   children: (item: Item) => ReactNode;
-  fill: Pick<Filled<Item>, "items" | "left" | "show">;
-  /** A row above the others. */
-  head?: ReactNode;
-  /** The items of one group, where the table has several. */
-  of?: readonly Item[];
+  fill: Pick<Filled<Item>, "left" | "show">;
+  gap: ComponentType<GapProps & { from: number }>;
+  of: readonly Item[];
 }
 
-/**
- * The `tbody` of a list, each row drawn by `children`. The ones that `fill` has not drawn yet leave
- * a gap as tall as they will be, so the way back finds its place, the scrollbar stays, and nothing
- * moves as they come.
- */
-export const ListRows = <Item,>({
+/** The rows of a list that are drawn, with one `gap` in the place of each run that is not yet. */
+export const FilledRows = <Item,>({
   children,
-  fill: { items, left, show },
-  head,
-  of = items,
-  ...tbody
-}: ListRowsProps<Item>) => {
+  fill: { left, show },
+  gap: Stand,
+  of,
+}: FilledRowsProps<Item>) => {
   const rows: ReactNode[] = [];
-  let gap: number[] = [];
+  let run: number[] = [];
 
   const closeGap = () => {
-    const [from] = gap;
+    const [from] = run;
 
     if (from !== undefined) {
       rows.push(
-        <Gap
-          count={gap.length}
+        <Stand
+          count={run.length}
+          from={from}
           key={`gap ${from}`}
           onSeen={(start, end) => {
             show(from + start, from + end);
@@ -715,7 +727,7 @@ export const ListRows = <Item,>({
       );
     }
 
-    gap = [];
+    run = [];
   };
 
   for (const item of of) {
@@ -725,19 +737,39 @@ export const ListRows = <Item,>({
       closeGap();
       rows.push(children(item));
     } else {
-      gap.push(index);
+      run.push(index);
     }
   }
 
   closeGap();
 
-  return (
-    <tbody {...tbody}>
-      {head}
-      {rows}
-    </tbody>
-  );
+  return rows;
 };
+
+interface ListRowsProps<Item> extends Omit<
+  ComponentProps<"tbody">,
+  "children"
+> {
+  children: (item: Item) => ReactNode;
+  fill: Pick<Filled<Item>, "items" | "left" | "show">;
+}
+
+/**
+ * The `tbody` of a list, each row drawn by `children`. The ones that `fill` has not drawn yet leave
+ * a gap as tall as they will be, so the way back finds its place, the scrollbar stays, and nothing
+ * moves as they come.
+ */
+export const ListRows = <Item,>({
+  children,
+  fill,
+  ...tbody
+}: ListRowsProps<Item>) => (
+  <tbody {...tbody}>
+    <FilledRows fill={fill} gap={Gap} of={fill.items}>
+      {children}
+    </FilledRows>
+  </tbody>
+);
 
 interface WidestRowsProps<Item> {
   children: (item: Item) => ReactNode;

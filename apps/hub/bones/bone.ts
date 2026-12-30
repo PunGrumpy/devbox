@@ -10,7 +10,7 @@ import {
 } from "./marks";
 
 const SAID =
-  "h2, thead th, [data-tab], nav[aria-label=Breadcrumb] li:nth-child(-n + 2)";
+  "h2:not([data-line-title]), thead th, [data-tab], nav[aria-label=Breadcrumb] li:nth-child(-n + 2)";
 
 const LEFT_OUT = [
   "script, style, template, option, dialog, [popover], [hidden], .sr-only",
@@ -47,6 +47,8 @@ const MOST = new Map([
   ["TR", ROWS],
 ]);
 
+const GROUP = "[data-line-group]";
+
 const PILL = /^rounded-(?:full|chip)$/u;
 const GROUND = /^(?:bg-.*|edge|shadow-\[inset.*)$/u;
 const DOT = /^size-(?:1|1\.5|2|2\.5)$/u;
@@ -79,12 +81,15 @@ const isEmpty = (from: Element) =>
   from.textContent.trim() === "" &&
   from.querySelector(`${MARK}, ${FIELD}`) === null;
 
+const mostOf = (child: Element) =>
+  child.matches(GROUP) ? 1 : (MOST.get(child.tagName) ?? Infinity);
+
 const isMore = (child: Node, before: readonly Node[]) =>
   child instanceof Element &&
   child.closest("ol, thead") === null &&
   before.filter(
     (each) => each instanceof Element && each.tagName === child.tagName
-  ).length >= (MOST.get(child.tagName) ?? Infinity);
+  ).length >= mostOf(child);
 
 const ofText = (text: string, isSaid: boolean, isLaidOut: boolean) => {
   const shown = isLaidOut ? text : text.replaceAll(/\s+/gu, " ");

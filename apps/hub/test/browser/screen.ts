@@ -220,6 +220,43 @@ const cutRows = () =>
     ];
   });
 
+const LINE_PARTS = [".line-name", ".line-words"];
+
+const cutLines = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-line] > .line")].flatMap(
+    (line) => {
+      const isCut =
+        line.checkVisibility() &&
+        (line.scrollWidth > line.clientWidth + 1 ||
+          LINE_PARTS.some((at) => {
+            const part = line.querySelector(at);
+
+            return part === null || !isShownAtAll(part) || isSqueezed(part);
+          }));
+
+      return isCut
+        ? [`a row hides its name or how it stands: ${aboutOf(line)}`]
+        : [];
+    }
+  );
+
+const coveredHeads = () => {
+  const bar = document.querySelector(".list-bar")?.getBoundingClientRect();
+
+  return bar === undefined
+    ? []
+    : [...document.querySelectorAll(".line-head")].flatMap((head) => {
+        const { height, top } = head.getBoundingClientRect();
+
+        const { bottom = 0 } =
+          head.parentElement?.getBoundingClientRect() ?? {};
+
+        return top < bar.bottom - 1 && bottom > bar.bottom + height
+          ? [`the bar over a list covers the head of a group: ${aboutOf(head)}`]
+          : [];
+      });
+};
+
 const spilled = () =>
   [...document.querySelectorAll("[popover][data-open]")].flatMap((popup) =>
     popup.scrollWidth > popup.clientWidth + 1 &&
@@ -430,7 +467,9 @@ export const look = () => {
     faults: [
       ...nameless(),
       ...sideways(),
+      ...cutLines(),
       ...cutRows(),
+      ...coveredHeads(),
       ...spilled(),
       ...endless(),
       ...cutText(),

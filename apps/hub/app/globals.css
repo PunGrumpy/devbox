@@ -121,15 +121,6 @@
 
   --measure: clamp(38rem, calc(38rem + (100vw - 90rem) * 0.2667), 46rem);
 
-  /* The two bars that stay at the top of a page: its own, and the one of its list. */
-  --bar: 3.5rem;
-  --list-bar: 3rem;
-
-  @media (width >= 60rem) {
-    --bar: 2.75rem;
-    --list-bar: 2.75rem;
-  }
-
   /*
    * The page's five colours. The dark theme is the site's; the light one is a warm off-white of
    * the same family. Text is fg or muted, and each reads 4.5:1 on the page and on a surface.
@@ -345,16 +336,30 @@
     -webkit-font-smoothing: antialiased;
     -webkit-text-size-adjust: 100%;
 
-    /* How much the bars that stay at the top take, so that focus never lands under them. */
-    scroll-padding-top: var(--bar);
+    /* The two bars that stay at the top of a page: its own, and the one of its list. */
+    --bar: 3.5rem;
+    --list-bar: 3rem;
+    --bars: var(--bar);
+
+    /* How much they take, so that focus never lands under them. */
+    scroll-padding-top: var(--bars);
 
     @media (width >= 60rem) {
+      --bar: 2.75rem;
+      --list-bar: 2.75rem;
+
       scrollbar-gutter: stable;
     }
   }
 
   html:has(.list-bar) {
-    scroll-padding-top: calc(var(--bar) + var(--list-bar));
+    --bars: calc(var(--bar) + var(--list-bar));
+
+    scroll-padding-top: var(--bars);
+  }
+
+  html:has(.lines) {
+    scroll-padding-top: calc(var(--bars) + 2.75rem);
   }
 
   /* The top of a page with tabs stays in the place of the bar, where the window is wide. */
@@ -481,6 +486,13 @@
 @media (width >= 60rem) {
   .list-bar .tab-pill {
     height: 1.75rem;
+  }
+}
+
+/* A phone has no room for the place of a mark that a row does not have. */
+@container (width < 44rem) {
+  .line-words .no-mark {
+    display: none;
   }
 }
 
@@ -944,7 +956,7 @@
 
   /* A list page's table: flush to the panel's edges, its first and last cells in by the page's inset. */
   .flush-table {
-    --row: max(52px, 2.375rem);
+    --row: max(44px, 2.75rem);
 
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
@@ -985,6 +997,10 @@
       & tbody :is(tr, th, td) {
         display: block;
         align-content: center;
+      }
+
+      & {
+        --row: max(60px, 3.75rem);
       }
 
       & thead,
@@ -1050,6 +1066,189 @@
           padding: 0.375rem 0 0.25rem 1.75rem;
         }
       }
+    }
+  }
+
+  /* What a row is called, and beside it what more it says of itself. On a phone that is under it. */
+  .row-name {
+    display: flex;
+    align-items: baseline;
+    column-gap: 0.5rem;
+    min-width: 0;
+
+    & > :first-child {
+      flex: none;
+      max-width: 100%;
+    }
+
+    @container (40rem <= width < 82rem) {
+      &:has(> :nth-child(2)) {
+        max-width: 19rem;
+      }
+    }
+
+    @container (width < 40rem) {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+
+  /*
+   * A list to act on. Each row is a grid of its own, so its button, date and menu stand where those of
+   * every other row do by the widths given here. A press on it goes to its lead.
+   */
+  .lines {
+    --row: max(44px, 2.75rem);
+    --line-end: 6rem;
+    --line-menu: 0px;
+
+    padding-inline: calc(var(--page-x) - 0.75rem);
+
+    &:has(.line-menu) {
+      --line-menu: 1.8rem;
+    }
+
+    &:first-child {
+      margin-top: calc(var(--page-y) * -1);
+    }
+  }
+
+  .list-bar + .lines {
+    margin-top: -1rem;
+  }
+
+  .lines-clocked {
+    --line-end: 8.5rem;
+  }
+
+  .line-head {
+    position: sticky;
+    top: var(--bars);
+    z-index: 10;
+    height: 2.75rem;
+    padding-block: 0.25rem;
+
+    & > h2 {
+      padding-inline: 0.75rem;
+    }
+  }
+
+  .line {
+    --line-name: clamp(12rem, 34cqw, 28rem);
+
+    position: relative;
+    display: grid;
+    grid-template-columns:
+      1.25rem var(--line-name) minmax(0, 1fr) auto var(--line-end)
+      var(--line-menu);
+    align-items: center;
+    column-gap: 0.75rem;
+    min-height: var(--row);
+    padding-inline: 0.75rem;
+  }
+
+  .line-lead {
+    scroll-margin-block: 0.75rem;
+  }
+
+  .line-mark {
+    display: grid;
+    place-items: center;
+  }
+
+  .line-name,
+  .line-words {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .line-name {
+    align-items: baseline;
+
+    & > :first-child {
+      flex: none;
+      max-width: 100%;
+    }
+
+    & > :has(+ .line-about) {
+      max-width: calc(100% - 5rem);
+    }
+  }
+
+  .line-act {
+    grid-area: 1 / 4;
+  }
+
+  .line-end {
+    grid-area: 1 / 5;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .line-menu {
+    display: flex;
+    grid-area: 1 / 6;
+    justify-content: flex-end;
+  }
+
+  .line-note {
+    grid-column: 2 / -1;
+    padding-bottom: 0.75rem;
+  }
+
+  .line + .line-note {
+    padding-inline: 2.75rem 0.75rem;
+  }
+
+  /* What is wrong has the room first where there is little. */
+  @container (width < 60rem) {
+    .lines:not(.lines-clocked) .line {
+      --line-name: 12rem;
+    }
+  }
+
+  @container (width < 44rem) {
+    /* What the row says of itself drops out of sight where the name leaves it no room. */
+    .line-name {
+      flex-wrap: wrap;
+      height: var(--text-sm--line-height);
+      overflow: hidden;
+
+      & > :first-child {
+        max-width: 100%;
+      }
+
+      & > .line-about {
+        flex: 1 1 5rem;
+        min-width: 5rem;
+      }
+    }
+
+    .line {
+      grid-template-columns: 1.25rem minmax(0, 1fr) auto var(--line-menu);
+      align-content: center;
+      min-height: 60px;
+      padding-block: 0.5rem;
+    }
+
+    .line-words {
+      grid-area: 2 / 2 / auto / 4;
+    }
+
+    .line-end {
+      grid-area: 1 / 3;
+    }
+
+    .line-menu {
+      grid-area: 1 / 4 / span 2;
+      align-self: center;
+    }
+
+    .line-act {
+      grid-area: 3 / 2 / auto / -1;
+      padding-block: 0.5rem 0.25rem;
     }
   }
 

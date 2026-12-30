@@ -100,13 +100,15 @@ const Live = ({ now, project }: { now: number; project: Project }) => {
   }
 
   return (
-    <span className="flex flex-col">
+    <span className="flex items-baseline gap-2">
       <span className="tabular-nums">{`Release ${live}`}</span>
       {release === null ? null : (
-        <span className="text-muted flex gap-2 text-xs">
-          <Clipped className="max-w-40 font-mono">
-            {shortOf(release) ?? "Not read yet"}
-          </Clipped>
+        <span className="text-muted flex items-baseline gap-2 text-xs">
+          <span className="@max-[82rem]:hidden">
+            <Clipped className="max-w-40 font-mono">
+              {shortOf(release) ?? "Not read yet"}
+            </Clipped>
+          </span>
           <time
             className="tabular-nums"
             dateTime={release.askedAt}
@@ -304,7 +306,10 @@ const ProjectList = ({
           )}
         </NoneShown>
       ) : (
-        <FlushTable label={state === null ? "Projects" : FILTER_TITLE[state]}>
+        <FlushTable
+          label={state === null ? "Projects" : FILTER_TITLE[state]}
+          show={fill.show}
+        >
           <FlushHead heads={PROJECT_HEADS} menu />
           <ListRows fill={fill}>{draw}</ListRows>
           <WidestRows of={fill.widest}>{draw}</WidestRows>

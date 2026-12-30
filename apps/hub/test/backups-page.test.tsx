@@ -25,10 +25,13 @@ const open = async (machines: readonly Machine[], role: Role = "owner") => {
   await show("#/backups", machines, [], "signed-in", role);
 };
 
-const rows = () =>
-  [...(main()?.querySelectorAll("tbody tr:not([aria-hidden])") ?? [])].map(
+const textsAt = (at: string) =>
+  [...(main()?.querySelectorAll(at) ?? [])].map(
     ({ textContent }) => textContent
   );
+
+const rows = () => textsAt("[data-line] > .line");
+const answers = () => textsAt("[data-line] > .line-note");
 
 const links = () =>
   [...(main()?.querySelectorAll("a") ?? [])].flatMap((link) =>
@@ -124,10 +127,10 @@ describe("a machine's backups of agent memory", () => {
     ]);
 
     expect(rows()).toEqual([
-      "edge-7Agent memory, to a repository of its ownBacked up6h ago, 48 MB",
-      "lab-3Agent memory, to Cloudflare R2Turned offTurn on6h ago, 48 MB",
-      "node-9Agent memoryNot set upNone",
-      "node-10Agent memoryNot set upSet upNone",
+      "lab-3Agent memory, to Cloudflare R2Turned off · 48 MBTurn onWorked 6h ago",
+      "node-9Agent memoryNot set up",
+      "node-10Agent memoryNot set upSet up",
+      "edge-7Agent memory, to a repository of its ownBacked up · 48 MBWorked 6h ago",
     ]);
     expect(links()).toEqual([
       "Set up backups #/backups/setup",
@@ -140,7 +143,7 @@ describe("a machine's backups of agent memory", () => {
       backedUp("edge-7", { why: "the bucket is full" }, { backup: FAILED }),
     ]);
 
-    expect(rows()[1]).toBe("It failed 6h ago. The bucket is full.");
+    expect(rows()[0]).toContain("The last one failed · The bucket is full.");
 
     await press(named(main(), "Back up now"));
     expect(hub.asks).toEqual([{ act: "run", machine: "edge-7" }]);
@@ -151,7 +154,7 @@ describe("a machine's backups of agent memory", () => {
     await open([backedUp("edge-7", {}, { backup: FAILED })]);
     await press(named(main(), "Back up now"));
 
-    expect(rows()[1]).toContain("edge-7 is busy with another run.");
+    expect(answers()[0]).toContain("edge-7 is busy with another run.");
   });
 
   test("offer a member another backup, and nothing that changes them", async () => {
@@ -196,13 +199,13 @@ describe("a machine's backups of agent memory", () => {
     await press(named(main(), "Turn on"));
 
     expect(hub.asks).toEqual([{ act: "turn-on", machine: "edge-7" }]);
-    expect(rows()[1]).toContain(
+    expect(answers()[0]).toContain(
       "The setup stopped. No storage answered at that address."
     );
 
     hub.ends.clear();
     await press(named(main(), "Turn on"));
-    expect(rows()).toHaveLength(1);
+    expect(answers()).toEqual([]);
   });
 });
 
@@ -219,7 +222,9 @@ describe("a row's one button", () => {
     expect(hub.asks).toEqual([{ act: "run", machine: "edge-7" }]);
 
     await open([backedUp("edge-7", { running: true })]);
-    expect(document.activeElement?.getAttribute("aria-label")).toBe(MENU);
+    expect(
+      document.activeElement?.closest("[data-line]")?.textContent
+    ).toStartWith("edge-7");
   });
 });
 
@@ -228,7 +233,7 @@ describe("restoring a backup of agent memory", () => {
     await open([backedUp("edge-7")]);
     await pick("Restore");
 
-    expect(rows()[1]).toContain(
+    expect(answers()[0]).toContain(
       "edge-7 puts it in a new folder in its home folder. Nothing that is there now changes."
     );
     expect(hub.asks).toEqual([]);
@@ -238,11 +243,11 @@ describe("restoring a backup of agent memory", () => {
     expect(hub.asks).toEqual([
       { act: "restore", machine: "edge-7", snapshot: "1a2b3c4d" },
     ]);
-    expect(rows()[1]).toContain("Restored into ~/restored-run-1 on edge-7.");
-    expect(rows()[1]).toContain("copy back what you need");
+    expect(answers()[0]).toContain("Restored into ~/restored-run-1 on edge-7.");
+    expect(answers()[0]).toContain("copy back what you need");
 
     await press(named(main(), "Close"));
-    expect(rows()).toHaveLength(1);
+    expect(answers()).toEqual([]);
   });
 
   test("says that nothing in use changed where it failed", async () => {
@@ -262,7 +267,7 @@ describe("restoring a backup of agent memory", () => {
     await press(named(main(), "Cancel"));
 
     expect(hub.asks).toEqual([]);
-    expect(rows()).toHaveLength(1);
+    expect(answers()).toEqual([]);
   });
 
   test("keeps focus in the row it answers under", async () => {
