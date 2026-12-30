@@ -9,7 +9,7 @@
 
   .look-head {
     position: sticky;
-    top: var(--bar);
+    top: var(--bars);
     z-index: 1;
     display: flex;
     flex-shrink: 0;
@@ -353,29 +353,15 @@
 
   /* What the keyboard goes to stops under the head of the panel, and not behind. */
   html:has(.factory[data-looking][data-beside]) {
-    scroll-padding-top: 3rem;
-
-    @media (width < 60rem) {
-      scroll-padding-top: 6.5rem;
-    }
+    scroll-padding-top: calc(var(--bars) + 3rem);
   }
 
   /* Over the panel the world stays in view as a person goes down it. */
   .factory[data-looking]:not([data-beside]) > .factory-side {
     position: sticky;
-    top: 0;
+    top: var(--bars);
     z-index: 10;
-    padding-top: 1rem;
-    margin-top: -1rem;
     background: var(--page);
-  }
-
-  /* The bar of a narrow page covers the head of the floor, until the keyboard goes to that. */
-  @media (width < 60rem) {
-    .factory[data-looking]:not([data-beside])
-      > .factory-side:has(.factory-head :focus-visible) {
-      top: var(--bar);
-    }
   }
 
   /* Here it stops under both of them. */

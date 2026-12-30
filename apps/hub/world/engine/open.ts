@@ -389,6 +389,10 @@ export const openWorld = <Own extends Layout>(
 
   return {
     close,
+    cut: () => {
+      run.cut();
+      touch();
+    },
     dress: async (next: Choices) => {
       if (next !== asked.choices) {
         await ask({ choices: next }, NOBODY, painted());
@@ -422,6 +426,7 @@ export const openWorld = <Own extends Layout>(
  * A world that is open on a page. `dress` puts on other tones, characters or words with nothing moved
  * and the camera where it is. The page is painted before it, so that what a person types or presses
  * shows at once, and of quick changes only the last is built. `look` goes to somebody or to a place, or
- * with null back to where all is in view, and `rename` is for when the names over it say something else.
+ * with null back to where all is in view, and `cut` has the camera there at once. `rename` is for when the
+ * names over it say something else.
  */
 export type OpenWorld = ReturnType<typeof openWorld>;

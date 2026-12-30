@@ -25,7 +25,14 @@ import { settledStep } from "./support/step";
 import { atWork, READ_AT, thread } from "./support/work";
 
 const headquarters = await import("@/world/hq");
-const { floorPreference } = await import("@/lib/factory-view");
+const { followInput } = await import("@/lib/by-key");
+const { followFocus } = await import("@/lib/page-focus");
+
+const { floorPreference, labelsPreference, motionPreference } =
+  await import("@/lib/factory-view");
+
+const { factoryLook, OWN_CHOICES, withChoices, WORLDS } =
+  await import("@/lib/factory-look");
 
 const COMES_BACK_MS = 8000;
 const opening = spyOn(headquarters, "open");
@@ -34,6 +41,8 @@ afterEach(async () => {
   jest.useRealTimers();
   await startOver();
   floorPreference.choose("shown");
+  labelsPreference.choose("shown");
+  motionPreference.choose("moving");
   opening.mockClear();
 });
 
@@ -58,25 +67,38 @@ const marked = (mark: "calls" | "spare") =>
 const hasTabs = () => find('nav[aria-label="Station"]') !== null;
 const isBeside = () => find(".factory[data-beside]") !== null;
 
+const showOpen = async (machines?: readonly Machine[]) => {
+  await show(machines);
+  await until(isWorldOpen);
+};
+
+const openWorld = () => {
+  const [last] = opening.mock.results.slice(-1);
+
+  if (last?.type !== "return") {
+    throw new Error("No headquarters is open.");
+  }
+
+  return last.value;
+};
+
 describe("the world on the Factory page", () => {
   test("is not loaded while the floor is hidden, and where it does not come the list keeps the whole width until a person asks again", async () => {
     floorPreference.choose("hidden");
     letCome(false);
     await show();
-    expect(said(".factory-side")).toBe("FloorShow floor");
+    expect(said(".list-bar")).toBe("4 agents on 1 machineShow floor");
     expect([isBeside(), hasTabs()]).toEqual([false, true]);
     expect(timesAsked()).toBe(0);
     await key("f");
     await until(() => button("Try again") !== undefined);
-    expect(said(".factory-side")).toBe(
-      "FloorIt did not load.Try againLookHide floor"
-    );
+    expect(said(".factory-trouble")).toBe("The floor did not load.Try again");
     expect([isBeside(), hasTabs()]).toEqual([false, true]);
     expect(timesAsked()).toBe(1);
     letCome(true);
     await press("Try again");
     await until(isWorldOpen);
-    expect(find(".factory-side output")).toBeNull();
+    expect(find(".factory-trouble")).toBeNull();
     expect([isBeside(), hasTabs()]).toEqual([true, false]);
     await key("f");
     expect(find(".factory-world")).toBeNull();
@@ -89,7 +111,7 @@ describe("the world on the Factory page", () => {
     await until(isWorldOpen);
 
     expect(placesOf()).toEqual([
-      ["edge-1 3 2 waiting or failed", "#/agents?machine=edge-1"],
+      ["edge-1 4 2 waiting or failed", "#/agents?machine=edge-1"],
       [
         "ห้องทดลอง 0 Offline.",
         `#/agents?machine=${encodeURIComponent("ห้องทดลอง")}`,
@@ -112,25 +134,65 @@ describe("the world on the Factory page", () => {
     expect(document.querySelectorAll("[data-row]")).toHaveLength(4);
   });
 
-  test("goes to a picked piece, and See all goes back with the keyboard at the name of its machine", async () => {
+  test("goes to a picked piece, which the bar names with a way back to the floor", async () => {
     await show();
     await until(isWorldOpen);
-    expect(button("See all")).toBeUndefined();
+    expect(find(".factory-back")).toBeNull();
     await settledStep(() => {
       find("[data-row]")?.click();
     });
-    expect(button("See all")).toBeDefined();
-    await press("See all");
-    expect(button("See all")).toBeUndefined();
+    expect(said(".factory-near")).toBe("FloorPick a name");
+    await settledStep(() => {
+      find(".factory-back")?.click();
+    });
+    expect(find(".factory-back")).toBeNull();
+    expect(find('[aria-expanded="true"][data-row]')).toBeNull();
+  });
+
+  test("shows a place from near, and Escape goes back with the keyboard at its name", async () => {
+    followFocus();
+    location.hash = "#/agents?machine=edge-1";
+    await show();
+    await until(isWorldOpen);
+
+    const look = spyOn(openWorld(), "look");
+
+    expect(said(".factory-near")).toBe("Flooredge-14");
+    expect(find("article")).toBeNull();
+    find(".factory-back")?.focus();
+    await key("Escape");
+    expect(location.hash).toBe("#/agents");
+    await show();
+    expect(look).toHaveBeenLastCalledWith(null);
+    expect(find("article")).not.toBeNull();
     expect(document.activeElement).toBe(find('[data-place="machine:edge-1"]'));
+  });
+
+  test("glides to a place for a pointer, and is there at once for a key", async () => {
+    const stop = followInput();
+
+    await show();
+    await until(isWorldOpen);
+
+    const cut = spyOn(openWorld(), "cut");
+
+    document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    location.hash = "#/agents?machine=edge-1";
+    await show();
+    expect(cut).toHaveBeenCalledTimes(0);
+    await key("Enter");
+    location.hash = "#/agents?at=merged";
+    await show();
+    expect(cut).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   test("is not there in a browser without graphics, which has the list and a line that says so", async () => {
     giveCard(false);
     await show();
     await until(() => button("Try again") !== undefined);
-    expect(said(".factory-side")).toBe(
-      "FloorThis browser cannot draw it now.Try againHide floor"
+    expect(said(".factory-trouble")).toBe(
+      "This browser cannot draw the floor now.Try again"
     );
     expect(find(".factory-world")).toBeNull();
     expect([isBeside(), hasTabs()]).toEqual([false, true]);
@@ -171,8 +233,8 @@ describe("the world on the Factory page", () => {
     });
 
     expect(errors).toHaveLength(1);
-    expect(said(".factory-side")).toBe(
-      "FloorThis browser cannot draw it now.Try againHide floor"
+    expect(said(".factory-trouble")).toBe(
+      "This browser cannot draw the floor now.Try again"
     );
     expect(document.querySelectorAll("[data-row]")).toHaveLength(4);
     await press("Try again");
@@ -195,6 +257,92 @@ describe("the world on the Factory page", () => {
     expect(cards.length - first).toBe(10);
     expect(left).toEqual(left.map(() => empty));
   });
+});
+
+const tools = () =>
+  [...document.querySelectorAll(".factory-tools button")].map((each) => [
+    each.getAttribute("aria-label"),
+    each.getAttribute("aria-keyshortcuts"),
+  ]);
+
+const canFillScreen = (canFill: boolean) => {
+  Object.defineProperty(document, "fullscreenEnabled", {
+    configurable: true,
+    value: canFill,
+  });
+};
+
+describe("the floor's own tools", () => {
+  test("are only those that can work here, each with a name and a key", async () => {
+    canFillScreen(true);
+    await showOpen();
+    expect(tools()).toEqual([
+      ["Hide labels", "L"],
+      ["Pause", "P"],
+      ["Full screen", "W"],
+    ]);
+    canFillScreen(false);
+    await leave();
+    await showOpen();
+    expect(tools()).toEqual([
+      ["Hide labels", "L"],
+      ["Pause", "P"],
+    ]);
+  });
+
+  test("take the labels away and bring them back, and the browser keeps that", async () => {
+    await showOpen();
+    await key("l");
+    expect(find(".factory-world")?.dataset.bare).toBe("");
+    expect(document.querySelectorAll(".factory-name")).toHaveLength(4);
+    await leave();
+    await showOpen();
+    expect(find(".factory-world")?.dataset.bare).toBe("");
+    await press("Show labels");
+    expect(find(".factory-world")?.dataset.bare).toBeUndefined();
+  });
+
+  test("hold still what moves by itself and say so, while the camera still glides", async () => {
+    await showOpen();
+
+    const light = spyOn(openWorld(), "light");
+
+    await key("p");
+    expect(said(".factory-tools output")).toBe("Paused");
+    expect(light).toHaveBeenLastCalledWith(
+      expect.objectContaining({ glides: true, isStill: true })
+    );
+    await press("Resume");
+    expect(said(".factory-tools output")).toBe("");
+    expect(light).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isStill: false })
+    );
+  });
+});
+
+const worlds = () =>
+  [
+    ...document.querySelectorAll<HTMLButtonElement>(".factory-worlds button"),
+  ].map((each) => [
+    each.getAttribute("aria-label"),
+    each.getAttribute("aria-pressed"),
+  ]);
+
+test("another world and back keeps what a person chose in each", async () => {
+  factoryLook.choose({
+    ...factoryLook.kept(),
+    of: { hq: { ...OWN_CHOICES, sign: "ours" } },
+  });
+  await showOpen();
+  expect(worlds()).toHaveLength(WORLDS.length);
+  await press("Night market");
+  await settledStep(() => {
+    factoryLook.choose(withChoices(factoryLook.kept(), { sign: "theirs" }));
+  });
+  await press("Headquarters");
+  expect(worlds()[0]).toEqual(["Headquarters", "true"]);
+  expect(factoryLook.kept().of.hq?.sign).toBe("ours");
+  expect(factoryLook.kept().of.market?.sign).toBe("theirs");
 });
 
 const hourAgo = new Date(Date.parse(READ_AT) - 60 * 60 * 1000).toISOString();
@@ -229,19 +377,11 @@ describe("the names over the world", () => {
     await show([atWork("edge-1", [thread("1")]), ...idle]);
     await until(isWorldOpen);
     expect(document.querySelectorAll("[data-room]")).toHaveLength(1);
-    expect(said(".factory-side")).toContain("40 more machines show no agent.");
+    expect(find(".factory")?.textContent).toContain(
+      "40 more machines show no agent, and have no place on the floor."
+    );
   });
 });
-
-const openWorld = () => {
-  const [last] = opening.mock.results.slice(-1);
-
-  if (last?.type !== "return") {
-    throw new Error("No headquarters is open.");
-  }
-
-  return last.value;
-};
 
 const presses = async (target: Target | null) => {
   await settledStep(() => {
@@ -262,11 +402,6 @@ const isOpenRow = (title: string) =>
 
 const waiting = (id: string, hour: number) =>
   thread(id, { status: "waiting", updatedAt: `2026-12-02T0${hour}:00:00Z` });
-
-const showOpen = async (machines: readonly Machine[]) => {
-  await show(machines);
-  await until(isWorldOpen);
-};
 
 describe("the world and the list", () => {
   const TWO = [atWork("edge-1", [thread("1"), thread("2")])];

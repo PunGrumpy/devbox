@@ -3,93 +3,55 @@ import {
   memo,
   useCallback,
   useDeferredValue,
-  useEffect,
-  useEffectEvent,
   useId,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import type { RefObject } from "react";
 
+import { FactoryBar } from "@/components/factory-bar";
 import { NeedsYou } from "@/components/factory-card";
 import type { IsSignedIn } from "@/components/factory-card";
 import { hub } from "@/components/factory-hub";
 import { FactoryList } from "@/components/factory-list";
 import { LookPanel } from "@/components/factory-look";
-import { FloorPart } from "@/components/factory-side";
-import { useIsPhone } from "@/components/is-phone";
+import { AccountsPart, Silent, Unknown } from "@/components/factory-parts";
+import { FloorPart, NoFloor } from "@/components/factory-side";
 import { useRowFocus } from "@/components/row-focus";
-import { useFactory } from "@/components/use-factory";
+import {
+  isLineOf,
+  nearOf,
+  useFactoryView,
+} from "@/components/use-factory-view";
 import { useLooking } from "@/components/use-looking";
 import { useMeasured } from "@/components/use-measured";
-import { useSame } from "@/components/use-same";
-import { useWorldHere } from "@/components/world-parts";
-import { fleetAccounts } from "@/lib/accounts";
-import type { FleetAccount } from "@/lib/accounts";
+import { usePageKeys } from "@/components/use-page-keys";
 import {
-  agentsLeftOut,
-  fleetAgentsView,
-  noAgentsFrom,
-  silentSentences,
-} from "@/lib/agents";
+  useNearPlace,
+  useRowInView,
+  useWayBack,
+} from "@/components/use-page-moves";
+import { useWorldHere } from "@/components/world-parts";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
-import { signsInFirst, workIn } from "@/lib/factory";
-import type { WorkFilter, WorkLine } from "@/lib/factory";
-import { isTailscaleOnly } from "@/lib/machines";
+import { countText } from "@/lib/count";
+import { placesOn } from "@/lib/factory-places";
 import type { Machine } from "@/lib/machines";
 import type { Station } from "@/lib/stations";
 import type { Target } from "@/world/engine/sight";
 
 const BESIDE = 880;
-const GAP = 24;
-const COLUMN = { most: 384, least: 336, part: 0.36 };
-const MOST_ROOMS = 12;
 
-const columnFor = (width: number) =>
-  Math.round(
-    Math.min(COLUMN.most, Math.max(COLUMN.least, width * COLUMN.part))
-  );
+const counted = (count: number, one: string) =>
+  count === 1 ? `1 ${one}` : `${countText(count)} ${one}s`;
 
-interface Room {
-  readonly hasFloor: boolean;
-  readonly isPhone: boolean;
-  readonly isShown: boolean;
-  readonly width: number;
-}
-
-const layoutFor = ({ hasFloor, isPhone, isShown, width }: Room) => {
-  const column = columnFor(width);
-
-  return hasFloor && !isPhone && width >= BESIDE
-    ? ({
-        columns: `${column}px minmax(0, 1fr)`,
-        floor: width - column - GAP,
-        kind: "beside",
-      } as const)
-    : ({
-        columns: "none",
-        floor: width,
-        kind: isShown && !isPhone ? "above" : "below",
-      } as const);
-};
-
-const roomsFor = (
-  machines: readonly Machine[],
-  agents: readonly FleetAgent[]
-) => {
-  const own = machines.filter((machine) => !isTailscaleOnly(machine));
-
-  if (own.length <= MOST_ROOMS) {
-    return { left: 0, rooms: own };
-  }
-
-  const busy = new Set(agents.map(({ machine }) => machine));
-  const rooms = own.filter(({ name }) => busy.has(name));
-
-  return { left: own.length - rooms.length, rooms };
-};
+const allSaid = (agents: readonly FleetAgent[]) =>
+  agents.length === 0
+    ? "No agents"
+    : `${counted(agents.length, "agent")} on ${counted(
+        new Set(agents.map(({ machine }) => machine)).size,
+        "machine"
+      )}`;
 
 const quietText = (agents: readonly FleetAgent[]) => {
   const working = agents.filter(({ status }) => status === "working").length;
@@ -103,183 +65,43 @@ const quietText = (agents: readonly FleetAgent[]) => {
     : `${working} agents are at work.`;
 };
 
-const usePageKeys = (actFor: (key: string) => (() => void) | null) => {
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
-    const { isTakenElsewhere, keyOf } = hub();
-    const act = actFor(keyOf(event));
-
-    if (act !== null && !isTakenElsewhere(event)) {
-      event.preventDefault();
-      act();
-    }
-  });
-
-  useEffect(() => {
-    window.addEventListener("keydown", onKey);
-
-    return () => {
-      window.removeEventListener("keydown", onKey);
-    };
-  }, []);
-};
-
-const lineOf = (lines: readonly WorkLine[], key: string | null) =>
-  lines.find(
-    ({ helpers, piece }) =>
-      piece.key === key || helpers.some((helper) => helper.key === key)
-  ) ?? null;
-
-const isBare = ({ at, machine, status }: WorkFilter) =>
-  at === null && machine === null && status === null;
-
-interface PickedOnFloor {
-  readonly isBeside: boolean;
-  readonly isShown: boolean;
-  readonly key: string | null;
-  readonly list: RefObject<HTMLElement | null>;
-  readonly onHidden: () => void;
-}
-
-const useRowInView = ({
-  isBeside,
-  isShown,
-  key,
-  list,
-  onHidden,
-}: PickedOnFloor) => {
-  const bring = useEffectEvent((wanted: string) => {
-    if (!isShown) {
-      onHidden();
-    }
-
-    if (isBeside) {
-      list.current
-        ?.querySelector(`[data-row="${CSS.escape(wanted)}"]`)
-        ?.scrollIntoView({ block: "nearest" });
-    }
-  });
-
-  useEffect(() => {
-    if (key !== null) {
-      bring(key);
-    }
-  }, [key]);
-};
-
-const useWayBack = (
-  page: RefObject<HTMLElement | null>,
-  isLooking: boolean
-) => {
-  const from = useRef(0);
-  const wasLooking = useRef(isLooking);
-
-  useEffect(() => {
-    if (wasLooking.current && !isLooking) {
-      window.scrollTo(0, from.current);
-      page.current
-        ?.querySelector<HTMLElement>("[data-look], [data-again]")
-        ?.focus();
-    }
-
-    wasLooking.current = isLooking;
-  }, [isLooking, page]);
-
-  return useCallback(() => {
-    if (!isLooking) {
-      from.current = window.scrollY;
-    }
-  }, [isLooking]);
-};
-
 const ORDERS = {
-  above: ["needs", "floor", "work"],
-  below: ["needs", "work", "floor"],
-  beside: ["needs", "work", "floor"],
+  beside: ["needs", "work", "accounts", "floor"],
+  under: ["needs", "floor", "work", "accounts"],
 } as const;
 
-const partsIn = (kind: keyof typeof ORDERS, isLooking: boolean) => {
-  if (!isLooking) {
-    return ORDERS[kind];
+const partsIn = (
+  kind: keyof typeof ORDERS,
+  { isLooking, isNear }: { isLooking: boolean; isNear: boolean }
+) => {
+  if (isLooking) {
+    return kind === "beside"
+      ? (["look", "floor"] as const)
+      : (["floor", "look"] as const);
   }
 
-  return kind === "beside"
-    ? (["look", "floor"] as const)
-    : (["floor", "look"] as const);
-};
-
-type View = ReturnType<typeof fleetAgentsView>;
-
-const Unknown = ({ name }: { name: string | null }) =>
-  name === null ? null : (
-    <p className="mb-4 max-w-(--measure) leading-normal wrap-anywhere">{`The hub knows no machine called “${name}”, so this shows every machine.`}</p>
-  );
-
-const Silent = ({ view }: { view: View }) => {
-  const leftOut = agentsLeftOut(view.machines);
-
-  return (
-    <>
-      {leftOut === null ? null : (
-        <p className="text-muted mt-4 max-w-(--measure) leading-normal">
-          {leftOut}
-        </p>
-      )}
-      {view.machine !== null || view.silent.length === 0 ? null : (
-        <details className="text-muted mt-4 max-w-(--measure) leading-normal">
-          <summary className="hover:text-fg relative w-fit cursor-pointer transition-[color] duration-(--speed-quick) ease-out after:absolute after:-inset-x-1 after:-inset-y-2 pointer-coarse:after:-inset-y-3">
-            {noAgentsFrom(view.silent)}
-          </summary>
-          <div className="mt-2 flex flex-col gap-2">
-            {silentSentences(view.silent).map((sentence) => (
-              <p key={sentence}>{sentence}</p>
-            ))}
-          </div>
-        </details>
-      )}
-    </>
+  return ORDERS[kind].filter(
+    (part) => !isNear || part === "floor" || part === "work"
   );
 };
 
-interface AccountsPartProps {
-  accounts: readonly FleetAccount[];
-  hand: FleetAgent | undefined;
-  machines: readonly Machine[];
-  maySignIn: boolean;
-  shown: readonly Machine[];
-}
+const toggleFloor = () => {
+  const { floorPreference } = hub();
 
-const AccountsPart = ({
-  accounts,
-  hand,
-  machines,
-  maySignIn,
-  shown,
-}: AccountsPartProps) => {
-  const { Accounts } = hub();
+  floorPreference.choose(
+    floorPreference.get() === "shown" ? "hidden" : "shown"
+  );
+};
 
-  const home = machines.find(({ name }) => name === hand?.machine);
-
-  if (accounts.length === 0) {
-    return null;
-  }
-
-  const out =
-    hand === undefined || home === undefined || !maySignIn
-      ? null
-      : signsInFirst(hand, home);
+const useFloorShown = () => {
+  const { floorPreference } = hub();
 
   return (
-    <div className="factory-accounts">
-      <Accounts
-        accounts={accounts}
-        elsewhere={
-          home === undefined || out === null
-            ? null
-            : [home.name, out.id].join("\n")
-        }
-        machines={shown}
-      />
-    </div>
+    useSyncExternalStore(
+      floorPreference.subscribe,
+      floorPreference.get,
+      floorPreference.getServer
+    ) === "shown"
   );
 };
 
@@ -302,11 +124,13 @@ interface FactoryPageProps {
 }
 
 /**
- * The Factory page: the one agent that needs a person, with the act that settles it, then all the work
- * there is as a list, and the fleet at that work as a drawing beside it. A place on the floor or a tab
- * filters the list, at an address of its own. Picking a row shows its piece on the floor, and picking a
- * piece shows its row. On a phone the card comes first, then the list, then the floor. Where the floor is
- * hidden or cannot be drawn, the list has the whole width.
+ * The Factory page: the fleet at work as a floor that fills the page, and in a panel at its right the one
+ * agent that needs a person, with the act that settles it, then all the work there is and the accounts.
+ * The floor stays while the page scrolls the panel. A place on the floor is an address of its own, where
+ * the floor shows it from near and the panel has what is there and nothing else. Picking a row shows its
+ * piece on the floor, and picking a piece shows its row. Where the page has no room for both, the card
+ * comes first, then the floor, then the work. Where the floor is hidden or cannot be drawn, the list has
+ * the whole width.
  */
 export const FactoryPage = memo(
   ({
@@ -321,71 +145,54 @@ export const FactoryPage = memo(
     readAt,
     status,
   }: FactoryPageProps) => {
-    const { FACTORY_KEYS, floorPreference, router } = hub();
+    const { FACTORY_KEYS, router } = hub();
     const [showsAll, setShowsAll] = useState(false);
     const [isChoosing, setIsChoosing] = useState(false);
 
     const gauge = useRef<HTMLSpanElement>(null);
     const page = useRef<HTMLDivElement>(null);
     const holder = useRowFocus<HTMLDivElement>();
-    const isPhone = useIsPhone();
     const lookId = useId();
     const { asked, camera, setAsked, visit } = useLooking();
-    const { tall, width } = useMeasured(gauge);
+    const width = useMeasured(gauge);
 
-    const choice = useSyncExternalStore(
-      floorPreference.subscribe,
-      floorPreference.get,
-      floorPreference.getServer
-    );
+    const isShown = useFloorShown();
 
-    const { agents, hasBoard, kept, letGo, lines, pick, picked, pieces, take } =
-      useFactory(machines);
+    const {
+      accounts,
+      agents,
+      current,
+      filter,
+      found,
+      hasBoard,
+      isWhole,
+      kept,
+      left,
+      letGo,
+      line,
+      lines,
+      pick,
+      picked,
+      pickedKey,
+      pieces,
+      place,
+      rooms,
+      take,
+      view,
+      waiting,
+    } = useFactoryView(machines, { at, machine, now, query, status });
 
-    const { left, rooms } = useMemo(
-      () => roomsFor(machines, agents),
-      [agents, machines]
-    );
-
-    const view = useMemo(
-      () => fleetAgentsView({ machines }, machine),
-      [machine, machines]
-    );
-
-    const accounts = useSame(
-      useMemo(() => fleetAccounts(machines, now), [machines, now])
-    );
-
-    const shownMachine = view.machine;
-
-    const filter = useMemo(
-      () => ({ at, status, machine: shownMachine }) satisfies WorkFilter,
-      [at, shownMachine, status]
-    );
-
-    const isWhole = isBare(filter) && query.trim() === "";
-
-    const found = useMemo(
-      () => (isWhole ? lines : workIn(lines, filter, query, kept)),
-      [filter, isWhole, kept, lines, query]
-    );
-
-    const line = lineOf(lines, picked?.key ?? null);
-    const pickedKey = line === null || picked === null ? null : picked.key;
-    const current = pickedKey ?? kept.hand;
-
-    const isShown = choice === "shown";
     const isLooking = isShown && isChoosing;
-    const { hasFloor, ...world } = useWorldHere(isShown);
+    const { hasFloor, onAgain, trouble, ...world } = useWorldHere(isShown);
+    const isBeside = (hasFloor || isLooking) && width >= BESIDE;
+    const kind = isBeside ? "beside" : "under";
 
-    const layout = layoutFor({
-      isPhone,
-      isShown,
-      width,
-      hasFloor: hasFloor || isLooking,
-    });
+    const near = useMemo(
+      () => nearOf(place, hasFloor ? line : null, pieces),
+      [hasFloor, line, pieces, place]
+    );
 
-    const isBeside = layout.kind === "beside";
+    useNearPlace(page, place?.id ?? null, isBeside);
 
     const onRow = useCallback(
       (key: string) => {
@@ -406,7 +213,7 @@ export const FactoryPage = memo(
 
     useRowInView({
       isBeside,
-      isShown: lineOf(found, pickedKey) !== null,
+      isShown: isLineOf(found, pickedKey),
       key: isPickedOnFloor ? (line?.piece.key ?? null) : null,
       list: holder,
       onHidden: () => {
@@ -417,15 +224,27 @@ export const FactoryPage = memo(
 
     const toggle = useCallback(() => {
       setIsChoosing(false);
-      floorPreference.choose(choice === "shown" ? "hidden" : "shown");
-    }, [choice, floorPreference]);
+      toggleFloor();
+    }, []);
+
+    const onWhole = useCallback(() => {
+      router.navigate({ kind: "agents", machine: null });
+    }, [router]);
+
+    const goBack = () => {
+      if (picked !== null) {
+        return letGo;
+      }
+
+      return place === null ? null : onWhole;
+    };
 
     usePageKeys((key) => {
       if (key === FACTORY_KEYS.floor) {
         return toggle;
       }
 
-      return key === "escape" && picked !== null && !isLooking ? letGo : null;
+      return key === "escape" && !isLooking ? goBack() : null;
     });
 
     const keepPlace = useWayBack(page, isLooking);
@@ -447,17 +266,6 @@ export const FactoryPage = memo(
       [camera, setAsked]
     );
 
-    const onWhole = useCallback(() => {
-      letGo();
-      router.navigate({ kind: "agents", machine: null });
-    }, [letGo, router]);
-
-    const waiting = useMemo(() => {
-      const byKey = new Map(agents.map((agent) => [agent.key, agent]));
-
-      return kept.queue.flatMap((key) => byKey.get(key) ?? []);
-    }, [agents, kept.queue]);
-
     const inHand = waiting.find(({ key }) => key === kept.hand);
 
     const onAll = useCallback(() => {
@@ -473,38 +281,29 @@ export const FactoryPage = memo(
     );
 
     const news = useMemo(
-      () => ({ accounts, left, pieces, readAt, rooms }),
-      [accounts, left, pieces, readAt, rooms]
+      () => ({ accounts, pieces, readAt, machines: rooms }),
+      [accounts, pieces, readAt, rooms]
     );
 
     const drawnLater = useDeferredValue(news);
+    const places = useMemo(() => placesOn(rooms, hasBoard), [hasBoard, rooms]);
 
-    const floor = (
+    const floor = hasFloor ? (
       <FloorPart
         {...drawnLater}
         {...world}
         current={current}
         filter={filter}
         hasBoard={hasBoard}
-        isBeside={isBeside}
-        isLooking={isLooking}
-        isPhone={isPhone}
-        isShown={isShown}
         key="floor"
         line={isBeside || isLooking ? null : line}
-        lookId={lookId}
         now={now}
-        onAll={onWhole}
         onAsk={isLooking ? onAsk : null}
-        onLook={onLook}
         onPick={onPiece}
-        onToggle={toggle}
         picked={pickedKey}
-        tall={tall}
         visit={isLooking ? visit : null}
-        width={layout.floor}
       />
-    );
+    ) : null;
 
     const work = (
       <div key="work">
@@ -514,8 +313,9 @@ export const FactoryPage = memo(
           current={current}
           empty={view.empty}
           filter={filter}
-          hasTabs={isPhone || !hasFloor}
+          hasTabs={!hasFloor}
           holder={holder}
+          isNear={place !== null}
           isWhole={isWhole}
           lines={found}
           now={now}
@@ -526,7 +326,7 @@ export const FactoryPage = memo(
           query={query}
           showsAll={showsAll}
         />
-        <Silent view={view} />
+        <Silent left={hasFloor && place === null ? left : 0} view={view} />
       </div>
     );
 
@@ -550,14 +350,29 @@ export const FactoryPage = memo(
         camera={camera}
         id={lookId}
         key="look"
-        machines={drawnLater.rooms}
+        machines={drawnLater.machines}
         now={now}
         onDone={onDone}
         pieces={drawnLater.pieces}
       />
     );
 
-    const parts = { floor, look, needs, work };
+    const standing = (
+      <AccountsPart
+        accounts={accounts.filter(({ on }) =>
+          view.machines.some(({ name }) =>
+            on.some((each) => each.machine === name)
+          )
+        )}
+        hand={inHand}
+        key="accounts"
+        machines={machines}
+        maySignIn={maySignIn}
+        shown={view.machines}
+      />
+    );
+
+    const parts = { accounts: standing, floor, look, needs, work };
 
     return (
       <div
@@ -565,23 +380,24 @@ export const FactoryPage = memo(
         data-beside={isBeside ? "" : undefined}
         data-looking={isLooking ? "" : undefined}
         ref={page}
-        style={{ gridTemplateColumns: layout.columns }}
       >
-        <span aria-hidden="true" className="factory-gauge">
-          <span ref={gauge} />
-        </span>
-        {partsIn(layout.kind, isLooking).map((part) => parts[part])}
-        <AccountsPart
-          accounts={accounts.filter(({ on }) =>
-            view.machines.some(({ name }) =>
-              on.some((place) => place.machine === name)
-            )
-          )}
-          hand={inHand}
-          machines={machines}
-          maySignIn={maySignIn}
-          shown={view.machines}
+        <FactoryBar
+          canDraw={trouble !== "undrawn"}
+          isLooking={isLooking}
+          isShown={isShown}
+          lookId={lookId}
+          near={near}
+          onLetGo={letGo}
+          onLook={onLook}
+          onToggle={toggle}
+          places={places}
+          said={allSaid(agents)}
         />
+        <span aria-hidden="true" className="factory-gauge" ref={gauge} />
+        <NoFloor onAgain={onAgain} trouble={trouble} />
+        {partsIn(kind, { isLooking, isNear: place !== null }).map(
+          (part) => parts[part]
+        )}
       </div>
     );
   }

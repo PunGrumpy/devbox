@@ -55,7 +55,12 @@ import { askSkills } from "@/lib/ask-skills";
 import { boardSilence, requestBoard } from "@/lib/board";
 import { isByKey } from "@/lib/by-key";
 import { isOver, isTakenElsewhere, keyOf } from "@/lib/chords";
-import { FACTORY_KEYS, floorPreference } from "@/lib/factory-view";
+import {
+  FACTORY_KEYS,
+  floorPreference,
+  labelsPreference,
+  motionPreference,
+} from "@/lib/factory-view";
 import { followRun } from "@/lib/follow-run";
 import { DOCS } from "@/lib/integrations";
 import { createListStore } from "@/lib/list-store";
@@ -147,9 +152,11 @@ export const HUB_PARTS = {
   isTakenElsewhere,
   jsonIn,
   keyOf,
+  labelsPreference,
   markSignedOut,
   may,
   monogramOf,
+  motionPreference,
   newestRun,
   opPath,
   requestBoard,

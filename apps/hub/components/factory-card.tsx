@@ -46,27 +46,23 @@ const OpenThread = ({
 const openWords = ({ host, status }: FleetAgent) =>
   `${status === "blocked" ? "Answer" : "Open"} in ${hostName(host ?? "t3")}`;
 
-const NowhereToOpen = ({ agent }: { agent: FleetAgent }) => {
-  const { HostMark } = hub();
+const Way = ({
+  agent,
+  className,
+}: {
+  agent: FleetAgent;
+  className?: string;
+}) => {
+  const { ACTION, hrefOf, PageLink } = hub();
 
-  return (
-    <p
-      className="flex items-center gap-3 text-pretty wrap-anywhere"
+  return agent.link === null ? (
+    <PageLink
+      className={className ?? ACTION}
       data-act
-      tabIndex={-1}
+      href={hrefOf({ kind: "machine", name: agent.machine, tab: "overview" })}
     >
-      <HostMark host={agent.host} size={18} />
-      <span>
-        {agent.status === "blocked" ? "Answer it" : "Look at it"} {wayTo(agent)}
-        .
-      </span>
-    </p>
-  );
-};
-
-const Way = ({ agent, className }: { agent: FleetAgent; className?: string }) =>
-  agent.link === null ? (
-    <NowhereToOpen agent={agent} />
+      See the machine
+    </PageLink>
   ) : (
     <OpenThread
       className={className}
@@ -74,6 +70,7 @@ const Way = ({ agent, className }: { agent: FleetAgent; className?: string }) =>
       words={openWords(agent)}
     />
   );
+};
 
 const said = (
   agent: FleetAgent,
@@ -84,7 +81,7 @@ const said = (
   const stopped = stoppedBy(agent, now);
 
   if (agent.link === null) {
-    return null;
+    return `${agent.status === "blocked" ? "Answer it" : "Look at it"} ${wayTo(agent)}.`;
   }
 
   if (agent.status === "blocked") {
@@ -114,8 +111,14 @@ interface NeedProps {
 }
 
 const Need = ({ accounts, agent, isSignedIn, machine, now }: NeedProps) => {
-  const { AgentMark, HostMark, PullRequestIcon, QUIET_LINK, SignInFirst } =
-    hub();
+  const {
+    AgentMark,
+    Clipped,
+    HostMark,
+    PullRequestIcon,
+    QUIET_LINK,
+    SignInFirst,
+  } = hub();
 
   const title = useId();
   const { host, project, status } = agent;
@@ -145,38 +148,27 @@ const Need = ({ accounts, agent, isSignedIn, machine, now }: NeedProps) => {
             </time>
           )}
         </p>
-        <h3
-          className="font-heading mt-2 text-lg text-balance wrap-anywhere"
-          id={title}
-        >
+        <h3 className="factory-asked font-heading" id={title}>
           {titleOf(agent)}
         </h3>
-        <p className="text-muted mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-          {host === null ? null : (
-            <span className="inline-flex items-center gap-1">
-              <HostMark host={host} />
-              {hostName(host)}
-            </span>
-          )}
-          <span className="wrap-anywhere">
-            {project === null
-              ? `${agent.name} on ${agent.machine}`
-              : `${project} on ${agent.machine}`}
-          </span>
-          {agent.account === null ? null : (
-            <span className="wrap-anywhere">{agent.account}</span>
-          )}
+        <p className="factory-facts text-muted text-xs">
+          <HostMark host={host} />
+          <Clipped>
+            {[
+              project ?? agent.name,
+              `on ${agent.machine}`,
+              agent.account === null ? "" : `· ${agent.account}`,
+            ].join(" ")}
+          </Clipped>
           {pullRequest === null ? null : (
-            <span className="inline-flex items-center gap-1 tabular-nums">
+            <span className="factory-request-of tabular-nums">
               <PullRequestIcon className="size-3 shrink-0" />
               <span className="sr-only">Pull request </span>
               {pullRequest}
             </span>
           )}
         </p>
-        {words === null ? null : (
-          <p className="mt-3 text-pretty wrap-anywhere">{words}</p>
-        )}
+        <p className="factory-words">{words}</p>
       </div>
       {out !== null && machine !== null ? (
         <SignInFirst

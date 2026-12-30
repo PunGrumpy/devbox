@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { RefObject } from "react";
 
+import { hub } from "@/components/factory-hub";
 import type { Choices } from "@/lib/factory-look";
 import type { Change } from "@/world/engine/cast";
 import type { OpenWorld, Start, Told } from "@/world/engine/open";
@@ -82,6 +83,10 @@ export const useWorld = (
 
   useEffect(() => {
     world.current?.look(target);
+
+    if (hub().isByKey()) {
+      world.current?.cut();
+    }
   }, [target]);
 
   useEffect(() => {

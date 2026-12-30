@@ -1,8 +1,11 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
+import { PlaceGlyph } from "@/components/factory-glyphs";
 import { hub } from "@/components/factory-hub";
 import { quietSaid } from "@/components/factory-quiet";
+import { FloorTools, useFloorChoices } from "@/components/factory-tools";
+import { useFullScreen } from "@/components/use-full-screen";
 import { useLit } from "@/components/use-lit";
 import { useLook } from "@/components/use-look";
 import { useSame } from "@/components/use-same";
@@ -15,38 +18,48 @@ import { needsYou } from "@/lib/agents";
 import { accountSays, pieceState, pieceTitle } from "@/lib/factory";
 import type { Piece, WorkFilter } from "@/lib/factory";
 import { choicesOf } from "@/lib/factory-look";
+import { MACHINE, piecesAt, placeIn, placesOn } from "@/lib/factory-places";
+import type { FloorPlace } from "@/lib/factory-places";
 import type { Machine } from "@/lib/machines";
-import { STATION_LABEL } from "@/lib/stations";
-import type { Station } from "@/lib/stations";
 import type { Target } from "@/world/engine/sight";
 import { sceneOf } from "@/world/scene";
 
-const MACHINE = "machine:";
-
-interface Named {
+interface Named extends FloorPlace {
   readonly accounts: string;
-  readonly at: Station | null;
   readonly count: number;
-  readonly id: string;
   readonly isSpare: boolean;
-  readonly machine: string | null;
-  readonly name: string;
   readonly needs: number;
   readonly says: string | null;
 }
 
 const LONGEST_READ = 24;
 
-const machineNamed = (
-  machine: Machine,
-  pieces: readonly Piece[],
-  { accounts, now }: { accounts: readonly FleetAccount[]; now: number }
-) => {
-  const { name } = machine;
+interface Known {
+  readonly accounts: readonly FleetAccount[];
+  readonly machines: readonly Machine[];
+  readonly now: number;
+  readonly pieces: readonly Piece[];
+}
 
-  const own = pieces.filter(
-    (piece) => piece.machine === name && piece.at === "agent"
-  );
+const named = (
+  place: FloorPlace,
+  { accounts, machines, now, pieces }: Known
+) => {
+  const own = piecesAt(place, pieces);
+  const machine = machines.find(({ name }) => name === place.machine);
+
+  if (machine === undefined) {
+    return {
+      ...place,
+      accounts: "",
+      count: own.length,
+      isSpare: false,
+      needs: 0,
+      says: null,
+    } satisfies Named;
+  }
+
+  const { name } = machine;
 
   const needs = own.filter(
     (piece) => piece.kind === "agent" && needsYou(piece.agent)
@@ -57,30 +70,14 @@ const machineNamed = (
   );
 
   return {
-    name,
+    ...place,
     needs,
     accounts: standing.join(", "),
-    at: null,
     count: own.length,
-    id: `${MACHINE}${name}`,
     isSpare: needs === 0 && name.length <= LONGEST_READ,
-    machine: name,
     says: quietSaid(machine, now),
   } satisfies Named;
 };
-
-const stationNamed = (at: Station, pieces: readonly Piece[]) =>
-  ({
-    at,
-    accounts: "",
-    count: pieces.filter((piece) => piece.at === at).length,
-    id: at,
-    isSpare: false,
-    machine: null,
-    name: STATION_LABEL[at],
-    needs: 0,
-    says: null,
-  }) satisfies Named;
 
 type OnAsk = ((target: Target | null) => void) | null;
 
@@ -137,6 +134,7 @@ const Name = memo(
           }
         }}
       >
+        <PlaceGlyph at={at} />
         <span className="truncate">{name}</span>{" "}
         <span className="text-muted shrink-0 tabular-nums">{count}</span>{" "}
         {needs === 0 ? null : (
@@ -156,24 +154,12 @@ const Name = memo(
 
 Name.displayName = "Name";
 
-interface NamesProps {
-  accounts: readonly FleetAccount[];
+interface NamesProps extends Known {
   filter: WorkFilter;
   hasBoard: boolean;
-  machines: readonly Machine[];
-  now: number;
   onAsk: OnAsk;
   over: string | null;
-  pieces: readonly Piece[];
 }
-
-const placeOf = ({ at, machine, status }: WorkFilter) => {
-  if (status !== null) {
-    return null;
-  }
-
-  return machine === null ? at : `${MACHINE}${machine}`;
-};
 
 const Names = memo(
   ({
@@ -186,16 +172,11 @@ const Names = memo(
     over,
     pieces,
   }: NamesProps) => {
-    const pressed = placeOf(filter);
+    const pressed = placeIn(filter)?.id ?? null;
 
-    const names = [
-      ...machines.map((machine) =>
-        machineNamed(machine, pieces, { accounts, now })
-      ),
-      ...(hasBoard ? [stationNamed("board", pieces)] : []),
-      stationNamed("pull-request", pieces),
-      stationNamed("merged", pieces),
-    ];
+    const names = placesOn(machines, hasBoard).map((place) =>
+      named(place, { accounts, machines, now, pieces })
+    );
 
     return (
       <>
@@ -245,9 +226,9 @@ const targetOf = (picked: Piece | undefined, filter: WorkFilter) => {
     return { key: picked.key, kind: "folk" } satisfies Target;
   }
 
-  const id = picked === undefined ? placeOf(filter) : picked.at;
+  const id = picked === undefined ? placeIn(filter)?.id : picked.at;
 
-  return id === null ? null : ({ id, kind: "place" } satisfies Target);
+  return id === undefined ? null : ({ id, kind: "place" } satisfies Target);
 };
 
 interface FactoryWorldProps {
@@ -256,14 +237,10 @@ interface FactoryWorldProps {
   current: string | null;
   filter: WorkFilter;
   hasBoard: boolean;
-  /** How high it is drawn. */
-  height: number;
   isReady: boolean;
   /** The machines that get a room. */
   machines: readonly Machine[];
   now: number;
-  /** Goes back to all of the work. */
-  onAll: () => void;
   /** Takes what is pressed here while the look is chosen, in the place of `onPick`. */
   onAsk: OnAsk;
   /** The world cannot be drawn here. */
@@ -286,11 +263,9 @@ const FactoryWorld = ({
   current,
   filter,
   hasBoard,
-  height,
   isReady,
   machines,
   now,
-  onAll,
   onAsk,
   onFail,
   onPick,
@@ -301,11 +276,13 @@ const FactoryWorld = ({
   readAt,
   visit,
 }: FactoryWorldProps) => {
-  const { router, SMALL_ACTION } = hub();
+  const { router } = hub();
   const holder = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<Target | null>(null);
+  const { hasLabels, isPaused } = useFloorChoices();
+  const { canFill, isFull, toggle } = useFullScreen(holder);
   const look = useLook();
-  const lit = useLit(look, now);
+  const lit = useLit(look, now, isPaused);
   const choices = useSame(choicesOf(look));
 
   const byKey = useMemo(
@@ -360,29 +337,17 @@ const FactoryWorld = ({
     }
   );
 
-  const onWhole = () => {
-    const machine = byKey.get(picked ?? "")?.machine;
-    const id = target?.kind === "place" ? target.id : `${MACHINE}${machine}`;
-
-    const links =
-      holder.current?.querySelectorAll<HTMLElement>("[data-place]") ?? [];
-
-    [...links]
-      .find(({ dataset }) => dataset.place === id)
-      ?.focus({ preventScroll: true });
-    onAll();
-  };
-
   const tagged = over?.kind === "folk" ? over.key : picked;
 
   const style = {
     colorScheme: lit.isNight ? "dark" : "light",
-    height,
   } satisfies CSSProperties;
 
   return (
     <div
       className="factory-world"
+      data-bare={hasLabels || isFull ? undefined : ""}
+      data-full={isFull ? "" : undefined}
       data-ready={isReady ? "" : undefined}
       ref={holder}
       style={style}
@@ -398,12 +363,16 @@ const FactoryWorld = ({
         pieces={pieces}
       />
       <Tag piece={byKey.get(tagged ?? "")} />
-      {target === null || visit !== null ? null : (
-        <span className="factory-back rounded-full">
-          <button className={SMALL_ACTION} onClick={onWhole} type="button">
-            See all
-          </button>
-        </span>
+      {isFull ? (
+        <button className="factory-out text-xs" onClick={toggle} type="button">
+          Leave full screen
+        </button>
+      ) : (
+        <FloorTools
+          canFill={canFill}
+          isStill={lit.isStill && !lit.glides}
+          onFill={toggle}
+        />
       )}
     </div>
   );
@@ -443,7 +412,7 @@ export const WorldPlace = ({ code, ...props }: WorldPlaceProps) => {
           open={code.part.open}
         />
       ) : (
-        <div className="factory-world" style={{ height: props.height }} />
+        <div className="factory-world" />
       )}
       {isReady ? null : (
         <output className="factory-opening text-muted text-xs">
