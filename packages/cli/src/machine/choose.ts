@@ -190,7 +190,8 @@ const withT3Gone = (apps: AppChoice, removal: Removal) =>
  * The agents, apps, tools and skills this run sets up, what the machine had chosen before in `data`,
  * and what the lists it names leave out without `--remove` naming it. `--remove` takes its names off
  * the saved lists, so nobody has to type what stays. `t3Goes` is whether somebody named T3 Code to
- * go, in this run or before, or is asked about it for `losses`.
+ * go, in this run or before, or is asked about it for `losses`. An agent that is not there is no loss,
+ * so nobody is asked about it, and it is not one of `agentsDropped`, the ones this run may take off.
  */
 export const chooseLists = (
   flags: Pick<UpFlags, "agents" | "apps" | "tools" | "skills" | "rex">,
@@ -262,11 +263,20 @@ export const chooseLists = (
     const skills = yield* chooseSkills(skillsFlag, savedSkills, hadAllSkills);
 
     const losses = [
-      ...lossOf(agentList, had.agents, agents.from, agents.ids),
+      ...lossOf(agentList, agentsWere.there, agents.from, agents.ids),
       ...lossOf(appList, appsNow.ids, apps.from, apps.ids),
       ...lossOf(toolList, had.tools, tools.from, tools.ids),
       ...lossOf(skillList, had.skills, skills.from, skills.refs),
     ];
+
+    const isAskedAbout = (id: AgentId) =>
+      agents.from !== "flag" ||
+      agentsWere.there.includes(id) ||
+      removal.agents.includes(id);
+
+    const agentsDropped = normalize([...had.agents, ...removal.agents]).filter(
+      (id) => !agents.ids.includes(id) && isAskedAbout(id)
+    );
 
     const t3Goes =
       apps.from === "picked" ||
@@ -280,6 +290,7 @@ export const chooseLists = (
       tools,
       skills,
       t3Goes,
+      agentsDropped,
       savedApps,
       had,
       losses,

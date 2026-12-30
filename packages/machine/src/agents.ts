@@ -341,28 +341,34 @@ const leaveAgent = (data: string, id: AgentId) =>
 /**
  * Takes off each agent CLI the machine has and no longer chooses: `npm rm -g` for one from npm,
  * and the launcher its install script put in `<data>/.local/bin` for the others. Its settings and
- * login, and a copy devbox did not install, stay. `before` is what the machine
- * chose before this run, for a machine with no list of what devbox installed yet. An agent in neither
- * `before` nor `seen`, the ones there when this run chose, was not known to this run: it stays, and
- * is the person's from then on. One that fails prints a failed check and the rest go on. Returns how
- * many things changed.
+ * login, and a copy devbox did not install, stay. `dropped` is the agents this run was told to take
+ * off, or asked about, and `seen` the ones there when this run chose. An agent in neither was not
+ * known to this run: it stays, and is the person's from then on. One that fails prints a failed check
+ * and the rest go on. Returns how many things changed.
  */
 export const removeDroppedAgents = (
   data: string,
   npm: string,
-  { seen, ...ids }: Ids & { readonly seen: readonly AgentId[] }
+  {
+    chosen,
+    dropped,
+    seen,
+  }: {
+    readonly chosen: AgentIds;
+    readonly dropped: readonly AgentId[];
+    readonly seen: readonly AgentId[];
+  }
 ) =>
   Effect.gen(function* () {
     const out = yield* Output;
 
+    const isKnown = (id: AgentId) => dropped.includes(id) || seen.includes(id);
+
     return yield* removeUnchosen(
       AGENT_REGISTRY,
       data,
-      ids,
-      (id) =>
-        ids.before.includes(id) || seen.includes(id)
-          ? removeAgent(data, npm, id)
-          : leaveAgent(data, id),
+      { chosen, before: dropped },
+      (id) => (isKnown(id) ? removeAgent(data, npm, id) : leaveAgent(data, id)),
       (id, error) =>
         out.check(
           false,

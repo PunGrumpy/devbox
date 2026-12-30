@@ -103,6 +103,9 @@ const savedOrKept = <Id extends string, Ids extends readonly Id[], R>(
  * sets the machine up. So does a command that leads nowhere, as moving `--data` by hand leaves one.
  * The run installs that agent again. The note of the other process is read before the disk, so one
  * that ends in between has put the command back by then.
+ *
+ * `there` is the agents of these that have a command, or may be about to: what a run that leaves one
+ * out would take off.
  */
 export const agentsHad = (home: string, data: string) =>
   Effect.gen(function* () {
@@ -110,12 +113,19 @@ export const agentsHad = (home: string, data: string) =>
     const toCome = Option.isSome(yield* setUpElsewhere(data));
     const saved = yield* readSavedAgents(data);
     const present = yield* presentAgents(data);
+    const isThere = (id: AgentId) => toCome || present.get(id) === true;
 
-    return yield* savedOrKept(AGENT_LIST, saved, { home, data }, (id, noted) =>
-      noted || toCome || present.get(id) === true
-        ? Effect.succeed(true)
-        : Effect.isSuccess(fs.readLink(agentBin(data, id)))
+    const had = yield* savedOrKept(
+      AGENT_LIST,
+      saved,
+      { home, data },
+      (id, noted) =>
+        noted || isThere(id)
+          ? Effect.succeed(true)
+          : Effect.isSuccess(fs.readLink(agentBin(data, id)))
     );
+
+    return { ...had, there: had.ids.filter(isThere) };
   });
 
 /**

@@ -357,6 +357,61 @@ describe("another process that ends between two looks at the machine", () => {
   });
 });
 
+describe("a list that leaves out an agent that is not there", () => {
+  test("asks nothing after a first run that failed", async () => {
+    const m = makeMachine({
+      userBus: true,
+      binaries: new Set(["npm", "gh", "zsh"]),
+    });
+
+    m.respond = (argv) =>
+      argv[1] === "view" ? { code: 1, stderr: "", stdout: "" } : undefined;
+
+    const failed = await up(m, "--agents", "claude,codex", "--apps", "t3");
+    m.respond = constUndefined;
+
+    expect(failed.code).toBe(1);
+    expect(existsSync(launcher(m.home, "codex"))).toBe(false);
+
+    const { code, err } = await up(m, "--agents", "claude", "--apps", "t3");
+
+    expect(code).toBe(0);
+    expect(err).not.toContain("left out");
+    expect(nowIn(m.home, "agents")).toBe('{"agents":["claude"]}');
+    expect(existsSync(launcher(m.home, "codex"))).toBe(false);
+  });
+
+  test("still asks while another process sets the machine up", async () => {
+    const m = leftByAnOlderDevbox({
+      files: { "installed-agents.json": '{"agents":["claude","codex"]}' },
+    });
+
+    npmUpdatesCodex(m);
+    const { code, err } = await up(m, "--agents", "claude");
+
+    expect(code).toBe(2);
+    expect(err).toContain("--agents left out what this machine has: Codex");
+  });
+
+  test("does not take it off when it comes back, as nobody was asked", async () => {
+    const m = leftByAnOlderDevbox({
+      files: {
+        "agents.json": '{"agents":["claude","codex"]}',
+        "installed-agents.json": '{"agents":["claude","codex"]}',
+      },
+    });
+
+    npmUpdatesCodex(m);
+    m.processes = [];
+    const { code, err } = await up(m, "--agents", "claude");
+
+    expect(code).toBe(0);
+    expect(err).toContain("Codex came onto this machine while this run");
+    expect(codexRemovals(m)).toEqual([]);
+    expect(existsSync(launcher(m.home, "codex"))).toBe(true);
+  });
+});
+
 describe("a logs folder on a machine where devbox up never ran", () => {
   test("brings no agent, though the image has two", async () => {
     const { m, data } = withLogs("start.log");

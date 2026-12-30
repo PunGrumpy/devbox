@@ -1599,7 +1599,8 @@ export const up = Command.make("up", upFlags, (given) =>
       setUpBefore
     );
 
-    const { agents, apps, had, savedApps, skills, tools } = lists;
+    const { agents, agentsDropped, apps, had, savedApps, skills, tools } =
+      lists;
 
     const asked = yield* machineConfig(
       flags,
@@ -1877,7 +1878,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const agentRemovals = yield* removeDroppedAgents(config.data, npm, {
       chosen: agents.ids,
-      before: had.agents,
+      dropped: agentsDropped,
       seen: agentsSeen,
     });
 
