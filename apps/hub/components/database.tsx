@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import type { PropsWithChildren } from "react";
 
 import { Command } from "@/components/command";
 import {
@@ -29,19 +30,11 @@ import {
   UNDERLINED_LINK,
 } from "@/components/frame";
 import { OpsNote } from "@/components/host";
-import { STATE_PILL } from "@/components/machine-view";
 import { RunMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
-import {
-  Failed,
-  Going,
-  PageTabs,
-  PageTop,
-  TabPanel,
-  Waiting,
-} from "@/components/page-tabs";
+import { PlacePanel, PlaceTop } from "@/components/place-top";
 import { Clipped } from "@/components/popover";
-import { ProjectBody, ProjectHead } from "@/components/project-frame";
+import { ProjectBody } from "@/components/project-frame";
 import { Steps } from "@/components/steps";
 import { SubjectMark } from "@/components/subject-mark";
 import { Notice } from "@/components/tab-parts";
@@ -60,7 +53,6 @@ import {
   databaseSteps,
   databaseTitle,
   engineText,
-  isBackupFailed,
   isDumpMissing,
   isFailedRestore,
   isFromDump,
@@ -80,8 +72,8 @@ import { allowedOps, canDump, unmetOps, withheldOf } from "@/lib/host";
 import type { RootOp } from "@/lib/host";
 import type { Machine, Snapshot } from "@/lib/machines";
 import type { Project } from "@/lib/projects";
-import { DATABASE_TAB_LABEL, DATABASE_TABS, hrefOf, router } from "@/lib/route";
-import type { DatabaseTab, Route } from "@/lib/route";
+import { DATABASE_TAB_LABEL, hrefOf, router } from "@/lib/route";
+import type { DatabaseTab } from "@/lib/route";
 import { until } from "@/lib/store";
 import { projectSubject } from "@/lib/subject";
 
@@ -651,35 +643,16 @@ const Withheld = ({ hub, machine, tab }: WithheldProps) => {
   );
 };
 
-interface TabMarkProps {
-  database: FleetDatabase;
-  shown: DatabaseTab;
-  tab: DatabaseTab;
+interface PlaceProps extends PropsWithChildren {
+  current: DatabaseTab;
+  place: DatabaseTab;
 }
 
-const TabMark = ({ database, shown, tab }: TabMarkProps) => {
-  if (!database.online || tab === "settings") {
-    return null;
-  }
-
-  if (tab === "backups") {
-    return isBackupFailed(database) ? (
-      <Waiting said="its last backup failed" />
-    ) : null;
-  }
-
-  const standing = databaseStanding(database);
-
-  if (shown === "overview" || standing === "up") {
-    return null;
-  }
-
-  return standing === "settling" ? (
-    <Going said="something is on its way" />
-  ) : (
-    <Failed said="it needs a look" />
-  );
-};
+const Place = ({ children, current, place }: PlaceProps) => (
+  <PlacePanel current={current} label={DATABASE_TAB_LABEL[place]} place={place}>
+    {children}
+  </PlacePanel>
+);
 
 const MadeFrom = ({
   database: { from, machine },
@@ -717,7 +690,7 @@ interface DatabasePageProps {
 }
 
 /**
- * One database's own page: its name and how it stands, and three tabs under it. Overview follows
+ * One database's own page: how it stands, and three places under it. Overview follows
  * what was last asked of it step by step, or says what runs, over the projects it is connected to.
  * Backups holds its dumps and the way back from each, and Settings its update and its removal.
  */
@@ -729,8 +702,7 @@ export const DatabasePage = ({
   projects,
   tab,
 }: DatabasePageProps) => {
-  const base = useId();
-  const { image, machine: on, name, volume } = database;
+  const { image, machine: on, volume } = database;
   const machine = machines.find((each) => each.name === on) ?? null;
   const allowed = allowedOps(machine);
   const canChange = allowed.has("database");
@@ -739,49 +711,14 @@ export const DatabasePage = ({
   const { isFollowed, isUpdate } = useFollowed(database);
   const showsSteps = isFollowed || database.last.outcome === "failed";
 
-  const routeOf = (to: DatabaseTab) =>
-    ({ name, kind: "database", machine: on, tab: to }) satisfies Route;
-
   return (
     <>
-      <PageTop
-        base={base}
+      <PlaceTop
+        about={`${engineText(database)}, on ${on}`}
         current={tab}
-        head={
-          <div>
-            <ProjectHead
-              mark={
-                <SubjectMark
-                  className="size-5"
-                  subject={{ database, kind: "database" }}
-                />
-              }
-              name={name}
-            >
-              <span className={`${STATE_PILL} bg-fg/4 px-3`}>
-                <DatabaseStandingText alone database={database} />
-              </span>
-            </ProjectHead>
-            <p className="text-muted mt-2 flex text-sm leading-normal">
-              <Clipped>{`${engineText(database)}, on ${on}`}</Clipped>
-            </p>
-          </div>
-        }
-        tabs={
-          <PageTabs
-            base={base}
-            current={tab}
-            label={name}
-            tabs={DATABASE_TABS.map((key) => ({
-              key,
-              label: DATABASE_TAB_LABEL[key],
-              mark: <TabMark database={database} shown={tab} tab={key} />,
-              to: routeOf(key),
-            }))}
-          />
-        }
+        state={<DatabaseStandingText alone database={database} />}
       />
-      <TabPanel base={base} current={tab} tab="overview">
+      <Place current={tab} place="overview">
         <ProjectBody
           facts={
             <Facts>
@@ -828,8 +765,8 @@ export const DatabasePage = ({
             projects={projects}
           />
         </ProjectBody>
-      </TabPanel>
-      <TabPanel base={base} current={tab} tab="backups">
+      </Place>
+      <Place current={tab} place="backups">
         <Withheld hub={hub} machine={machine} tab="backups" />
         <DatabaseBackups
           canDump={machine !== null && canDump(machine)}
@@ -838,14 +775,14 @@ export const DatabasePage = ({
           machines={machines}
           now={now}
         />
-      </TabPanel>
-      <TabPanel base={base} current={tab} tab="settings">
+      </Place>
+      <Place current={tab} place="settings">
         <Withheld hub={hub} machine={machine} tab="settings" />
         {canChange ? <UpdatePanel database={database} /> : null}
         {allowed.has("remove-database") ? (
           <RemovePanel database={database} />
         ) : null}
-      </TabPanel>
+      </Place>
     </>
   );
 };

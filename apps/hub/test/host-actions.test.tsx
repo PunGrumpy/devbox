@@ -237,7 +237,7 @@ describe("the Logs tab", () => {
 
     expect(text()).toContain("Pick a service");
     expect(text().match(/to read its journal/gu)).toHaveLength(1);
-    expect(text()).toContain("press Logs on a row of the Services tab");
+    expect(text()).toContain("press Logs on a row of Services");
     expect(
       document.querySelector("h2")?.parentElement?.textContent
     ).not.toContain("to read its journal");

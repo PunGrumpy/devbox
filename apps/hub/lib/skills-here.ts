@@ -55,6 +55,16 @@ const unseenWords = (machine: Machine, { unlisted, unseen }: SkillsHere) => {
   return said.length === 0 ? null : `${listed(said)}.`;
 };
 
+/** How many folders of a machine cannot be read, or null where all of them can. */
+export const unreadWords = ({ skills }: Pick<Machine, "skills">) =>
+  skills === undefined || skills.unread === 0
+    ? null
+    : `${countWords(skills.unread, "folder")} cannot be read.`;
+
+/** Where the skills on a machine came from, or null where its devbox is too old to say. */
+export const skillsFromWords = ({ skills }: Pick<Machine, "skills">) =>
+  skills === undefined ? null : fromWords(skills);
+
 /**
  * Where the skills on a machine came from and which accounts do not see them all, beside how many
  * there are, or null where its devbox is too old to say.
@@ -66,14 +76,14 @@ export const skillsHereWords = (machine: Machine) => {
     return null;
   }
 
-  const { broken, count, unread } = skills;
+  const { broken, count } = skills;
 
   return [
     fromWords(skills),
     broken === 0 || count === 0
       ? null
       : `${countText(broken)} more ${broken === 1 ? "is" : "are"} broken.`,
-    unread === 0 ? null : `${countWords(unread, "folder")} cannot be read.`,
+    unreadWords(machine),
     unseenWords(machine, skills),
   ]
     .filter((words) => words !== null)

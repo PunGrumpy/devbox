@@ -422,7 +422,7 @@ describe("a page that opens", () => {
   });
 
   test("leaves the focus on the sidebar's link that opened it", async () => {
-    await show("#/machines/edge-7", fleet);
+    await show("#/look", fleet);
 
     const link = document.querySelector<HTMLElement>('aside a[href="#/"]');
 
@@ -433,6 +433,27 @@ describe("a page that opens", () => {
 
     expect(link).not.toBeNull();
     expect(document.activeElement).toBe(link);
+  });
+
+  test("leaves the focus in the sidebar for a person who goes back from a machine there", async () => {
+    await show("#/machines", fleet);
+    await show("#/machines/edge-7", fleet);
+
+    const back = document.querySelector<HTMLElement>(
+      'aside [data-level=places] a[href="#/machines"]'
+    );
+
+    await step(() => {
+      back?.focus();
+    });
+    await show("#/machines", fleet);
+
+    expect(back).not.toBeNull();
+    expect(
+      document.activeElement?.matches(
+        'aside [data-level=areas] a[href="#/machines"]'
+      )
+    ).toBe(true);
   });
 
   test.each([

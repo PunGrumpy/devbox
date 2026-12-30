@@ -14,8 +14,11 @@ import {
 import type { FocusEvent, ReactNode, RefObject } from "react";
 
 import { hub } from "@/components/has-hub";
-import { Cell, GRID, Note, OffMenu, Opens } from "@/components/has-parts";
+import { skillPart } from "@/components/has-own";
+import { Cell, Face, GRID, Note, OffMenu, Opens } from "@/components/has-parts";
 import type { Head, TakeOff } from "@/components/has-parts";
+import type { Opened } from "@/components/has-skill";
+import { useLeaving } from "@/components/use-leaving";
 import { useOneStop } from "@/components/use-one-stop";
 import type { StopAt } from "@/components/use-one-stop";
 import { countText } from "@/lib/count";
@@ -23,7 +26,7 @@ import type { HereSkill } from "@/lib/has";
 import type { Machine } from "@/lib/machines";
 import { remember } from "@/lib/same";
 import { ownerOf, repoOf, skillOf } from "@/lib/skills";
-import { accountName } from "@/lib/skills-here";
+import { accountName, unreadWords } from "@/lib/skills-here";
 import { nextAskMs, skillsAnswerSchema } from "@/lib/skills-list";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 import {
@@ -32,6 +35,7 @@ import {
   factsOf,
   filtersOf,
   lookOf,
+  offWords,
   oddWords,
   partsOf,
   plainLine,
@@ -203,23 +207,6 @@ const lookIn = ({ list, others }: SkillsAnswer, machine: Machine) =>
           .join("\n")
       );
 
-const Face = ({ repo }: { repo: string | null }) => {
-  const { monogramOf } = hub();
-
-  return repo === null ? (
-    <span
-      aria-hidden="true"
-      className="border-muted/50 size-5 shrink-0 rounded-full border border-dashed"
-    />
-  ) : (
-    <span
-      aria-hidden="true"
-      className="bg-fg/8 text-fg grid size-5 shrink-0 place-items-center rounded-full text-xs leading-none before:content-[attr(data-monogram)]"
-      data-monogram={monogramOf(repo)}
-    />
-  );
-};
-
 const Repo = ({ repo }: { repo: string }) => {
   const { Clipped } = hub();
   const { own, owner } = partsOf(repo);
@@ -317,6 +304,7 @@ const Some = <Row,>({ children, keyOf, of, rows, what }: SomeProps<Row>) => {
 interface Acts {
   readonly chosen: ReadonlyMap<string, HereSkill>;
   readonly head: Head;
+  readonly onOpen: (skill: Pick<LookSkill, "name" | "title">) => void;
   readonly takeOff: TakeOff | null;
 }
 
@@ -332,6 +320,7 @@ const Skill = ({
   chosen,
   hasRepo,
   head,
+  onOpen,
   skill,
   stopAt,
   takeOff,
@@ -339,37 +328,38 @@ const Skill = ({
   const { Clipped } = hub();
   const { name, repo, title } = skill;
   const ours = chosen.get(name);
-  const isWhole = ours !== undefined && skillOf(ours.ref) === null;
 
   return (
     <Cell name={`skill ${name}`}>
-      {hasRepo ? <Face repo={repo} /> : null}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-baseline gap-3">
-          <bdi className="max-w-full shrink-0 not-last:max-w-3/5">
-            <Clipped>{title}</Clipped>
-          </bdi>
-          <Note
-            shares
-            words={[ours?.note ?? null, oddWords(skill, accounts)]}
-          />
-        </span>
-        <button
-          className="min-w-0 cursor-default text-left"
-          type="button"
-          {...stopAt(`about ${name}`)}
-        >
+      <button
+        aria-haspopup="dialog"
+        className="hover:after:bg-fg/4 flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none after:absolute after:inset-0 after:transition-[background-color] after:duration-(--speed-quick) focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-(--focus)"
+        onClick={() => {
+          onOpen({ name, title });
+        }}
+        type="button"
+        {...stopAt(`about ${name}`)}
+      >
+        {hasRepo ? <Face repo={repo} /> : null}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-baseline gap-3">
+            <bdi className="max-w-full shrink-0 not-last:max-w-3/5">
+              <Clipped>{title}</Clipped>
+            </bdi>{" "}
+            <Note
+              shares
+              words={[ours?.note ?? null, oddWords(skill, accounts)]}
+            />
+          </span>{" "}
           <Clipped className="text-muted text-xs">
             {hasRepo && repo !== null ? `${repo} · ` : null}
             <bdi>{aboutWords(skill)}</bdi>
           </Clipped>
-        </button>
-      </span>
+        </span>
+      </button>
       <OffMenu
         head={head}
-        label={
-          isWhole ? `Take every skill in ${repoOf(ours.ref)} off…` : undefined
-        }
+        label={offWords(ours?.ref ?? null)}
         name={title}
         stop={stopAt(`menu ${name}`)}
         takeOff={takeOff}
@@ -533,10 +523,10 @@ const Facts = ({ filter, look, onFilter }: FactsProps) => (
 
       return (
         <li
-          className="flex min-h-11 items-center gap-4 py-2 pr-2 pl-4 text-sm"
+          className="flex min-h-11 flex-wrap items-center justify-end gap-x-4 py-2 pr-2 pl-4 text-sm"
           key={which}
         >
-          <span className="min-w-0 flex-1 leading-normal wrap-anywhere">
+          <span className="min-w-0 flex-[1_1_8rem] leading-normal wrap-anywhere">
             {words}
           </span>
           <button
@@ -836,6 +826,7 @@ const Said = ({ answer, look, machine, now }: SaidProps) => {
   const { name } = machine;
   const standing = standingWords(answer, machine, now);
   const left = answer.list === null ? null : leftWords(name, answer.list);
+  const unread = answer.list === null ? null : unreadWords(machine);
 
   return (
     <>
@@ -855,6 +846,7 @@ const Said = ({ answer, look, machine, now }: SaidProps) => {
           className={LINE}
         >{`Where they came from cannot be read on ${name}.`}</p>
       ) : null}
+      {unread === null ? null : <p className={LINE}>{unread}</p>}
       {left === null ? null : <p className={LINE}>{left}</p>}
       {look?.skills.length === 0 ? (
         <p className={LINE}>{`No skills are in the folders of ${name}.`}</p>
@@ -863,12 +855,62 @@ const Said = ({ answer, look, machine, now }: SaidProps) => {
   );
 };
 
+const stopsIn = (box: HTMLElement | null, name: string) => {
+  const own = `about ${name}`;
+
+  const stops = [
+    ...(box?.querySelectorAll<HTMLElement>("[data-stop^='about ']") ?? []),
+  ].map(({ dataset }) => dataset.stop ?? "");
+
+  const at = stops.indexOf(own);
+
+  return at === -1
+    ? [own]
+    : [...stops.slice(at), ...stops.slice(0, at).toReversed()];
+};
+
+const useOpened = (box: RefObject<HTMLElement | null>, isWanted: boolean) => {
+  const { again, ask: askPart, follow, getServerState, getState } = skillPart();
+  const part = useSyncExternalStore(follow, getState, getServerState);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const hasFailed = part.kind === "failed";
+
+  useEffect(() => {
+    if (isWanted) {
+      void askPart();
+    }
+  }, [askPart, isWanted]);
+
+  const onClose = useCallback(() => {
+    setOpened(null);
+  }, []);
+
+  useLeaving(onClose);
+
+  return {
+    onClose,
+    opened,
+    part,
+    onOpen: useCallback(
+      ({ name, title }: Pick<Opened, "name" | "title">) => {
+        setOpened({ name, title, near: stopsIn(box.current, name) });
+
+        if (hasFailed) {
+          void again();
+        }
+      },
+      [again, box, hasFailed]
+    ),
+  };
+};
+
 interface SkillsHereProps {
   asked: Asked;
   chosen: readonly HereSkill[];
   head: Head;
   isOpen: boolean;
   machine: Machine;
+  machines: readonly Machine[];
   now: number;
   takeOff: TakeOff | null;
 }
@@ -880,6 +922,7 @@ export const SkillsHere = ({
   head,
   isOpen,
   machine,
+  machines,
   now,
   takeOff,
 }: SkillsHereProps) => {
@@ -890,6 +933,8 @@ export const SkillsHere = ({
   useNews(asked, isOpen, machine.skills?.rev ?? null);
 
   const look = answer === null ? null : lookIn(answer, machine);
+
+  const { onClose, onOpen, opened, part } = useOpened(box, look !== null);
 
   const { missing, rows } = useMemo(
     () =>
@@ -918,9 +963,30 @@ export const SkillsHere = ({
           chosen={rows}
           head={head}
           look={look}
+          onOpen={onOpen}
           takeOff={takeOff}
         />
       )}
+      {opened !== null && part.kind === "failed" ? (
+        <p className={LINE} role="alert">
+          {`${opened.title} did not open. Press it again.`}
+        </p>
+      ) : null}
+      {opened !== null && answer !== null && part.kind === "there" ? (
+        <part.part
+          answer={answer}
+          box={box}
+          chosen={rows}
+          key={opened.name}
+          look={look}
+          machine={machine}
+          machines={machines}
+          now={now}
+          onClose={onClose}
+          opened={opened}
+          takeOff={takeOff}
+        />
+      ) : null}
       <Chosen
         chosen={missing}
         head={head}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { PropsWithChildren, ReactNode, Ref } from "react";
 
 import { hub } from "@/components/has-hub";
@@ -9,6 +9,7 @@ import { Fold, Things } from "@/components/has-parts";
 import type { TakeOff } from "@/components/has-parts";
 import { SkillsHere, useSkills } from "@/components/has-skills";
 import type { useApply } from "@/components/setup";
+import { useLeaving } from "@/components/use-leaving";
 import { ENROLL_CAVEAT, enrollToTrust } from "@/lib/commands";
 import type { DaemonHub } from "@/lib/commands";
 import { listed } from "@/lib/count";
@@ -45,7 +46,7 @@ import {
 } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 import type { SkillRef } from "@/lib/skills";
-import { skillsHereWords } from "@/lib/skills-here";
+import { skillsFromWords, skillsHereWords } from "@/lib/skills-here";
 
 const NO_CHOICE: readonly HereSkill[] = [];
 
@@ -69,6 +70,12 @@ const Add = ({ buttonRef, ...about }: AddProps) => {
   const [isOpen, setIsOpen] = useState(false);
 
   const part = useSyncExternalStore(follow, getState, getServerState);
+
+  const onClose = useCallback(() => {
+    setIsOpen(false);
+  }, []);
+
+  useLeaving(onClose);
 
   return (
     <>
@@ -100,12 +107,7 @@ const Add = ({ buttonRef, ...about }: AddProps) => {
         Add
       </button>
       {isOpen && part.kind === "there" ? (
-        <part.part
-          {...about}
-          onClose={() => {
-            setIsOpen(false);
-          }}
-        />
+        <part.part {...about} onClose={onClose} />
       ) : null}
     </>
   );
@@ -142,15 +144,24 @@ const TrustNote = ({
 interface SkillsProps {
   chosen: readonly HereSkill[];
   machine: Machine;
+  machines: readonly Machine[];
   now: number;
   takeOff: TakeOff | null;
   words: string;
 }
 
-const Skills = ({ chosen, machine, now, takeOff, words }: SkillsProps) => {
+const Skills = ({
+  chosen,
+  machine,
+  machines,
+  now,
+  takeOff,
+  words,
+}: SkillsProps) => {
   const asked = useSkills(machine.name);
   const { skills } = machine;
   const list = asked.rows?.list ?? null;
+  const isNamed = list !== null || (asked.rows === null && asked.why === null);
 
   const held =
     list === null
@@ -165,6 +176,7 @@ const Skills = ({ chosen, machine, now, takeOff, words }: SkillsProps) => {
         asked.want();
       }}
       words={words}
+      wordsOpen={isNamed ? (skillsFromWords(machine) ?? words) : words}
     >
       {(head, isOpen) => (
         <SkillsHere
@@ -173,6 +185,7 @@ const Skills = ({ chosen, machine, now, takeOff, words }: SkillsProps) => {
           head={head}
           isOpen={isOpen}
           machine={machine}
+          machines={machines}
           now={now}
           takeOff={takeOff}
         />
@@ -182,11 +195,12 @@ const Skills = ({ chosen, machine, now, takeOff, words }: SkillsProps) => {
 };
 
 interface RowsProps extends Pick<AddProps, "machine" | "state"> {
+  machines: readonly Machine[];
   now: number;
   takeOff: TakeOff | null;
 }
 
-const Rows = ({ machine, now, state, takeOff }: RowsProps) => {
+const Rows = ({ machine, machines, now, state, takeOff }: RowsProps) => {
   const here = thingsHere(machine, state);
   const skills = skillsChosen(machine, state);
   const count = machine.skills?.count ?? null;
@@ -232,6 +246,7 @@ const Rows = ({ machine, now, state, takeOff }: RowsProps) => {
           chosen={skills}
           key={machine.name}
           machine={machine}
+          machines={machines}
           now={now}
           takeOff={takeOff}
           words={said ?? chosenWords(skills.map(({ ref }) => ref))}
@@ -411,6 +426,8 @@ export interface HasProps {
   hub: DaemonHub | null;
   hubKey: string | null;
   machine: Machine;
+  /** Every machine of the hub, for where else a skill is. */
+  machines: readonly Machine[];
   now: number;
   setup: ReturnType<typeof useApply>;
 }
@@ -425,6 +442,7 @@ export const HasPanel = ({
   hub: daemon,
   hubKey,
   machine,
+  machines,
   now,
   setup,
 }: HasProps) => {
@@ -464,6 +482,7 @@ export const HasPanel = ({
               chosen={NO_CHOICE}
               key={name}
               machine={machine}
+              machines={machines}
               now={now}
               takeOff={null}
               words="As the hub read them last."
@@ -536,6 +555,7 @@ export const HasPanel = ({
       <div className={CARD}>
         <Rows
           machine={machine}
+          machines={machines}
           now={now}
           state={state}
           takeOff={isOpen ? takeOff : null}

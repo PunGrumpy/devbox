@@ -362,13 +362,6 @@
     scroll-padding-top: calc(var(--bars) + 2.75rem);
   }
 
-  /* The top of a page with tabs stays in the place of the bar, where the window is wide. */
-  html:has(.page-top) {
-    @media (width >= 60rem) {
-      --bar: 0px;
-    }
-  }
-
   html:has(.menu[data-open]) {
     overflow: hidden;
   }
@@ -496,6 +489,16 @@
   }
 }
 
+.tool-field::-webkit-search-cancel-button {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  background: var(--muted);
+  cursor: pointer;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6 6 18' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
 .list-tools {
   & .tool-search {
     flex: none;
@@ -503,6 +506,13 @@
 
     &:is(:focus-within, :has(input:not(:placeholder-shown))) {
       width: 12rem;
+
+      /* On a phone the count beside it stays whole, and the field takes what is left. */
+      @media (width < 60rem) {
+        flex: 0 1 12rem;
+        width: auto;
+        min-width: 5rem;
+      }
     }
 
     &:not(:focus-within, :has(input:not(:placeholder-shown))) {
@@ -566,6 +576,14 @@
 
     &:is(:first-child, h2:first-child + *) {
       margin-top: calc(var(--page-y) * -1);
+    }
+  }
+
+  .page-top {
+    @media (width >= 60rem) {
+      &:first-child {
+        margin-top: calc(var(--page-y) * -1);
+      }
     }
   }
 
@@ -820,7 +838,8 @@
     transition: var(--speed-enter) var(--ease-out);
     transition-property: opacity, translate;
 
-    &[data-level="areas"] {
+    &[data-level="areas"],
+    &:has(~ [data-level="settings"]:not([inert])) {
       --aside: -0.5rem;
     }
 
@@ -841,8 +860,10 @@
     display: none;
   }
 
-  /* The HTML does not know the address. On one of Settings the sidebar has a list of its own. */
-  .shell[data-elsewhere="settings"] > .side > [data-guess] {
+  /* The HTML does not know the address. On one of Settings or of one thing the sidebar has a list of its own. */
+  .shell:is([data-elsewhere="settings"], [data-elsewhere="places"])
+    > .side
+    > [data-guess] {
     visibility: hidden;
   }
 
@@ -1111,6 +1132,10 @@
     &:first-child {
       margin-top: calc(var(--page-y) * -1);
     }
+  }
+
+  .beside {
+    top: calc(var(--stuck, var(--bars)) + 1.5rem);
   }
 
   .list-bar + .lines {
