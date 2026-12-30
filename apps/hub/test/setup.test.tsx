@@ -14,7 +14,6 @@ import {
   ticksOf,
 } from "@/lib/setup";
 import type { SetupEvent, SetupState } from "@/lib/setup";
-import { refsOf } from "@/lib/skills";
 
 import { machine as machineNamed } from "./support/machine";
 import { refOf } from "./support/skills";

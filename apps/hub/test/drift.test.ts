@@ -262,10 +262,10 @@ describe("lackingWords", () => {
   });
 });
 
-describe("takeOffWords", () => {
-  const asked = (tick: Tick, apps: Spec["apps"] = []) =>
-    takeOffWords("edge-7", { ...EMPTY, apps }, tick);
+const asked = (tick: Tick, apps: Spec["apps"] = []) =>
+  takeOffWords("edge-7", { ...EMPTY, apps }, tick);
 
+describe("takeOffWords", () => {
   test("says that the settings and data stay", () => {
     expect(asked({ id: "go", kind: "tools" })).toBe(
       "Take Go off edge-7? Its settings and data stay."

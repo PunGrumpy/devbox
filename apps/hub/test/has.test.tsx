@@ -194,6 +194,7 @@ describe("what a machine has", () => {
 
   test("a row with nothing in it is not there, and a machine with nothing says what it is for", async () => {
     const none = { agents: [], apps: [], skills: [], tools: [] };
+
     const bare = has({
       apps: [],
       installed: { agents: [], tools: [] },
@@ -253,12 +254,12 @@ describe("what a machine has", () => {
   });
 });
 
-describe("a machine that cannot be changed now", () => {
-  const isShut = () => {
-    expect(button("Add")).toBeUndefined();
-    expect(button("More actions for Claude Code")).toBeUndefined();
-  };
+const isShut = () => {
+  expect(button("Add")).toBeUndefined();
+  expect(button("More actions for Claude Code")).toBeUndefined();
+};
 
+describe("a machine that cannot be changed now", () => {
   test("says since when it is off, and shows what it had", async () => {
     await show(HERE, [
       has({
