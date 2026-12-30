@@ -235,8 +235,8 @@ export const withCleanAgent = async <A>(
         const running = yield* Effect.forkChild(
           agent({
             cleanReader,
-            skillsReader: newSkillsReader(),
             t3Reader,
+            skillsReader: newSkillsReader(),
             devbox: { version: "0.2.0", commit: "1a2b3c4" },
             home: m.home,
             socket: workspaceSocketIn(runtime),

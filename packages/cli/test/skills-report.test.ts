@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -55,31 +55,38 @@ const SAID: SkillsHere = {
 };
 
 describe("what a machine says of its skills", () => {
-  test("names every one of 12 accounts beside 1,000 skills, in at most 1,000 bytes of a half and a report", async () => {
-    const m = crowdedMachine({ accounts: 12, runs: 5, skills: 80 });
+  let full = makeMachine();
+
+  beforeAll(() => {
+    full = crowdedMachine({ accounts: 12, runs: 5, skills: 80 });
 
     for (const i of range(1000)) {
-      writeSkill(sharedSkills(m), `skill-${i}`);
+      writeSkill(sharedSkills(full), `skill-${i}`);
     }
 
     for (const i of range(12)) {
       const home = path.join(
-        m.home,
+        full.home,
         ".agent-accounts",
         `claudeAgent_team-${i}`
       );
+
       writeSkill(path.join(home, "skills"), `skill-${i}`);
     }
+  });
 
-    const { value: frame } = await reportFrom(m);
-    const half = halfIn(await halfLineOf(m));
+  test("names every one of 12 accounts beside 1,000 skills, in at most 1,000 bytes of a half and a report", async () => {
+    const { value: frame } = await reportFrom(full);
+    const half = halfIn(await halfLineOf(full));
     expect(keepable(frame)).toBe(true);
 
     for (const skills of [reportIn(frame).skills, half.skills]) {
       expect(skills).toMatchObject({ count: 1000, unlisted: 0 });
+
       expect(Object.values(skills?.unseen ?? {})).toEqual(
         range(12).map(() => 999)
       );
+
       expect(bytesOf(JSON.stringify(skills))).toBeLessThanOrEqual(SKILLS_BYTES);
     }
   });
@@ -124,6 +131,18 @@ const withPrivateNames = () => {
   return m;
 };
 
+const spokeSays = async (m: FakeMachine) => {
+  const { base, spoke } = await startSpoke(m);
+
+  try {
+    const response = await fetch(`${base}/api/spoke`);
+
+    return { answer: await response.text(), logged: spoke.err() };
+  } finally {
+    await spoke.stop();
+  }
+};
+
 describe("the name of a skill", () => {
   const locks = {
     "a lock that names its repo": (m: FakeMachine) => {
@@ -141,31 +160,27 @@ describe("the name of a skill", () => {
 
       const { err, value: frame } = await reportFrom(m);
       const half = await halfLineOf(m);
-      const { base, spoke } = await startSpoke(m);
-
-      const answer = await fetch(`${base}/api/spoke`)
-        .then(async (response) => await response.text())
-        .finally(spoke.stop);
+      const { answer, logged } = await spokeSays(m);
 
       expect(reportIn(frame).skills).toMatchObject({ count: 3, broken: 2 });
       expect(halfIn(half).skills).toMatchObject({ count: 3, broken: 2 });
       expect(answer).toContain('"broken":2');
 
-      for (const sent of [frame, half, answer, err, spoke.err()]) {
+      for (const sent of [frame, half, answer, err, logged]) {
         expect(sent).not.toContain(PRIVATE);
       }
     });
   }
 });
 
+const withOne = () => {
+  const m = makeMachine();
+  writeSkill(sharedSkills(m), "whistle");
+
+  return m;
+};
+
 describe("a machine and a hub of different ages", () => {
-  const withOne = () => {
-    const m = makeMachine();
-    writeSkill(sharedSkills(m), "whistle");
-
-    return m;
-  };
-
   test("go on as before when the hub never heard of the summary", async () => {
     const m = withOne();
     const now = halfIn(await halfLineOf(m));
@@ -184,7 +199,8 @@ describe("a machine and a hub of different ages", () => {
   });
 
   test("give the hub's snapshot what a report says, and nothing from one that does not say", async () => {
-    const report = reportIn((await reportFrom(withOne())).value);
+    const { value: frame } = await reportFrom(withOne());
+    const report = reportIn(frame);
     const { skills, ...older } = report;
     const now = DateTime.makeUnsafe("2026-12-29T18:45:00.000Z");
 

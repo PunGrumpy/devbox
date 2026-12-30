@@ -371,8 +371,8 @@ describe("a workspace request devboxd forwards", () => {
             t3: Option.none(),
             t3Port: 3773,
             t3Host: "127.0.0.1",
-            cleanReader,
             skillsReader: newSkillsReader(),
+            cleanReader,
             t3Reader,
           })
         );

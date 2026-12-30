@@ -34,7 +34,7 @@ import { moveThreads } from "./migrate/move-threads.ts";
 import { renameRoot } from "./migrate/rename-root.ts";
 import { provision } from "./provision/command.ts";
 
-const readers = { cleanReader, skillsReader: newSkillsReader(), t3Reader };
+const readers = { cleanReader, t3Reader, skillsReader: newSkillsReader() };
 
 export const devbox = Command.make("devbox").pipe(
   Command.withDescription(

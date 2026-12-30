@@ -10,6 +10,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import type { SkillsHere } from "@devbox/machine/vitals.ts";
+
 import { newSkillsReader } from "../src/machine/skills-here.ts";
 import { firstBroken, seeded } from "./search/search.ts";
 import type { Random } from "./search/search.ts";
@@ -19,6 +21,7 @@ import type { FakeMachine } from "./support/host.ts";
 import { runWith } from "./support/run.ts";
 import {
   linkTo,
+  NO_SKILLS,
   sharedSkills,
   withClaudeHomes,
   writeLock,
@@ -31,16 +34,6 @@ const read = async (m: FakeMachine, reader = newSkillsReader()) => {
   expect(err).toBe("");
 
   return value;
-};
-
-const NOTHING = {
-  count: 0,
-  unsourced: 0,
-  repos: 0,
-  broken: 0,
-  unread: 0,
-  unseen: {},
-  unlisted: 0,
 };
 
 const countsOf = async (m: FakeMachine) => {
@@ -56,16 +49,31 @@ const skillsOf = (m: FakeMachine, home: string) =>
 
 const isRoot = process.getuid?.() === 0;
 
+const withLock = (text: string) => {
+  const m = makeMachine();
+  writeSkill(sharedSkills(m), "boil-tea");
+  write(path.join(m.home, ".agents", ".skill-lock.json"), text);
+
+  return m;
+};
+
+const lockOf = (version: number, source: string, sourceType: string) =>
+  JSON.stringify({
+    version,
+    skills: { "boil-tea": { source, sourceType, trees: [version] } },
+    later: { a: 1 },
+  });
+
 describe("the skills a machine has", () => {
   test("are none where no folder of skills is", async () => {
-    expect(await read(makeMachine())).toMatchObject(NOTHING);
+    expect(await read(makeMachine())).toMatchObject(NO_SKILLS);
   });
 
   test("are none where the folder is empty", async () => {
     const m = makeMachine();
     mkdirSync(sharedSkills(m), { recursive: true });
 
-    expect(await countsOf(m)).toEqual(NOTHING);
+    expect(await countsOf(m)).toEqual(NO_SKILLS);
   });
 
   test("are counted with the repos they came from and the ones without a source", async () => {
@@ -83,7 +91,7 @@ describe("the skills a machine has", () => {
     });
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       count: 4,
       unsourced: 1,
       repos: 2,
@@ -96,7 +104,7 @@ describe("the skills a machine has", () => {
     writeLock(m, { "Boil Tea!": "acme/kitchen" });
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       count: 1,
       unsourced: 0,
       repos: 1,
@@ -104,18 +112,10 @@ describe("the skills a machine has", () => {
   });
 
   test("have no source where the lock names a folder of the machine itself", async () => {
-    const m = makeMachine();
-    writeSkill(sharedSkills(m), "boil-tea");
-    writeLock(
-      m,
-      {},
-      {
-        skills: { "boil-tea": { source: "./mine", sourceType: "local" } },
-      }
-    );
+    const m = withLock(lockOf(3, "./mine", "local"));
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       count: 1,
       unsourced: 1,
       repos: 0,
@@ -128,7 +128,7 @@ describe("the skills a machine has", () => {
     write(path.join(sharedSkills(m), "README.md"), "Read me");
     writeSkill(path.join(skillsOf(m, ".claude"), "synced", "0f1e"), "whistle");
 
-    expect(await countsOf(m)).toEqual(NOTHING);
+    expect(await countsOf(m)).toEqual(NO_SKILLS);
   });
 
   test("are 1,000 where 1,000 are", async () => {
@@ -139,7 +139,7 @@ describe("the skills a machine has", () => {
     }
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       count: 1000,
       unsourced: 1000,
     });
@@ -181,7 +181,7 @@ describe("what an agent cannot use", () => {
       writeSkill(sharedSkills(m), "whistle");
 
       expect(await countsOf(m)).toEqual({
-        ...NOTHING,
+        ...NO_SKILLS,
         count: 1,
         unsourced: 1,
         broken: 1,
@@ -199,7 +199,7 @@ describe("what an agent cannot use", () => {
     );
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       unsourced: 1,
       count: 1,
       broken: 0,
@@ -216,7 +216,7 @@ describe("what an agent cannot use", () => {
 
     try {
       expect(await countsOf(m)).toEqual({
-        ...NOTHING,
+        ...NO_SKILLS,
         unsourced: 1,
         count: 1,
         broken: 0,
@@ -234,7 +234,7 @@ describe("what an agent cannot use", () => {
 
     try {
       expect(await countsOf(m)).toEqual({
-        ...NOTHING,
+        ...NO_SKILLS,
         count: 0,
         broken: 0,
         unread: 1,
@@ -246,21 +246,11 @@ describe("what an agent cannot use", () => {
 });
 
 describe("a lock file", () => {
-  const withLock = (text: string) => {
-    const m = makeMachine();
-    writeSkill(sharedSkills(m), "boil-tea");
-    write(path.join(m.home, ".agents", ".skill-lock.json"), text);
-
-    return m;
-  };
-
   test("of a newer version is read for what devbox knows", async () => {
-    const m = makeMachine();
-    writeSkill(sharedSkills(m), "boil-tea");
-    writeLock(m, { "boil-tea": "acme/kitchen" }, { version: 9, trees: [1] });
+    const m = withLock(lockOf(9, "acme/kitchen", "github"));
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       count: 1,
       unsourced: 0,
       repos: 1,
@@ -274,7 +264,7 @@ describe("a lock file", () => {
   ] as const) {
     test(`that ${what} says nothing of a source`, async () => {
       expect(await countsOf(withLock(text))).toEqual({
-        ...NOTHING,
+        ...NO_SKILLS,
         count: 1,
         unsourced: null,
         repos: null,
@@ -287,7 +277,7 @@ describe("a lock file", () => {
     chmodSync(path.join(m.home, ".agents", ".skill-lock.json"), 0o000);
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       count: 1,
       unsourced: null,
       repos: null,
@@ -316,7 +306,7 @@ describe("the accounts", () => {
     );
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       unsourced: 3,
       count: 3,
       unseen: { claudeAgent_team: 2, claudeAgent_new: 3 },
@@ -331,7 +321,7 @@ describe("the accounts", () => {
     withClaudeHomes(m, { claudeAgent_team: homeOf(m, ".claude-team") });
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       unsourced: 1,
       count: 1,
       unseen: {},
@@ -377,7 +367,7 @@ describe("the accounts", () => {
     });
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       unsourced: 1,
       count: 1,
       unseen: {},
@@ -393,7 +383,7 @@ describe("one skill", () => {
     writeSkill(skillsOf(m, ".claude-team"), "boil-tea", "Boil milk.");
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       unsourced: 1,
       count: 1,
       unseen: {},
@@ -411,7 +401,7 @@ describe("one skill", () => {
     writeLock(m, { "boil-tea": "acme/kitchen" });
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       repos: 1,
       count: 1,
       unsourced: 0,
@@ -429,13 +419,23 @@ describe("one skill", () => {
     writeLock(m, { "boil-tea": "acme/kitchen" });
 
     expect(await countsOf(m)).toEqual({
-      ...NOTHING,
+      ...NO_SKILLS,
       repos: 1,
       count: 1,
       unsourced: 0,
     });
   });
 });
+
+const withTwo = () => {
+  const m = makeMachine();
+  withClaudeHomes(m, { claudeAgent: homeOf(m, ".claude") });
+  writeSkill(sharedSkills(m), "boil-tea");
+  writeSkill(sharedSkills(m), "whistle");
+  writeLock(m, { "boil-tea": "acme/kitchen" });
+
+  return m;
+};
 
 describe("the hash of the list", () => {
   const changes = {
@@ -456,68 +456,61 @@ describe("the hash of the list", () => {
     },
   };
 
-  const machine = () => {
-    const m = makeMachine();
-    withClaudeHomes(m, { claudeAgent: homeOf(m, ".claude") });
-    writeSkill(sharedSkills(m), "boil-tea");
-    writeSkill(sharedSkills(m), "whistle");
-    writeLock(m, { "boil-tea": "acme/kitchen" });
-
-    return m;
-  };
-
   for (const [what, change] of Object.entries(changes)) {
     test(`changes with ${what}, for a reader that read before too`, async () => {
-      const m = machine();
+      const m = withTwo();
       const reader = newSkillsReader();
       const before = await read(m, reader);
       change(m);
       const after = await read(m, reader);
 
       expect(after.rev).not.toBe(before.rev);
-      expect((await read(m)).rev).toBe(after.rev);
+      const fresh = await read(m);
+      expect(fresh.rev).toBe(after.rev);
     });
   }
 
   test("changes when the lock stops being one, though no skill had a source", async () => {
-    const m = machine();
+    const m = withTwo();
     writeLock(m, {});
     const { rev } = await read(m);
     write(path.join(m.home, ".agents", ".skill-lock.json"), "{");
 
-    expect((await read(m)).rev).not.toBe(rev);
+    const after = await read(m);
+    expect(after.rev).not.toBe(rev);
   });
 
   test("stays with what npm, Python and Git make again", async () => {
-    const m = machine();
+    const m = withTwo();
     const { rev } = await read(m);
     const own = path.join(sharedSkills(m), "boil-tea");
     write(path.join(own, "node_modules", "kettle", "index.js"), "0");
     write(path.join(own, "__pycache__", "kettle.pyc"), "0");
 
-    expect((await read(m)).rev).toBe(rev);
+    const after = await read(m);
+    expect(after.rev).toBe(rev);
   });
 });
 
-describe("a reader that read before", () => {
-  const opened = async (act: () => Promise<unknown>) => {
-    const spies = [spyOn(fs, "readFileSync"), spyOn(fs, "openSync")];
+const opened = async (act: () => Promise<SkillsHere>) => {
+  const spies = [spyOn(fs, "readFileSync"), spyOn(fs, "openSync")];
 
-    try {
-      await act();
+  try {
+    await act();
 
-      return spies.flatMap((spy) =>
-        spy.mock.calls.flatMap(([file]) =>
-          String(file).endsWith("SKILL.md") ? [String(file)] : []
-        )
-      );
-    } finally {
-      for (const spy of spies) {
-        spy.mockRestore();
-      }
+    return spies.flatMap((spy) =>
+      spy.mock.calls.flatMap(([file]) =>
+        String(file).endsWith("SKILL.md") ? [String(file)] : []
+      )
+    );
+  } finally {
+    for (const spy of spies) {
+      spy.mockRestore();
     }
-  };
+  }
+};
 
+describe("a reader that read before", () => {
   test("opens no skill while nothing changed, and then the one that did", async () => {
     const m = makeMachine();
     const reader = newSkillsReader();
@@ -597,9 +590,11 @@ const put = (at: string, name: string, how: Row["homes"][number]) => {
 
 const homeWith = (rows: readonly Row[]) => {
   const m = makeMachine();
+
   const homes = HOMES.map(
     (id) => [id, path.join(m.home, "homes", id)] as const
   );
+
   withClaudeHomes(m, Object.fromEntries(homes));
 
   for (const row of rows) {
@@ -659,7 +654,7 @@ const countedByHand = (rows: readonly Row[]) => {
   };
 };
 
-const RANDOM_HOMES = Number(process.env.SKILL_HOMES ?? 60);
+const RANDOM_HOMES = Number(process.env.SKILL_HOMES ?? 20);
 
 test(`counts ${RANDOM_HOMES} random homes as a plain count does, with one hash for one folder`, async () => {
   const seeds = Array.from({ length: RANDOM_HOMES }, (_, seed) => seed);

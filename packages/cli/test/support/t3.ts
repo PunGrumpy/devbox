@@ -289,8 +289,8 @@ export const optionsFor = (m: FakeMachine) => ({
   t3: Option.none(),
   t3Host: "127.0.0.1",
   t3Port: 3773,
-  cleanReader,
   skillsReader: newSkillsReader(),
+  cleanReader,
   t3Reader,
 });
 

@@ -13,22 +13,22 @@ import type { Dirent } from "node:fs";
 import path from "node:path";
 
 import { unless } from "@devbox/machine/safe-folder.ts";
+import { Result } from "effect";
 
 /** Why nothing was read: nothing is there, or devbox may not look. */
-type Nothing = "gone" | "unread";
+export type Nothing = "gone" | "unread";
 
 const GONE = ["ENOENT", "ELOOP", "ENOTDIR", "ENAMETOOLONG"];
 
 /** What `read` gives, or why it gave nothing. */
-export const attempt = <A>(read: () => A) => {
-  try {
-    const got = unless(GONE, read);
-
-    return got === null ? ("gone" satisfies Nothing) : { got };
-  } catch {
-    return "unread" satisfies Nothing;
-  }
-};
+export const attempt = <A>(read: () => A) =>
+  Result.flatMap(
+    Result.try({
+      try: () => unless(GONE, read),
+      catch: () => "unread" as const,
+    }),
+    Result.fromNullishOr(() => "gone" as const)
+  );
 
 const MADE_AGAIN = new Set([
   ".DS_Store",
@@ -51,37 +51,39 @@ const FIELD = /^[\w-]+[ \t]*:/u;
 
 interface Listed {
   readonly named: string;
-  /** Null for what is no file. */
   readonly size: number | null;
-  /** Another one whenever what is there changed. */
   readonly stamp: string;
 }
 
+const notAFile = (named: string, stamp: string) =>
+  ({ named, stamp, size: null }) satisfies Listed;
+
 const listedAt = (folder: string, named: string) => {
   const at = path.join(folder, named);
-  const found = attempt(() => statSync(at, { bigint: true }));
 
-  if (typeof found === "string") {
-    return { named, size: null, stamp: found } satisfies Listed;
-  }
+  return Result.match(
+    attempt(() => statSync(at, { bigint: true })),
+    {
+      onFailure: (why) => notAFile(named, why),
+      onSuccess: (found) => {
+        const { ctimeNs, ino, mtimeNs, size } = found;
 
-  const { ctimeNs, ino, mtimeNs, size } = found.got;
-
-  if (found.got.isFile()) {
-    return {
-      named,
-      size: Number(size),
-      stamp: [ino, size, mtimeNs, ctimeNs].join(" "),
-    } satisfies Listed;
-  }
-
-  const link = attempt(() => readlinkSync(at));
-
-  return {
-    named,
-    size: null,
-    stamp: typeof link === "string" ? "other" : `to ${link.got}`,
-  } satisfies Listed;
+        return found.isFile()
+          ? ({
+              named,
+              size: Number(size),
+              stamp: [ino, size, mtimeNs, ctimeNs].join(" "),
+            } satisfies Listed)
+          : notAFile(
+              named,
+              Result.match(
+                attempt(() => readlinkSync(at)),
+                { onFailure: () => "other", onSuccess: (to) => `to ${to}` }
+              )
+            );
+      },
+    }
+  );
 };
 
 const byName = (a: Dirent, b: Dirent) => (a.name < b.name ? -1 : 1);
@@ -97,14 +99,14 @@ const listOf = (folder: string) => {
       readdirSync(path.join(folder, inner), { withFileTypes: true })
     );
 
-    if (typeof entries === "string") {
+    if (Result.isFailure(entries)) {
       if (inner === "") {
-        return entries;
+        return Result.fail(entries.failure);
       }
 
-      files.push({ named: inner, size: null, stamp: entries });
+      files.push(notAFile(inner, entries.failure));
     } else {
-      for (const entry of entries.got.toSorted(byName)) {
+      for (const entry of entries.success.toSorted(byName)) {
         const named = path.join(inner, entry.name);
 
         if (MADE_AGAIN.has(entry.name) || named === SKILL_FILE) {
@@ -120,7 +122,7 @@ const listOf = (folder: string) => {
     }
   }
 
-  return files;
+  return Result.succeed(files);
 };
 
 const startOf = (file: string) => {
@@ -135,14 +137,8 @@ const startOf = (file: string) => {
   }
 };
 
-const hasHead = (folder: string) => {
-  const start = attempt(() => startOf(path.join(folder, SKILL_FILE)));
-
-  if (typeof start === "string") {
-    return false;
-  }
-
-  const [first, ...rest] = start.got
+const isHead = (start: string) => {
+  const [first, ...rest] = start
     .replace(/^\u{FEFF}/u, "")
     .split("\n")
     .map((line) => line.trimEnd());
@@ -155,6 +151,12 @@ const hasHead = (folder: string) => {
   );
 };
 
+const hasHead = (folder: string) =>
+  Result.match(
+    attempt(() => startOf(path.join(folder, SKILL_FILE))),
+    { onFailure: () => false, onSuccess: isHead }
+  );
+
 const hashOf = (folder: string, files: readonly Listed[]) => {
   const hash = createHash("sha256");
   let left = MOST_BYTES;
@@ -162,14 +164,15 @@ const hashOf = (folder: string, files: readonly Listed[]) => {
   for (const { named, size, stamp } of files) {
     const read =
       size === null || size > left
-        ? null
+        ? Result.fail(size === null ? "no file" : "too large")
         : attempt(() => readFileSync(path.join(folder, named)));
 
-    if (read === null || typeof read === "string") {
-      hash.update(JSON.stringify([named, read, size ?? stamp]));
+    if (Result.isFailure(read)) {
+      hash.update(JSON.stringify([named, read.failure, size ?? stamp]));
     } else {
-      hash.update(JSON.stringify([named, read.got.length])).update(read.got);
-      left -= read.got.length;
+      const { success: bytes } = read;
+      hash.update(JSON.stringify([named, bytes.length])).update(bytes);
+      left -= bytes.length;
     }
   }
 
@@ -191,76 +194,69 @@ export interface Held {
  * file is opened. What Git, npm and Python make again is no part of a skill. A file past the first
  * 16 MB counts by its size, and one past the first 2,000 not at all, so no folder holds a report up.
  */
-export const heldIn = (folder: string, before: Held | undefined) => {
-  const files = listOf(folder);
+export const heldIn = (folder: string, before: Held | undefined) =>
+  Result.map(listOf(folder), (files) => {
+    const stamps = files
+      .map(({ named, stamp }) => `${named}\0${stamp}`)
+      .join("\0");
 
-  if (typeof files === "string") {
-    return files;
-  }
+    if (before?.stamps === stamps) {
+      return before;
+    }
 
-  const stamps = files.map(({ named, stamp }) => `${named}\0${stamp}`).join();
+    const isSkill = files.at(0)?.size !== null && hasHead(folder);
 
-  if (before?.stamps === stamps) {
-    return before;
-  }
-
-  const isSkill = files.at(0)?.size !== null && hasHead(folder);
-
-  return {
-    stamps,
-    isSkill,
-    hash: isSkill ? hashOf(folder, files) : "",
-  } satisfies Held;
-};
+    return {
+      stamps,
+      isSkill,
+      hash: isSkill ? hashOf(folder, files) : "",
+    } satisfies Held;
+  });
 
 /** A name in a folder of skills, and the folder it ends at, or why there is none. */
 export interface Entry {
   readonly name: string;
-  readonly ends: { readonly got: string } | Nothing;
+  readonly ends: Result.Result<string, Nothing>;
 }
 
-/** Where Claude Code keeps the skills an account has on claude.ai, each in a folder below this one. */
 const FROM_CLAUDE_AI = "synced";
 
 const isOwnOfClaude = (dir: string, name: string) =>
   name === FROM_CLAUDE_AI &&
-  attempt(() => statSync(path.join(dir, name, SKILL_FILE))) === "gone";
+  Result.match(
+    attempt(() => statSync(path.join(dir, name, SKILL_FILE))),
+    { onFailure: (why) => why === "gone", onSuccess: () => false }
+  );
 
-const mayBeFolder = ({ ends }: Entry) => {
-  const isFolder =
-    typeof ends === "string"
-      ? ends
-      : attempt(() => statSync(ends.got).isDirectory());
-
-  return typeof isFolder === "string" || isFolder.got;
-};
+const mayBeFolder = ({ ends }: Entry) =>
+  Result.getOrElse(
+    Result.flatMap(ends, (end) => attempt(() => statSync(end).isDirectory())),
+    () => true
+  );
 
 /**
- * What stands in `dir`, a folder of skills, but for what is no skill: hidden names, files, and the
- * folder in which Claude Code keeps what comes from claude.ai.
+ * What stands in `dir`, a folder of skills, but for what is no skill: hidden names, files, and
+ * `synced`, the folder in which Claude Code keeps what an account has on claude.ai.
  */
-export const entriesIn = (dir: string) => {
-  const found = attempt(() => readdirSync(dir, { withFileTypes: true }));
-
-  if (typeof found === "string") {
-    return found;
-  }
-
-  return found.got
-    .filter(
-      ({ name }) =>
-        !(
-          name.startsWith(".") ||
-          MADE_AGAIN.has(name) ||
-          isOwnOfClaude(dir, name)
+export const entriesIn = (dir: string) =>
+  Result.map(
+    attempt(() => readdirSync(dir, { withFileTypes: true })),
+    (found) =>
+      found
+        .filter(
+          ({ name }) =>
+            !(
+              name.startsWith(".") ||
+              MADE_AGAIN.has(name) ||
+              isOwnOfClaude(dir, name)
+            )
         )
-    )
-    .map(
-      ({ name }) =>
-        ({
-          name,
-          ends: attempt(() => realpathSync(path.join(dir, name))),
-        }) satisfies Entry
-    )
-    .filter(mayBeFolder);
-};
+        .map(
+          ({ name }) =>
+            ({
+              name,
+              ends: attempt(() => realpathSync(path.join(dir, name))),
+            }) satisfies Entry
+        )
+        .filter(mayBeFolder)
+  );

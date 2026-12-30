@@ -167,8 +167,8 @@ const withAgent = async (
         agent({
           socket,
           cleanReader,
-          skillsReader: newSkillsReader(),
           t3Reader,
+          skillsReader: newSkillsReader(),
           home: m.home,
           devbox: { version: "0.1.0", commit: "1a2b3c4" },
           t3: Option.none(),

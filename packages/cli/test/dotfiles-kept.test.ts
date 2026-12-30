@@ -282,8 +282,8 @@ describe("devbox's own shell", () => {
 
 const optionsFor = (m: FakeMachine) => ({
   cleanReader,
-  skillsReader: newSkillsReader(),
   t3Reader,
+  skillsReader: newSkillsReader(),
   devbox: { version: "0.1.0", commit: null },
   doctor: Option.none,
   home: m.home,

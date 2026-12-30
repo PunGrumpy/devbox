@@ -5,6 +5,17 @@ import { write } from "./files.ts";
 import type { FakeMachine } from "./host.ts";
 import { writeT3 } from "./t3.ts";
 
+/** What a machine without skills says of them, but for the hash and the time. */
+export const NO_SKILLS = {
+  count: 0,
+  unsourced: 0,
+  repos: 0,
+  broken: 0,
+  unread: 0,
+  unseen: {},
+  unlisted: 0,
+};
+
 /** The folder most skills of `m` are in. */
 export const sharedSkills = (m: FakeMachine) =>
   path.join(m.home, ".agents", "skills");
@@ -26,8 +37,7 @@ export const linkTo = (at: string, to: string) => {
 /** The lock file as the `skills` command writes it, with where each skill came from. */
 export const writeLock = (
   m: FakeMachine,
-  from: Readonly<Record<string, string>>,
-  more: Readonly<Record<string, unknown>> = {}
+  from: Readonly<Record<string, string>>
 ) => {
   write(
     path.join(m.home, ".agents", ".skill-lock.json"),
@@ -45,7 +55,6 @@ export const writeLock = (
         ])
       ),
       dismissed: {},
-      ...more,
     })
   );
 };

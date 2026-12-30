@@ -13,6 +13,7 @@ import {
   Effect,
   FileSystem,
   Option,
+  Result,
   Schema,
   Semaphore,
 } from "effect";
@@ -105,32 +106,29 @@ const Lock = Schema.fromJsonString(
   })
 );
 
+const NO_LOCK = JSON.stringify({ skills: {} });
+
 const NO_REPO = new Set(["local", "node_modules"]);
 
+const FOLDER = /[a-z0-9_](?:.*[a-z0-9_])?/u;
+
 const folderOf = (skill: string) =>
-  skill
-    .toLowerCase()
-    .normalize("NFC")
-    .replaceAll(/[^a-z0-9._]+/gu, "-")
-    .replaceAll(/^[.-]+|[.-]+$/gu, "");
+  FOLDER.exec(
+    skill
+      .toLowerCase()
+      .normalize("NFC")
+      .replaceAll(/[^a-z0-9._]+/gu, "-")
+  )?.at(0) ?? "";
 
 const sourcesHere = (home: string) => {
   const file = path.join(home, ".agents", ".skill-lock.json");
 
-  const text = attempt(() =>
-    statSync(file).isFile() ? readFileSync(file, "utf-8") : ""
+  const text = Result.getOrElse(
+    attempt(() => (statSync(file).isFile() ? readFileSync(file, "utf-8") : "")),
+    (why) => (why === "gone" ? NO_LOCK : "")
   );
 
-  if (text === "gone") {
-    return new Map<string, string>();
-  }
-
-  const lock =
-    text === "unread"
-      ? Option.none()
-      : Schema.decodeUnknownOption(Lock)(text.got);
-
-  return Option.match(lock, {
+  return Option.match(Schema.decodeUnknownOption(Lock)(text), {
     onNone: () => null,
     onSome: ({ skills }) =>
       new Map(
@@ -147,7 +145,6 @@ const sourcesHere = (home: string) => {
 
 interface Folder {
   readonly dir: string;
-  /** The accounts that read it, none for the folder that is no Claude home's. */
   readonly accounts: readonly string[];
 }
 
@@ -177,15 +174,19 @@ const placesIn = (folders: readonly Folder[]) => {
   for (const { accounts, dir } of folders) {
     const entries = entriesIn(dir);
 
-    if (entries === "unread") {
-      unread.add(realOf(dir));
+    if (Result.isFailure(entries)) {
+      if (entries.failure === "unread") {
+        unread.add(realOf(dir));
+      }
+
+      continue;
     }
 
-    for (const { ends, name } of typeof entries === "string" ? [] : entries) {
-      if (typeof ends === "string") {
-        (ends === "gone" ? gone : unread).add(name);
+    for (const { ends, name } of entries.success) {
+      if (Result.isSuccess(ends)) {
+        places.push({ accounts, name, folder: ends.success });
       } else {
-        places.push({ accounts, folder: ends.got, name });
+        (ends.failure === "gone" ? gone : unread).add(name);
       }
     }
   }
@@ -210,7 +211,6 @@ interface Skill {
   readonly hashes: Set<string>;
 }
 
-/** What is in the folders of skills, by name, and what each folder held, for the next read. */
 const skillsIn = (
   folders: readonly Folder[],
   before: ReadonlyMap<string, Held>
@@ -228,11 +228,11 @@ const skillsIn = (
       const now = heldIn(folder, before.get(folder));
       const name = nameOf(folder, some, own);
 
-      if (now === "unread") {
-        unread.add(folder);
-      } else if (now === "gone" || !now.isSkill) {
-        broken.add(name);
-      } else {
+      if (Result.isSuccess(now)) {
+        held.set(folder, now.success);
+      }
+
+      if (Result.isSuccess(now) && now.success.isSkill) {
         const skill = skills.get(name) ?? {
           accounts: new Set(),
           hashes: new Set(),
@@ -242,12 +242,12 @@ const skillsIn = (
           skill.accounts.add(account);
         }
 
-        skill.hashes.add(now.hash);
+        skill.hashes.add(now.success.hash);
         skills.set(name, skill);
-      }
-
-      if (typeof now !== "string") {
-        held.set(folder, now);
+      } else if (Result.isFailure(now) && now.failure === "unread") {
+        unread.add(folder);
+      } else {
+        broken.add(name);
       }
     }
 
@@ -261,7 +261,22 @@ const skillsIn = (
 
 const REV_CHARS = 12;
 
-const revOf = (list: unknown) =>
+interface Row {
+  readonly name: string;
+  readonly hashes: readonly string[];
+  readonly source: string | null;
+  readonly accounts: readonly string[];
+}
+
+interface Listed {
+  readonly rows: readonly Row[];
+  readonly broken: readonly string[];
+  readonly unread: readonly string[];
+  readonly accounts: readonly string[];
+  readonly knowsSources: boolean;
+}
+
+const revOf = (list: Listed) =>
   createHash("sha256")
     .update(JSON.stringify(list))
     .digest("hex")
@@ -291,12 +306,15 @@ export const newSkillsReader = () => {
 
       const rows = [...skills]
         .toSorted(([a], [b]) => (a < b ? -1 : 1))
-        .map(([name, { accounts, hashes }]) => ({
-          name,
-          hashes: [...hashes].toSorted(),
-          source: sources?.get(name) ?? null,
-          accounts: [...accounts].toSorted(),
-        }));
+        .map(
+          ([name, { accounts, hashes }]) =>
+            ({
+              name,
+              hashes: [...hashes].toSorted(),
+              source: sources?.get(name) ?? null,
+              accounts: [...accounts].toSorted(),
+            }) satisfies Row
+        );
 
       const from = rows.flatMap(({ source }) =>
         source === null ? [] : [source]
@@ -313,13 +331,13 @@ export const newSkillsReader = () => {
       });
 
       return {
-        rev: revOf([
+        rev: revOf({
           rows,
           broken,
-          [...unread].toSorted(),
           accounts,
-          sources === null,
-        ]),
+          unread: [...unread].toSorted(),
+          knowsSources: sources !== null,
+        }),
         count: rows.length,
         unsourced: sources === null ? null : rows.length - from.length,
         repos: sources === null ? null : new Set(from).size,

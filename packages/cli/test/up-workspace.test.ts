@@ -206,8 +206,8 @@ describe("devbox up on a machine devboxd carries for this user", () => {
         t3: Option.some(path.join(m.home, ".local", "bin", "t3")),
         t3Host: "127.0.0.1",
         t3Port: 3773,
-        cleanReader,
         skillsReader: newSkillsReader(),
+        cleanReader,
         t3Reader,
       })
     );
