@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 
 import { z } from "zod";
 
@@ -7,6 +7,7 @@ import { hasPart } from "@/components/has-part";
 import type { LinkAsk } from "@/lib/link-ops";
 import type { Machine } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
+import { SOON_MS } from "@/lib/skills-list";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 
 import { button, press } from "./support/buttons";
@@ -290,6 +291,8 @@ describe("a press for one account", () => {
     expect(busy?.disabled).toBe(false);
     expect(document.activeElement).toBe(busy ?? null);
 
+    expect(button("Link all 2")?.getAttribute("aria-disabled")).toBe("true");
+
     await press("Linking… for claudeAgent_3");
     await press("Link all 2");
     await press("Link 1 for claudeAgent_2");
@@ -408,7 +411,34 @@ describe("a press that does nothing", () => {
   });
 });
 
+test("after a press the list is not read again each few seconds, though the machine says the one before", async () => {
+  jest.useFakeTimers();
+
+  try {
+    await look(MANY);
+    await pressAndWait("Link all 2");
+    reads = 0;
+    await settledStep(() => {
+      jest.advanceTimersByTime(SOON_MS * 3);
+    });
+    await settle();
+
+    expect(reads).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 describe("a page with no press", () => {
+  test("keeps the buttons in their place while the hub reads the list again, and they do nothing", async () => {
+    state = "asking";
+    await look(MANY);
+    await pressAndWait("Link all 2");
+
+    expect(button("Link all 2")?.getAttribute("aria-disabled")).toBe("true");
+    expect(sent).toEqual([]);
+  });
+
   test("is what a member has, who still sees who misses what", async () => {
     await look(MANY, {}, "member");
 
