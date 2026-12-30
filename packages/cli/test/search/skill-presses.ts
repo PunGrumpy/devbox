@@ -277,10 +277,11 @@ class World {
         yield* recordChosenSkills(home, { before, chosen: refs });
         yield* writeWhole(skillsFile(home), skillsJson({ refs, dropped: [] }));
         const all = { ...config, setup: true };
-        yield* installAddedSkills(all, ["claude-code"], refs, false);
+        yield* installAddedSkills(all, home, ["claude-code"], refs, false);
 
         yield* removeDroppedSkills(
           all,
+          home,
           ["claude-code"],
           { before, chosen: refs },
           false

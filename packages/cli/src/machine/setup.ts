@@ -28,16 +28,20 @@ import {
   addSourceOf,
   currentSkills,
   forgetAddedSkills,
+  isWhole,
   oldSkillsStamp,
   readAddedSkills,
   removeUnchosenSkills,
   removeWordsOf,
+  repoNames,
   SkillRemovalFailed,
   skillsAddArgs,
   skillsAddedFile,
   skillsRemoveArgs,
   writeAddedSkills,
+  writeRepoNames,
 } from "@devbox/machine/skills.ts";
+import type { RepoNames } from "@devbox/machine/skills.ts";
 import { TOOL_IDS, toolName, toolSpec } from "@devbox/machine/tool-list.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
@@ -61,6 +65,7 @@ import {
 import { linkSkills, removingPressed } from "./link-skills.ts";
 import { t3SettingsPath } from "./plan.ts";
 import { setupShell } from "./shell.ts";
+import { lockedHere, namesFrom } from "./skill-lock.ts";
 
 export const ensureMise = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {
@@ -366,6 +371,72 @@ const cafe = (data: string, env: Record<string, string>) =>
       : out.warn(`tools: cafe did not install, exit ${added.code}`);
   });
 
+const namesHere = (home: string, repo: string) =>
+  namesFrom(lockedHere(home) ?? new Map(), repo);
+
+const without = (some: readonly string[], others: readonly string[]) =>
+  some.filter((name) => !others.includes(name));
+
+const beforeAdding = (data: string, home: string, group: RepoRefs) =>
+  Effect.gen(function* () {
+    const names = isWhole(group)
+      ? yield* repoNames(data, group.repo)
+      : Option.none();
+
+    if (Option.isNone(names) || names.value.isAdding) {
+      return names;
+    }
+
+    const { added, before } = names.value;
+
+    const now = {
+      added,
+      before: [
+        ...new Set([...before, ...without(namesHere(home, group.repo), added)]),
+      ],
+      isAdding: true,
+    };
+
+    yield* writeRepoNames(data, group.repo, now);
+
+    return Option.some(now);
+  });
+
+const afterAdding = (
+  data: string,
+  home: string,
+  { repo }: RepoRefs,
+  { added, before }: RepoNames
+) => {
+  const put = without(namesHere(home, repo), before);
+
+  return writeRepoNames(data, repo, {
+    before,
+    added: [...new Set([...added, ...put])],
+    isAdding: false,
+  });
+};
+
+const addRepo = (
+  data: string,
+  home: string,
+  group: RepoRefs,
+  add: Effect.Effect<boolean, never, FileSystem.FileSystem | Host | Output>
+) =>
+  Effect.gen(function* () {
+    const names = yield* beforeAdding(data, home, group);
+
+    if (!(yield* add)) {
+      return false;
+    }
+
+    if (Option.isSome(names)) {
+      yield* afterAdding(data, home, group, names.value);
+    }
+
+    return true;
+  }).pipe(Effect.orElseSucceed(() => false));
+
 const refsInWords = (group: { readonly refs: RepoRefs["refs"] }) =>
   inWords(group.refs.map(refText));
 
@@ -375,10 +446,13 @@ const refsInWords = (group: { readonly refs: RepoRefs["refs"] }) =>
  * already, so a run that changes nothing runs nothing. A repo that failed stays out of that file,
  * and the next start tries it again. While another process sets the machine up it adds nothing, so
  * two `npx skills add` never write the agents' skills at once. A ref no longer chosen leaves the
- * file even then, so choosing it again adds it again. Returns how many repos it added from.
+ * file even then, so choosing it again adds it again. For a whole repo it writes down which skills it
+ * put there, so that a later removal leaves what a person added from the same repo. Returns how many
+ * repos it added from.
  */
 export const installSkills = (
   data: string,
+  home: string,
   env: Record<string, string>,
   agents: readonly string[],
   refs: SkillRefs
@@ -434,12 +508,20 @@ export const installSkills = (
 
     const failed = (yield* Effect.filter(byRepo(missing), (group) =>
       Effect.map(
-        host.run(skillsAddArgs(addSourceOf(group), agents), {
-          env,
-          cwd,
-          inherit: true,
-        }),
-        (r) => r.code !== 0
+        addRepo(
+          data,
+          home,
+          group,
+          Effect.map(
+            host.run(skillsAddArgs(addSourceOf(group), agents), {
+              env,
+              cwd,
+              inherit: true,
+            }),
+            ({ code }) => code === 0
+          )
+        ),
+        (isAdded) => !isAdded
       )
     )).flatMap((group) => group.refs);
 
@@ -474,6 +556,7 @@ export const installSkills = (
  */
 export const installAddedSkills = (
   config: Pick<ServeConfig, "data" | "setup">,
+  home: string,
   agents: readonly string[],
   chosen: SkillRefs,
   started: boolean
@@ -482,11 +565,36 @@ export const installAddedSkills = (
     ? Effect.succeed(0)
     : whileSettingUp(
         config.data,
-        installSkills(config.data, processEnv(config.data), agents, chosen)
+        installSkills(
+          config.data,
+          home,
+          processEnv(config.data),
+          agents,
+          chosen
+        )
       );
+
+const namesToRemove = (data: string, home: string, { repo }: RepoRefs) =>
+  Effect.map(
+    repoNames(data, repo),
+    Option.map(({ added, before, isAdding }) => {
+      const locked = lockedHere(home);
+
+      if (locked === null) {
+        return added;
+      }
+
+      const there = namesFrom(locked, repo);
+
+      return there.filter((name) =>
+        isAdding ? !before.includes(name) : added.includes(name)
+      );
+    })
+  );
 
 const removeRepoSkills = (
   data: string,
+  home: string,
   group: RepoRefs,
   busy: Option.Option<number>
 ) =>
@@ -500,7 +608,7 @@ const removeRepoSkills = (
     const host = yield* Host;
     const fs = yield* FileSystem.FileSystem;
     const out = yield* Output;
-    const argv = skillsRemoveArgs(removeWordsOf(group));
+    const words = removeWordsOf(group, yield* namesToRemove(data, home, group));
 
     yield* forgetAddedSkills(data, group.refs).pipe(
       Effect.mapError(
@@ -512,6 +620,11 @@ const removeRepoSkills = (
       )
     );
 
+    if (words.length === 0) {
+      return 1;
+    }
+
+    const argv = skillsRemoveArgs(words);
     const cwd = mkdtempSync(path.join(tmpdir(), "devbox-skills-"));
 
     const ran = yield* host.run(argv, {
@@ -535,16 +648,18 @@ const removeRepoSkills = (
   });
 
 /**
- * Takes off with `npx skills` each ref the machine has and no longer chooses. A whole repo goes by
- * its source, which takes every skill the lock says it added, the ones still chosen from it too, so
- * those go back on at once. Once the list is recorded, the old stamp of a machine that had every
- * skill has nothing left to say, so it goes. While another process adds the skills chosen before
- * this run, each ref stays for the next run to take off, or that process would put it back. A
- * machine set up with `--no-setup` installs no skills, so it removes none. Returns how many things
- * changed.
+ * Takes off with `npx skills` each ref the machine has and no longer chooses. A whole repo goes by the
+ * names an install of devbox put there, so a skill a person added from it stays. Where an older devbox
+ * kept no names, it goes by its source, which takes every skill the lock says came from it. What is
+ * still chosen from it goes too, so that goes back on at once. Once the list is recorded, the old
+ * stamp of a machine that had every skill has nothing left to say, so it goes. While another process
+ * adds the skills chosen before this run, each ref stays for the next run to take off, or that
+ * process would put it back. A machine set up with `--no-setup` installs no skills, so it removes
+ * none. Returns how many things changed.
  */
 export const removeDroppedSkills = (
   config: Pick<ServeConfig, "data" | "setup">,
+  home: string,
   agents: readonly string[],
   refs: { readonly chosen: SkillRefs; readonly before: SkillRefs },
   started: boolean
@@ -565,7 +680,7 @@ export const removeDroppedSkills = (
         const removed = yield* removeUnchosenSkills(
           config.data,
           refs,
-          (group) => removeRepoSkills(config.data, group, busy),
+          (group) => removeRepoSkills(config.data, home, group, busy),
           (group, error) =>
             out.check(
               false,
@@ -594,6 +709,7 @@ export const removeDroppedSkills = (
             config.data,
             installSkills(
               config.data,
+              home,
               processEnv(config.data),
               agents,
               refs.chosen
@@ -718,6 +834,7 @@ export const postStart = (config: ServeConfig, home: string) =>
     );
     yield* installSkills(
       config.data,
+      home,
       env,
       skillsAgentsOf(ids),
       yield* currentSkills(config.data)

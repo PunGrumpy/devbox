@@ -1425,6 +1425,33 @@ const mise: Tool = (m, args, _, env) => {
 const claudeSkills = (m: Machine, env: Readonly<Record<string, string>>) =>
   path.join(env.CLAUDE_CONFIG_DIR ?? path.join(m.home, ".claude"), "skills");
 
+const LockFile = Schema.fromJsonString(
+  Schema.Struct({ skills: Schema.Record(Schema.String, Schema.Json) })
+);
+
+const withLock = (
+  m: Machine,
+  change: (skills: Map<string, typeof Schema.Json.Type>) => void
+) => {
+  const file = path.join(m.home, ".agents", ".skill-lock.json");
+
+  const skills = new Map(
+    existsSync(file)
+      ? Object.entries(
+          Schema.decodeUnknownSync(LockFile)(readFileSync(file, "utf-8")).skills
+        )
+      : []
+  );
+
+  change(skills);
+  mkdirSync(path.dirname(file), { recursive: true });
+
+  writeFileSync(
+    file,
+    JSON.stringify({ version: 3, skills: Object.fromEntries(skills) })
+  );
+};
+
 const skillsAdd = (
   m: Machine,
   rest: readonly string[],
@@ -1466,6 +1493,12 @@ const skillsAdd = (
     }
   }
 
+  withLock(m, (skills) => {
+    for (const skill of named) {
+      skills.set(skill, { source, sourceType: "github" });
+    }
+  });
+
   return ok();
 };
 
@@ -1487,6 +1520,14 @@ const skillsRemove = (
       rmSync(path.join(claudeSkills(m, env), skill), {
         recursive: true,
         force: true,
+      });
+    }
+
+    if (gone.length > 0) {
+      withLock(m, (skills) => {
+        for (const skill of gone) {
+          skills.delete(skill);
+        }
       });
     }
   }

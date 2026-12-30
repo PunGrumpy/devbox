@@ -349,7 +349,7 @@ describe("--agents", () => {
 
     const skills = await runWith(
       m,
-      installSkills(m.home, {}, skillsAgentsOf(ids.value), TWO_SKILLS)
+      installSkills(m.home, m.home, {}, skillsAgentsOf(ids.value), TWO_SKILLS)
     );
 
     expect(skills.err).toContain("skills: no chosen agent takes skills");
@@ -547,13 +547,16 @@ describe("skills follow the choice", () => {
     const m = makeMachine();
     const npx = () => m.calls.filter((c) => c[0] === "npx");
 
-    await runWith(m, installSkills(m.home, {}, BOTH, TWO_SKILLS));
+    await runWith(m, installSkills(m.home, m.home, {}, BOTH, TWO_SKILLS));
     expect(npx()).toHaveLength(2);
 
-    await runWith(m, installSkills(m.home, {}, BOTH, TWO_SKILLS));
+    await runWith(m, installSkills(m.home, m.home, {}, BOTH, TWO_SKILLS));
     expect(npx()).toHaveLength(2);
 
-    await runWith(m, installSkills(m.home, {}, [...BOTH, "devin"], TWO_SKILLS));
+    await runWith(
+      m,
+      installSkills(m.home, m.home, {}, [...BOTH, "devin"], TWO_SKILLS)
+    );
     expect(npx()).toHaveLength(4);
     expect(npx().at(-1)?.slice(-4)).toEqual([
       "--agent",

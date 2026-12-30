@@ -64,13 +64,9 @@ import {
   shellQuote,
   systemctl,
 } from "@devbox/machine/settings.ts";
-import { normalizeRefs, refText } from "@devbox/machine/skill-refs.ts";
+import { refText } from "@devbox/machine/skill-refs.ts";
 import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
-import {
-  installedSkills,
-  recordChosenSkills,
-  skillsAddedFile,
-} from "@devbox/machine/skills.ts";
+import { recordChosenSkills, skillsAddedFile } from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
 import { toolName } from "@devbox/machine/tool-list.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
@@ -1386,13 +1382,11 @@ const recordBeforeInstalling = (
       before: before.tools,
     });
 
-    yield* recordChosenSkills(config.data, {
-      chosen: normalizeRefs([
-        ...config.skills.refs,
-        ...(moves ? yield* installedSkills(from, before.skills) : []),
-      ]),
-      before: before.skills,
-    });
+    yield* recordChosenSkills(
+      config.data,
+      { chosen: config.skills.refs, before: before.skills },
+      from
+    );
   });
 
 const mustHoldTokenOf = (hub: string, home: string) =>
@@ -1868,6 +1862,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const skillChanges = yield* installAddedSkills(
       config,
+      home,
       skillsAgentsOf(agents.ids),
       skills.refs,
       setUpThisRun
@@ -1875,6 +1870,7 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const skillRemovals = yield* removeDroppedSkills(
       config,
+      home,
       skillsAgentsOf(agents.ids),
       {
         chosen: skills.refs,
