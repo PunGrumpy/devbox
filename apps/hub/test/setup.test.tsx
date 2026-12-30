@@ -6,6 +6,7 @@ import {
   applyRequestOf,
   canApply,
   chosenSpec,
+  isWaiting,
   reportOf,
   setupReducer,
   setupStart,
@@ -53,6 +54,9 @@ const ADD_HERDR: SetupEvent = {
 
 const WANTS: Chosen = { ...HAS, apps: ["herdr"] };
 
+const sending = (runs: readonly Run[] | null, spec: Spec = WANTS) =>
+  ({ runs, spec, isSure: true, type: "sending" }) satisfies SetupEvent;
+
 const TAKEN =
   "edge-7 is setting itself up. This page follows within about a minute.";
 
@@ -67,7 +71,7 @@ describe("the Users tab's state", () => {
   test("a refusal keeps the ticks and says why", () => {
     const refused = after([
       ADD_HERDR,
-      { runs: null, type: "sending" },
+      sending(null),
       { ok: false, run: null, sent: WANTS, text: "no", type: "answered" },
     ]);
 
@@ -94,15 +98,13 @@ describe("canApply", () => {
   });
 
   test("not while sending, nor again for what the hub already took", () => {
-    expect(
-      canApply(machine(), after([ADD_HERDR, { runs: null, type: "sending" }]))
-    ).toBe(false);
+    expect(canApply(machine(), after([ADD_HERDR, sending(null)]))).toBe(false);
     expect(
       canApply(
         machine(),
         after([
           ADD_HERDR,
-          { runs: null, type: "sending" },
+          sending(null),
           { ok: true, run: null, sent: WANTS, text: "taken", type: "answered" },
         ])
       )
@@ -112,7 +114,7 @@ describe("canApply", () => {
   test("an accepted Apply that names its run is running at once", () => {
     const state = after([
       ADD_HERDR,
-      { runs: null, type: "sending" },
+      sending(null),
       {
         ok: true,
         run: "20261202T102000000Z-new000",
@@ -132,7 +134,7 @@ describe("canApply", () => {
   test("an older spoke without a run id leaves Apply sent until a report", () => {
     const state = after([
       ADD_HERDR,
-      { runs: null, type: "sending" },
+      sending(null),
       { ok: true, run: null, sent: WANTS, text: TAKEN, type: "answered" },
     ]);
 
@@ -170,7 +172,7 @@ const done = (run: Run) =>
   ({ ...run, endedAt: "2026-12-02T10:21:00Z", status: "ok" }) satisfies Run;
 
 const clicked = (runs: readonly Run[] | null) => [
-  { runs, type: "sending" } satisfies SetupEvent,
+  sending(runs),
   {
     ok: true,
     run: null,
@@ -280,7 +282,7 @@ describe("the Users tab after Apply, as a devbox up runs it", () => {
   test("a run the machine has not reported yet is still on its way, whatever older runs it reports", () => {
     const state = reported(
       applied(after([ADD_HERDR], HAS, [EARLIER]), [
-        { runs: [EARLIER], type: "sending" },
+        sending([EARLIER]),
         { ok: true, run: OURS.id, sent: WANTS, text: TAKEN, type: "answered" },
       ]),
       [EARLIER]
@@ -311,7 +313,7 @@ describe("the Users tab after Apply, as a devbox up runs it", () => {
     expect(canApply(on(HAS), lost)).toBe(true);
   });
 
-  test("a run that ends ok settles the section, and ticks changed after sending stay", () => {
+  test("a run that ends ok settles the section, and ticks changed after sending stay and go next", () => {
     const changedSince = setupReducer(
       reported(sentWith([EARLIER]), [OURS, EARLIER]),
       { tick: { id: "go", kind: "tools" }, type: "tick" }
@@ -321,7 +323,7 @@ describe("the Users tab after Apply, as a devbox up runs it", () => {
 
     expect(setupStatus(on(WANTS), settled)).toBeNull();
     expect(ticksOf(settled, WANTS)).toEqual({ ...WANTS, tools: [] });
-    expect(canApply(on(WANTS), settled)).toBe(true);
+    expect(settled.request.phase).toBe("due");
   });
 
   test("a run with a status this page does not know ends the request without calling it failed", () => {
@@ -378,6 +380,97 @@ describe("the Users tab after Apply, as a devbox up runs it", () => {
   });
 });
 
+const TICK_GO: SetupEvent = {
+  tick: { id: "go", kind: "tools" },
+  type: "tick",
+};
+
+const NEXT: Chosen = { ...WANTS, tools: [] };
+
+const ELSE: Chosen = { ...WANTS, tools: ["go", "zig"] };
+
+const waiting = () =>
+  setupReducer(reported(sentWith([EARLIER]), [OURS, EARLIER]), TICK_GO);
+
+const isHeld = (state: SetupState) => {
+  expect(state.request.phase).toBe("idle");
+  expect(state.edited).toEqual(NEXT);
+  expect(canApply(on(WANTS), state)).toBe(true);
+};
+
+describe("a change that waits for the one on its way", () => {
+  test("cannot be sent before that ended, and is due once it ended well", () => {
+    const state = waiting();
+
+    expect(isWaiting(state)).toBe(true);
+    expect(canApply(on(WANTS), state)).toBe(false);
+
+    const due = reported(state, [done(OURS), EARLIER]);
+
+    expect(due.request).toEqual({ phase: "due", spec: WANTS });
+    expect(due.edited).toEqual(NEXT);
+    expect(canApply(on(WANTS), due)).toBe(false);
+  });
+
+  test("is due though the report still has the choice from before", () => {
+    expect(reported(waiting(), [done(OURS), EARLIER], HAS).request.phase).toBe(
+      "due"
+    );
+  });
+
+  test("is left to the person when nobody can say that the first ended well, or the machine chose something else", () => {
+    const newer = done(applyRun({ id: "20261202T110000000Z-upd000" }));
+
+    isHeld(reported(waiting(), [{ ...OURS, status: "paused" }, EARLIER]));
+    isHeld(reported(waiting(), [newer]));
+    isHeld(reported(waiting(), [done(OURS), EARLIER], ELSE));
+    isHeld(
+      reported(reported(waiting(), [done(OURS)]), [done(OURS), EARLIER], ELSE)
+    );
+    isHeld(
+      setupReducer(reported(waiting(), [done(OURS), EARLIER]), { type: "held" })
+    );
+    isHeld(reported(setupReducer(sentWith(null), TICK_GO), null));
+  });
+
+  test("ticked back is no change, and nothing is due", () => {
+    const state = reported(setupReducer(waiting(), TICK_GO), [done(OURS)]);
+
+    expect(state.request.phase).toBe("idle");
+    expect(state.edited).toBeNull();
+  });
+
+  test("dropped leaves the first on its way, and settles once that is done", () => {
+    const state = setupReducer(waiting(), { type: "dropped" });
+
+    expect(state.request.phase).toBe("running");
+    expect(ticksOf(state, HAS)).toEqual(WANTS);
+
+    const due = reported(waiting(), [done(OURS)]);
+    const dropped = setupReducer(due, { type: "dropped" });
+
+    expect(dropped.request.phase).toBe("idle");
+    expect(dropped.edited).toBeNull();
+  });
+
+  test("all of it goes with Try again after a run that failed", () => {
+    const state = reported(waiting(), [failed(OURS)]);
+
+    expect(setupStatus(on(WANTS), state)?.text).toEndWith(
+      "Try again sends all of it."
+    );
+    expect(ticksOf(state, WANTS)).toEqual(NEXT);
+    expect(canApply(on(WANTS), state)).toBe(true);
+  });
+
+  test("Needs a look sends what the machine chose, and no older change waits behind it", () => {
+    const state = reported(sentWith([EARLIER]), [failed(OURS)], ELSE);
+    const again = setupReducer(state, sending([failed(OURS)], ELSE));
+
+    expect(isWaiting(again)).toBe(false);
+  });
+});
+
 const LACKS_CHOSEN: Chosen = {
   ...HAS,
   apps: ["herdr", "orca"],
@@ -396,7 +489,7 @@ describe("a machine that does not have what it chose", () => {
     const atEnd = { ...LACKS, runs: [done(OURS), EARLIER] };
 
     const sent = applied(setupStart(reportOf(atClick)), [
-      { runs: [EARLIER], type: "sending" },
+      sending([EARLIER], LACKS_CHOSEN),
       {
         ok: true,
         run: null,

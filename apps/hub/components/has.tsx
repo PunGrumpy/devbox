@@ -30,9 +30,11 @@ import type { Machine } from "@/lib/machines";
 import type { Tick } from "@/lib/recipe";
 import {
   canApply,
+  canChange,
   chosenSpec,
   isT3Locked,
   isUnsent,
+  isWaiting,
   isWorking,
   saysSkills,
   setupStatus,
@@ -208,7 +210,8 @@ interface FootActsProps extends Pick<AddProps, "machine" | "state"> {
 const FootActs = ({ machine, onDrop, onStop, onTry, state }: FootActsProps) => {
   const { BusyLabel, HUB_ACTIONS, MoreMenu, SMALL_ACTION } = hub();
   const menu = useRef<HTMLButtonElement>(null);
-  const isSending = state.request.phase === "sending";
+  const hasNext = isWaiting(state);
+  const isSending = state.request.phase === "sending" && !hasNext;
 
   const choices = isUnsent(state)
     ? [{ key: "drop", label: "Drop the change", onSelect: onDrop }]
@@ -220,6 +223,8 @@ const FootActs = ({ machine, onDrop, onStop, onTry, state }: FootActsProps) => {
         },
       }));
 
+  const onPress = hasNext ? onDrop : onTry;
+
   return (
     <>
       <button
@@ -228,27 +233,39 @@ const FootActs = ({ machine, onDrop, onStop, onTry, state }: FootActsProps) => {
         className={SMALL_ACTION}
         onClick={() => {
           if (!isSending) {
-            onTry();
+            onPress();
           }
         }}
         type="button"
       >
-        <BusyLabel
-          busy={isSending}
-          idle="Try again"
-          working={HUB_ACTIONS.apply.busyLabel}
-        />
+        {hasNext ? (
+          "Drop what waits"
+        ) : (
+          <BusyLabel
+            busy={isSending}
+            idle="Try again"
+            working={HUB_ACTIONS.apply.busyLabel}
+          />
+        )}
       </button>
       <MoreMenu
         asking={false}
         busy={false}
-        choices={choices}
+        choices={hasNext ? [] : choices}
         name="what is missing"
         onTakeBack={onDrop}
         ref={menu}
       />
     </>
   );
+};
+
+const withItWords = (state: SetupState) => {
+  if (isWorking(state)) {
+    return "It waits until the change on its way is done.";
+  }
+
+  return isUnsent(state) ? "What was not taken before goes with it." : null;
 };
 
 const linesOf = (machine: Machine, state: SetupState) => {
@@ -368,20 +385,19 @@ export const HasPanel = ({
   now,
   setup,
 }: HasProps) => {
-  const { CARD, EmptyCard, Frame, FocusNext, may } = hub();
+  const { CARD, EmptyCard, Frame, FocusNext } = hub();
   const { apply, dispatch, state } = setup;
   const add = useRef<HTMLButtonElement>(null);
   const ticks = ticksOf(state, chosenSpec(machine));
   const { name } = machine;
   const isOff = machine.state === "offline";
 
-  const canChange =
-    may(machine.role, "apply") && machine.spoke === "trusted" && !isOff;
+  const isOpen = canChange(machine);
+
+  const isSending = state.request.phase === "sending" && state.edited !== null;
 
   const hasActs =
-    canChange &&
-    (canApply(machine, state) ||
-      (state.request.phase === "sending" && state.edited !== null));
+    isOpen && (canApply(machine, state) || isWaiting(state) || isSending);
 
   const trust = <TrustNote hub={daemon} hubKey={hubKey} machine={machine} />;
 
@@ -413,12 +429,16 @@ export const HasPanel = ({
     }
   };
 
+  const withIt = withItWords(state);
+
   const takeOff = {
     onTakeOff: (tick) => {
       change([tick]);
     },
     wordsFor: (tick) =>
-      `${takeOffWords(name, ticks, tick)}${isUnsent(state) ? " The change that waits goes with it." : ""}`,
+      [takeOffWords(name, ticks, tick), withIt]
+        .filter((words) => words !== null)
+        .join(" "),
   } satisfies TakeOff;
 
   const seen = lastSeen(machine, now);
@@ -432,7 +452,7 @@ export const HasPanel = ({
   return (
     <Frame
       action={
-        canChange ? (
+        isOpen ? (
           <Add
             buttonRef={add}
             fleet={fleet}
@@ -452,7 +472,7 @@ export const HasPanel = ({
         <Rows
           machine={machine}
           state={state}
-          takeOff={canChange ? takeOff : null}
+          takeOff={isOpen ? takeOff : null}
         />
         <Foot
           acts={

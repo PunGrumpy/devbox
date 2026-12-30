@@ -266,7 +266,12 @@ const retry = (events: readonly SetupEvent[]) => {
   );
 };
 
-const SENDING: SetupEvent = { runs: null, type: "sending" };
+const SENDING: SetupEvent = {
+  isSure: true,
+  runs: null,
+  spec: CHOSE,
+  type: "sending",
+};
 
 describe("Try again in Needs a look", () => {
   test("sends what the machine chose", () => {

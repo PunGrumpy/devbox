@@ -32,10 +32,13 @@ const REFUSED = "a run a hub asked for is still going here";
 
 let sent: unknown[] = [];
 let isRefused = false;
+let held: PromiseWithResolvers<undefined> | null = null;
+
+const runId = (count: number) => `20261202T10200${count}000Z-new000`;
 
 const RUN = {
   endedAt: null,
-  id: "20261202T102000000Z-new000",
+  id: runId(1),
   startedAt: "2026-12-02T10:20:00.000Z",
   status: "running",
   tail: [],
@@ -45,12 +48,11 @@ const RUN = {
 const { show } = livePage(1280, 900, async (path, { body }) => {
   if (path === "/api/machines/edge-7/apply") {
     sent.push(JSON.parse(body));
+    await held?.promise;
 
-    return await Promise.resolve(
-      isRefused
-        ? { body: JSON.stringify({ error: REFUSED }), status: 409 }
-        : { body: JSON.stringify({ run: RUN.id }), status: 202 }
-    );
+    return isRefused
+      ? { body: JSON.stringify({ error: REFUSED }), status: 409 }
+      : { body: JSON.stringify({ run: runId(sent.length) }), status: 202 };
   }
 
   return path === "/api/skills"
@@ -61,6 +63,7 @@ const { show } = livePage(1280, 900, async (path, { body }) => {
 afterEach(() => {
   sent = [];
   isRefused = false;
+  held = null;
 });
 
 const CHOSEN = {
@@ -403,6 +406,291 @@ describe("Take it off", () => {
     expect(said()).not.toContain("not taken off yet");
     expect(button("Try again")).toBeUndefined();
     expect(sent).toHaveLength(2);
+  });
+});
+
+const NO_GO = { ...CHOSEN, tools: ["node"] } satisfies Machine["chosen"];
+
+const NOR_REX = { ...NO_GO, apps: ["t3"] } satisfies Machine["chosen"];
+
+const WITHOUT_GO = {
+  agents: ["claude", "codex"],
+  tools: ["node", "rust"],
+} satisfies Machine["installed"];
+
+const goes = (over: Partial<Machine> = {}) => has({ runs: [RUN], ...over });
+
+const ended = (status: string, over: Partial<Machine> = {}) =>
+  has({
+    chosen: NO_GO,
+    installed: WITHOUT_GO,
+    runs: [{ ...RUN, endedAt: RUN.startedAt, status }],
+    ...over,
+  });
+
+const takeBoth = async () => {
+  await show(HERE, [has()]);
+  await open("Tools");
+  await open("Apps");
+  await takeOff("Go");
+  await agree();
+  await takeOff("Rex");
+  await agree();
+};
+
+const NEXT =
+  "Go is coming off. Rex comes off next. Stay on edge-7's page until then, or what waits is lost.";
+
+describe("a change pressed while one is on its way", () => {
+  test("while the hub is asked, waits, and goes by itself once the first ended well", async () => {
+    held = Promise.withResolvers<undefined>();
+    await takeBoth();
+
+    expect(sent).toEqual([NO_GO]);
+    expect(said()).toContain(NEXT);
+    expect(button("Try again")).toBeUndefined();
+
+    held.resolve(undefined);
+    await settle();
+    await show(HERE, [goes()]);
+
+    expect(sent).toHaveLength(1);
+    expect(said()).toContain(NEXT);
+
+    await show(HERE, [ended("ok")]);
+    await settle();
+
+    expect(sent).toEqual([NO_GO, NOR_REX]);
+    expect(said()).toContain("edge-7 is setting itself up.Rex is coming off.");
+  });
+
+  test("while the machine works, waits too, and the first keeps its log", async () => {
+    await takeBoth();
+
+    expect(sent).toEqual([NO_GO]);
+    expect(said()).toContain(`edge-7 is setting itself up.${NEXT}`);
+    expect(said()).toContain("Log of the run");
+    expect(listOf("Tools")).toContain("Gocoming off");
+    expect(listOf("Apps")).toContain("Rex0.4.1, comes off next");
+
+    await show(HERE, [ended("ok")]);
+    await settle();
+
+    expect(sent).toEqual([NO_GO, NOR_REX]);
+  });
+
+  test("three presses make one request for the last two, whether they add or take off", async () => {
+    await takeBoth();
+    await openAdd();
+    await pick("Zig");
+    await press("Add 1");
+
+    expect(said()).toContain("Go is coming off. Zig is added next. Rex comes");
+    expect(sent).toHaveLength(1);
+
+    await show(HERE, [ended("ok")]);
+    await settle();
+
+    expect(sent).toEqual([NO_GO, { ...NOR_REX, tools: ["node", "zig"] }]);
+  });
+
+  test("does not go by itself after a run that failed, and all of it can be tried again or dropped", async () => {
+    await takeBoth();
+    await show(HERE, [ended("failed", { installed: has().installed })]);
+    await settle();
+
+    expect(sent).toEqual([NO_GO]);
+    expect(said()).toContain("edge-7 could not set itself up.");
+    expect(said()).toContain("Rex and Go are not taken off yet.");
+
+    await press("More actions for what is missing");
+
+    expect(document.body.textContent).toContain("Drop the change");
+
+    await press("Try again");
+
+    expect(sent).toEqual([NO_GO, NOR_REX]);
+    expect(said()).toContain("Rex and Go are coming off.");
+  });
+
+  test("does not go by itself when the first was refused", async () => {
+    held = Promise.withResolvers<undefined>();
+    isRefused = true;
+    await takeBoth();
+    held.resolve(undefined);
+    await settle();
+
+    expect(sent).toEqual([NO_GO]);
+    expect(said()).toContain(REFUSED);
+    expect(said()).toContain("Rex and Go are not taken off yet.");
+    expect(button("Try again")).toBeDefined();
+  });
+
+  test("can be dropped, and the one that goes still goes", async () => {
+    await takeBoth();
+    await press("Drop what waits");
+
+    expect(said()).toContain("edge-7 is setting itself up.Go is coming off.");
+    expect(said()).not.toContain("next");
+    expect(listOf("Apps")).toContain("Rex0.4.1");
+    expect(document.activeElement).toBe(button("Add") ?? null);
+
+    await show(HERE, [ended("ok")]);
+    await settle();
+
+    expect(sent).toEqual([NO_GO]);
+    expect(said()).not.toContain("yet");
+  });
+
+  test("can be dropped while the hub is asked, and the keyboard ends up on Add", async () => {
+    held = Promise.withResolvers<undefined>();
+    await takeBoth();
+    await press("Drop what waits");
+
+    expect(document.activeElement?.textContent).toContain("Applying…");
+
+    held.resolve(undefined);
+    await settle();
+
+    expect(sent).toEqual([NO_GO]);
+    expect(said()).not.toContain("next");
+    expect(document.activeElement).toBe(button("Add") ?? null);
+  });
+
+  test("can be a skill, which keeps its place until it is off", async () => {
+    await show(HERE, [has()]);
+    await open("Tools");
+    await open("Skills");
+    await takeOff("Go");
+    await agree();
+    await takeOff("tide-tables");
+    await agree();
+
+    expect(sent).toHaveLength(1);
+    expect(said()).toContain(
+      "Go is coming off. tide-tables from acme/skills comes off next."
+    );
+
+    await show(HERE, [ended("ok")]);
+    await settle();
+    await show(HERE, [goes({ chosen: { ...NO_GO, skills: [] } })]);
+
+    expect(sent).toEqual([NO_GO, { ...NO_GO, skills: [] }]);
+    expect(listOf("Skills").join(" ")).toContain("coming off");
+    expect(said()).toContain("tide-tables from acme/skills is coming off.");
+  });
+
+  test("says before it is agreed to that it waits", async () => {
+    await show(HERE, [has()]);
+    await open("Tools");
+    await open("Apps");
+    await takeOff("Go");
+    await agree();
+    await takeOff("Rex");
+
+    expect(document.body.textContent).toContain(
+      "It waits until the change on its way is done."
+    );
+  });
+
+  test("is left to the person when the machine is off by then", async () => {
+    await takeBoth();
+    await show(HERE, [ended("ok", { state: "offline" })]);
+    await settle();
+    await show(HERE, [ended("ok")]);
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(said()).toContain("Rex is not taken off yet.");
+    expect(button("Try again")).toBeDefined();
+  });
+
+  test("holds while the machine still sets itself up after the run", async () => {
+    await takeBoth();
+    await show(HERE, [ended("ok", { settingUp: true })]);
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(said()).toContain("Rex comes off next.");
+
+    await show(HERE, [ended("ok")]);
+    await settle();
+
+    expect(sent).toHaveLength(2);
+  });
+
+  test("is left to the person when somebody else changed the machine meanwhile", async () => {
+    await takeBoth();
+    await show(HERE, [
+      ended("ok", { chosen: { ...NO_GO, tools: ["node", "zig"] } }),
+    ]);
+    await settle();
+
+    expect(sent).toHaveLength(1);
+    expect(said()).toContain("not taken off yet.");
+    expect(button("Try again")).toBeDefined();
+  });
+});
+
+const besideTools = () => [lines()[0], lines()[1], lines()[3]];
+
+describe("the rows a change does not touch", () => {
+  const stopped = {
+    apps: [{ id: "rex", running: false, version: "0.4.1" }],
+    t3: null,
+  };
+
+  test("read the same before it, while it goes and after it", async () => {
+    await show(HERE, [has(stopped)]);
+    await open("Tools");
+    await open("Apps");
+
+    const before = besideTools();
+    const apps = listOf("Apps");
+
+    expect(before[0]).toBe(
+      "Agents 2 Claude Code and 1 that devbox did not install"
+    );
+
+    held = Promise.withResolvers<undefined>();
+    await takeOff("Go");
+    await agree();
+
+    expect(besideTools()).toEqual(before);
+    expect(lines()[2]).toBe(
+      "Tools 3 Node.js, Go and 1 that devbox did not install"
+    );
+
+    held.resolve(undefined);
+    await settle();
+
+    await show(HERE, [goes({ ...stopped, chosen: NO_GO, settingUp: true })]);
+
+    expect(besideTools()).toEqual(before);
+    expect(listOf("Apps")).toEqual(apps);
+
+    await show(HERE, [ended("ok", { ...stopped, settingUp: true })]);
+
+    expect(besideTools()).toEqual(before);
+    expect(listOf("Apps")).toEqual(apps);
+
+    await show(HERE, [ended("ok", stopped)]);
+
+    expect(besideTools()).toEqual(before);
+    expect(listOf("Apps")).toEqual(apps);
+  });
+
+  test("say no more than before of whose a thing is, while somebody else's run goes or after a failed one", async () => {
+    await show(HERE, [goes()]);
+
+    expect(lines()[0]).toBe("Agents 2 Claude Code and Codex");
+
+    await show(HERE, [ended("failed")]);
+    await openAdd();
+    await pick("Zig");
+    await press("Add 1");
+
+    expect(lines()[0]).toBe("Agents 2 Claude Code and Codex");
   });
 });
 

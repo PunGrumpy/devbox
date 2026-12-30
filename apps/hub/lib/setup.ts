@@ -1,4 +1,5 @@
 import { HUB_ACTIONS } from "@/lib/actions";
+import { newestRun } from "@/lib/activity";
 import { countOf, driftOf, isSettingUp } from "@/lib/drift";
 import type { Machine, Run } from "@/lib/machines";
 import { sameSpec, toggled } from "@/lib/recipe";
@@ -7,13 +8,18 @@ import { may } from "@/lib/roles";
 
 type Request =
   | { readonly phase: "idle" }
-  | { readonly phase: "sending"; readonly after: string | null }
+  | {
+      readonly phase: "sending";
+      readonly spec: Spec;
+      readonly after: string | null;
+    }
   | {
       readonly phase: "sent";
       readonly spec: Spec;
       readonly after: string | null;
     }
   | { readonly phase: "running"; readonly spec: Spec; readonly run: string }
+  | { readonly phase: "due"; readonly spec: Spec }
   | { readonly phase: "failed"; readonly spec: Spec };
 
 interface Report {
@@ -52,6 +58,7 @@ export const applyRequestOf = (machine: Machine, ticks: Spec) =>
     : { agents: ticks.agents, apps: ticks.apps, tools: ticks.tools };
 
 export interface SetupState {
+  /** The change on its way. It is `due` once its run ended well and another one waited for that. */
   readonly request: Request;
   /** What the page asks the machine to have, or null while they follow what the machine reports. */
   readonly edited: Spec | null;
@@ -59,14 +66,28 @@ export interface SetupState {
   readonly message: { readonly ok: boolean; readonly text: string } | null;
   /** What the machine reported last, so a new report is noticed once. */
   readonly seen: Report;
-  /** What the machine had chosen when the change that is on its way was sent. */
+  /** What the machine had chosen before the last change was sent, and before the failed ones it repeats. */
   readonly before: Spec | null;
+  /** Whether the page could tell what devbox did not install when the last change was sent. */
+  readonly isSure: boolean;
+  /** The last run of this page's own that ended well. */
+  readonly done: string | null;
 }
 
+/**
+ * What happens to it. `held` is for a change that was to go by itself and cannot: the machine is
+ * offline by then, or may not be changed from here any more.
+ */
 export type SetupEvent =
   | { readonly type: "dropped" }
   | { readonly type: "tick"; readonly tick: Tick }
-  | { readonly type: "sending"; readonly runs: readonly Run[] | null }
+  | { readonly type: "held" }
+  | {
+      readonly type: "sending";
+      readonly isSure: boolean;
+      readonly runs: readonly Run[] | null;
+      readonly spec: Spec;
+    }
   | {
       readonly type: "answered";
       readonly ok: boolean;
@@ -76,18 +97,48 @@ export type SetupEvent =
     }
   | ({ readonly type: "reported" } & Report);
 
-const WORKING = new Set<Request["phase"]>(["sending", "sent", "running"]);
+const WORKING = new Set<Request["phase"]>([
+  "sending",
+  "sent",
+  "running",
+  "due",
+]);
 
-/** Whether a change is on its way, from the press that sends it until the run it starts ends. */
+/** Whether a change is on its way, from the press that sends it until the run it starts ends, and the one that waits for it is sent. */
 export const isWorking = ({ request }: Pick<SetupState, "request">) =>
   WORKING.has(request.phase);
+
+/** Whether the page holds a change that goes once the one on its way has ended well. */
+export const isWaiting = ({
+  edited,
+  request,
+}: Pick<SetupState, "edited" | "request">) =>
+  isWorking({ request }) &&
+  request.phase !== "idle" &&
+  edited !== null &&
+  !sameSpec(edited, request.spec);
+
+/** What the page asked the machine for last, while that goes or after it failed. */
+export const askedSpec = ({ request }: SetupState) =>
+  request.phase === "idle" ? null : request.spec;
+
+/** What the machine had chosen before that. */
+export const specBefore = ({ before, request }: SetupState) => {
+  if (request.phase === "due") {
+    return request.spec;
+  }
+
+  return request.phase === "idle" ? null : before;
+};
 
 const IDLE = { phase: "idle" } satisfies Request;
 
 export const setupStart = ({ chosen, runs }: Report) =>
   ({
     before: null,
+    done: null,
     edited: null,
+    isSure: false,
     message: null,
     request: IDLE,
     seen: { chosen, runs },
@@ -173,8 +224,26 @@ const letGo = (state: SetupState, spec: Spec) =>
         request: IDLE,
       } satisfies SetupState);
 
+const isUntouched = ({ before, seen: { chosen } }: SetupState, spec: Spec) =>
+  chosen === null ||
+  sameSpec(chosen, spec) ||
+  (before !== null && sameSpec(chosen, before));
+
+const endedWell = (state: SetupState, spec: Spec) =>
+  isWaiting(state) && isUntouched(state, spec)
+    ? ({
+        ...state,
+        message: null,
+        request: { phase: "due", spec },
+      } satisfies SetupState)
+    : settled(state, spec);
+
 const followed = (state: SetupState) => {
   const { request, seen } = state;
+
+  if (request.phase === "due") {
+    return endedWell(state, request.spec);
+  }
 
   if (request.phase !== "sent" && request.phase !== "running") {
     return state;
@@ -212,7 +281,17 @@ const followed = (state: SetupState) => {
     } satisfies SetupState;
   }
 
-  return settled(state, request.spec);
+  return run.status === "ok"
+    ? endedWell({ ...state, done: run.id }, request.spec)
+    : settled(state, request.spec);
+};
+
+const beforeNext = ({ before, request, seen }: SetupState) => {
+  if (request.phase === "due") {
+    return request.spec;
+  }
+
+  return request.phase === "failed" ? before : seen.chosen;
 };
 
 export const setupReducer: (
@@ -225,19 +304,39 @@ export const setupReducer: (
 
       return ticks === null
         ? state
-        : { ...state, edited: toggled(ticks, event.tick), message: null };
+        : {
+            ...state,
+            edited: toggled(ticks, event.tick),
+            message: isWorking(state) ? state.message : null,
+          };
+    }
+
+    case "held": {
+      return state.request.phase === "due"
+        ? settled(state, state.request.spec)
+        : state;
     }
 
     case "dropped": {
+      if (isWorking(state)) {
+        return followed({ ...state, edited: askedSpec(state) });
+      }
+
       return { ...state, edited: null, message: null, request: IDLE };
     }
 
     case "sending": {
       return {
         ...state,
-        before: isWorking(state) ? state.before : state.seen.chosen,
+        before: beforeNext(state),
+        edited: state.edited === null ? null : event.spec,
+        isSure: event.isSure,
         message: null,
-        request: { after: newestId(event.runs), phase: "sending" },
+        request: {
+          after: newestId(event.runs),
+          phase: "sending",
+          spec: event.spec,
+        },
       };
     }
 
@@ -287,7 +386,7 @@ const stillSettingUp = (machine: Machine) =>
 /** The line under what a machine has: what is being sent, how the machine's run of it goes, or the hub's answer. */
 export const setupStatus = (
   machine: Machine,
-  { message, request }: SetupState
+  { edited, message, request }: SetupState
 ) => {
   switch (request.phase) {
     case "sending": {
@@ -299,10 +398,16 @@ export const setupStatus = (
     }
 
     case "failed": {
+      const isSame = edited === null || sameSpec(edited, request.spec);
+
       return {
         ok: false,
-        text: `${machine.name} could not set itself up. What it printed last is under Activity, and Try again sends the same change.`,
+        text: `${machine.name} could not set itself up. What it printed last is under Activity, and Try again sends ${isSame ? "the same change" : "all of it"}.`,
       };
+    }
+
+    case "due": {
+      return stillSettingUp(machine);
     }
 
     case "idle": {
@@ -318,6 +423,19 @@ export const setupStatus = (
     }
   }
 };
+
+/** Whether what a machine works on is this page's own change, which it may still be after the run of it ended. */
+export const isOwnChange = (machine: Machine, state: SetupState) =>
+  isWorking(state) ||
+  (isSettingUp(machine) && newestRun(machine)?.id === state.done);
+
+/** Whether what a machine has and did not choose is known not to be on its way in or out. */
+export const canSayWhose = (machine: Machine) =>
+  !isSettingUp(machine) && newestRun(machine)?.status !== "failed";
+
+/** Whether this person may change a machine from here now. */
+export const canChange = ({ role, spoke, state }: Machine) =>
+  may(role, "apply") && spoke === "trusted" && state !== "offline";
 
 /**
  * What the machine chose and does not have, or null while that is unknown or the machine is known
@@ -347,8 +465,8 @@ const lacksSomething = (machine: Machine, state: SetupState) => {
 
 /**
  * Whether a change can go: the machine trusts this hub, reports what it has, and the ticks ask
- * for something it neither has nor is setting itself up with. After a failed run, or when the
- * machine lacks something it chose, the same ticks can go again.
+ * for something it does not have. After a failed run, or when the machine lacks something it
+ * chose, the same ticks can go again. While a change is on its way the next one waits for it.
  */
 export const canApply = (machine: Machine, state: SetupState) => {
   if (!may(machine.role, "apply")) {
@@ -363,29 +481,15 @@ export const canApply = (machine: Machine, state: SetupState) => {
     machine.spoke !== "trusted" ||
     chosen === null ||
     ticks === null ||
-    request.phase === "sending"
+    isWorking(state)
   ) {
     return false;
   }
 
-  const more = !sameSpec(ticks, chosen);
-
-  switch (request.phase) {
-    case "failed": {
-      return more || sameSpec(ticks, request.spec);
-    }
-
-    case "sent":
-    case "running": {
-      return more && !sameSpec(ticks, request.spec);
-    }
-
-    case "idle": {
-      return more || lacksSomething(machine, state);
-    }
-
-    default: {
-      return request satisfies never;
-    }
-  }
+  return (
+    !sameSpec(ticks, chosen) ||
+    (request.phase === "failed"
+      ? sameSpec(ticks, request.spec)
+      : lacksSomething(machine, state))
+  );
 };

@@ -118,6 +118,7 @@ The **Users** tab says in four rows what is on the machine, under the user devbo
 
 - **Add** opens a list of the rest, with nothing ticked. Tick as many as you want, or search, then select **Add**. The machine sets itself up again, and the rows follow within about a minute.
 - The menu beside a thing takes it off, as [`devbox up`](agents.md) does it. The page asks first, and says when that ends the agent sessions there.
+- You can change more while a change is on its way. It waits in the page and goes once the first has ended well, so stay on the machine's page until then. **Drop what waits** takes it back. After a failed run nothing goes by itself: **Try again** sends all of it.
 - What says **not by devbox** was on the machine already or came another way. devbox does not take it off.
 - **Skills** counts the skills the machine really has, whoever put them there, and says where they come from, as in "46 from 9 repos and 78 without a source." A skill has a source when the `skills` command wrote down its repo. A broken one has no `SKILL.md` an agent can read, or is a link to nothing. An account that does not see every skill is named with how many it misses. The row opens to the skills you chose. A machine on an older devbox counts those alone.
 - **Add** finds skills on [skills.sh](https://skills.sh) too. A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.

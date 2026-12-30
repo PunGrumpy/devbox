@@ -1,17 +1,21 @@
 "use client";
 
-import { useReducer } from "react";
+import { useEffect, useEffectEvent, useReducer } from "react";
 
 import type { HasProps } from "@/components/has";
 import { hasPart } from "@/components/has-part";
 import { Later } from "@/components/later";
 import { HasWords } from "@/components/skeleton-has";
 import { requestApply } from "@/lib/actions";
+import { isSettingUp } from "@/lib/drift";
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
 import {
   applyRequestOf,
+  canChange,
+  canSayWhose,
   isNewReport,
+  isWaiting,
   reportOf,
   setupReducer,
   setupStart,
@@ -20,7 +24,8 @@ import { markSignedOut } from "@/lib/store";
 
 /**
  * One request to a machine to set itself up with a spec, followed until its run ends. `state`
- * holds what the Users tab shows of it, and `apply` sends a spec.
+ * holds what the Users tab shows of it, and `apply` sends a spec. What is ticked while a change is
+ * on its way waits, and is sent from here once that one ended well.
  */
 export const useApply = (machine: Machine) => {
   const [state, dispatch] = useReducer(setupReducer, machine, (first) =>
@@ -34,7 +39,12 @@ export const useApply = (machine: Machine) => {
   }
 
   const apply = async (spec: Spec) => {
-    dispatch({ runs: machine.runs, type: "sending" });
+    dispatch({
+      spec,
+      isSure: canSayWhose(machine),
+      runs: machine.runs,
+      type: "sending",
+    });
 
     const outcome = await requestApply(
       machine.name,
@@ -53,6 +63,22 @@ export const useApply = (machine: Machine) => {
       type: "answered",
     });
   };
+
+  const goOn = useEffectEvent(() => {
+    if (state.edited !== null && isWaiting(state) && canChange(machine)) {
+      void apply(state.edited);
+    } else {
+      dispatch({ type: "held" });
+    }
+  });
+
+  const isNext = state.request.phase === "due" && !isSettingUp(machine);
+
+  useEffect(() => {
+    if (isNext) {
+      goOn();
+    }
+  }, [isNext]);
 
   return { apply, dispatch, state };
 };

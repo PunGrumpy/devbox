@@ -1,4 +1,3 @@
-import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import type { AppView } from "@/lib/apps";
 import { countText, listed } from "@/lib/count";
@@ -8,11 +7,16 @@ import type { Machine } from "@/lib/machines";
 import { AGENTS, APPS, toggled, TOOLS } from "@/lib/recipe";
 import type { AppId, Spec, Tick } from "@/lib/recipe";
 import {
+  askedSpec,
+  canSayWhose,
   chosenSpec,
   isLockedTick,
+  isOwnChange,
   isUnsent,
+  isWaiting,
   isWorking,
   shownDrift,
+  specBefore,
   ticksOf,
 } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
@@ -89,11 +93,10 @@ export const withTicks = (spec: Spec, ticks: readonly Tick[]) => {
   return next;
 };
 
-const t3App = (machine: Machine, isBusy: boolean) => {
-  const { chosen, state, t3 } = machine;
-  const isChosen = chosen?.apps.includes("t3") === true;
+const t3App = (machine: Machine, isExpected: boolean) => {
+  const { state, t3 } = machine;
 
-  return t3 === null && (!isChosen || isBusy)
+  return t3 === null && !isExpected
     ? []
     : [
         {
@@ -105,22 +108,42 @@ const t3App = (machine: Machine, isBusy: boolean) => {
       ];
 };
 
+const goingNote = (state: SetupState, tick: Tick) => {
+  if (!isWorking(state)) {
+    return "not taken off yet";
+  }
+
+  return isInOne([askedSpec(state)], tick) ? "comes off next" : "coming off";
+};
+
 const stoppedNote = (id: string) =>
   id === "t3" ? "not answering" : "not running";
 
+const T3 = { id: "t3", kind: "apps" } satisfies Tick;
+
+const isInOne = (specs: readonly (Spec | null)[], tick: Tick) =>
+  specs.some((spec) => spec !== null && isIn(spec, tick));
+
 const viewOf = (machine: Machine, state: SetupState, wants: Spec) => {
-  const { chosen, installed } = machine;
-  const isBusy = isWorking(state) || isSettingUp(machine);
+  const { installed } = machine;
+  const chosen = chosenSpec(machine);
+  const asked = askedSpec(state);
+  const isOurs = isOwnChange(machine, state);
+  const isBusy = isOurs || isSettingUp(machine);
+  const isSure = isOurs ? state.isSure : canSayWhose(machine);
+
+  const wasThere = (tick: Tick) =>
+    isBusy ? isOurs && isInOne([state.before], tick) : isInOne([chosen], tick);
 
   const apps = new Map(
-    [...t3App(machine, isBusy), ...appsOf(machine)].map((app) => [app.id, app])
+    [...t3App(machine, wasThere(T3)), ...appsOf(machine)].map((app) => [
+      app.id,
+      app,
+    ])
   );
 
   const isChosen = (tick: Tick) =>
-    [chosen, isWorking(state) ? state.before : null].some(
-      (spec) =>
-        spec !== null && isIn({ ...spec, skills: spec.skills ?? [] }, tick)
-    );
+    isInOne([chosen, asked, specBefore(state)], tick);
 
   const isHere = (tick: Tick) => {
     if (tick.kind === "apps") {
@@ -135,13 +158,12 @@ const viewOf = (machine: Machine, state: SetupState, wants: Spec) => {
     return ids === null ? isChosen(tick) : ids.includes(tick.id);
   };
 
-  const canSayWhose = !isBusy && newestRun(machine)?.status !== "failed";
-
   const isAsked = (tick: Tick) =>
-    isIn(wants, tick) || isChosen(tick) || isLockedTick(machine, tick);
+    isInOne([wants, isOurs ? state.before : null], tick) ||
+    isChosen(tick) ||
+    isLockedTick(machine, tick);
 
-  const isOwn = (tick: Tick) =>
-    canSayWhose && tick.id !== "node" && !isAsked(tick);
+  const isOwn = (tick: Tick) => isSure && tick.id !== "node" && !isAsked(tick);
 
   const isGoing = (tick: Tick) => !isIn(wants, tick) && isChosen(tick);
 
@@ -151,13 +173,14 @@ const viewOf = (machine: Machine, state: SetupState, wants: Spec) => {
         return "not checked";
       }
 
-      return !isBusy && apps.get(tick.id)?.state === "stopped"
+      return (!isBusy || wasThere(tick)) &&
+        apps.get(tick.id)?.state === "stopped"
         ? stoppedNote(tick.id)
         : null;
     }
 
     if (isGoing(tick)) {
-      return isWorking(state) ? "coming off" : "not taken off yet";
+      return goingNote(state, tick);
     }
 
     if (isLockedTick(machine, tick)) {
@@ -225,19 +248,27 @@ export const thingsHere = (machine: Machine, state: SetupState) => {
   return here;
 };
 
+const skillsHeld = (machine: Machine, state: SetupState) => {
+  const chosen = chosenSpec(machine)?.skills ?? [];
+  const before = specBefore(state)?.skills ?? [];
+
+  return isWorking(state)
+    ? before
+    : [...chosen, ...before.filter((ref) => !covers(chosen, ref))];
+};
+
 /** The skills chosen for a machine, which are the ones the hub can name. */
 export const skillsChosen = (machine: Machine, state: SetupState) => {
-  const chosen = chosenSpec(machine);
-  const wants = ticksOf(state, chosen);
+  const wants = ticksOf(state, chosenSpec(machine));
 
-  return (chosen?.skills ?? []).map((ref) => {
-    const isWanted = wants === null || covers(wants.skills, ref);
-    const going = isWorking(state) ? "coming off" : "not taken off yet";
+  return skillsHeld(machine, state).map((ref) => {
+    const tick = { id: ref, kind: "skills" } satisfies Tick;
+    const isWanted = wants === null || isIn(wants, tick);
 
     return {
       ref,
-      note: isWanted ? null : going,
-      tick: isWanted ? { id: ref, kind: "skills" } : null,
+      note: isWanted ? null : goingNote(state, tick),
+      tick: isWanted ? tick : null,
     } satisfies HereSkill;
   });
 };
@@ -333,56 +364,95 @@ export const takeOffWords = (name: string, ticks: Spec, tick: Tick) => {
     .join(" ");
 };
 
-const notIn = (refs: readonly SkillRef[], others: readonly SkillRef[]) =>
-  refs.flatMap((ref) => (covers(others, ref) ? [] : [refWords(ref)]));
-
-const are = (names: readonly string[], words: string) =>
+const said = (names: readonly string[], one: string, many: string) =>
   names.length === 0
     ? null
-    : `${short(names)} ${names.length === 1 ? "is" : "are"} ${words}.`;
+    : `${short(names)} ${names.length === 1 ? one : many}.`;
+
+const sentenceOf = (parts: readonly (string | null)[]) => {
+  const words = parts.filter((part) => part !== null);
+
+  return words.length === 0 ? null : words.join(" ");
+};
+
+const goingOf = (machine: Machine, state: SetupState) => {
+  const { agents, apps, tools } = thingsHere(machine, state);
+
+  return [
+    ...[...agents, ...apps, ...tools].flatMap(({ isGoing, name, note }) =>
+      isGoing ? [{ name, note }] : []
+    ),
+    ...skillsChosen(machine, state).flatMap(({ note, ref }) =>
+      note === null ? [] : [{ note, name: refWords(ref) }]
+    ),
+  ];
+};
+
+const newIn = (spec: Spec, isNew: (tick: Tick) => boolean) => [
+  ...CATALOGUE.flatMap(({ name, tick }) =>
+    isIn(spec, tick) && isNew(tick) ? [name] : []
+  ),
+  ...spec.skills.flatMap((id) =>
+    isNew({ id, kind: "skills" }) ? [refWords(id)] : []
+  ),
+];
 
 /**
- * What of a change is still to come: on its way while the machine works on it, or waiting where the
- * hub or the machine did not take it. Null where there is none.
+ * What of a change is still to come: on its way while the machine works on it, next where it waits
+ * for that, or not taken where the hub or the machine did not. Null where there is none.
  */
 export const changeWords = (machine: Machine, state: SetupState) => {
-  const isBusy = isWorking(state);
-  const wants = ticksOf(state, chosenSpec(machine));
+  const chosen = chosenSpec(machine);
+  const wants = ticksOf(state, chosen);
 
-  if (wants === null || !(isBusy || isUnsent(state))) {
+  if (wants === null || !(isWorking(state) || isUnsent(state))) {
     return null;
   }
 
   const here = thingsHere(machine, state);
-  const chosen = chosenSpec(machine);
-  const skills = chosen?.skills ?? [];
+  const held = skillsHeld(machine, state);
+  const going = goingOf(machine, state);
 
-  const isHere = ({ id, kind }: Listed["tick"]) =>
-    here[kind].some((thing) => thing.id === id);
+  const goingAs = (note: string) =>
+    going.flatMap((each) => (each.note === note ? [each.name] : []));
 
-  const isNew = (tick: Listed["tick"]) =>
-    isBusy || chosen === null || !isIn(chosen, tick);
+  const isHere = ({ id, kind }: Tick) =>
+    kind === "skills"
+      ? covers(held, id)
+      : here[kind].some((thing) => thing.id === id);
 
-  const coming = [
-    ...CATALOGUE.flatMap(({ name, tick }) =>
-      isIn(wants, tick) && isNew(tick) && !isHere(tick) ? [name] : []
-    ),
-    ...notIn(wants.skills, skills),
-  ];
+  const asked = askedSpec(state);
 
-  const going = [
-    ...[...here.agents, ...here.apps, ...here.tools].flatMap(
-      ({ isGoing, name }) => (isGoing ? [name] : [])
-    ),
-    ...notIn(skills, wants.skills),
-  ];
+  if (!isWorking(state) || asked === null) {
+    const coming = newIn(
+      wants,
+      (tick) => !isInOne([chosen], tick) && !isHere(tick)
+    );
 
-  const said = [
-    are(coming, isBusy ? "on the way" : "not added yet"),
-    are(going, isBusy ? "coming off" : "not taken off yet"),
-  ].filter((words) => words !== null);
+    return sentenceOf([
+      said(coming, "is not added yet", "are not added yet"),
+      said(
+        goingAs("not taken off yet"),
+        "is not taken off yet",
+        "are not taken off yet"
+      ),
+    ]);
+  }
 
-  return said.length === 0 ? null : said.join(" ");
+  const coming =
+    state.request.phase === "due" ? [] : newIn(asked, (tick) => !isHere(tick));
+
+  const next = newIn(wants, (tick) => !isIn(asked, tick));
+
+  return sentenceOf([
+    said(coming, "is on the way", "are on the way"),
+    said(goingAs("coming off"), "is coming off", "are coming off"),
+    said(next, "is added next", "are added next"),
+    said(goingAs("comes off next"), "comes off next", "come off next"),
+    isWaiting(state)
+      ? `Stay on ${machine.name}'s page until then, or what waits is lost.`
+      : null,
+  ]);
 };
 
 /** What a machine chose and has not got, each as the tick that stops asking for it. */

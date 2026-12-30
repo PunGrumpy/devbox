@@ -601,7 +601,13 @@ describe("a machine's tabs", () => {
 
   test("Users says when a change is being applied, and when the last one failed, from any tab", () => {
     const m = machine();
-    const sending: SetupEvent = { runs: m.runs, type: "sending" };
+
+    const sending: SetupEvent = {
+      isSure: true,
+      runs: m.runs,
+      spec: SPEC,
+      type: "sending",
+    };
 
     const cases: [readonly SetupEvent[], string][] = [
       [[sending], "Users, a change is being applied"],
