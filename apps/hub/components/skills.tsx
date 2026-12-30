@@ -137,6 +137,8 @@ const RepoRow = ({ group, on, onToggle }: RepoRowProps) => {
 };
 
 interface SkillsProps {
+  /** Whether the field that finds skills says how many are chosen. */
+  counted?: boolean;
   /** The refs the fleet's machines report, which the section offers. */
   fleet: readonly SkillRef[];
   /** Whether a framed panel already names the section, so its legend is heard and not shown. */
@@ -156,6 +158,7 @@ interface SkillsProps {
  * many of the repo's skills are ticked when it has several, and a toggle per ref.
  */
 export const Skills = ({
+  counted = true,
   fleet,
   framed = false,
   on,
@@ -177,6 +180,7 @@ export const Skills = ({
       <div className={`${PANEL} divide-line divide-y`}>
         {readOnly ? null : (
           <SkillSearch
+            counted={counted}
             on={on}
             onAdd={(ref) => {
               setFound((was) => [...was, ref]);

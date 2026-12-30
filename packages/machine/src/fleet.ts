@@ -208,6 +208,7 @@ const reported = (report: Report) =>
       users: report.users,
       backupSetup: report.backupSetup,
       dotfiles: report.dotfiles,
+      skills: report.skills,
     },
     rex: null,
     daemon: report.daemon,
