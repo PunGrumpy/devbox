@@ -107,6 +107,7 @@ A world of the Factory has colours, light and shadows of its own, and so has wha
 - Numbers that change or line up are `tabular-nums`. What a person would type or paste is in the mono font.
 - Space is 4, 8, 12, 16, 24, 32, 48, 64, 96 or 128 px.
 - Corners are 24 px for a card, 12 for a panel, 8 for a row that is pressed and 6 for a chip. A button is round.
+- Everything on one line has one height: a button, its `MoreMenu`, a field, a select and a `Choice`. It is 32 px, and 36 under a finger. A row of a list or a card is `dense`, at 28 px, and takes `SMALL_ACTION`. A control never sets a height of its own, and reads `--control` from the line it is on. The bots report a line with two.
 - What a finger presses reaches 8 px past what is drawn.
 
 ## The map

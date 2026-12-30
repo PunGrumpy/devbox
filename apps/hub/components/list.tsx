@@ -196,7 +196,7 @@ export const TAB_LINE =
 
 /** One tab's pill. */
 export const TAB_PILL =
-  "tab-pill relative inline-flex h-8 items-center gap-2 rounded-full px-3";
+  "tab-pill relative inline-flex h-(--control) items-center gap-2 rounded-full px-3";
 
 /** Keeps the tab called `current` in view in a `TAB_LINE`, by its `data-tab`. */
 export const useVisibleTab = (current: string) => {
@@ -362,7 +362,7 @@ export const ListBar = ({
   tabs,
 }: ListBarProps) => (
   <div
-    className={`border-line flex items-center gap-2 border-b pr-(--page-x) ${inPanel ? "min-h-12 [--page-x:1rem]" : "list-bar bg-page -mx-(--page-x)"}`}
+    className={`not-pointer-coarse:dense border-line flex items-center gap-2 border-b pr-(--page-x) ${inPanel ? "min-h-12 [--page-x:1rem]" : "list-bar bg-page -mx-(--page-x)"}`}
   >
     {tabs === undefined ? (
       <p className="text-muted min-w-0 flex-auto truncate pl-(--page-x) text-sm tabular-nums">
@@ -413,7 +413,7 @@ export const ToolSearch = ({
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"
-        className="tool-field edge placeholder:text-muted relative h-8 w-full rounded-full pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--surface)]"
+        className="tool-field edge placeholder:text-muted relative h-(--control) w-full rounded-full pr-3 pl-8 text-sm outline-offset-0 [--fill:var(--surface)]"
         data-tool-search
         id={id}
         onChange={(event) => {
@@ -435,7 +435,7 @@ export const ToolSearch = ({
   );
 };
 
-const TOOL_BUTTON = `tool-button shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+const TOOL_BUTTON = `tool-button shadow-[inset_0_0_0_1px_var(--line)] text-sm text-fg inline-flex h-(--control) shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 data-open:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 type Direction = "ascending" | "descending";
 
@@ -805,7 +805,7 @@ export const MenuCell = ({ children }: PropsWithChildren) => (
   <td
     className={`${PINNED} group-hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--page))]`}
   >
-    <span className="ml-auto flex w-[1.8rem] justify-end">{children}</span>
+    <span className="dense ml-auto flex w-7 justify-end">{children}</span>
   </td>
 );
 

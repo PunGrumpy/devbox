@@ -5,7 +5,7 @@ import type { PropsWithChildren, ReactNode } from "react";
 
 import { AllowList, Requests } from "@/components/access";
 import { Ask, useAnchor, useFocusNext } from "@/components/actions";
-import { ACTION, Badge, BusyLabel } from "@/components/frame";
+import { SMALL_ACTION, Badge, BusyLabel } from "@/components/frame";
 import { Outline } from "@/components/icons";
 import { InviteForm, InviteRow } from "@/components/invites";
 import type { Copying } from "@/components/invites";
@@ -22,7 +22,7 @@ import {
 } from "@/components/show-all";
 import { PersonMark } from "@/components/sidebar";
 import { useStillRows } from "@/components/still-rows";
-import { TOOL_SELECT } from "@/components/tab-parts";
+import { SMALL_SELECT } from "@/components/tab-parts";
 import { aboutAllowed, aboutWaiting, ALLOW_FORM, DOOR } from "@/lib/access";
 import { accessStore } from "@/lib/access-store";
 import type { SignedIn } from "@/lib/auth";
@@ -95,7 +95,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
   return (
     <>
       <Select
-        className={TOOL_SELECT}
+        className={SMALL_SELECT}
         disabled={sending}
         label={`What ${name} may do`}
         labelShown={false}
@@ -119,7 +119,7 @@ const PersonActs = ({ isYou, onSettled, person }: PersonActsProps) => {
         aria-busy={leaving}
         aria-expanded={asking !== null}
         aria-label={`Remove ${name}`}
-        className={ACTION}
+        className={SMALL_ACTION}
         disabled={sending}
         onClick={() => {
           setAsking((was) => (was === null ? { kind: "leave" } : null));
