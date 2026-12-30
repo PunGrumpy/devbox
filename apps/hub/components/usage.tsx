@@ -98,14 +98,14 @@ const Disks = ({ machine, storage: { disks, swap } }: DisksProps) => (
           : [{ label: "Swap", meter: swap }]),
       ].map(({ label, meter }) => (
         <li
-          className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-x-4 text-sm @md:grid-cols-[minmax(0,1fr)_auto_6rem_2.5rem] @3xl:grid-cols-[minmax(0,1fr)_auto_2.5rem]"
+          className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-x-4 text-sm @md:grid-cols-[minmax(0,1fr)_auto_6rem_2.5rem] @min-[45rem]:grid-cols-[minmax(0,1fr)_auto_2.5rem]"
           key={label}
         >
           <Clipped>{label}</Clipped>
           <span className="text-muted tabular-nums">{meter.value}</span>
           <span
             aria-hidden="true"
-            className="bg-line hidden h-1 overflow-hidden rounded-xs @md:block @3xl:hidden"
+            className="bg-line hidden h-1 overflow-hidden rounded-xs @md:block @min-[45rem]:hidden"
           >
             <Fill
               className="rounded-xs"
@@ -214,7 +214,7 @@ const ReadingTabs = ({ current, id, readings }: ReadingTabsProps) => {
   return (
     <div
       aria-label="Reading"
-      className="border-line grid grid-cols-3 border-b @3xl:auto-cols-fr @3xl:grid-flow-col @3xl:grid-cols-none"
+      className="border-line grid grid-cols-3 border-b @min-[45rem]:auto-cols-fr @min-[45rem]:grid-flow-col @min-[45rem]:grid-cols-none"
       ref={tabs}
       role="tablist"
     >
@@ -272,7 +272,7 @@ const Instrument = ({ machine, readings, times, words }: InstrumentProps) => {
       <ReadingTabs current={key} id={id} readings={readings} />
       <div
         aria-labelledby={`${id}-${key}`}
-        className={`grid gap-x-8 gap-y-6 p-4 ${beside === null ? "" : "@3xl:grid-cols-[minmax(0,1fr)_17rem]"}`}
+        className={`grid gap-x-8 gap-y-6 p-4 ${beside === null ? "" : "@min-[45rem]:grid-cols-[minmax(0,1fr)_17rem]"}`}
         id={`${id}-panel`}
         role="tabpanel"
         tabIndex={trace === null ? 0 : -1}
