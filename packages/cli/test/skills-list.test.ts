@@ -211,7 +211,7 @@ describe("the list of a machine's skills", () => {
 
   test("holds names in any script, in an order the hub takes", async () => {
     const m = makeMachine();
-    const names = ["ชงชา", "Tea", "tea", "émile", "🫖", "ﬁne", "a b", "a-b"];
+    const names = ["ชงชา", "Milk", "tea", "émile", "🫖", "ﬁne", "a b", "a-b"];
 
     for (const name of names) {
       writeSkill(sharedSkills(m), name);
