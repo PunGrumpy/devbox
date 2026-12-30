@@ -127,39 +127,6 @@ const floorOf = (
   }
 };
 
-const shutterOf = (
-  { halo, m, tube }: MarketKit,
-  { w, x }: Covered,
-  front: number,
-  ink: number
-) => {
-  const middle = x + w / 2;
-  const slats = 5;
-
-  for (let index = 0; index < slats; index += 1) {
-    m.box([w - 0.12, 0.11, 0.05], index % 2 === 0 ? 0x4a_55_80 : 0x3a_44_6a, {
-      at: [middle, FRONT - 0.08 - index * 0.115, front + 0.02],
-    });
-  }
-
-  tube([x + 0.08, 2, front + 0.06], [x + w - 0.08, 2, front + 0.06], ink);
-  tube(
-    [x - 0.14, FRONT + 0.04, front + 0.32],
-    [x + w + 0.14, FRONT + 0.04, front + 0.32],
-    ink
-  );
-
-  for (const side of [x - 0.14, x + w + 0.14]) {
-    tube(
-      [side, FRONT + 0.04, front + 0.32],
-      [side, BACK + 0.12, front - 1.4],
-      ink
-    );
-  }
-
-  halo([middle, FRONT, front + 0.4], w * 1.1, ink, 0.3);
-};
-
 const roofOf = (
   { m }: MarketKit,
   { tarp, w, x }: Covered,
@@ -681,10 +648,6 @@ const buildRoof = (kit: MarketKit, lot: Covered) => {
   const back = z + 0.12;
 
   roofOf(kit, lot, { back, front });
-
-  if (lot.tarp.tube !== undefined) {
-    shutterOf(kit, lot, front, lot.tarp.tube);
-  }
 
   counterOf(kit, lot, front);
   wallOf(kit, lot, back);

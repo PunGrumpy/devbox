@@ -1,9 +1,8 @@
 import type { Vec2, Vec3 } from "@/world/engine/types";
 import type { MarketAtlas } from "@/world/market/atlas";
-import { neonAtlas } from "@/world/market/neon";
 import { MARKET } from "@/world/market/palette";
 import type { Tarp } from "@/world/market/palette";
-import { mix, shade } from "@/world/town/ink";
+import { shade } from "@/world/town/ink";
 import type { Kit } from "@/world/town/kit";
 import { hangAt } from "@/world/town/mesher";
 
@@ -31,61 +30,17 @@ export interface Strung {
   readonly sag: number;
 }
 
-const lightsOf = (kit: Kit, neon: number | null) =>
-  neon === null
-    ? kit
-    : ({
-        ...kit,
-        halo: (at, size, _, power) => {
-          kit.halo(at, size, neon, power);
-        },
-        lamp: (at, radius, _, power) => {
-          kit.lamp(at, radius * 1.25, mix(neon, 0xff_ff_ff, 0.38), power);
-        },
-        letters: (text, at, high) => {
-          kit.letters(text, at, high, neon);
-        },
-      } satisfies Kit);
-
-/**
- * What the market is built with: what every town has, and the small things a market is full of. With
- * `neon` all its light is of that colour, and out of tubes.
- */
-export const createMarketKit = (
-  plain: Kit,
-  signs: MarketAtlas,
-  neon: number | null = null
-) => {
-  const kit = lightsOf(plain, neon);
-  const atlas = neon === null ? signs : neonAtlas(signs, neon);
+/** What the market is built with: what every town has, and the small things a market is full of. */
+export const createMarketKit = (kit: Kit, atlas: MarketAtlas) => {
   const { blot, halo, lamp, m } = kit;
 
-  const tube = (from: Vec3, to: Vec3, ink: number) => {
-    m.bar(from, to, 0.036, ink, { shine: 0.95, sides: 4 });
-  };
-
   const bulb = (at: Vec3) => {
-    if (neon !== null) {
-      m.ball(0.05, neon, { at, rings: 3, shine: 0.9, sides: 4 });
-
-      return;
-    }
-
     m.cyl(0.028, 0.07, MARKET.ink, {
       at: [at[0], at[1] + 0.09, at[2]],
       sides: 4,
     });
     m.ball(0.066, MARKET.bulb, { at, glow: 1, rings: 4, sides: 6 });
     halo(at, 1.05, MARKET.bulb, 0.62);
-  };
-
-  const frame = (wide: number, high: number, z: number, ink: number) => {
-    const [x, y] = [wide / 2, high / 2];
-
-    for (const side of [-1, 1]) {
-      tube([-x, side * y, z], [x, side * y, z], ink);
-      tube([side * x, -y, z], [side * x, y, z], ink);
-    }
   };
 
   const crate = (at: Vec3, ink: number, turn: number) => {
@@ -127,10 +82,6 @@ export const createMarketKit = (
     atlas,
     bulb,
     crate,
-    frame,
-    neon,
-    pool: plain.lamp,
-    tube,
     basket: (at: Vec3, ink: number) => {
       m.lathe(
         [
@@ -178,7 +129,6 @@ export const createMarketKit = (
       const print = atlas.machine(name, letters, isLit);
       const tall = Math.min(high, most / print.ratio);
       const wide = tall * print.ratio;
-      const shine = tarp.tube === undefined ? 0.45 : 0.95;
 
       m.group({ at: [x, y, z], turn: [-0.12, 0, 0] }, () => {
         m.box(
@@ -188,15 +138,10 @@ export const createMarketKit = (
         );
         m.sign(wide, tall, print, {
           at: [0, 0, 0.076],
-          shine: isLit ? shine : 0,
+          shine: isLit ? 0.45 : 0,
         });
 
-        if (isLit && tarp.tube !== undefined) {
-          frame(wide + 0.1, tall + 0.1, 0.1, tarp.tube);
-        }
-
-        const count =
-          isLit && tarp.tube === undefined ? Math.round(wide / 0.36) : -1;
+        const count = isLit ? Math.round(wide / 0.36) : -1;
 
         for (let index = 0; index <= count; index += 1) {
           for (const side of [-1, 1]) {
