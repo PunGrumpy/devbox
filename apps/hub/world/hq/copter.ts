@@ -131,11 +131,11 @@ const copterOf = (atlas: HouseAtlas) => {
     m.cyl(0.2, 0.14, DARK, { sides: 12 });
 
     for (const side of SIDES) {
-      m.box([2, 0.07, 0.36], HOUSE.cream, {
-        at: [side * 1.14, 0.03, 0],
+      m.box([1.4, 0.07, 0.4], HOUSE.cream, {
+        at: [side * 0.84, 0.03, 0],
         bevel: 0.02,
       });
-      m.box([0.34, 0.075, 0.365], PAINT, { at: [side * 2, 0.03, 0] });
+      m.box([0.3, 0.075, 0.405], PAINT, { at: [side * 1.5, 0.03, 0] });
     }
   });
   m.part(2, () => {

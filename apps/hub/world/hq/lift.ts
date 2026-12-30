@@ -119,6 +119,24 @@ const frames = ({ m, written }: HouseKit) => {
     isOneLine: true,
     most: 1.5,
   });
+  m.cyl(0.3, 0.1, HOUSE.oakPale, {
+    at: [door, 2.62, d + 0.05],
+    sides: 20,
+    turn: [PI / 2, 0, 0],
+  });
+  m.cyl(0.24, 0.12, HOUSE.petrolDark, {
+    at: [door, 2.62, d + 0.05],
+    sides: 20,
+    turn: [PI / 2, 0, 0],
+  });
+  written(WORDS.floor, {
+    at: [door, 2.62, d + 0.116],
+    glow: 0.8,
+    high: 0.34,
+    ink: HOUSE.cream,
+    isOneLine: true,
+    most: 0.36,
+  });
   m.box([DOOR.wide, DOOR.high, 0.06], both(0xe8_c8_90, 0xff_d4_8c), {
     at: [door, DOOR.high / 2, d - 0.55],
     glow: 0.85,
