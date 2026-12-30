@@ -9,7 +9,7 @@ import { SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RoleNote } from "@/components/role";
-import { ThingMark, useOneStop } from "@/components/setup-things";
+import { ThingMark } from "@/components/setup-things";
 import { SETUP_GRID, SETUP_MAIN, SETUP_SIDE } from "@/components/setups-frame";
 import {
   SignInBody,
@@ -17,6 +17,7 @@ import {
   useSignIn,
   useSigningIns,
 } from "@/components/sign-in";
+import { useOneStop } from "@/components/use-one-stop";
 import { accountDriverOf } from "@/lib/copy-ask";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";

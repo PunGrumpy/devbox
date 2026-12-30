@@ -13,7 +13,8 @@ import {
 import { TEXT_LINK } from "@/components/list";
 import { Refusal } from "@/components/mark";
 import { useEdit } from "@/components/setup-acts";
-import { ThingMark, ThingName, useOneStop } from "@/components/setup-things";
+import { ThingMark, ThingName } from "@/components/setup-things";
+import { useOneStop } from "@/components/use-one-stop";
 import { countWords } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";

@@ -8,7 +8,7 @@ import { ChevronIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
 import { Refusal, SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
-import { ThingMark, ThingName, useOneStop } from "@/components/setup-things";
+import { ThingMark, ThingName } from "@/components/setup-things";
 import { Ticked, TickThing } from "@/components/setup-tick";
 import {
   CHIPS,
@@ -16,6 +16,7 @@ import {
   SETUP_MAIN,
   SETUP_SIDE,
 } from "@/components/setups-frame";
+import { useOneStop } from "@/components/use-one-stop";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import { router } from "@/lib/route";
