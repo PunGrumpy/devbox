@@ -1,6 +1,7 @@
 import type { Output } from "@devbox/machine/output.ts";
+import type { SkillsAsk, SkillsPage } from "@devbox/machine/skills-list.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
-import type { Effect, FileSystem } from "effect";
+import type { Effect, FileSystem, Option } from "effect";
 
 /**
  * Reads the folders this machine's agents take their skills from, and changes none of them. It is the
@@ -11,6 +12,15 @@ export interface SkillsReader {
   readonly now: (
     home: string
   ) => Effect.Effect<SkillsHere, never, FileSystem.FileSystem | Output>;
+  /** The skills by name, or none where they are not those of the list the request goes on with. */
+  readonly page: (
+    home: string,
+    asked: SkillsAsk
+  ) => Effect.Effect<
+    Option.Option<SkillsPage>,
+    never,
+    FileSystem.FileSystem | Output
+  >;
 }
 
 /** The most bytes of a report that say which skills there are. */

@@ -13,6 +13,7 @@ import type { Dirent } from "node:fs";
 import path from "node:path";
 
 import { unless } from "@devbox/machine/safe-folder.ts";
+import type { Broken } from "@devbox/machine/skills-list.ts";
 import { Result } from "effect";
 
 /** Why nothing was read: nothing is there, or devbox may not look. */
@@ -185,9 +186,17 @@ export interface Held {
   readonly stamps: string;
   /** Of the names and contents of its files. */
   readonly hash: string;
-  /** Whether an agent can read it: it has a `SKILL.md` that starts with a head of fields. */
-  readonly isSkill: boolean;
+  /** Why no agent can read it, or null for a `SKILL.md` that starts with a head of fields. */
+  readonly broken: Exclude<Broken, "gone"> | null;
 }
+
+const brokenIn = (folder: string, files: readonly Listed[]) => {
+  if (files.at(0)?.size === null) {
+    return "no-file";
+  }
+
+  return hasHead(folder) ? null : "no-head";
+};
 
 /**
  * What `folder` holds, or why it cannot be read. While `stat` finds every file as it was `before`, no
@@ -204,12 +213,12 @@ export const heldIn = (folder: string, before: Held | undefined) =>
       return before;
     }
 
-    const isSkill = files.at(0)?.size !== null && hasHead(folder);
+    const broken = brokenIn(folder, files);
 
     return {
       stamps,
-      isSkill,
-      hash: isSkill ? hashOf(folder, files) : "",
+      broken,
+      hash: broken === null ? hashOf(folder, files) : "",
     } satisfies Held;
   });
 

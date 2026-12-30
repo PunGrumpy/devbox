@@ -1,0 +1,111 @@
+import { Result, Schema } from "effect";
+
+import type { Fields } from "./signed.ts";
+
+/** The most skills a machine lists. `left` in a page counts the ones after them. */
+export const MOST_SKILLS = 1000;
+
+/** The most bytes of a page, as they stand in the frame that carries it. */
+export const SKILLS_PAGE_BYTES = 10_500;
+
+/** The most letters of a repo a page names. */
+export const MOST_SOURCE_CHARS = 200;
+
+/** The most copies of one skill a page tells apart. */
+export const MOST_COPIES = 8;
+
+const MOST_NAME_CHARS = 255;
+
+const MOST_ACCOUNT_CHARS = 128;
+
+/**
+ * Why no agent can read a skill: its `SKILL.md` has no head an agent can read, its folder has no
+ * `SKILL.md`, or it is a link to a folder that is gone.
+ */
+export type Broken = "no-head" | "no-file" | "gone";
+
+const NonNegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+const textOf = (most: number) => Schema.String.check(Schema.isMaxLength(most));
+
+/** One skill of a machine. What it says it is for is not here, since the hub does not keep that. */
+export const SkillRow = Schema.Struct({
+  name: textOf(MOST_NAME_CHARS),
+  /** A hash of each copy with another text, so more than one where they differ. None where it is broken. */
+  hashes: Schema.Array(
+    Schema.String.check(Schema.isPattern(/^[0-9a-f]{8}$/u))
+  ).check(Schema.isMaxLength(MOST_COPIES)),
+  /** The repo it came from, or null where none is known. */
+  source: Schema.NullOr(textOf(MOST_SOURCE_CHARS)),
+  /** The Claude accounts that see it, by their place in `accounts`. */
+  seenBy: Schema.Array(NonNegative),
+  /** A `Broken`, or one a newer devbox knows. Null where an agent can read it. */
+  broken: Schema.NullOr(textOf(32)),
+});
+
+export type SkillRow = typeof SkillRow.Type;
+
+const Rev = Schema.String.check(Schema.isPattern(/^[0-9a-f]{12}$/u));
+
+/** Every skill of a machine, up to `MOST_SKILLS`. */
+export const SkillsList = Schema.Struct({
+  /** The `rev` of `SkillsHere` that this is the list of. */
+  rev: Rev,
+  /** When the folders were read, as an ISO time. */
+  readAt: textOf(64),
+  /** False where the list of sources cannot be read, so that a null `source` says nothing. */
+  knowsSources: Schema.Boolean,
+  /** The Claude accounts, by the `id` of their `Account`, else by the name of their home. */
+  accounts: Schema.Array(textOf(MOST_ACCOUNT_CHARS)),
+  /** How many more skills the machine has than the list holds. */
+  left: NonNegative,
+  /** By name, each name once. */
+  skills: Schema.Array(SkillRow),
+});
+
+export type SkillsList = typeof SkillsList.Type;
+
+/** As many skills of the list as fit. `next` is the place to ask from, or null at the end. */
+export const SkillsPage = Schema.Struct({
+  ...SkillsList.fields,
+  next: Schema.NullOr(NonNegative),
+});
+
+export type SkillsPage = typeof SkillsPage.Type;
+
+/** A request for a page: the place it begins at, and the `rev` of the pages before it, null for the first. */
+export interface SkillsAsk {
+  readonly from: number;
+  readonly rev: string | null;
+}
+
+/** What a machine answers, with 400, to a request for its skills that is not exactly a `SkillsAsk`. */
+export const SKILLS_REFUSED =
+  "a request for skills names the place to begin at, and after the first page the list it goes on with";
+
+/** What a machine answers, with 409, when its skills are not those of the list a request goes on with. */
+export const SKILLS_CHANGED = "the skills of this machine changed since";
+
+const PLACE = /^(?:0|[1-9]\d{0,2})$/u;
+
+const isRev = Schema.is(Rev);
+
+/** The fields that ask for a page. They hold a place and a hash, since devboxd writes them in its log. */
+export const skillsFields = ({ from, rev }: SkillsAsk) =>
+  (rev === null
+    ? { from: String(from) }
+    : { from: String(from), list: rev }) satisfies Fields;
+
+/** What `fields` ask, or why nothing is read. */
+export const skillsAskOf = (fields: Fields) => {
+  const { from = "", list, ...rest } = fields;
+  const hasRest = Object.values(rest).some((value) => value !== undefined);
+
+  if (hasRest || !PLACE.test(from) || (list === undefined) !== (from === "0")) {
+    return Result.fail(SKILLS_REFUSED);
+  }
+
+  return list === undefined || isRev(list)
+    ? Result.succeed<SkillsAsk>({ from: Number(from), rev: list ?? null })
+    : Result.fail(SKILLS_REFUSED);
+};
