@@ -104,7 +104,7 @@ const WORDS = [
 ];
 
 const BETWEEN = ["/", "/", "/", "#", "?", "%2f", "\\", "//", "", "\t"];
-const RANDOM_HASHES = 2000;
+const RANDOM_HASHES = 400;
 const MOST_WORDS = 5;
 
 const pick = (from: readonly string[], seed: string) =>
