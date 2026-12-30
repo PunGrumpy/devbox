@@ -234,6 +234,7 @@ const withApps = (fields: {
   runs?: unknown;
   settingUp?: unknown;
   units?: unknown;
+  skills?: unknown;
   vitals?: unknown;
   workspace?: unknown;
 }) =>
@@ -344,6 +345,29 @@ describe("snapshotSchema", () => {
     );
     expect(withApps({})?.lastHeard ?? null).toBeNull();
     expect(withApps({ lastHeard: 5 })?.lastHeard ?? null).toBeNull();
+  });
+
+  test("reads what a machine says of its skills whole or not at all, and keeps the machine", () => {
+    const skills = {
+      broken: 1,
+      count: 124,
+      repos: null,
+      unlisted: 0,
+      unread: 0,
+      unseen: { claudeAgent: 3 },
+      unsourced: null,
+    };
+
+    const later = { ...skills, later: true, readAt: "2026-12-29", rev: "0f" };
+
+    expect(withApps({ skills: later })?.skills).toEqual(skills);
+
+    for (const other of [undefined, null, 124, {}, { ...skills, count: -1 }]) {
+      const parsed = withApps({ skills: other });
+
+      expect(parsed?.name).toBe("edge-7");
+      expect(parsed?.skills).toBeUndefined();
+    }
   });
 
   test("reads the units devbox keeps running, the daemon's version and the machine's cores", () => {

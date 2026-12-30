@@ -18,6 +18,7 @@ import type {
   OtherAgents,
   Run,
   Rex,
+  SkillsHere,
   SpokeAnswer,
   T3Work,
   UnitStatus,
@@ -159,6 +160,8 @@ export interface Machine {
   readonly storage?: Storage;
   /** The dotfiles it has from a hub, null for none. Absent when its spoke did not say. */
   readonly dotfiles?: DotfilesHere | null;
+  /** The skills in the folders its agents read. Absent when its spoke is too old to look. */
+  readonly skills?: SkillsHere;
 }
 
 export interface Snapshot {
@@ -366,6 +369,7 @@ export const merge = (
         | "users"
         | "backupSetup"
         | "dotfiles"
+        | "skills"
         | "lastHeard"
       >
     ]: Machine[K];
@@ -470,6 +474,7 @@ const said = (spoke: SpokeAnswer | null) => {
     dotfiles,
     os,
     otherAgents,
+    skills,
     t3Work,
     users,
   }: Partial<SpokeAnswer> = spoke ?? {};
@@ -480,6 +485,7 @@ const said = (spoke: SpokeAnswer | null) => {
     dotfiles,
     os,
     otherAgents,
+    skills,
     t3Work,
     users,
     apps: spoke?.apps ?? [],

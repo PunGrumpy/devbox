@@ -33,6 +33,7 @@ import { DEFAULT_SOURCES } from "../src/backup/config.ts";
 import { excludedBy, expandVars } from "../src/backup/exclude.ts";
 import { parseSources } from "../src/backup/model.ts";
 import { cleanReader } from "../src/clean/reader.ts";
+import { newSkillsReader } from "../src/machine/skills-here.ts";
 import { t3Reader } from "../src/machine/t3-reader.ts";
 import {
   envFile,
@@ -929,6 +930,7 @@ const reported = async (m: ReturnType<typeof makeMachine>) => {
     t3: Option.none(),
     t3Host: "127.0.0.1",
     t3Port: 3773,
+    skillsReader: newSkillsReader(),
     cleanReader,
     t3Reader,
   };
