@@ -55,11 +55,11 @@ export const DRAWN = {
     "settings/notices",
     "settings/people",
     "settings/shortcuts",
+    "setups",
     "storage",
     "topology",
   ],
   together: [
-    "setups",
     "setups/new",
     "setups/new/files",
     SETUP,

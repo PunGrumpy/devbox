@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --port 3790",
+    "dev": "bun run bones && next dev --port 3790",
     "fake-hub": "bun --watch dev/fake-hub.ts",
     "bones": "bun bones/draw.tsx",
     "build": "bun run bones && next build",

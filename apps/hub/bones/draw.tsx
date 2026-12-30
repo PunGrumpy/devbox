@@ -12,6 +12,13 @@ type Data = keyof typeof DRAWN;
 
 const HERE = path.join(import.meta.dir, "..");
 const OUT = path.join(HERE, "public/bones");
+const CLASS = /\.[a-z][\w-]*/gu;
+const NOT_OF_A_PAGE = new Set(["app/globals.css", "components/look.css"]);
+
+const NOT_DRAWN =
+  /\/(?:world\/(?:boxes|hq|market)\/index\.ts|components\/topology\.tsx)$/u;
+
+const ROOM_PX = 1164;
 const LOOK_MS = 20;
 const LOOKS = 500;
 const STILL = 3;
@@ -42,6 +49,49 @@ const startHub = async () => {
   throw new Error("The fake hub did not start.");
 };
 
+const sheetOf = async (file: string) => {
+  const text = await Bun.file(file).text();
+
+  return { file, names: new Set(text.match(CLASS)) };
+};
+
+const sheetsHere = async () => {
+  const files = [...new Bun.Glob("{app,components}/*.css").scanSync(HERE)];
+
+  return await Promise.all(
+    files.flatMap((file) =>
+      NOT_OF_A_PAGE.has(file) ? [] : [sheetOf(path.join(HERE, file))]
+    )
+  );
+};
+
+const rulesFor = async (
+  blocks: string,
+  sheets: Awaited<ReturnType<typeof sheetsHere>>
+) => {
+  const worn = new Set(
+    (blocks.match(/class="[^"]*"/gu) ?? []).flatMap((each) =>
+      each.slice(7, -1).split(" ")
+    )
+  );
+
+  const entrypoints = sheets.flatMap(({ file, names }) =>
+    [...worn].some((name) => names.has(`.${name}`)) ? [file] : []
+  );
+
+  if (entrypoints.length === 0) {
+    return "";
+  }
+
+  const { outputs } = await Bun.build({ entrypoints, minify: true });
+
+  const rules = await Promise.all(
+    outputs.map(async (each) => await each.text())
+  );
+
+  return `<style>${rules.join("")}</style>`;
+};
+
 const isComing = (page: Element) =>
   page.querySelector("[aria-busy=true]") !== null &&
   page.querySelector(".topology-bones") === null;
@@ -67,6 +117,8 @@ const settled: (
   return still === STILL ? page : await settled(at, now, still + 1, looks - 1);
 };
 
+const sheets = sheetsHere();
+
 const keep = async (at: string) => {
   window.location.hash = `#/${at}`;
   window.dispatchEvent(new Event("hashchange"));
@@ -74,12 +126,12 @@ const keep = async (at: string) => {
   const file = path.join(OUT, `${sketchOf(at)}.html`);
 
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(
-    file,
-    [page.firstElementChild, page.lastElementChild]
-      .map((part) => (part === null ? "" : bonesOf(part)))
-      .join("")
-  );
+
+  const blocks = [page.firstElementChild, page.lastElementChild]
+    .map((part) => (part === null ? "" : bonesOf(part)))
+    .join("");
+
+  await writeFile(file, (await rulesFor(blocks, await sheets)) + blocks);
 };
 
 const keepAll = async (addresses: readonly string[]) => {
@@ -106,6 +158,22 @@ const draw = async (hub: string, data: Data, addresses: readonly string[]) => {
         },
         method: init.method,
       }),
+  });
+
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    get(this: HTMLElement) {
+      return this.matches(".factory-gauge > *") ? ROOM_PX : 0;
+    },
+  });
+
+  Bun.plugin({
+    name: "no picture",
+    setup: (build) => {
+      build.onLoad({ filter: NOT_DRAWN }, () => ({
+        contents: "await new Promise(() => {});",
+        loader: "ts",
+      }));
+    },
   });
 
   const [{ createRoot }, { Hub }] = await Promise.all([

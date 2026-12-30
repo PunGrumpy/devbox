@@ -479,6 +479,11 @@
     position: relative;
   }
 
+  /* Most maps are taller than the window, so their blocks do not end in it. */
+  .topology-room:has(> .topology-bones) {
+    min-height: 100dvh;
+  }
+
   .topology-bones {
     display: grid;
     gap: 2.25rem;
@@ -1089,6 +1094,11 @@
       no-repeat;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
+  }
+
+  :is(b, u)::before,
+  :is(b, u)::after {
+    content: none;
   }
 
   :is(b, u) {

@@ -1,78 +1,61 @@
+import {
+  fieldOf,
+  isSized,
+  lettered,
+  markOf,
+  mumbled,
+  named,
+  pictureOf,
+  wordsOf,
+} from "./marks";
+
 const SAID =
   "h2, thead th, [data-tab], nav[aria-label=Breadcrumb] li:nth-child(-n + 2)";
 
-const LEFT_OUT =
-  "script, style, dialog, [popover], [hidden], output, template, option, .sr-only, .absolute.inset-0:empty, svg[preserveAspectRatio], svg.absolute, nav[aria-label=Breadcrumb] li.-ml-1";
+const LEFT_OUT = [
+  "script, style, template, option, dialog, [popover], [hidden], .sr-only",
+  "input[type=radio], input.absolute, .absolute.inset-0:empty",
+  "svg[preserveAspectRatio], svg.absolute, .factory-opening",
+  "nav[aria-label=Breadcrumb] li.-ml-1",
+].join(", ");
 
-const MARK = "svg, img, canvas, input, select, textarea";
+const MARK = "svg, img, canvas, .dot-switch";
+const FIELD = "input, select, textarea";
+const SCREEN = ".dot-ground";
 const DRAWN_ALREADY = ".topology-bones, nav[aria-label=Breadcrumb] li > svg";
-const KEPT = ["colspan", "data-narrow", "role", "style"];
-const PRESSED = new Set(["A", "BUTTON", "LABEL", "SUMMARY"]);
-const LISTED = new Set(["LI", "TR"]);
+
+const KEPT = [
+  "colspan",
+  "data-beside",
+  "data-chosen",
+  "data-narrow",
+  "data-tab",
+  "open",
+  "role",
+  "style",
+];
+
+const PRESSED = new Set(["A", "BUTTON", "LABEL"]);
 const INLINE = new Set(["A", "B", "CODE", "EM", "SPAN", "STRONG", "TIME"]);
-const ROWS = 8;
+
+/** How many rows of a list are drawn. How many there are, only the hub knows. */
+export const ROWS = 8;
+
+const MOST = new Map([
+  ["LI", ROWS],
+  ["TBODY", 1],
+  ["TR", ROWS],
+]);
 
 const PILL = /^rounded-(?:full|chip)$/u;
 const GROUND = /^(?:bg-.*|edge|shadow-\[inset.*)$/u;
-const SIZED = "size-";
 const DOT = /^size-(?:1|1\.5|2|2\.5)$/u;
-const LAID = /^(?:inline-)?(?:flex|grid|block)$|^absolute$|^m\w?-/u;
+
+const LAID =
+  /^(?:\S+:)?(?:(?:inline-)?(?:flex|grid|block)|absolute|m\w?-\S+)$/u;
+
+const SIZED = "size-";
 const CUT = "truncate";
-const MOVES = /^(?:transition|duration|ease|cursor|animate)(?:-|$)/u;
-
-const STATES =
-  /^(?:group-)?(?:hover|active|focus[\w-]*|after|before|data-open|aria-[^:]+|placeholder|disabled|motion-reduce)$/u;
-
-const wordsOf = (from: Element) =>
-  (from.getAttribute("class") ?? "").split(/\s+/u).filter((word) => {
-    const parts = word.replaceAll(/\[[^[\]]*\]/gu, "[]").split(":");
-
-    return (
-      word !== "" &&
-      !parts.slice(0, -1).some((part) => STATES.test(part)) &&
-      !MOVES.test(parts.at(-1) ?? "")
-    );
-  });
-
-const named = (tag: string, words: readonly string[]) => {
-  const made = document.createElement(tag);
-
-  if (words.length > 0) {
-    made.setAttribute("class", words.join(" "));
-  }
-
-  return made;
-};
-
-const mumbled = (text: string) =>
-  text
-    .replaceAll(/\s+/gu, " ")
-    .replaceAll(/\p{Lu}/gu, "N")
-    .replaceAll(/[fijlrt]/gu, "i")
-    .replaceAll(/[mw]/gu, "m")
-    .replaceAll(/[^NimM\P{L}]/gu, "n")
-    .replaceAll(/\p{N}/gu, "0");
-
-const lettered = (tag: string, text: string) => {
-  const made = document.createElement(tag);
-  made.textContent = text;
-
-  return made;
-};
-
-const markOf = (from: Element, words: readonly string[]) => {
-  const made = named("b", words);
-
-  const [width, height] = ["width", "height"].map((side) =>
-    from.getAttribute(side)
-  );
-
-  if (width !== null && height !== null) {
-    made.setAttribute("style", `width:${width}px;height:${height}px`);
-  }
-
-  return made;
-};
 
 const isRun = (from: Element, words: readonly string[]) =>
   from.children.length > 0 &&
@@ -86,23 +69,35 @@ const isRun = (from: Element, words: readonly string[]) =>
         ))
   );
 
+const isIn = (from: Node, around: string) =>
+  (from.parentElement?.closest(around) ?? null) !== null;
+
+const tagOf = ({ tagName }: Element) =>
+  PRESSED.has(tagName) ? "span" : tagName;
+
 const isEmpty = (from: Element) =>
-  from.textContent.trim() === "" && from.querySelector(MARK) === null;
+  from.textContent.trim() === "" &&
+  from.querySelector(`${MARK}, ${FIELD}`) === null;
 
 const isMore = (child: Node, before: readonly Node[]) =>
   child instanceof Element &&
-  LISTED.has(child.tagName) &&
   child.closest("ol, thead") === null &&
   before.filter(
     (each) => each instanceof Element && each.tagName === child.tagName
-  ).length >= ROWS;
+  ).length >= (MOST.get(child.tagName) ?? Infinity);
 
-const ofText = (text: string, isSaid: boolean) => {
-  if (text.trim() === "") {
-    return text === "" ? null : document.createTextNode(" ");
+const ofText = (text: string, isSaid: boolean, isLaidOut: boolean) => {
+  const shown = isLaidOut ? text : text.replaceAll(/\s+/gu, " ");
+
+  if (shown.trim() === "") {
+    return shown === "" ? null : document.createTextNode(shown);
   }
 
-  return isSaid ? lettered("em", text) : lettered("i", mumbled(text).trim());
+  if (isSaid) {
+    return lettered("em", shown);
+  }
+
+  return lettered("i", mumbled(isLaidOut ? shown : shown.trim()));
 };
 
 const ofSaid = (from: Element, words: readonly string[]) => {
@@ -118,7 +113,11 @@ const ofUnsaid = (from: Element, words: readonly string[]) => {
     return markOf(from, [...words, "invisible"]);
   }
 
-  if (from.matches(MARK) || words.some((word) => word.startsWith(SIZED))) {
+  if (
+    from.matches(MARK) ||
+    isSized(from) ||
+    words.some((word) => word.startsWith(SIZED))
+  ) {
     return markOf(from, words);
   }
 
@@ -132,17 +131,48 @@ const isSolid = (words: readonly string[]) =>
   words.some((word) => GROUND.test(word));
 
 const keepOn = (made: HTMLElement, from: Element) => {
-  if (from.matches("[role=tab][data-chosen]")) {
-    made.dataset.chosen = "";
-  }
-
   for (const name of KEPT) {
     const value = from.getAttribute(name);
 
-    if (value !== null && value !== "") {
+    if (value !== null) {
       made.setAttribute(name, value);
     }
   }
+};
+
+const wholeOf = (from: Element, words: readonly string[], isSaid: boolean) => {
+  if (from.matches(DRAWN_ALREADY)) {
+    return document.importNode(from, true);
+  }
+
+  if (from.matches(FIELD)) {
+    return fieldOf(from, words);
+  }
+
+  return pictureOf(from) ?? (isSaid ? ofSaid : ofUnsaid)(from, words);
+};
+
+const letterOf = (from: Node, wasSaid: boolean) => {
+  if (from.nodeType !== Node.TEXT_NODE) {
+    return null;
+  }
+
+  const text = from.textContent ?? "";
+  const isAlways = !/\d/u.test(text) || isIn(from, "thead");
+
+  return ofText(text, wasSaid && isAlways, isIn(from, "pre"));
+};
+
+const fill = (made: Element, from: Element, inside: readonly Node[]) => {
+  if (from.matches(SCREEN)) {
+    for (const part of inside) {
+      if (part instanceof Element) {
+        part.classList.add("invisible");
+      }
+    }
+  }
+
+  made.append(...inside);
 };
 
 const drawn: (from: Node, wasSaid: boolean) => Node | null = (
@@ -150,46 +180,38 @@ const drawn: (from: Node, wasSaid: boolean) => Node | null = (
   wasSaid
 ) => {
   if (!(from instanceof Element)) {
-    const text = from.textContent ?? "";
-    const isHead = from.parentElement?.closest("thead") !== null;
-
-    return from.nodeType === Node.TEXT_NODE
-      ? ofText(text, wasSaid && (isHead || !/\d/u.test(text)))
-      : null;
+    return letterOf(from, wasSaid);
   }
 
   if (from.matches(LEFT_OUT)) {
     return null;
   }
 
-  if (from.matches(DRAWN_ALREADY)) {
-    return document.importNode(from, true);
-  }
-
   const words = wordsOf(from);
   const isSaid = wasSaid || from.matches(SAID);
-  const whole = (isSaid ? ofSaid : ofUnsaid)(from, words);
+  const whole = wholeOf(from, words, isSaid);
 
   if (whole !== undefined) {
     return whole;
   }
 
-  const tag = PRESSED.has(from.tagName) ? "span" : from.tagName;
-  const made = named(!isSaid && isSolid(words) ? "u" : tag, words);
+  const isBlock = from.matches(SCREEN) || (!isSaid && isSolid(words));
+  const made = named(isBlock ? "u" : tagOf(from), words);
   const children = [...from.childNodes];
-
-  keepOn(made, from);
 
   const inside = children.flatMap((child, at) =>
     isMore(child, children.slice(0, at)) ? [] : (drawn(child, isSaid) ?? [])
   );
 
+  keepOn(made, from);
+
   if (!isSaid && isRun(from, words)) {
     const run = document.createElement("i");
+
     run.append(...inside);
     made.append(run);
   } else {
-    made.append(...inside);
+    fill(made, from, inside);
   }
 
   return made;
