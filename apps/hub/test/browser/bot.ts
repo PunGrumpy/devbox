@@ -203,12 +203,18 @@ const turn = async (stage: Stage, step: Turn) => {
   }
 };
 
+const closeAtOnce = async (opened: Page) => {
+  await opened.close();
+};
+
 const openTabs = (context: BrowserContext, stage: Stage) => {
   const tabs: { page: Page; watch: ReturnType<typeof watchPage> }[] = [];
   let at = 0;
 
   const add = async (url: string) => {
     const page = await context.newPage();
+
+    page.on("popup", closeAtOnce);
 
     at = tabs.push({ page, watch: watchPage(page) }) - 1;
     await page.goto(url);

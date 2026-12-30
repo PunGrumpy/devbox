@@ -9,6 +9,7 @@ const NONE: SkillsHere = {
   broken: 0,
   count: 0,
   repos: 0,
+  rev: "a1b2c3d4e5f6",
   unlisted: 0,
   unread: 0,
   unseen: {},

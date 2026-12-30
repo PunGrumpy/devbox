@@ -30,6 +30,12 @@ import { repoReply } from "./repo";
 import { setupFleet } from "./setup-fleets";
 import { leaveSetups, setupsRoute } from "./setups";
 import { signInOp, withNumbers, withSignIns } from "./sign-ins";
+import {
+  BUILD_SKILLS,
+  EDGE_SKILLS,
+  skillsReply,
+  summaryOf,
+} from "./skills-lists";
 import { cleanOp, withStorage } from "./storage";
 import {
   manyAccounts,
@@ -789,15 +795,7 @@ const machines = new Map<string, FakeMachine>([
         version: "0.4.0",
       },
       runs: [],
-      skills: {
-        broken: 0,
-        count: 124,
-        repos: 9,
-        unlisted: 0,
-        unread: 0,
-        unseen: { claudeAgent_4: 41, claudeAgent_9: 38 },
-        unsourced: 78,
-      },
+      skills: summaryOf(EDGE_SKILLS),
       spoke: "trusted",
       state: "online",
       t3: t3("edge-7", "0.0.30", 42),
@@ -842,6 +840,7 @@ const machines = new Map<string, FakeMachine>([
       os: { id: "ubuntu", name: "Ubuntu", t3os: "0.0.8", version: "26.04" },
       rex: null,
       runs: [],
+      skills: summaryOf(BUILD_SKILLS),
       spoke: "trusted",
       state: "online",
       t3: t3("build-2", "0.0.28", 118),
@@ -2278,6 +2277,16 @@ const machinesRoute = async (
       demoName: name,
       shownName: decodeURIComponent(asked),
     });
+  }
+
+  if (what === "skills" && request.method === "GET") {
+    await later();
+
+    return skillsReply(
+      request,
+      shownNow(request).machines,
+      decodeURIComponent(asked)
+    );
   }
 
   if (rest.length > 0) {
