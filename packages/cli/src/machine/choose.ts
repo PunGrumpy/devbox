@@ -294,5 +294,6 @@ export const chooseLists = (
       savedApps,
       had,
       losses,
+      agentsThere: agentsWere.there,
     };
   });

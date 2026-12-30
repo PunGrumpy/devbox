@@ -1192,9 +1192,14 @@ const noteKeptSkills = (skills: SkillChoice) =>
 
 type Lists = Effect.Success<ReturnType<typeof chooseLists>>;
 
+const installs = (changes: readonly Change[], id: AgentId) =>
+  changes.some(
+    (change) => Change.$is("InstallAgent")(change) && change.id === id
+  );
+
 const noteKeptLists = (
-  { agents, tools }: Lists,
-  present: ReadonlyMap<AgentId, boolean>
+  { agents, agentsThere, tools }: Lists,
+  changes: readonly Change[]
 ) =>
   Effect.gen(function* () {
     const out = yield* Output;
@@ -1202,30 +1207,42 @@ const noteKeptLists = (
     const kept = [
       ...(agents.from === "kept" ? agents.ids : []).map((id) => ({
         id,
+        list: "agents",
         name: agentName(id),
-        gone: present.get(id) !== true,
+        gone: !agentsThere.includes(id) && installs(changes, id),
       })),
       ...(tools.from === "kept" ? tools.ids : []).map((id) => ({
         id,
+        list: "tools",
         name: toolName(id),
         gone: false,
       })),
     ];
 
+    const lists = [...new Set(kept.map(({ list }) => list))].join(" or ");
     const gone = kept.flatMap((one) => (one.gone ? [one.name] : []));
     const example = kept.find((one) => one.gone) ?? kept[0];
 
     const again =
       gone.length === 0
         ? ""
-        : ` ${inWords(gone)} ${gone.length === 1 ? "was not there and is" : "were not there and are"} installed again.`;
+        : ` ${inWords(gone)} ${gone.length === 1 ? "was not there, and this run installs it" : "were not there, and this run installs them"} again.`;
 
     if (example !== undefined) {
       yield* out.note(
-        `devbox installs only the agents and tools you name now. This machine had no saved choice of its own, so this run kept ${inWords(kept.map(({ name }) => name))} and saved that.${again} \`devbox up --remove ${example.id}\` takes ${example.name} off`
+        `devbox installs only the agents and tools you name now. This machine had no saved list of ${lists} to go by, so this run kept ${inWords(kept.map(({ name }) => name))} and saved that.${again} \`devbox up --remove ${example.id}\` takes ${example.name} off`
       );
     }
   });
+
+const lastListSaved = (data: string, changes: readonly Change[]) => {
+  const { agents, tools } = pathsOf(data);
+
+  return changes.findLast(
+    (change) =>
+      Change.$is("Write")(change) && [agents, tools].includes(change.path)
+  );
+};
 
 const noteNoneNamed = ({ agents, tools }: Lists, dataFlag: string) =>
   Effect.gen(function* () {
@@ -1422,12 +1439,7 @@ const joinOrBeJoined = (
     });
   });
 
-const noteChoices = (
-  lists: Lists,
-  present: ReadonlyMap<AgentId, boolean>,
-  kept: readonly string[],
-  dataFlag: string
-) =>
+const noteChoices = (lists: Lists, kept: readonly string[], dataFlag: string) =>
   Effect.gen(function* () {
     const { apps, skills } = lists;
     const out = yield* Output;
@@ -1438,7 +1450,6 @@ const noteChoices = (
       );
     }
 
-    yield* noteKeptLists(lists, present);
     yield* noteNoneNamed(lists, dataFlag);
 
     if (apps.keptT3 !== null) {
@@ -1591,7 +1602,6 @@ export const up = Command.make("up", upFlags, (given) =>
     const setUpBefore = yield* exists(machineFile(home));
 
     const listsIn = yield* listsDir(was, served.data);
-    const agentsThere = yield* presentAgents(listsIn);
     const agentsSeen = yield* agentsIn(served.data);
 
     const lists = yield* pickingOnlyWhenTyped(
@@ -1642,7 +1652,6 @@ export const up = Command.make("up", upFlags, (given) =>
 
     yield* noteChoices(
       lists,
-      agentsThere,
       kept,
       asked.data === home ? "" : ` --data ${asked.data}`
     );
@@ -1738,6 +1747,7 @@ export const up = Command.make("up", upFlags, (given) =>
     );
 
     const owed = yield* oweChanges(home, config, changes, facts);
+    const lastSaved = lastListSaved(config.data, changes);
     let t3Stuck = Option.none<AppFailed>();
 
     for (const change of changes) {
@@ -1777,6 +1787,10 @@ export const up = Command.make("up", upFlags, (given) =>
         );
       } else {
         yield* applied;
+      }
+
+      if (change === lastSaved) {
+        yield* noteKeptLists(lists, changes);
       }
     }
 

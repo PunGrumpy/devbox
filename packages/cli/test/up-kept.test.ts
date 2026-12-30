@@ -122,7 +122,7 @@ describe("a machine whose choice was never saved", () => {
     expect(first.err).toContain("agents      claude, codex (kept)");
     expect(first.err).toContain("tools       go, rust (kept)");
     expect(first.err).toContain(
-      `NOTE: ${KEPT} This machine had no saved choice of its own, so this run kept Claude Code, Codex, Go and Rust and saved that. \`devbox up --remove claude\` takes Claude Code off`
+      `NOTE: ${KEPT} This machine had no saved list of agents or tools to go by, so this run kept Claude Code, Codex, Go and Rust and saved that. \`devbox up --remove claude\` takes Claude Code off`
     );
     expect(first.err).not.toContain("installed ");
     expect(first.err).not.toContain("since nobody named one");
@@ -258,7 +258,7 @@ describe("an agent whose command is not there when devbox up looks", () => {
     const { err } = await up(m);
 
     expect(err).toContain(
-      "this run kept Claude Code, Codex, Go and Rust and saved that. Codex was not there and is installed again. `devbox up --remove codex` takes Codex off"
+      "this run kept Claude Code, Codex, Go and Rust and saved that. Codex was not there, and this run installs it again. `devbox up --remove codex` takes Codex off"
     );
     expect(hasAll(m)).toBe(true);
 
@@ -412,6 +412,34 @@ describe("a list that leaves out an agent that is not there", () => {
   });
 });
 
+describe("what a run says of the lists it kept", () => {
+  test("is not that it saved them when it stops before that", async () => {
+    const m = leftByAnOlderDevbox();
+    const { code, err } = await up(m, "--tools", "none");
+
+    expect(code).toBe(2);
+    expect(err).not.toContain("saved that");
+    expect(existsSync(configOf(m.home, "agents.json"))).toBe(false);
+  });
+
+  test.each([
+    ["agents.json", '{"agents":["claude","codex"]}', "tools", "Go and Rust"],
+    [
+      "tools.json",
+      '{"tools":["go","rust"]}',
+      "agents",
+      "Claude Code and Codex",
+    ],
+  ])("names the list that %s does not hold", async (file, text, list, kept) => {
+    const m = leftByAnOlderDevbox({ files: { [file]: text } });
+    const { err } = await up(m);
+
+    expect(err).toContain(
+      `This machine had no saved list of ${list} to go by, so this run kept ${kept} and saved that`
+    );
+  });
+});
+
 describe("--remove of an agent that is not devbox's", () => {
   const files = {
     "agents.json": '{"agents":["claude","opencode"]}',
@@ -518,7 +546,10 @@ describe("a machine whose --data is another directory", () => {
     const m = leftByAnOlderDevbox();
     const data = path.join(m.base, "volume");
     write(launcher(data, "mise"));
-    await up(m, "--data", data);
+    const { err } = await up(m, "--data", data);
+
+    expect(err).toContain("kept Claude Code, Codex, Go and Rust and saved");
+    expect(err).not.toContain("not there");
 
     expect(nowIn(data, "agents")).toBe('{"agents":["claude","codex"]}');
     expect(nowIn(data, "tools")).toBe('{"tools":["go","rust"]}');
