@@ -28,6 +28,7 @@ import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
 import { settingUp } from "./search/setting-up.ts";
 import { signed } from "./search/signed.ts";
+import { skillLists } from "./search/skill-lists.ts";
 import { storage } from "./search/storage.ts";
 import { up } from "./search/up.ts";
 import { visitors } from "./search/visitors.ts";
@@ -265,5 +266,9 @@ describe("whatever happens in between", () => {
 
   test("dotfiles stay in home, and no text a person wrote there is lost", async () => {
     expect(await foundBy(dotfiles, seedsFrom(20))).toEqual([]);
+  });
+
+  test("the hub holds exactly the skills of a machine, or says that it does not know", async () => {
+    expect(await foundBy(skillLists, [1, 2, 21, 40])).toEqual([]);
   });
 });
