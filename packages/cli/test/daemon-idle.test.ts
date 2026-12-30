@@ -49,13 +49,17 @@ const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
   writeFileSync(path.join(state, "hub-join"), "made-up-join-token-0123456789");
 
   const clocks = makeClocks(Date.parse("2026-12-02T10:00:00.000Z"));
+  let atRest = 0;
 
   const settle = async () => {
     const due = 2 * (Math.floor(clocks.steady() / 60_000) + 1);
 
     await poll(
       () =>
-        m.sockets.flatMap(({ sent }) => sent).length >= due ? true : undefined,
+        clocks.asleep() >= atRest &&
+        m.sockets.flatMap(({ sent }) => sent).length >= due
+          ? true
+          : undefined,
       1000,
       1
     );
@@ -79,6 +83,9 @@ const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
   );
 
   await settle();
+  await clocks.pass(60_000, settle);
+  atRest = clocks.asleep();
+
   const before = written();
   m.calls.splice(0);
 

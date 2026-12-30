@@ -18,6 +18,7 @@ import {
   OtherAgents,
   Rex,
   Run,
+  SkillsHere,
   T3Work,
   UnitStatus,
   Users,
@@ -119,6 +120,7 @@ export const WorkspaceHalf = Schema.Struct({
   backupSetup: Schema.optionalKey(BackupSetup),
   storage: Schema.optionalKey(Storage),
   dotfiles: Schema.optionalKey(Schema.NullOr(DotfilesHere)),
+  skills: Schema.optionalKey(SkillsHere),
 });
 
 export type WorkspaceHalf = typeof WorkspaceHalf.Type;

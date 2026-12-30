@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ServiceMark } from "@/components/brand";
 import { ACTION, BusyLabel, EmptyCard } from "@/components/frame";
 import { OpsNote } from "@/components/host";
-import { LogView } from "@/components/log-view";
+import { LogTitle, LogView } from "@/components/log-view";
 import { SeverityMark } from "@/components/mark";
 import { RoleNote } from "@/components/role";
 import { Select } from "@/components/select";
@@ -136,13 +136,7 @@ const Answer = ({
         empty={`${machine} has no journal for ${read.journal.unit}.`}
         label={`Journal of ${read.journal.unit} on ${machine}`}
         log={{ ...EMPTY_LOG, lines: read.journal.lines }}
-        title={
-          <>
-            {machine}
-            <span className="text-muted"> / </span>
-            {read.journal.unit}
-          </>
-        }
+        title={<LogTitle of={machine} part={read.journal.unit} />}
       />
       <p aria-live="polite" className="text-muted text-sm">
         {journalNote(read.journal, read.asked.lines)}

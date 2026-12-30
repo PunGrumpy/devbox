@@ -19,6 +19,7 @@ import { Effect, Option, Schema } from "effect";
 import { cleanReader } from "../src/clean/reader.ts";
 import { settleDotfiles } from "../src/machine/dotfiles-settle.ts";
 import { SHELL_DIR, setupShell } from "../src/machine/shell.ts";
+import { newSkillsReader } from "../src/machine/skills-here.ts";
 import { t3Reader } from "../src/machine/t3-reader.ts";
 import {
   backOn,
@@ -282,6 +283,7 @@ describe("devbox's own shell", () => {
 const optionsFor = (m: FakeMachine) => ({
   cleanReader,
   t3Reader,
+  skillsReader: newSkillsReader(),
   devbox: { version: "0.1.0", commit: null },
   doctor: Option.none,
   home: m.home,
