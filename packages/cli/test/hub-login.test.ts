@@ -29,6 +29,7 @@ import {
 } from "./support/github.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
+import { memoryKv } from "./support/kv.ts";
 import { start, statusOf, untilListening } from "./support/run.ts";
 import { NOTHING_SET } from "./support/settings.ts";
 
@@ -109,6 +110,7 @@ const answer = (r: HubRequest) =>
       now: NOW,
       snapshot: SNAPSHOT,
       month: emptyMonth(NOW),
+      skillLists: memoryKv(),
       settings: NOTHING_SET,
     },
     page

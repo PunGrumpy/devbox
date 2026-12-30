@@ -888,6 +888,7 @@ const world = async () => {
         { ask: press.what, machine: listed, fields: fields.success },
         {
           secrets: SIGNER,
+          skillLists: memoryKv(),
           spokePort: 3782,
           t3Port: 3773,
           tunnels: edge.tunnels,

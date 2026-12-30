@@ -376,6 +376,7 @@ export const machineOver = ({
         now,
         snapshot: snapshotAt(now),
         month: emptyMonth(now),
+        skillLists: memoryKv(),
         settings: NOTHING_SET,
       },
       constUndefined
@@ -392,6 +393,7 @@ export const machineOver = ({
             agentTokens: tokens,
             github: SIGN_IN,
             secrets: SIGNER,
+            skillLists: memoryKv(),
             spokePort: 3782,
             t3Port: 3773,
             tunnels: Semaphore.makeUnsafe(1),

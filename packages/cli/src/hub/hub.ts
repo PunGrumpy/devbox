@@ -55,7 +55,7 @@ import {
   isAgentTokens,
   MAX_AGENT_TOKENS_BYTES,
 } from "./agent-tokens.ts";
-import { answer } from "./ask.ts";
+import { answer, tellSpoke } from "./ask.ts";
 import type { Ask, AskContext } from "./ask.ts";
 import { backupTroublesOf } from "./backups.ts";
 import type { BackupTrouble } from "./backups.ts";
@@ -78,6 +78,7 @@ import {
   withDotfiles,
 } from "./dotfiles-ask.ts";
 import { dotfilesIn, NOT_SEALED } from "./dotfiles-store.ts";
+import type { Kv } from "./enroll.ts";
 import { nextKept } from "./fold.ts";
 import { gateOf, MAX_SIGN_IN_BYTES, SIGN_IN_PATH } from "./github.ts";
 import {
@@ -124,6 +125,14 @@ import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SETTINGS_PATH, settingsOf, settingsReply } from "./settings.ts";
 import type { HubEnvironment, HubSettings } from "./settings.ts";
 import { isSetups, setupsAsk } from "./setups-ask.ts";
+import {
+  dropOtherSkills,
+  isSkillsOf,
+  newSkillsAsker,
+  PAGE_MS,
+  skillListsIn,
+  skillsReply,
+} from "./skill-lists.ts";
 import { SKILLS_PATH, skillsAsk } from "./skills.ts";
 import { HubStore } from "./store.ts";
 import { loadTunnels, madeAt, tunnelOf } from "./tunnel.ts";
@@ -325,6 +334,8 @@ export interface HubState {
   readonly month: Month;
   /** How the hub is set up, which holds no secret. */
   readonly settings: HubSettings;
+  /** The skills of each machine, as `newSkillsAsker` keeps them. */
+  readonly skillLists: Pick<Kv, "get">;
 }
 
 const overTailscale = (
@@ -385,6 +396,20 @@ const lookingUp = (request: HubRequest, pathname: string) => {
   return pathname === RECORD_PATH
     ? recordAsk(request)
     : refuse(404, "Nothing is here.");
+};
+
+const heldReply = (method: string, pathname: string, hub: HubState) => {
+  if (pathname === PROJECTS_PATH) {
+    return projectsReply(method, hub.snapshot);
+  }
+
+  if (pathname === SETTINGS_PATH) {
+    return settingsReply(method, hub.settings);
+  }
+
+  return isSkillsOf(pathname)
+    ? skillsReply({ method, pathname }, hub.skillLists, hub.snapshot.machines)
+    : undefined;
 };
 
 const replyOrAsk = (
@@ -458,16 +483,8 @@ const replyOrAsk = (
     return method === "GET" ? monthReply(hub.month) : onlyGet;
   }
 
-  if (pathname === PROJECTS_PATH) {
-    return projectsReply(method, hub.snapshot);
-  }
-
-  if (pathname === SETTINGS_PATH) {
-    return settingsReply(method, hub.settings);
-  }
-
   if (pathname !== "/api/machines") {
-    return lookingUp(request, pathname);
+    return heldReply(method, pathname, hub) ?? lookingUp(request, pathname);
   }
 
   if (method !== "GET") {
@@ -748,6 +765,8 @@ export const hub = Command.make(
 
       const settings = settingsOf(env, "machine");
       const record = recordIn(database);
+      const skillLists = skillListsIn(database);
+      const skillsOf = newSkillsAsker(skillLists, Date.now);
 
       const savedText = yield* store.get("hub");
 
@@ -786,6 +805,27 @@ export const hub = Command.make(
             yield* out.warn(NOT_READ);
           }
         });
+
+      const askSkills = (machine: Machine) =>
+        machine.skills === undefined || machine.spoke !== "trusted"
+          ? Effect.void
+          : skillsOf({
+              name: machine.name,
+              rev: machine.skills.rev,
+              ask: (fields) =>
+                Effect.map(
+                  tellSpoke(
+                    machine,
+                    "skills",
+                    fields,
+                    secrets,
+                    spokePort,
+                    PAGE_MS
+                  ),
+                  ({ answered }) => answered
+                ),
+              isStillIts: () => true,
+            }).pipe(Effect.catch((error) => out.warn(error)));
 
       const sample = (count: number) =>
         Effect.gen(function* () {
@@ -848,6 +888,20 @@ export const hub = Command.make(
                 at
               );
             })
+          );
+
+          yield* Effect.ignore(
+            Effect.try(() => {
+              dropOtherSkills(
+                skillLists,
+                machines.flatMap(({ name, spoke }) =>
+                  spoke === "untrusted" ? [] : [name]
+                )
+              );
+            })
+          );
+          yield* Effect.forEach(machines, (machine) =>
+            Effect.forkScoped(askSkills(machine))
           );
 
           return {
@@ -941,6 +995,7 @@ export const hub = Command.make(
             agentTokens,
             noticePlaces,
             dotfiles,
+            skillLists,
             github: signIn,
             machines: snapshot.machines,
             by: askerOf(gated.caller),
@@ -960,6 +1015,7 @@ export const hub = Command.make(
               now,
               snapshot,
               settings,
+              skillLists,
               month: kept.month ?? emptyMonth(now),
             },
             asset
