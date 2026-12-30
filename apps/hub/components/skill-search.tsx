@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { CheckIcon, SearchIcon } from "@/components/icons";
+import { askSkills } from "@/lib/ask-skills";
 import {
   addedWords,
   addWords,
@@ -21,32 +22,12 @@ import {
   noMatchWords,
   SEARCH_CHARS,
   SEARCH_PAUSE_MS,
-  SearchFailedError,
   SEARCHING,
-  searchSkills,
   typedRef,
 } from "@/lib/skill-search";
 import type { FoundSkill } from "@/lib/skill-search";
 import { covers, refWords, repoOf, skillOf, skillRefOf } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
-import { markSignedOut } from "@/lib/store";
-
-/** The search of skills.sh through the hub, once a person stops typing. */
-export const useSkillSearch = () =>
-  useAsyncOptions(
-    async (query, { signal }) => {
-      try {
-        return await searchSkills(query, signal);
-      } catch (error) {
-        if (error instanceof SearchFailedError && error.signedOut) {
-          markSignedOut();
-        }
-
-        throw error;
-      }
-    },
-    { debounce: SEARCH_PAUSE_MS, minLength: SEARCH_CHARS.min }
-  );
 
 const TYPED = "typed:";
 
@@ -98,7 +79,10 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
   const [said, setSaid] = useState("");
   const [row, setRow] = useState<HTMLElement | null>(null);
 
-  const search = useSkillSearch();
+  const search = useAsyncOptions(askSkills, {
+    debounce: SEARCH_PAUSE_MS,
+    minLength: SEARCH_CHARS.min,
+  });
 
   const typed = typedRef(text);
   const searched = text.trim().length >= SEARCH_CHARS.min;

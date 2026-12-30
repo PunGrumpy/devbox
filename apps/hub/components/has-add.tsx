@@ -1,16 +1,12 @@
 "use client";
 
+import { useAsyncOptions } from "@ui-sdk/react/async-options";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { DotDialog } from "@/components/dotfiles-dialog";
-import { PANEL, PRIMARY } from "@/components/frame";
-import { SearchIcon } from "@/components/icons";
-import { Logo } from "@/components/logo";
-import { Clipped } from "@/components/popover";
+import { hub } from "@/components/has-hub";
 import { useOneStop } from "@/components/setup-things";
 import { Ticked } from "@/components/setup-tick";
-import { useSkillSearch } from "@/components/skill-search";
-import { OwnerPicture } from "@/components/skills";
 import { countText, listed } from "@/lib/count";
 import { thingsHere, thingsToAdd, tickName } from "@/lib/has";
 import type { Machine } from "@/lib/machines";
@@ -22,6 +18,7 @@ import {
   NOT_ANSWERING,
   noMatchWords,
   SEARCH_CHARS,
+  SEARCH_PAUSE_MS,
   SEARCHING,
   typedRef,
 } from "@/lib/skill-search";
@@ -73,7 +70,10 @@ const holds = (query: string) => {
 };
 
 const useAnswers = () => {
-  const search = useSkillSearch();
+  const search = useAsyncOptions(hub().askSkills, {
+    debounce: SEARCH_PAUSE_MS,
+    minLength: SEARCH_CHARS.min,
+  });
 
   return {
     setQuery: search.setQuery,
@@ -209,6 +209,7 @@ interface FieldProps {
 }
 
 const Field = ({ label, list, onChange, query }: FieldProps) => {
+  const { SearchIcon } = hub();
   const id = useId();
 
   const input = useRef<HTMLInputElement>(null);
@@ -261,6 +262,7 @@ interface AddThingsProps extends OfferedProps {
 
 /** What a machine does not have, to pick several of and add with one press. Nothing is ticked. */
 export const AddThings = ({ onAdd, onClose, ...about }: AddThingsProps) => {
+  const { Clipped, Logo, OwnerPicture, PANEL, PRIMARY } = hub();
   const { name } = about.machine;
   const list = useId();
   const scroller = useRef<HTMLDivElement>(null);

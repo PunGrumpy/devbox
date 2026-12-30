@@ -3,15 +3,7 @@
 import { useId, useRef, useState } from "react";
 import type { PropsWithChildren, ReactNode, RefObject } from "react";
 
-import { Ask, useAnchor } from "@/components/actions";
-import { PANEL, SMALL_ACTION } from "@/components/frame";
-import { ChevronIcon } from "@/components/icons";
-import { Logo } from "@/components/logo";
-import { MoreMenu } from "@/components/more-menu";
-import { Clipped } from "@/components/popover";
-import { ShowAll, useFirstRows } from "@/components/show-all";
-import { OwnerPicture } from "@/components/skills";
-import { isByKey } from "@/lib/by-key";
+import { hub } from "@/components/has-hub";
 import { countText } from "@/lib/count";
 import type { HereSkill, HereThing } from "@/lib/has";
 import type { Tick } from "@/lib/recipe";
@@ -37,15 +29,9 @@ interface FoldProps {
   words: string;
 }
 
-/** The size of a row that is shut, and of its line. */
-export const FOLD_ROW =
-  "relative flex min-h-11 min-w-0 items-center gap-3 px-3 py-2 text-sm";
-
-export const FOLD_LINE =
-  "flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 py-1 leading-normal";
-
 /** A row of the panel: what it holds, how many and a line about them. It opens in place. */
 export const Fold = ({ children, count, label, words }: FoldProps) => {
+  const { ChevronIcon, FOLD_LINE, FOLD_ROW, isByKey } = hub();
   const head = useRef<HTMLButtonElement>(null);
   const id = useId();
   const [hasOpened, setHasOpened] = useState(false);
@@ -110,7 +96,8 @@ interface OffMenuProps {
 }
 
 const OffMenu = ({ head, name, takeOff, tick }: OffMenuProps) => {
-  const { attach, element } = useAnchor();
+  const { Ask, MoreMenu } = hub();
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [phase, setPhase] = useState<"asking" | "sent" | null>(null);
 
   if (takeOff === null || tick === null) {
@@ -135,10 +122,10 @@ const OffMenu = ({ head, name, takeOff, tick }: OffMenuProps) => {
         onTakeBack={() => {
           setPhase(null);
         }}
-        ref={attach}
+        ref={setAnchor}
       />
       <Ask
-        anchor={element}
+        anchor={anchor}
         confirmLabel="Take it off"
         message={takeOff.wordsFor(tick)}
         onCancel={() => {
@@ -156,7 +143,8 @@ const OffMenu = ({ head, name, takeOff, tick }: OffMenuProps) => {
   );
 };
 
-const GRID = `${PANEL} grid grid-cols-[minmax(0,1fr)] gap-px overflow-hidden [--fill:var(--line)] @2xl:grid-cols-2`;
+const GRID =
+  "grid grid-cols-[minmax(0,1fr)] gap-px overflow-hidden [--fill:var(--line)] @2xl:grid-cols-2";
 
 interface ListProps<Row> {
   children: (row: Row) => ReactNode;
@@ -165,18 +153,25 @@ interface ListProps<Row> {
 }
 
 const List = <Row,>({ children, label, rows }: ListProps<Row>) => {
+  const { PANEL, ShowAll, SMALL_ACTION } = hub();
   const id = useId();
-  const { shown, toggle } = useFirstRows(rows, { few: FEW });
+  const [isOpen, setIsOpen] = useState(false);
+  const first = rows.slice(0, FEW);
 
   return (
     <>
-      <ul aria-label={label} className={GRID} id={id}>
-        {shown.map(children)}
+      <ul aria-label={label} className={`${PANEL} ${GRID}`} id={id}>
+        {(isOpen ? rows : first).map(children)}
       </ul>
       <ShowAll
         className={`${SMALL_ACTION} self-start`}
         list={id}
-        toggle={toggle}
+        toggle={{
+          isOpen,
+          all: rows.length,
+          first: first.length,
+          onOpen: setIsOpen,
+        }}
         what={label.toLowerCase()}
       />
     </>
@@ -207,20 +202,24 @@ interface ThingsProps {
 }
 
 /** What a machine has of one kind. */
-export const Things = ({ head, label, takeOff, things }: ThingsProps) => (
-  <List label={label} rows={things}>
-    {({ id, name, note, tick, version }) => (
-      <Cell key={id}>
-        <Logo id={id} name={name} size={LOGO} slot />
-        <span className="min-w-0 flex-1">
-          <Clipped>{name}</Clipped>
-        </span>
-        <Note words={[version, note]} />
-        <OffMenu head={head} name={name} takeOff={takeOff} tick={tick} />
-      </Cell>
-    )}
-  </List>
-);
+export const Things = ({ head, label, takeOff, things }: ThingsProps) => {
+  const { Clipped, Logo } = hub();
+
+  return (
+    <List label={label} rows={things}>
+      {({ id, name, note, tick, version }) => (
+        <Cell key={id}>
+          <Logo id={id} name={name} size={LOGO} slot />
+          <span className="min-w-0 flex-1">
+            <Clipped>{name}</Clipped>
+          </span>
+          <Note words={[version, note]} />
+          <OffMenu head={head} name={name} takeOff={takeOff} tick={tick} />
+        </Cell>
+      )}
+    </List>
+  );
+};
 
 interface SkillsHereProps {
   /** How many skills the machine says it has, or null where it does not say. */
@@ -249,6 +248,7 @@ export const SkillsHere = ({
   skills,
   takeOff,
 }: SkillsHereProps) => {
+  const { Clipped, OwnerPicture } = hub();
   const about = aboutSkills(machine, count, skills.length);
 
   return (

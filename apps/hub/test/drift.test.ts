@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { driftOf, lackingWords, missingCount, takeOffWords } from "@/lib/drift";
+import { driftOf, lackingWords, missingCount } from "@/lib/drift";
+import { takeOffWords } from "@/lib/has";
 import type { Machine, Run } from "@/lib/machines";
 import type { Spec, Tick } from "@/lib/recipe";
 

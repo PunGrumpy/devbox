@@ -3,8 +3,7 @@ import { appsOf } from "@/lib/apps";
 import { listed } from "@/lib/count";
 import type { Machine } from "@/lib/machines";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
-import type { AppId, Spec, Tick } from "@/lib/recipe";
-import { refWords } from "@/lib/skills";
+import type { AppId, Spec } from "@/lib/recipe";
 
 type Judged = Omit<Spec, "skills">;
 
@@ -116,41 +115,6 @@ const nameOf = (id: string) => NAMES.get(id) ?? id;
 
 const namesOf = (spec: Judged) =>
   [...spec.agents, ...spec.apps, ...spec.tools].map(nameOf);
-
-const NODE_APPS = new Set<AppId>(["board", "agent-browser"]);
-
-const nodeLine = (users: readonly string[]) =>
-  users.length === 0
-    ? "Node.js comes off unless devbox's own npm runs on it."
-    : `Node.js stays, since ${listed(users)} ${users.length === 1 ? "runs" : "run"} on it.`;
-
-/**
- * What the page asks before it takes one thing off a machine. Node.js stays while an app in `ticks`
- * runs on it, and while devbox's own npm does, which the page cannot see.
- */
-export const takeOffWords = (name: string, ticks: Spec, tick: Tick) => {
-  if (tick.kind === "skills") {
-    return `Take ${refWords(tick.id)} off ${name}? Add can bring it back.`;
-  }
-
-  const asked = `Take ${nameOf(tick.id)} off ${name}?`;
-
-  if (tick.id === "node") {
-    const users = ticks.apps.flatMap((id) =>
-      NODE_APPS.has(id) ? [nameOf(id)] : []
-    );
-
-    return `${asked} ${nodeLine(users)}`;
-  }
-
-  return [
-    asked,
-    tick.id === "t3" ? `That ends every agent session on ${name}.` : null,
-    "Its settings and data stay.",
-  ]
-    .filter((part) => part !== null)
-    .join(" ");
-};
 
 /** Whether an app is on a machine and not running, though devbox keeps it running. */
 export const isStoppedApp = (machine: Machine, id: string) =>

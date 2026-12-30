@@ -1,7 +1,12 @@
+"use client";
+
+import { useEffect } from "react";
+
 import { Card, EmptyCard, Frame, PANEL, Section } from "@/components/frame";
-import { FOLD_LINE, FOLD_ROW } from "@/components/has-parts";
+import { hasPart } from "@/components/has-part";
 import { SettingWords } from "@/components/setting";
 import { AccountWords } from "@/components/skeleton-factory";
+import { HasWords } from "@/components/skeleton-has";
 import {
   Lines,
   SearchBox,
@@ -121,33 +126,20 @@ const Logs = ({ unit }: { unit: string | undefined }) => (
 
 const ACCOUNTS = 4;
 
-const HAS_ROWS = [
-  ["Agents", 24],
-  ["Apps", 30],
-  ["Tools", 27],
-  ["Skills", 44],
-] as const;
+const askForHas = () => {
+  void hasPart.ask();
+};
 
-const Installed = ({ machine }: { machine: string }) => (
-  <>
-    <AccountWords count={ACCOUNTS} />
-    <Frame action={<span className="h-8" />} title={`What ${machine} has`}>
-      <Card className="divide-line divide-y" flush>
-        {HAS_ROWS.map(([label, letters]) => (
-          <span className={FOLD_ROW} key={label}>
-            <span className="size-3 shrink-0" />
-            <span className={FOLD_LINE}>
-              <span className="font-heading min-w-20 shrink-0">{label}</span>
-              <span className="min-w-0 flex-[1_1_16rem]">
-                <Word letters={letters} />
-              </span>
-            </span>
-          </span>
-        ))}
-      </Card>
-    </Frame>
-  </>
-);
+const Installed = ({ machine }: { machine: string }) => {
+  useEffect(askForHas, []);
+
+  return (
+    <>
+      <AccountWords count={ACCOUNTS} />
+      <HasWords machine={machine} />
+    </>
+  );
+};
 
 const UserRow = ({ name }: { name?: string | undefined }) => (
   <span className={USER_ROW}>
