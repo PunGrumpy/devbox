@@ -129,6 +129,10 @@ export const oldSkillsStamp = (data: string) =>
 export const skillsAddedFile = (data: string) =>
   configFile(data, "skills-added");
 
+/** Which skills a press on the hub linked, and into which Claude homes. */
+export const skillLinksFile = (data: string) =>
+  configFile(data, "skill-links.json");
+
 const ListsFile = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Unknown)
 );

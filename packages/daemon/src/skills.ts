@@ -1,12 +1,24 @@
 import type { Output } from "@devbox/machine/output.ts";
+import type { LinkAsk, LinkTold } from "@devbox/machine/skill-link.ts";
 import type { SkillsAsk, SkillsPage } from "@devbox/machine/skills-list.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
-import type { Effect, FileSystem, Option } from "effect";
+import type { Effect, FileSystem, Option, Result } from "effect";
 
 /**
- * Reads the folders this machine's agents take their skills from, and changes none of them. It is the
- * command line's, since that is what knows every Claude home. One reader serves one process: it keeps
- * what it read, so that the next read opens only what changed.
+ * Why no link was made or taken back: a place that is not in the list, a list that is not the newest,
+ * another process that links now, or the file of such links, which cannot be read or written.
+ */
+export type NotLinked =
+  | "no-place"
+  | "changed"
+  | "busy"
+  | "unreadable"
+  | "unwritten";
+
+/**
+ * Reads the folders this machine's agents take their skills from. Only `link` changes them, and only
+ * by links. It is the command line's, since that is what knows every Claude home. One reader serves
+ * one process: it keeps what it read, so that the next read opens only what changed.
  */
 export interface SkillsReader {
   readonly now: (
@@ -18,6 +30,15 @@ export interface SkillsReader {
     asked: SkillsAsk
   ) => Effect.Effect<
     Option.Option<SkillsPage>,
+    never,
+    FileSystem.FileSystem | Output
+  >;
+  /** Links the skills for the accounts that miss them, or takes back links a press made. */
+  readonly link: (
+    home: string,
+    asked: LinkAsk
+  ) => Effect.Effect<
+    Result.Result<LinkTold, NotLinked>,
     never,
     FileSystem.FileSystem | Output
   >;
