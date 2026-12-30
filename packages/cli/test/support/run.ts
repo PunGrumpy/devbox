@@ -59,6 +59,22 @@ export const machineLayer = (machine: FakeMachine) =>
   );
 
 /**
+ * The fake machine with the variables of a run of `devbox` there and none of the computer that runs
+ * the tests, whose XDG_CONFIG_HOME would have an install write to that one's own files.
+ */
+export const madeUpLayer = (machine: FakeMachine) =>
+  machineLayer(machine).pipe(
+    Layer.provideMerge(BunServices.layer),
+    Layer.provideMerge(
+      ConfigProvider.layer(
+        ConfigProvider.fromEnv({
+          env: { HOME: machine.home, PATH: "/usr/bin:/bin" },
+        })
+      )
+    )
+  );
+
+/**
  * An `Output` that keeps what it is told, answers the picker from `pick`, and a yes or no question
  * from `answers`. With either it is a terminal.
  */
@@ -601,10 +617,7 @@ export const startDevboxd = (machine: FakeMachine, args: readonly string[]) => {
 export const migrate = async (env: Record<string, string>, ...args: string[]) =>
   await devbox(env, ["migrate", ...args]);
 
-/**
- * Runs `effect` on the fake machine, with the variables of a run of `devbox` there and none of the
- * computer that runs the tests.
- */
+/** Runs `effect` on the fake machine and its own variables, to the end. */
 export const runWith = async <A, E>(
   machine: FakeMachine,
   effect: Effect.Effect<A, E, Provided | Output | BunServices.BunServices>
@@ -614,20 +627,10 @@ export const runWith = async <A, E>(
   const value = await Effect.runPromise(
     effect.pipe(
       Effect.provide(
-        Layer.mergeAll(
+        Layer.merge(
           Layer.succeed(Output, output),
-          machineLayer(machine),
           HubStore.layer.pipe(Layer.provide(Locations.layer))
-        ).pipe(
-          Layer.provideMerge(BunServices.layer),
-          Layer.provideMerge(
-            ConfigProvider.layer(
-              ConfigProvider.fromEnv({
-                env: { HOME: machine.home, PATH: "/usr/bin:/bin" },
-              })
-            )
-          )
-        )
+        ).pipe(Layer.provideMerge(madeUpLayer(machine)))
       )
     )
   );

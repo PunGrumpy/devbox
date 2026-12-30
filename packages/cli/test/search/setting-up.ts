@@ -22,7 +22,6 @@ import {
   toolsOnDisk,
 } from "@devbox/machine/tools.ts";
 import { writeWhole } from "@devbox/machine/write-whole.ts";
-import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Option } from "effect";
 
 import {
@@ -33,7 +32,7 @@ import {
   removeDroppedTools,
 } from "../../src/machine/setup.ts";
 import { makeMachine, SELF } from "../support/host.ts";
-import { capture, machineLayer, runWith } from "../support/run.ts";
+import { capture, madeUpLayer, runWith } from "../support/run.ts";
 import { launch } from "./process.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
@@ -258,10 +257,7 @@ class World {
         },
       },
       step.kind === "up" ? upNow(step, m.home) : serveNow(m.home),
-      Layer.succeed(Output, capture().output).pipe(
-        Layer.merge(machineLayer(m)),
-        Layer.provideMerge(BunServices.layer)
-      )
+      Layer.succeed(Output, capture().output).pipe(Layer.merge(madeUpLayer(m)))
     );
 
     const untilGone = async () => {
