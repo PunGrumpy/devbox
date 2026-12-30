@@ -224,7 +224,7 @@ const Rows = ({
 
   return kinds.length === 0 && !hasSkills ? (
     <p className="text-muted px-4 py-3 text-sm leading-normal wrap-anywhere">
-      {`Nothing but devbox. ${machine.name} shows its numbers here and gives you a terminal. Add an agent, a tool or a skill when you want one.`}
+      {`Nothing but devbox. ${machine.name} shows its numbers here and gives you a terminal.${takeOff === null ? "" : " Add an agent, a tool or a skill when you want one."}`}
     </p>
   ) : (
     <ul className="divide-line divide-y">
