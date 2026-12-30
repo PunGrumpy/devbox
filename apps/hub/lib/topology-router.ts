@@ -220,7 +220,8 @@ const createPorts = (layout: Layout, field: Field) => {
   };
 };
 
-interface Step {
+interface Walked {
+  readonly edge: number;
   readonly length: number;
   readonly node: number;
   readonly way: number;
@@ -259,9 +260,19 @@ const createTracks = ({ gate, gridOf, grids, size, xOf, yOf }: Field) => {
     to: new Int16Array(size * 2),
   };
 
+  const along = {
+    from: new Int16Array(size * 2),
+    to: new Int16Array(size * 2),
+  };
+
   const kin = createKin();
   const taken = new Uint8Array(size);
-  const users = new Map<number, Route[]>();
+
+  const walks = {
+    from: new Map<Route, readonly Walked[]>(),
+    to: new Map<Route, readonly Walked[]>(),
+  };
+
   let routes: Route[] = [];
 
   const gridAt = (node: number) => grids[gridOf[node] ?? 0];
@@ -293,6 +304,18 @@ const createTracks = ({ gate, gridOf, grids, size, xOf, yOf }: Field) => {
     to: kin(isMay ? `alone ${id}` : `to ${to}`),
   });
 
+  const mark = (
+    marks: typeof along,
+    edge: number,
+    own: ReturnType<typeof kinOf>
+  ) => {
+    for (const side of ["from", "to"] as const) {
+      const had = marks[side][edge];
+
+      marks[side][edge] = had === 0 || had === own[side] ? own[side] : MIXED;
+    }
+  };
+
   const markBeside = (
     grid: Grid | undefined,
     { from: [ax, ay], to: [bx, by] }: { from: Point; to: Point },
@@ -305,11 +328,7 @@ const createTracks = ({ gate, gridOf, grids, size, xOf, yOf }: Field) => {
     const each = ay === by ? eachAcross : eachDown;
 
     each(grid, spreadOf([ax, ay], [bx, by]), (edge) => {
-      for (const side of ["from", "to"] as const) {
-        const had = beside[side][edge];
-
-        beside[side][edge] = had === 0 || had === own[side] ? own[side] : MIXED;
-      }
+      mark(beside, edge, own);
     });
   };
 
@@ -341,15 +360,15 @@ const createTracks = ({ gate, gridOf, grids, size, xOf, yOf }: Field) => {
 
     for (const [at, node] of nodes.entries()) {
       const next = nodes[at + 1];
-      const mark = markOf(nodes[at - 1], node, next);
+      const use = markOf(nodes[at - 1], node, next);
       const had = taken[node];
 
-      taken[node] = had === 0 || had === mark ? mark : SHUT;
+      taken[node] = had === 0 || had === use ? use : SHUT;
 
       if (next !== undefined && !isGate(node, next)) {
         const edge = edgeOf(node, next);
 
-        users.set(edge, [...(users.get(edge) ?? []), route]);
+        mark(along, edge, own);
         markBeside(
           gridAt(node),
           { from: pointAt(node), to: pointAt(next) },
@@ -364,10 +383,12 @@ const createTracks = ({ gate, gridOf, grids, size, xOf, yOf }: Field) => {
     ] as const) {
       const edge = edgeTo(node, towards(pointAt(node), tip));
 
-      users.set(edge, [...(users.get(edge) ?? []), route]);
+      mark(along, edge, own);
       markBeside(gridAt(node), { from: pointAt(node), to: tip }, own);
     }
   };
+
+  const isRun = (edge: number) => along.from[edge] !== 0;
 
   const isCrowded = (edge: number) => {
     const isUpright = edge % 2 === 1;
@@ -388,7 +409,7 @@ const createTracks = ({ gate, gridOf, grids, size, xOf, yOf }: Field) => {
       const beyond = (other - (other % 2)) / 2;
 
       isNear ||=
-        users.has(other) &&
+        isRun(other) &&
         (isUpright ? xOf[beyond] !== xOf[node] : yOf[beyond] !== yOf[node]);
     });
 
@@ -398,32 +419,41 @@ const createTracks = ({ gate, gridOf, grids, size, xOf, yOf }: Field) => {
   const isDoorFree = ({ node, out }: Port) =>
     taken[node] === 0 && beside.from[edgeTo(node, back(out))] === 0;
 
-  const sharedOn = (
-    nodes: readonly number[],
-    isKin: (route: Route) => boolean
-  ) => {
-    const steps: Step[] = [];
+  const walkOf = (route: Route, end: keyof typeof along) => {
+    const had = walks[end].get(route);
+
+    if (had !== undefined) {
+      return had;
+    }
+
+    const nodes = end === "from" ? route.nodes : route.nodes.toReversed();
+    const walk: Walked[] = [];
     let length = 0;
 
     for (const [at, node] of nodes.entries()) {
       const next = nodes[at + 1];
 
-      const isShared =
-        next !== undefined &&
-        (isGate(node, next) ||
-          (users.get(edgeOf(node, next)) ?? []).every(isKin));
-
-      if (!isShared) {
-        break;
-      }
-
-      if (!isGate(node, next)) {
+      if (next !== undefined && !isGate(node, next)) {
         length += lengthOf(node, next);
-        steps.push({ length, node: next, way: wayBetween(node, next) });
+        walk.push({
+          length,
+          edge: edgeOf(node, next),
+          node: next,
+          way: wayBetween(node, next),
+        });
       }
     }
 
-    return steps;
+    walks[end].set(route, walk);
+
+    return walk;
+  };
+
+  const sharedOn = (route: Route, end: keyof typeof along, own: number) => {
+    const walk = walkOf(route, end);
+    const last = walk.findIndex(({ edge }) => along[end][edge] !== own);
+
+    return last === -1 ? walk : walk.slice(0, last);
   };
 
   return {
@@ -431,10 +461,10 @@ const createTracks = ({ gate, gridOf, grids, size, xOf, yOf }: Field) => {
     beside,
     isCrowded,
     isDoorFree,
+    isRun,
     kinOf,
     sharedOn,
     taken,
-    isRun: (edge: number) => users.has(edge),
     routes: () => routes,
   };
 };
@@ -532,8 +562,10 @@ export const createRouter = (layout: Layout, measure: Measure) => {
     const isKin = ({ from, isMay }: Route) =>
       from === lead.from && isMay === lead.isMay;
 
+    const own = tracks.kinOf(lead).from;
+
     for (const route of tracks.routes().filter(isKin)) {
-      for (const { length, node, way } of tracks.sharedOn(route.nodes, isKin)) {
+      for (const { length, node, way } of tracks.sharedOn(route, "from", own)) {
         const key = node * 4 + way;
 
         if (
@@ -567,22 +599,22 @@ export const createRouter = (layout: Layout, measure: Measure) => {
     );
 
     const kin = lead.isMay ? [] : tracks.routes().filter(isKin);
+    const name = tracks.kinOf(lead).to;
+    const shared = new Map<number, Goal>();
 
-    const shared = kin.flatMap((route) =>
-      tracks.sharedOn(route.nodes.toReversed(), isKin).map(
-        ({ length, node, way }) =>
-          ({
-            node,
-            route,
-            cost: length * COST.share,
-            out: way,
-            port: null,
-          }) satisfies Goal
-      )
-    );
+    for (const route of kin) {
+      for (const { length, node, way } of tracks.sharedOn(route, "to", name)) {
+        const key = node * 4 + way;
+        const cost = length * COST.share;
+
+        if (cost < (shared.get(key)?.cost ?? Infinity)) {
+          shared.set(key, { cost, node, route, out: way, port: null });
+        }
+      }
+    }
 
     return Map.groupBy(
-      [...own, ...shared].filter(({ node }) => isOpen(node)),
+      [...own, ...shared.values()].filter(({ node }) => isOpen(node)),
       ({ node }) => node
     );
   };
