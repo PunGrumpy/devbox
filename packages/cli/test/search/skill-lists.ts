@@ -140,6 +140,7 @@ const play = async (steps: readonly Step[]) => {
   let read = 0;
   let minute = 0;
   let looked: SkillsHere | null = null;
+  let toldRev: string | null = null;
 
   const put = (name: string, to: Has) => {
     const at = path.join(dir, name);
@@ -174,6 +175,8 @@ const play = async (steps: readonly Step[]) => {
   };
 
   const say = () => {
+    toldRev = looked?.rev ?? null;
+
     for (const frame of framesOf(NAME, hub.now(), looked ?? undefined)) {
       line.end?.say(frame);
     }
@@ -303,7 +306,7 @@ const play = async (steps: readonly Step[]) => {
       list.skills.map(({ broken, name }) => [name, broken])
     );
 
-    if (state === "current" && list.rev !== looked?.rev) {
+    if (state === "current" && list.rev !== toldRev) {
       return "a list is said to be current that the machine did not say";
     }
 
