@@ -20,6 +20,8 @@ It also reports what your coding agents are at, for the **Factory** page:
 
 On Linux it also reports who can log in, for the [**Users** tab](#who-can-log-in-to-a-machine). A Mac [sends nothing of its users](machine.md#what-a-mac-does-not-have).
 
+It counts the skills in `~/.agents/skills` and in every Claude home, for the same tab. It sends the counts and a hash of them all, never a skill's name, its repo or what it says, and it changes none of them.
+
 `devbox up --spoke` keeps it running, but [on a Mac you start it yourself](machine.md#what-a-mac-does-not-have). `devbox up --no-spoke` removes it.
 
 To let the hub change a machine, the machine has to trust the hub's key:
@@ -115,7 +117,8 @@ It installs that one thing. What the machine has stays. **Remove**, in the menu 
 The **Users** tab ticks the agents, apps, tools and skills the machine has, under the user devbox runs as. Tick others and select **Apply**. The machine sets itself up again, and the ticks follow within about a minute. What you untick comes off the machine, as [`devbox up`](agents.md) does it.
 
 - Unticking T3 Code ends every agent session there. The page says so first.
-- **Skills** has a row for each repo, with a toggle for each skill, or **Every skill** for the whole repo. The field above finds skills on [skills.sh](https://skills.sh). A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
+- **Skills** starts with how many skills the machine really has, whoever put them there, as in "124 skills, 46 from 9 repos and 78 without a source." A skill has a source when the `skills` command wrote down its repo. A broken one has no `SKILL.md` an agent can read, or is a link to nothing. An account that does not see every skill is named with how many it misses. A machine on an older devbox says how many skills you chose in place of this.
+- Below that is a row for each repo, with a toggle for each skill, or **Every skill** for the whole repo. The field above finds skills on [skills.sh](https://skills.sh). A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
 - A machine on an older devbox, or one that does not trust the hub, says why **Apply** is off.
 
 ## Start a new machine from one you have

@@ -32,6 +32,7 @@ import {
 import { Clock, Effect, Fiber, Option, Schema } from "effect";
 
 import { cleanReader } from "../src/clean/reader.ts";
+import { newSkillsReader } from "../src/machine/skills-here.ts";
 import { t3Reader } from "../src/machine/t3-reader.ts";
 import { leftIn, machineToSignInOn } from "./support/agent-sign-in.ts";
 import type { FakeAccount } from "./support/agent-sign-in.ts";
@@ -167,6 +168,7 @@ const withAgent = async (
           socket,
           cleanReader,
           t3Reader,
+          skillsReader: newSkillsReader(),
           home: m.home,
           devbox: { version: "0.1.0", commit: "1a2b3c4" },
           t3: Option.none(),

@@ -14,12 +14,14 @@ import {
   signRequest,
 } from "@devbox/machine/signed.ts";
 import type { Signed } from "@devbox/machine/signed.ts";
+import { SpokeAnswer } from "@devbox/machine/vitals.ts";
 import { Schema } from "effect";
 
 import packageJson from "../package.json" with { type: "json" };
 import { makeMachine, SELF } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, statusOf } from "./support/run.ts";
+import { NO_SKILLS } from "./support/skill-homes.ts";
 import {
   KEY,
   answerOf,
@@ -165,7 +167,11 @@ describe("devbox spoke", () => {
     const response = await fetch(`${base}/api/spoke`);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({
+
+    const text = await response.text();
+    const { skills } = Schema.decodeUnknownSync(SpokeAnswer)(text);
+
+    expect(JSON.parse(text)).toEqual({
       kind: "vm",
       vitals: m.vitals,
       trusts: [fingerprint(KEY)],
@@ -195,6 +201,11 @@ describe("devbox spoke", () => {
       copying: { off: [], signsIn: true, unlisted: 0 },
       dotfiles: null,
       devbox: { version: packageJson.version, commit: m.head },
+      skills: {
+        ...NO_SKILLS,
+        rev: skills?.rev,
+        readAt: skills?.readAt,
+      },
       storage: {
         at: null,
         back: 0,

@@ -46,6 +46,7 @@ import {
   ticksOf,
 } from "@/lib/setup";
 import type { SkillRef } from "@/lib/skills";
+import { skillsHereWords } from "@/lib/skills-here";
 import { markSignedOut } from "@/lib/store";
 
 const noteOf = (machine: Machine, drift: Drift | null, tick: Tick) => {
@@ -348,6 +349,8 @@ export const SetupSection = ({
   const drift = shownDrift(machine, state);
   const spec = shownTicks(machine, ticks);
 
+  const skillsHere = skillsHereWords(machine);
+
   const isRead = !may(machine.role, "apply");
 
   const tiles = {
@@ -376,9 +379,17 @@ export const SetupSection = ({
       <TilePanel {...tiles} items={AGENT_TILES} kind="agents" title="Agents" />
       <TilePanel {...tiles} items={APP_TILES} kind="apps" title="Apps" />
       <TilePanel {...tiles} items={TOOL_TILES} kind="tools" title="Tools" />
-      <Frame title="Skills">
+      <Frame
+        title="Skills"
+        tools={
+          skillsHere === null ? undefined : (
+            <p className="wrap-anywhere">{skillsHere}</p>
+          )
+        }
+      >
         {saysSkills(machine) ? (
           <Skills
+            counted={skillsHere === null}
             fleet={fleet}
             framed
             on={spec.skills}

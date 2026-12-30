@@ -64,6 +64,8 @@ const Result = ({ found, ticked }: ResultProps) => (
 );
 
 interface SkillSearchProps {
+  /** Whether the row's end says how many refs are chosen. */
+  counted: boolean;
   on: readonly SkillRef[];
   /** Runs with a ref picked that `on` does not cover yet. */
   onAdd: (ref: SkillRef) => void;
@@ -72,10 +74,10 @@ interface SkillSearchProps {
 /**
  * The row that finds skills on skills.sh through the hub, or takes a ref typed in full, which it
  * offers first and adds even while skills.sh is not answering. Picking a result adds its ref,
- * empties the field and keeps focus in it. The row's end says how many refs are chosen, or what
- * was just added until the next keystroke.
+ * empties the field and keeps focus in it. The row's end says how many refs are chosen when it
+ * is `counted`, or what was just added until the next keystroke.
  */
-export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
+export const SkillSearch = ({ counted, on, onAdd }: SkillSearchProps) => {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState("");
@@ -182,7 +184,7 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
         >
           {said}
         </p>
-        {said === "" && on.length > 0 ? (
+        {counted && said === "" && on.length > 0 ? (
           <span className="text-xs whitespace-nowrap tabular-nums">
             {on.length} chosen
           </span>

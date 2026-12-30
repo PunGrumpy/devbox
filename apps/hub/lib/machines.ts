@@ -380,6 +380,16 @@ const dotfilesSchema = z.object({
   version: countSchema,
 });
 
+const skillsHereSchema = z.object({
+  broken: z.number().int().nonnegative(),
+  count: z.number().int().nonnegative(),
+  repos: z.number().int().nonnegative().nullable(),
+  unlisted: z.number().int().nonnegative(),
+  unread: z.number().int().nonnegative(),
+  unseen: z.record(z.string(), z.number().int().nonnegative()),
+  unsourced: z.number().int().nonnegative().nullable(),
+});
+
 const userSchema = z.object({
   admin: z.boolean(),
   lastLogin: z.iso.datetime().optional().catch(undefined),
@@ -551,6 +561,7 @@ const machineSchema = z.object({
     .catch(null)
     .transform((runs) => runs?.filter((run) => run !== null) ?? null),
   settingUp: z.boolean().optional().catch(undefined),
+  skills: skillsHereSchema.optional().catch(undefined),
   spoke: z.enum(["trusted", "untrusted"]).nullable().default(null),
   state: z
     .enum(["t3", "online", "offline"])
@@ -727,6 +738,12 @@ export type BackupSetup = z.infer<typeof backupSetupSchema>;
  * what clearing everything gives, and for one kind what the whole loses without it.
  */
 export type Storage = z.infer<typeof storageSchema>;
+
+/**
+ * How many skills a machine has, whoever put them there. Absent from a devbox too old to look. The
+ * fields are as `SkillsHere` in packages/machine/src/vitals.ts has them.
+ */
+export type SkillsHere = z.infer<typeof skillsHereSchema>;
 
 export type Rex = z.infer<typeof rexSchema>;
 

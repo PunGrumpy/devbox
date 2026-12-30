@@ -566,6 +566,37 @@ export const Installed = Schema.Struct({
 export type Installed = typeof Installed.Type;
 
 /**
+ * The skills in the folders a machine's agents read, whoever put them there: `~/.agents/skills` and
+ * the `skills` of each Claude home. It counts and names none, since a skill's name may say who a
+ * client is.
+ */
+export const SkillsHere = Schema.Struct({
+  /** A hash of the skills, their contents, their sources and who sees them. It changes when any does. */
+  rev: Schema.String,
+  /** How many an agent can read. Two copies of one name are one skill. */
+  count: NonNegative,
+  /** How many of them no repo is known for, or null where the list of sources cannot be read. */
+  unsourced: Schema.NullOr(NonNegative),
+  /** How many repos the others came from, or null as `unsourced` is. */
+  repos: Schema.NullOr(NonNegative),
+  /** How many more no agent can read: a folder with no `SKILL.md` or a broken one, or a link to nothing. */
+  broken: NonNegative,
+  /** How many folders devbox may not read, which nothing else here counts. */
+  unread: NonNegative,
+  /**
+   * How many of `count` each Claude account does not see, by the `id` of its `Account`, else by the
+   * name of its home. One that sees them all is not here.
+   */
+  unseen: Schema.Record(Schema.String, NonNegative),
+  /** How many more accounts miss some than `unseen` had room for. */
+  unlisted: NonNegative,
+  /** When the folders were read, as an ISO time. */
+  readAt: Schema.String,
+});
+
+export type SkillsHere = typeof SkillsHere.Type;
+
+/**
  * What a hub asked a machine for that ran devbox: there, or for an install, on another machine it
  * reached over ssh.
  */
@@ -905,6 +936,8 @@ export const SpokeFields = Schema.Struct({
   users: Schema.optional(Users),
   /** Null where it has none from a hub. Absent from a spoke too old to say. */
   dotfiles: Schema.optional(Schema.NullOr(DotfilesHere)),
+  /** Absent from a spoke too old to look. */
+  skills: Schema.optional(SkillsHere),
 });
 
 /** `GET /api/spoke`, parsed where the hub reads it. */

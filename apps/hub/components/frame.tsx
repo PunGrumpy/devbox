@@ -251,7 +251,7 @@ interface FrameProps extends PropsWithChildren {
   /** What follows the title in muted words, such as `live` or a count. It fills the head, so `ml-auto` in it reaches the right. */
   meta?: ReactNode;
   title: ReactNode;
-  /** Choices about what the panel shows. They follow the title on a wide frame, and take a row of their own under the head on a narrower one. */
+  /** Choices about what the panel shows, or a line too long for `meta`. They follow the title on a wide frame, and take a row of their own under the head on a narrower one. */
   tools?: ReactNode;
 }
 

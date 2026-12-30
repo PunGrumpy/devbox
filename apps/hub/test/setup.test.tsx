@@ -476,6 +476,30 @@ describe("the skills in the Users tab", () => {
     expect(words.match(/ of \d+ skills chosen/gu)).toHaveLength(1);
   });
 
+  test("says how many the machine has in place of how many are chosen, once it can say", () => {
+    const chosen = { ...HAS, skills: refsOf(["acme/skills@tide-tables"]) };
+
+    const skills = {
+      broken: 0,
+      count: 124,
+      repos: 9,
+      unlisted: 0,
+      unread: 0,
+      unseen: {},
+      unsourced: 78,
+    };
+
+    const older = textOf(`<h2${skillsOf(render(machine({ chosen })))}`);
+    const now = textOf(`<h2${skillsOf(render(machine({ chosen, skills })))}`);
+
+    expect(older).toContain("1 chosen");
+    expect(older).not.toContain("without a source");
+    expect(now).toContain(
+      "124 skills, 46 from 9 repos and 78 without a source."
+    );
+    expect(now).not.toContain("1 chosen");
+  });
+
   test("with no skill anywhere, says so", () => {
     expect(skillsOf(render(machine()))).toContain(
       "No machine has chosen a skill yet."

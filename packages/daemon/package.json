@@ -65,6 +65,7 @@
     "./settings.ts": "./src/settings.ts",
     "./same-account.ts": "./src/same-account.ts",
     "./sign-in.ts": "./src/sign-in.ts",
+    "./skills.ts": "./src/skills.ts",
     "./spoke.ts": "./src/spoke.ts",
     "./ssh-keys.ts": "./src/ssh-keys.ts",
     "./t3-reader.ts": "./src/t3-reader.ts",

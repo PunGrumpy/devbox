@@ -80,7 +80,8 @@ const homesOf = (
   return [...homes.values()];
 };
 
-const claudeHomesBeside = (home: string) =>
+/** The folders `~/.claude-<name>`, each as the home of the account `<name>`, whatever is in them. */
+export const claudeHomesBeside = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 

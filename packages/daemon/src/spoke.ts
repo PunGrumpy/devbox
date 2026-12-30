@@ -47,6 +47,7 @@ import { stillTrusted } from "./leave.ts";
 import { reportHere } from "./report.ts";
 import { runsHere } from "./runs.ts";
 import { signInsHere } from "./sign-in.ts";
+import type { SkillsReader } from "./skills.ts";
 import { t3Said } from "./t3-reader.ts";
 import type { T3Reader } from "./t3-reader.ts";
 import { unitsHere } from "./units.ts";
@@ -111,11 +112,15 @@ const respond = (res: http.ServerResponse, answered: Exit.Exit<Reply>) => {
 /** What reads the files that only the command line knows how to read. */
 export interface Readers {
   readonly cleanReader: CleanReader;
+  readonly skillsReader: SkillsReader;
   readonly t3Reader: T3Reader;
 }
 
 /** `devbox spoke`, which reports `version` as the devbox it runs. */
-export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
+export const spoke = (
+  version: string,
+  { cleanReader, skillsReader, t3Reader }: Readers
+) =>
   Command.make(
     "spoke",
     {
@@ -258,6 +263,7 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
                 dotfiles,
                 otherAgents,
                 cleaning,
+                skills,
               ] = yield* Effect.all(
                 [
                   computer.vitals(home),
@@ -280,6 +286,7 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
                     http
                   ),
                   cleanReader.now(home),
+                  skillsReader.now(home),
                 ],
                 { concurrency: 11 }
               );
@@ -307,6 +314,7 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
                 dotfiles,
                 devbox,
                 otherAgents,
+                skills,
                 storage: Option.getOrUndefined(
                   Option.map(cleaning, ({ storage }) => storage)
                 ),
@@ -402,6 +410,7 @@ export const spoke = (version: string, { cleanReader, t3Reader }: Readers) =>
                   {
                     kind,
                     cleanReader,
+                    skillsReader,
                     devbox,
                     doctor,
                     trusts,
