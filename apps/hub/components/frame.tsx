@@ -22,7 +22,7 @@ export const TAP =
  * On a phone there is no sidebar to stand off from, and it is the page.
  */
 export const SHEET =
-  "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
+  "sheet bg-page border-line side:rounded-panel side:my-2 side:mr-2 side:min-h-[calc(100dvh-1rem)] side:overflow-clip side:border side:[--page:var(--surface)] min-h-dvh min-w-0";
 
 /** A page of text in one column of the measure, in the middle of the sheet. */
 export const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
