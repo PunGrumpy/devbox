@@ -363,6 +363,7 @@ export const createStage = ({ map, onLetGo, onZoom, room }: Parts) => {
       heard.abort();
       watch.disconnect();
       window.clearTimeout(still);
+      map.toggleAttribute("data-glide", false);
       map.style.transform = "";
     },
     zoomBy: (steps: -1 | 1) => {
