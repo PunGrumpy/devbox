@@ -68,6 +68,8 @@ export const createRun = <Own extends Layout>(
     gone: [],
     idle: 0,
     lying: [],
+    out: eye.out,
+    rideFrom: Number.NEGATIVE_INFINITY,
     settled: 1,
     time: 0,
     yaw: 0,
@@ -207,6 +209,7 @@ export const createRun = <Own extends Layout>(
       now.actors = cast.actors();
       now.gone = cast.gone();
       now.lying = cast.lying();
+      now.rideFrom = cast.rideFrom();
       now.settled = cast.settled();
       now.time = cast.time();
       now.yaw = eye.yaw();
@@ -240,10 +243,17 @@ export const createRun = <Own extends Layout>(
       eye.hold(false);
     },
     light: (next: Lit) => {
+      const isStopped = next.isStill && !lit.isStill;
+
       lit = next;
 
       if (next.isStill) {
         night = Number(next.isNight);
+
+        if (isStopped && laid !== null) {
+          show(laid.scene, "cut");
+        }
+
         eye.cut();
       }
     },

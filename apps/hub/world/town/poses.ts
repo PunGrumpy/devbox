@@ -1,3 +1,4 @@
+import type { AgentStatus } from "@/lib/agents";
 import { smooth } from "@/world/engine/motion";
 import type { Actor, Body, Now } from "@/world/engine/types";
 import type { Crowd, Figure } from "@/world/town/crowd";
@@ -7,10 +8,12 @@ const TURN = Math.PI * 2;
 const HELPER = 0.66;
 const STEP = 4.1;
 
-const wave = (time: number, every: number, at = 0) =>
+/** Goes from -1 to 1 and back in `every` seconds. */
+export const wave = (time: number, every: number, at = 0) =>
   Math.sin((time / every + at) * TURN);
 
-const hop = (time: number, every: number) => {
+/** How far up somebody is who hops twice in `every` seconds, from 0 to 1. */
+export const hop = (time: number, every: number) => {
   const part = (time % every) / every;
 
   if (part < 0.28) {
@@ -28,7 +31,8 @@ const sizeOf = ({ folk }: Actor) => (folk.isHelper ? HELPER : 1);
 export const letterOf = (project: string) =>
   String.fromCodePoint(project.trim().codePointAt(0) ?? 63).toUpperCase();
 
-interface Moment {
+/** Somebody at one moment, with the figure that its pose fills in. */
+export interface Moment {
   readonly actor: Actor;
   readonly character: Character;
   readonly crowd: Crowd;
@@ -39,7 +43,12 @@ interface Moment {
   readonly size: number;
 }
 
-const beside = ({ figure, size }: Moment, right: number, front: number) => {
+/** The point of the ground so far to the right and to the front of somebody. */
+export const beside = (
+  { figure, size }: Moment,
+  right: number,
+  front: number
+) => {
   const { x, yaw, z } = figure;
 
   return [
@@ -48,7 +57,8 @@ const beside = ({ figure, size }: Moment, right: number, front: number) => {
   ] as const;
 };
 
-const hands = (figure: Figure, both: number, out: number) => {
+/** Lifts both arms, and spreads them by `out`. */
+export const hands = (figure: Figure, both: number, out: number) => {
   figure.armLeft = both;
   figure.armRight = both;
   figure.outLeft = out;
@@ -237,8 +247,18 @@ const walks = ({ actor, figure, isBlinking }: Moment) => {
   figure.y += Math.abs(Math.cos(step)) * 0.075;
 };
 
-const acts = (moment: Moment) => {
+/** What somebody does in a world by its status, where that is not what every town does. */
+export type Acts = Partial<Record<AgentStatus, (moment: Moment) => void>>;
+
+const acts = (moment: Moment, own: Acts) => {
   const { actor, figure } = moment;
+  const does = own[actor.folk.status];
+
+  if (does !== undefined) {
+    does(moment);
+
+    return;
+  }
 
   switch (actor.folk.status) {
     case "blocked": {
@@ -323,12 +343,13 @@ export const pose = (
   crowd: Crowd,
   actor: Actor,
   now: Now,
-  castOf: (app: string) => Character
+  castOf: (app: string, seed: number) => Character,
+  does: Acts = {}
 ) => {
   const size = sizeOf(actor);
   const own = now.idle + actor.seed * 40;
   const { app, host } = actor.folk;
-  const character = castOf(app);
+  const character = castOf(app, actor.seed);
 
   const figure: Figure = {
     size,
@@ -361,7 +382,7 @@ export const pose = (
   };
 
   if (actor.act === "act") {
-    acts(moment);
+    acts(moment, does);
   } else if (actor.act === "walk") {
     walks(moment);
   }

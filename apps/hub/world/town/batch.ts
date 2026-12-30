@@ -43,10 +43,14 @@ const sent = (attribute: InstancedBufferAttribute, count: number, from = 0) => {
   attribute.needsUpdate = true;
 };
 
-/** How a batch is drawn. With a `depth` its things throw a shadow, and with `isCut` each has a picture. */
+/**
+ * How a batch is drawn. With a `depth` its things throw a shadow, with `isShade` one sees nothing of them
+ * but that, and with `isCut` each has a picture.
+ */
 export interface Drawn {
   readonly depth?: Material;
   readonly isCut?: boolean;
+  readonly isShade?: boolean;
   readonly material: Material;
   readonly most: number;
   readonly name: string;
@@ -61,12 +65,13 @@ const WHITE = 0xff_ff_ff;
  */
 export const createBatch = (
   geometry: BufferGeometry,
-  { depth, isCut = false, material, most, name }: Drawn
+  { depth, isCut = false, isShade = false, material, most, name }: Drawn
 ) => {
   const mesh = new InstancedMesh(geometry, material, most);
   let ink = spread(most, 4);
   let cell = isCut ? spread(most, 4) : null;
   let count = 0;
+  let shown = 0;
   let fixed = 0;
   let isSent = false;
   let room = most;
@@ -88,6 +93,16 @@ export const createBatch = (
 
   if (depth !== undefined) {
     mesh.customDepthMaterial = depth;
+  }
+
+  if (isShade) {
+    mesh.onBeforeShadow = () => {
+      mesh.count = shown;
+    };
+
+    mesh.onAfterShadow = () => {
+      mesh.count = 0;
+    };
   }
 
   return {
@@ -119,7 +134,8 @@ export const createBatch = (
       mesh.dispose();
     },
     end: () => {
-      mesh.count = count;
+      shown = count;
+      mesh.count = isShade ? 0 : count;
       mesh.visible = count > 0;
 
       const from = isSent ? fixed : 0;

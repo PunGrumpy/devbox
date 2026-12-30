@@ -44,6 +44,8 @@ export interface Tag {
   readonly h: number;
   readonly had: Stood | null;
   readonly id: string;
+  /** Whether somebody there waits, so that it has its label however full the view is. */
+  readonly isCalling: boolean;
   /** Whether it goes without its label when the view is full, since its sign says the same. */
   readonly isSpare: boolean;
   readonly perches: readonly Perch[];
@@ -54,20 +56,32 @@ const UPS = [14, 24, 36, 52, 74, 100, 130, 165];
 const SIDES = [0, -0.3, 0.3, -0.62, 0.62, -1, 1, -1.5, 1.5];
 const ALONG = [0.1, 0.3, 0.5, 0.7, 0.9];
 const EDGE = 12;
+const UPRIGHT = 0.5;
 
 const PRICE = {
-  across: 300,
+  across: 800,
+  before: 250,
   far: 1.1,
   label: 8,
   line: 8,
-  out: 400,
+  out: 2000,
   perch: 5,
   side: 34,
+  slant: 50,
   stays: 26,
 };
 
+const SOMEBODY = 2;
 const TOO_MUCH = 4000;
 const SPARE_MOST = 150;
+
+const mostFor = ({ isCalling, isSpare }: Tag) => {
+  if (isCalling) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return isSpare ? SPARE_MOST : TOO_MUCH;
+};
 
 const overlap = (one: Area, other: Area, gap: number) =>
   Math.max(
@@ -115,7 +129,10 @@ const lineCost = (
 
     for (const each of weights) {
       if (isOver(each, x, y)) {
-        cost += PRICE.line * Math.min(4, each.weight * 4);
+        cost +=
+          each.weight > SOMEBODY
+            ? PRICE.before
+            : PRICE.line * Math.min(4, each.weight * 4);
       }
     }
 
@@ -141,11 +158,18 @@ const waysOf = ({ h, perches, w }: Tag) =>
     UPS.flatMap((up) =>
       SIDES.map((side) => ({
         perch,
-        price: up * PRICE.far + Math.abs(side) * PRICE.side + at * PRICE.perch,
+        price:
+          up * PRICE.far +
+          Math.abs(side) * PRICE.side +
+          Math.max(0, Math.abs(side) - UPRIGHT) * PRICE.slant +
+          at * PRICE.perch,
         stood: { at, dx: side * w, dy: perch.isFoot ? up : -up - h },
       }))
     )
   );
+
+const kept = ({ w }: Tag, perch: Perch, { x, w: wide }: Area, dx: number) =>
+  clamp(dx, x + w / 2 - perch.x, x + wide - w / 2 - perch.x);
 
 const placed = (
   tag: Tag,
@@ -155,7 +179,8 @@ const placed = (
 ) => {
   let best: { area: Area; cost: number; stood: Stood } | null = null;
 
-  for (const { perch, price, stood } of waysOf(tag)) {
+  for (const { perch, price, stood: way } of waysOf(tag)) {
+    const stood = { ...way, dx: kept(tag, perch, room, way.dx) };
     const area = areaOf(tag, perch, stood);
     let cost = price + outside(area, room) * PRICE.out;
 
@@ -184,7 +209,7 @@ const placed = (
 /**
  * Finds a place in `room` for each label, the first of `tags` first, where it covers as little as it
  * can of the others and of `weights`. One that lies well stays where it is, and one with no room at
- * all has none.
+ * all has none, unless it calls.
  */
 export const labelsIn = (
   tags: readonly Tag[],
@@ -207,9 +232,7 @@ export const labelsIn = (
       ? placed(tag, room, [...weights, ...tag.clear], others)
       : null;
 
-    const most = tag.isSpare ? SPARE_MOST : TOO_MUCH;
-
-    if (best === null || best.cost > most) {
+    if (best === null || best.cost > mostFor(tag)) {
       stood.set(tag.id, null);
     } else {
       stood.set(tag.id, best.stood);
@@ -250,7 +273,7 @@ const attributes = (
  *
  * `read` looks at which are there now and how large each is, and `place` puts each where `stood` has
  * it. One that has no place is out of sight, but not out of reach. A label with `data-spare` says
- * nothing that the world does not say as well.
+ * nothing that the world does not say as well, and one with `data-calls` that somebody waits there.
  */
 export const createLabels = (holder: HTMLElement) => {
   let tags = new Map<string, Parts>();
@@ -346,7 +369,8 @@ export const createLabels = (holder: HTMLElement) => {
         : {
             h: tag.h,
             had: tag.stood,
-            isSpare: Object.hasOwn(tag.label.dataset, "spare"),
+            isCalling: tag.label.dataset.calls !== undefined,
+            isSpare: tag.label.dataset.spare !== undefined,
             w: tag.w,
           };
     },

@@ -1,4 +1,5 @@
 import type { Choices } from "@/lib/factory-look";
+import { RIDE } from "@/world/boxes/balloon";
 import { FILES } from "@/world/boxes/fonts";
 import { SITE } from "@/world/boxes/site";
 import { boxTrade } from "@/world/boxes/trade";
@@ -25,7 +26,7 @@ export const boxWorks: Skin<Town> = {
   ready: async ({ rooms }: Scene, { sign }: Choices) => {
     await loadFonts(FILES, [...rooms.map(({ name }) => name), sign ?? ""]);
   },
-  ride: { away: 8.6, boards: 2 },
+  ride: RIDE,
 };
 
 /** Opens Box works in `holder`. */

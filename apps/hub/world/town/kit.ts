@@ -47,8 +47,9 @@ export interface Moment {
   readonly night: number;
 }
 
-/** How a thing that moves by itself is turned at a moment, and how large it is then. */
+/** How a thing that moves by itself is turned at a moment, how large it is then, and how far from its place. */
 export type Motion = (moment: Moment) => {
+  readonly off?: Vec3;
   readonly size?: Vec3;
   readonly turn: Vec3;
 };
