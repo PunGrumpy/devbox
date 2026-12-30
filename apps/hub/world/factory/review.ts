@@ -57,8 +57,8 @@ const arch = (kit: WorksKit) => {
     m.cyl(0.24, 0.07, WORKS.cream, { sides: 16, turn: [PI / 2, 0, 0] });
     picture("tick", [0.44, 0.44], { at: [0, 0, 0.045], clear: 0, glow: 0.8 });
   });
-  halo([0, 1.4, 0.2], 2.4, LIGHT, 0.4);
-  lamp([0, 0.4], 2.4, LIGHT, 0.9);
+  halo([0, 1.4, 0.2], 2, LIGHT, 0.22);
+  lamp([0, 0.4], 2.2, LIGHT, 0.5);
 };
 
 const table = ({ blot, lamp, m }: WorksKit, wide: number, deep: number) => {
@@ -92,7 +92,7 @@ const table = ({ blot, lamp, m }: WorksKit, wide: number, deep: number) => {
     });
   }
 
-  lamp([0, 0], 2.6, LIGHT, 0.7);
+  lamp([0, 0], 2.4, LIGHT, 0.4);
 };
 
 /** The arch of light over the end of the belt, and the table with rollers where a pull request waits after it. */

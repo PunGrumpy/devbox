@@ -4,7 +4,8 @@ import { gapsIn } from "@/world/factory/hall";
 import { shifted } from "@/world/factory/kit";
 import type { WorksKit } from "@/world/factory/kit";
 import { WORKS } from "@/world/factory/palette";
-import { both } from "@/world/town/ink";
+import { WORDS } from "@/world/factory/words";
+import { both, shade } from "@/world/town/ink";
 import type { Piece } from "@/world/town/kit";
 
 const { PI } = Math;
@@ -130,6 +131,129 @@ const buckets = ({ blot, m }: WorksKit) => {
   }
 };
 
+const clock = ({ m }: WorksKit) => {
+  m.cyl(0.62, 0.12, WORKS.greenDeep, {
+    at: [0, 0, 0.06],
+    sides: 22,
+    turn: [PI / 2, 0, 0],
+  });
+  m.cyl(0.53, 0.02, WORKS.cream, {
+    at: [0, 0, 0.13],
+    glow: 0.35,
+    sides: 22,
+    turn: [PI / 2, 0, 0],
+  });
+
+  for (let hour = 0; hour < 12; hour += 1) {
+    const turn = (hour / 12) * PI * 2;
+
+    m.box([0.05, hour % 3 === 0 ? 0.14 : 0.08, 0.01], WORKS.coal, {
+      at: [Math.sin(turn) * 0.43, Math.cos(turn) * 0.43, 0.145],
+      turn: [0, 0, -turn],
+    });
+  }
+
+  for (const [turn, long, wide] of [
+    [-0.9, 0.26, 0.07],
+    [2.1, 0.38, 0.05],
+  ] as const) {
+    m.box([wide, long, 0.012], WORKS.coal, {
+      at: [Math.sin(turn) * long * 0.45, Math.cos(turn) * long * 0.45, 0.155],
+      turn: [0, 0, -turn],
+    });
+  }
+
+  m.cyl(0.05, 0.03, WORKS.yellow, {
+    at: [0, 0, 0.16],
+    sides: 8,
+    turn: [PI / 2, 0, 0],
+  });
+};
+
+const record = ({ m, written }: WorksKit) => {
+  m.box([2.2, 1.3, 0.1], WORKS.yellow, { at: [0, 0, 0.05], bevel: 0.03 });
+  m.box([2.04, 1.14, 0.02], WORKS.greenDeep, { at: [0, 0, 0.105] });
+  written("0", {
+    at: [0, 0.2, 0.125],
+    glow: 0.8,
+    high: 0.92,
+    ink: WORKS.yellow,
+    most: 1.6,
+  });
+  written(WORDS.days, {
+    at: [0, -0.34, 0.125],
+    glow: 0.6,
+    high: 0.32,
+    ink: WORKS.cream,
+    isOneLine: true,
+    most: 1.9,
+  });
+};
+
+const drums = ({ blot, m }: WorksKit) => {
+  blot([0, 0], [1.7, 2.6], 0.42);
+
+  for (const [x, z, ink] of [
+    [0.1, -0.72, WORKS.greenDark],
+    [-0.22, 0.06, WORKS.green],
+    [0.42, 0.14, WORKS.ochre],
+  ] as const) {
+    m.cyl(0.36, 1, ink, {
+      at: [x, 0.5, z],
+      sides: 16,
+      top: shade(ink, 0.8),
+    });
+
+    for (const y of [0.04, 0.36, 0.68, 0.98]) {
+      m.lathe(
+        [
+          [0.36, -0.03],
+          [0.39, 0],
+          [0.36, 0.03],
+        ],
+        16,
+        shade(ink, 1.1),
+        { at: [x, y, z], isOpen: true }
+      );
+    }
+
+    m.cyl(0.05, 0.04, WORKS.brass, { at: [x + 0.16, 1.01, z + 0.1], sides: 7 });
+  }
+
+  m.group({ at: [0, 0, 1], turn: [0, 0.2, 0] }, () => {
+    m.cyl(0.24, 0.36, WORKS.yellow, {
+      at: [0, 0.18, 0],
+      end: 0.3,
+      sides: 12,
+      top: 0x6c_a4_a8,
+    });
+    m.bar([0.02, 0.2, 0], [-0.24, 1.72, -0.2], 0.03, WORKS.pine);
+  });
+};
+
+interface Hung {
+  readonly high: number;
+  readonly key: string;
+  readonly make: (kit: WorksKit) => void;
+  readonly z: number;
+}
+
+const hungOn = (wide: number, { high, key, make, z }: Hung) =>
+  ({
+    z: z - 1.1,
+    build: (kit) => {
+      shifted(kit, [wide - WALL.d, high, z], (own) => {
+        own.facing([0, 0], "left", () => {
+          make(own);
+        });
+      });
+    },
+    d: 2.2,
+    key: `side:${key}`,
+    w: 0.3,
+    x: wide - WALL.d - 0.3,
+  }) satisfies Piece<WorksKit>;
+
 /** What stands along the walls, a few things of a middle size, each known by its outline. */
 export const wallPieces = ({ site }: Hall) => {
   const { main } = site;
@@ -165,6 +289,18 @@ export const wallPieces = ({ site }: Hall) => {
         z: WALL.d,
       } satisfies Piece<WorksKit>;
     }),
+    hungOn(main.w, { high: 2.5, key: "clock", make: clock, z: 5.35 }),
+    hungOn(main.w, { high: 2.35, key: "record", make: record, z: 2.7 }),
+    {
+      build: (kit) => {
+        shifted(kit, [0.85, 0, 6.9], drums);
+      },
+      d: 2.6,
+      key: "group:drums",
+      w: 1.5,
+      x: 0.1,
+      z: 5.6,
+    } satisfies Piece<WorksKit>,
     {
       build: (kit) => {
         shifted(kit, [main.w - WALL.d, 0, 5.2], (own) => {

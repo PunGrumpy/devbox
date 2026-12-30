@@ -7,7 +7,7 @@ import { beside, hands, hop, letterOf, wave } from "@/world/town/poses";
 import type { Acts, Moment } from "@/world/town/poses";
 
 const REACH = 0.9;
-const SMOKE = 5;
+const SMOKE = 6;
 const EVERY = 1.9;
 
 const before = (
@@ -187,7 +187,7 @@ const fails = (moment: Moment) => {
   figure.outRight = 0.2;
 
   const [tornX, tornZ] = beside(moment, 0.5, 0.5);
-  const [signX, signZ] = beside(moment, -0.62, -0.1);
+  const [signX, signZ] = beside(moment, -0.64, 0.3);
   const [handX, handZ] = beside(moment, 0.36, 0.3);
 
   crowd.tear({
@@ -219,7 +219,7 @@ const fails = (moment: Moment) => {
 
   for (let index = 0; index < SMOKE; index += 1) {
     const part = (own * 0.24 + index / SMOKE) % 1;
-    const large = (0.07 + part * 0.16) * smooth(1, 0.7, part) * here;
+    const large = (0.045 + part * 0.11) * smooth(1, 0.7, part) * here;
 
     crowd.prop(
       "puff",

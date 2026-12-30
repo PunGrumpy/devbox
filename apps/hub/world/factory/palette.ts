@@ -9,6 +9,7 @@ export const WORKS = {
   belt: both(0x4a_52_4e, 0x34_3a_38),
   beltLine: both(0x66_70_6a, 0x4c_54_50),
   brass: 0xe0_a8_3c,
+  clay: both(0xd4_b4_94, 0x9c_80_68),
   coal: 0x2c_32_30,
   concrete: both(0xc8_c2_b4, 0x86_80_74),
   cream: 0xf2_ea_d6,

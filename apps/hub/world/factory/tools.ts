@@ -69,7 +69,7 @@ const press = (kit: WorksKit) => {
 };
 
 const kiln = ({ blot, halo, lamp, m }: WorksKit) => {
-  const brick = WORKS.ochre;
+  const brick = WORKS.clay;
 
   blot([0, 0.7], [3.2, 2.2], 0.4);
   m.lathe(

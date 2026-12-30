@@ -72,8 +72,8 @@ export const brokeGeometry = (atlas: WorksAtlas) =>
   made(atlas, (m) => {
     for (const side of [-1, 1]) {
       m.bar(
-        [side * 0.24, 0, 0.04],
-        [side * 0.12, 1.2, 0],
+        [side * 0.2, 0, 0.04],
+        [side * 0.12, 0.6, 0],
         0.03,
         WORKS.greenDark,
         {
@@ -83,12 +83,12 @@ export const brokeGeometry = (atlas: WorksAtlas) =>
     }
 
     m.box([0.62, 0.52, 0.05], ALARM.failed, {
-      at: [0, 1.24, 0.03],
+      at: [0, 0.72, 0.03],
       bevel: 0.02,
       shine: 0.6,
     });
     m.sign(0.52, 0.4, atlas.picture("broke"), {
-      at: [0, 1.24, 0.062],
+      at: [0, 0.72, 0.062],
       shine: 0.9,
     });
   });

@@ -2,7 +2,7 @@ import type { Vec2 } from "@/world/engine/types";
 import { FONTS } from "@/world/factory/fonts";
 import { createAtlas } from "@/world/town/atlas";
 import type { Draw, Print } from "@/world/town/atlas";
-import { dot, line, linesOf, ROUND, write } from "@/world/town/pen";
+import { dot, line, linesOf, write } from "@/world/town/pen";
 import type { Pen } from "@/world/town/pen";
 
 const HIGH = 120;
@@ -104,31 +104,6 @@ const PICTURES = {
       ]);
     }
   },
-  dial: (pen, wide, high) => {
-    const [x, y] = [wide / 2, high / 2];
-
-    paper(pen, wide, high, "#f6f0de");
-    pen.strokeStyle = INK;
-    pen.lineCap = "round";
-
-    for (let step = 0; step <= 8; step += 1) {
-      const angle = Math.PI * (0.75 + (step / 8) * 1.5);
-      const [out, inside] = [wide * 0.42, wide * (step % 4 === 0 ? 0.3 : 0.35)];
-
-      pen.lineWidth = step % 4 === 0 ? 7 : 4;
-      line(pen, [
-        [x + Math.cos(angle) * inside, y + Math.sin(angle) * inside],
-        [x + Math.cos(angle) * out, y + Math.sin(angle) * out],
-      ]);
-    }
-
-    pen.lineWidth = 7;
-    line(pen, [
-      [x - wide * 0.07, y + high * 0.1],
-      [x + wide * 0.17, y - high * 0.2],
-    ]);
-    dot(pen, [x, y, 9], INK);
-  },
   stripes: (pen, wide, high) => {
     paper(pen, wide, high, "#ffc81c");
     pen.fillStyle = INK;
@@ -154,15 +129,6 @@ const PICTURES = {
       [wide * 0.74, high * 0.34],
     ]);
   },
-  wheel: (pen, wide, high) => {
-    const [x, y] = [wide / 2, high / 2];
-
-    pen.strokeStyle = "#fff";
-    pen.lineWidth = wide * 0.1;
-    pen.beginPath();
-    pen.arc(x, y, wide * 0.42, 0, ROUND);
-    pen.stroke();
-  },
 } satisfies Record<string, Draw>;
 
 /** A picture that is on a wall, on a sign or on a thing. */
@@ -171,10 +137,8 @@ export type PictureId = keyof typeof PICTURES;
 const SIZES = {
   ask: [112, 164],
   broke: [150, 110],
-  dial: [128, 128],
   stripes: [256, 48],
   tick: [96, 96],
-  wheel: [64, 64],
 } satisfies Record<PictureId, readonly [number, number]>;
 
 interface Lettering {
