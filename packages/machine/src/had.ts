@@ -92,14 +92,15 @@ const savedOrKept = <Id extends string, Ids extends readonly Id[], R>(
  * npm moves an agent's command aside while it updates that agent, and `serve` updates them at its
  * start. So a noted agent counts without its command, and one of the two does while another process
  * sets the machine up. So does a command that leads nowhere, as moving `--data` by hand leaves one.
- * The run installs that agent again.
+ * The run installs that agent again. The note of the other process is read before the disk, so one
+ * that ends in between has put the command back by then.
  */
 export const agentsHad = (home: string, data: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const toCome = Option.isSome(yield* setUpElsewhere(data));
     const saved = yield* readSavedAgents(data);
     const present = yield* presentAgents(data);
-    const toCome = Option.isSome(yield* setUpElsewhere(data));
 
     return yield* savedOrKept(AGENT_LIST, saved, { home, data }, (id, noted) =>
       noted || toCome || present.get(id) === true
@@ -116,9 +117,9 @@ export const agentsHad = (home: string, data: string) =>
  */
 export const toolsHad = (home: string, data: string) =>
   Effect.gen(function* () {
+    const toCome = Option.isSome(yield* setUpElsewhere(data));
     const saved = yield* readSavedTools(data);
     const { own, theirs } = yield* miseGlobalConfig(home);
-    const toCome = Option.isSome(yield* setUpElsewhere(data));
 
     return yield* savedOrKept(TOOL_LIST, saved, { home, data }, (id) =>
       toCome || own.has(miseName(id)) || theirs.has(miseName(id))

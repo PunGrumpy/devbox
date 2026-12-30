@@ -9,13 +9,14 @@ import {
 import path from "node:path";
 
 import { pathsOf } from "@devbox/machine/config.ts";
+import { currentTools } from "@devbox/machine/had.ts";
 import { setupMarker } from "@devbox/machine/setting-up.ts";
-import { constUndefined } from "effect/Function";
+import { constUndefined, constVoid } from "effect/Function";
 
 import { recordFile, recordUp, write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { devbox } from "./support/run.ts";
+import { devbox, runWith } from "./support/run.ts";
 
 const up = async (m: FakeMachine, ...args: readonly string[]) =>
   await devbox({ HOME: m.home, PATH: "/usr/bin:/bin" }, ["up", ...args], {
@@ -305,6 +306,54 @@ const withLogs = (...file: readonly string[]) => {
 
   return { m, data };
 };
+
+const servesUntilTheFirstLook = (m: FakeMachine, last: () => void) => {
+  write(setupMarker(m.home), JSON.stringify(SERVE));
+  let isServing = true;
+
+  Object.defineProperty(m, "processes", {
+    get: () => {
+      if (isServing) {
+        isServing = false;
+        last();
+      }
+
+      return [];
+    },
+    set: constVoid,
+  });
+};
+
+describe("another process that ends between two looks at the machine", () => {
+  test("has put an agent's command back, so it stays chosen", async () => {
+    const m = leftByAnOlderDevbox({ agents: ["claude"] });
+
+    servesUntilTheFirstLook(m, () => {
+      write(launcher(m.home, "codex"), "npm put it back");
+    });
+
+    const { code, err } = await up(m);
+
+    expect(code).toBe(0);
+    expect(err).toContain("agents      claude, codex (kept)");
+    expect(nowIn(m.home, "agents")).toBe('{"agents":["claude","codex"]}');
+  });
+
+  test("has named a tool that it could not install, so it stays chosen", async () => {
+    const m = leftByAnOlderDevbox({ tools: ["go"] });
+
+    servesUntilTheFirstLook(m, () => {
+      write(
+        path.join(m.home, ".config/mise/config.toml"),
+        '[tools]\ngo = "latest"\nrust = "latest"\n'
+      );
+    });
+
+    const had = await runWith(m, currentTools(m.home, m.home));
+
+    expect(had.value.join(",")).toBe("go,rust");
+  });
+});
 
 describe("a logs folder on a machine where devbox up never ran", () => {
   test("brings no agent, though the image has two", async () => {
