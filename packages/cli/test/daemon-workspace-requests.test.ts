@@ -749,6 +749,37 @@ describe("the action log of a forwarded request", () => {
     expect(text).not.toContain(PAIRING_LINK);
     expect(text).not.toContain("made-up-pairing-token");
   });
+
+  test("says how many skills a request names, and names none of them", async () => {
+    const m = rootMachine();
+    const skills = "acme/secret-client@one,acme/secret-client@two,acme/other";
+
+    await onMachine(m, {}, ({ answer }) =>
+      Effect.gen(function* () {
+        const fake = yield* agentAnswering(m, started);
+
+        for (const op of ["apply", "copy", "install"]) {
+          yield* asking(answer, op, { agents: "none", skills });
+        }
+
+        yield* asking(answer, "apply", { agents: "none", skills: "none" });
+        expect(fake.lines[0]).toContain("acme/secret-client@one");
+      })
+    );
+
+    expect(
+      logOf(m)
+        .filter(({ event }) => event === "asked")
+        .map(({ params }) => params)
+    ).toEqual([
+      { agents: "none", skills: 3 },
+      { agents: "none", skills: 3 },
+      { agents: "none", skills: 3 },
+      { agents: "none", skills: 0 },
+    ]);
+
+    expect(logText(m)).not.toContain("acme");
+  });
 });
 
 describe("leave", () => {
