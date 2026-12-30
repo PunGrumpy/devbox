@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { FactoryBar } from "@/components/factory-bar";
+import { AllSaid, FactoryBar } from "@/components/factory-bar";
 import { NeedsYou } from "@/components/factory-card";
 import type { IsSignedIn } from "@/components/factory-card";
 import { hub } from "@/components/factory-hub";
@@ -34,24 +34,12 @@ import {
 } from "@/components/use-page-moves";
 import { useWorldHere } from "@/components/world-parts";
 import type { AgentStatus, FleetAgent } from "@/lib/agents";
-import { countText } from "@/lib/count";
 import { placesOn } from "@/lib/factory-places";
 import type { Machine } from "@/lib/machines";
 import type { Station } from "@/lib/stations";
 import type { Target } from "@/world/engine/sight";
 
 const BESIDE = 880;
-
-const counted = (count: number, one: string) =>
-  count === 1 ? `1 ${one}` : `${countText(count)} ${one}s`;
-
-const allSaid = (agents: readonly FleetAgent[]) =>
-  agents.length === 0
-    ? "No agents"
-    : `${counted(agents.length, "agent")} on ${counted(
-        new Set(agents.map(({ machine }) => machine)).size,
-        "machine"
-      )}`;
 
 const quietText = (agents: readonly FleetAgent[]) => {
   const working = agents.filter(({ status }) => status === "working").length;
@@ -326,7 +314,9 @@ export const FactoryPage = memo(
           query={query}
           showsAll={showsAll}
         />
-        <Silent left={hasFloor && place === null ? left : 0} view={view} />
+        {place === null ? (
+          <Silent left={hasFloor ? left : 0} view={view} />
+        ) : null}
       </div>
     );
 
@@ -391,7 +381,7 @@ export const FactoryPage = memo(
           onLook={onLook}
           onToggle={toggle}
           places={places}
-          said={allSaid(agents)}
+          said={<AllSaid pieces={pieces} />}
         />
         <span aria-hidden="true" className="factory-gauge" ref={gauge} />
         <NoFloor onAgain={onAgain} trouble={trouble} />

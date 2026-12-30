@@ -1,21 +1,51 @@
 import { memo } from "react";
+import type { ReactNode } from "react";
 
 import { ToolGlyph, WorldGlyph } from "@/components/factory-glyphs";
 import { hub } from "@/components/factory-hub";
 import { useKeptLook } from "@/components/use-look";
+import { useMedia } from "@/components/use-media";
 import { countText } from "@/lib/count";
+import type { Piece } from "@/lib/factory";
 import { factoryLook, PRESETS, WORLDS } from "@/lib/factory-look";
+import type { WorldId } from "@/lib/factory-look";
 import { besidePlace } from "@/lib/factory-places";
 import type { FloorPlace } from "@/lib/factory-places";
 
-const nameOf = (world: (typeof WORLDS)[number]) =>
+const PHONE = "(width < 40rem)";
+
+const nameOf = (world: WorldId) =>
   PRESETS.find(({ look }) => look.world === world)?.name ?? world;
 
-const Worlds = () => {
-  const { Tip } = hub();
-  const { kept } = useKeptLook();
+const goTo = (world: WorldId) => {
+  factoryLook.choose({ ...factoryLook.kept(), world });
+};
 
-  return (
+const Worlds = () => {
+  const { Select, Tip } = hub();
+  const { kept } = useKeptLook();
+  const isPhone = useMedia(PHONE);
+
+  return isPhone ? (
+    <Select
+      className="factory-world-now"
+      label="World"
+      labelShown={false}
+      onChoose={(chosen) => {
+        const world = WORLDS.find((each) => each === chosen);
+
+        if (world !== undefined) {
+          goTo(world);
+        }
+      }}
+      options={WORLDS.map((world) => ({
+        label: nameOf(world),
+        mark: <WorldGlyph world={world} />,
+        value: world,
+      }))}
+      value={kept.world}
+    />
+  ) : (
     <fieldset aria-label="World" className="factory-worlds">
       {WORLDS.map((world) => (
         <Tip key={world} label={nameOf(world)}>
@@ -24,7 +54,7 @@ const Worlds = () => {
             aria-pressed={world === kept.world}
             className="factory-tool"
             onClick={() => {
-              factoryLook.choose({ ...factoryLook.kept(), world });
+              goTo(world);
             }}
             type="button"
           >
@@ -84,6 +114,30 @@ const Steps = ({
   );
 };
 
+const counted = (count: number, one: string) =>
+  count === 1 ? `1 ${one}` : `${countText(count)} ${one}s`;
+
+/** How much work there is and on how many machines, a phone going without the machines. */
+export const AllSaid = ({ pieces }: { pieces: readonly Piece[] }) => {
+  const agents = pieces.filter(({ kind }) => kind === "agent").length;
+  const tasks = pieces.length - agents;
+  const machines = new Set(pieces.map(({ machine }) => machine)).size;
+
+  if (pieces.length === 0) {
+    return "No agents";
+  }
+
+  return (
+    <>
+      {counted(agents, "agent")}
+      {tasks === 0 ? null : `, ${counted(tasks, "task")}`}
+      <span className="max-sm:hidden">
+        {` on ${counted(machines, "machine")}`}
+      </span>
+    </>
+  );
+};
+
 /** What the floor shows from near: a place, or one piece of the work. */
 export interface Near {
   /** How much is there, or null for one piece. */
@@ -126,7 +180,7 @@ interface FactoryBarProps {
   onToggle: () => void;
   places: readonly FloorPlace[];
   /** How much there is on the page. */
-  said: string;
+  said: ReactNode;
 }
 
 /**

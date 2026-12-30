@@ -42,6 +42,7 @@ import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RoleText } from "@/components/role";
 import { RunLog } from "@/components/run-log";
+import { Select } from "@/components/select";
 import { ShowAll } from "@/components/show-all";
 import { Word } from "@/components/skeleton-parts";
 import { OwnerPicture } from "@/components/skills";
@@ -125,6 +126,7 @@ export const HUB_PARTS = {
   SMALL_ACTION_LINK,
   SearchIcon,
   Section,
+  Select,
   SeverityMark,
   ShowAll,
   SignInFirst,

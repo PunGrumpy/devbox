@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Factory } from "@/components/factory";
+import { AllSaid } from "@/components/factory-bar";
 import { factoryPart } from "@/components/factory-part";
 import { Nav } from "@/components/sidebar";
 import type { AgentStatus } from "@/lib/agents";
@@ -10,6 +11,7 @@ import type { Machine } from "@/lib/machines";
 import type { Station } from "@/lib/stations";
 
 import { namedAccounts, otherAccounts, otherThreads } from "../dev/t3-work";
+import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 import { atWork, other, READ_AT, thread } from "./support/work";
@@ -286,6 +288,19 @@ describe("the bar over the Factory page", () => {
       "1 agent on 1 machine"
     );
     expect(barOf(page([machine("edge-1")]))[0]).toStartWith("No agents");
+  });
+
+  test("counts the tasks apart from the agents, so that both are what the list counts", () => {
+    const { pieces } = factsOf(crowdOn(2, 6), [
+      taskOn("edge-1", "1"),
+      taskOn("edge-1", "2"),
+    ]);
+
+    expect(pieces).toHaveLength(8);
+    expect(renderToStaticMarkup(<AllSaid pieces={pieces} />)).toContain(
+      "6 agents, 2 tasks<span"
+    );
+    expect(renderToStaticMarkup(<AllSaid pieces={[]} />)).toBe("No agents");
   });
 
   test("names a place and what is there, with the way back and the places beside it, round the floor", () => {
