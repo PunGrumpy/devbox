@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { FilledRows, useGap } from "@/components/list";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
-import { isTakenElsewhere, keyOf } from "@/lib/chords";
+import { leadOf, useRowKeys } from "@/components/row-keys";
+import type { Show } from "@/components/row-keys";
 import type { Filled } from "@/lib/filled";
 import { goneFocus } from "@/lib/page-focus";
-import { rowAfter } from "@/lib/table";
 
 /** What opens a row of `Lines`: the link or button whose press takes the whole row. */
 export const LINE_LEAD =
@@ -22,101 +22,6 @@ export const LINE_ACT = "line-act relative z-1 empty:hidden";
 export const LINE_NOTE = "line-note relative z-1 empty:hidden";
 
 const LINE = "[data-line]";
-const PLACES = `${LINE}, [data-gap]`;
-const LEAD = ".line-lead";
-
-const leadOf = (line: Element | undefined) =>
-  line?.querySelector<HTMLElement>(LEAD) ?? null;
-
-const placesIn = (holder: Element) =>
-  [...holder.querySelectorAll<HTMLElement>(PLACES)].flatMap((place) =>
-    Array.from({ length: Number(place.dataset.gap ?? 1) }, () => place)
-  );
-
-const isGap = (place: HTMLElement | undefined) =>
-  place?.dataset.gap !== undefined;
-
-const stopNear = (
-  places: readonly HTMLElement[],
-  wanted: number,
-  own: number
-) => {
-  const isStop = (at: number) =>
-    isGap(places[at]) || leadOf(places[at]) !== null;
-
-  const at = [...places.keys()];
-  const ahead = at.slice(wanted).find(isStop);
-  const behind = at.slice(0, wanted + 1).findLast(isStop);
-  const [first, second] = wanted > own ? [ahead, behind] : [behind, ahead];
-
-  return first ?? second ?? null;
-};
-
-type Show = Filled<unknown>["show"];
-
-const useLineKeys = (show: Show) => {
-  const holder = useRef<HTMLDivElement>(null);
-  const wanted = useRef<number | null>(null);
-
-  useLayoutEffect(() => {
-    if (holder.current !== null && wanted.current !== null) {
-      leadOf(placesIn(holder.current)[wanted.current])?.focus();
-      wanted.current = null;
-    }
-  });
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const { current } = holder;
-      const { target } = event;
-
-      if (
-        current === null ||
-        event.shiftKey ||
-        !(target instanceof Element) ||
-        isTakenElsewhere(event)
-      ) {
-        return;
-      }
-
-      const letter = keyOf(event);
-      const isLetter = letter === "j" || letter === "k";
-
-      if (!isLetter && !target.matches(LEAD)) {
-        return;
-      }
-
-      const places = placesIn(current);
-      const line = target.closest<HTMLElement>(LINE);
-      const own = line === null ? -1 : places.indexOf(line);
-
-      const next = rowAfter(isLetter ? letter : event.key, own, places.length);
-
-      const stop = next === null ? null : stopNear(places, next, own);
-
-      if (stop === null) {
-        return;
-      }
-
-      event.preventDefault();
-
-      if (isGap(places[stop])) {
-        wanted.current = stop;
-        show(stop, stop + 1);
-      } else {
-        leadOf(places[stop])?.focus();
-      }
-    };
-
-    document.addEventListener("keydown", onKey);
-
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [show]);
-
-  return holder;
-};
 
 const measureLines = (holder: HTMLElement) => {
   if (holder.querySelector("[data-gap]") === null) {
@@ -146,7 +51,7 @@ interface LinesProps extends PropsWithChildren {
  * has focus leaves, focus goes with it to its new group, or to the row that takes its place.
  */
 export const Lines = ({ children, className = "", show }: LinesProps) => {
-  const holder = useLineKeys(show);
+  const holder = useRowKeys(show);
   const before = useRef<readonly HTMLElement[]>([]);
 
   useLayoutEffect(() => {

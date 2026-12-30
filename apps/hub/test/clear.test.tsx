@@ -13,6 +13,10 @@ import { shiftInto } from "@/lib/clear";
 
 import { settledStep } from "./support/step";
 
+const showNothing = () => {
+  throw new Error("every row of this table is drawn");
+};
+
 GlobalRegistrator.register({ url: "https://hub.example.com/" });
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -81,7 +85,7 @@ describe("a table on a phone, with its menus pinned at the edge", () => {
     root = createRoot(host);
     await settledStep(() => {
       root?.render(
-        <FlushTable label="Backups">
+        <FlushTable label="Backups" show={showNothing}>
           <tbody>
             <tr>
               <td className="sticky" id="name">

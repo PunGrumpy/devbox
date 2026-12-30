@@ -196,7 +196,7 @@ const Shortcuts = ({ offers, search }: ShortcutsProps) => (
         </Pressed>
       </Setting>
       <Setting
-        about="In Machines, Needs a look, Activity, Releases, Backups and Factory."
+        about="In Needs a look, Activity and Factory, and in the lists of projects, databases, releases, domains, machines and backups."
         name="Next or previous row"
       >
         <Pressed>
