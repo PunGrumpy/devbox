@@ -51,6 +51,8 @@ export const leftMachine = () => left;
 
 const SETTLED_MS = 100;
 
+const DRAWN_MS = 1000;
+
 const isGone = (element: Element) =>
   !element.isConnected || element.closest("[hidden]") !== null;
 
@@ -60,8 +62,35 @@ const isOff = (element: Element) =>
 let watched: Document | null = null;
 let held: Element | null = null;
 
+/** A link of the page, and which one it is of those that lead to the same place. */
+export interface FollowedLink {
+  readonly href: string;
+  readonly nth: number;
+}
+
+let link: FollowedLink | null = null;
+
+const linksTo = (href: string) => [
+  ...document.querySelectorAll<HTMLElement>(
+    `#content a[href="${CSS.escape(href)}"]`
+  ),
+];
+
+const followedOf = (element: Element | null) => {
+  const href = element?.getAttribute("href") ?? null;
+
+  if (!(element instanceof HTMLElement) || href === null) {
+    return null;
+  }
+
+  const nth = linksTo(href).indexOf(element);
+
+  return nth === -1 ? null : { href, nth };
+};
+
 const onFocus = ({ target }: FocusEvent) => {
   held = target instanceof Element ? target : null;
+  link = followedOf(held);
 };
 
 const onLeave = ({ target }: FocusEvent) => {
@@ -80,6 +109,7 @@ export const followFocus = () => {
 
   watched = document;
   held = isFocusLost() ? null : document.activeElement;
+  link = followedOf(held);
   document.addEventListener("focusin", onFocus);
   document.addEventListener("focusout", onLeave);
 };
@@ -108,6 +138,9 @@ export const giveFocusBack = (next: HTMLElement | null) => {
 /** What had focus until it left the page, for whoever knows a better place than the page, or null. */
 export const goneFocus = () =>
   held !== null && isFocusLost() && isGone(held) ? held : null;
+
+/** The link of the page that had focus until it left with its page, or null. */
+export const goneLink = () => (goneFocus() === null ? null : link);
 
 /**
  * Gives focus to the page when what had it leaves, as a row does with its machine, or is hidden, as
@@ -144,6 +177,48 @@ export const keepFocus = () => {
 
   return () => {
     clearTimeout(soon);
+    watch.disconnect();
+  };
+};
+
+/**
+ * Gives focus to the page, and to `followed` as soon as that is there: a long list draws the rows
+ * below the first screen a moment late. Nobody who has gone on meanwhile is moved. Returns how to
+ * stop.
+ */
+export const focusFollowed = ({ href, nth }: FollowedLink) => {
+  const found = linksTo(href).at(nth);
+
+  if (found !== undefined) {
+    found.focus();
+
+    return () => null;
+  }
+
+  focusPage();
+
+  const watch = new MutationObserver(() => {
+    const late = linksTo(href).at(nth);
+
+    if (late === undefined && isFocusFree()) {
+      return;
+    }
+
+    watch.disconnect();
+
+    if (isFocusFree()) {
+      late?.focus();
+    }
+  });
+
+  const end = setTimeout(() => {
+    watch.disconnect();
+  }, DRAWN_MS);
+
+  watch.observe(document.body, { childList: true, subtree: true });
+
+  return () => {
+    clearTimeout(end);
     watch.disconnect();
   };
 };
