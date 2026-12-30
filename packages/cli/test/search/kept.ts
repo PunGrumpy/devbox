@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  rmSync,
   symlinkSync,
 } from "node:fs";
 import path from "node:path";
@@ -242,12 +243,13 @@ const latest = (ids: readonly ToolId[]) =>
   ids.map((id) => `${miseName(id)} = "latest"\n`).join("");
 
 const linkRust = (data: string, was: string) => {
-  mkdirSync(installsOf(data, "rust"), { recursive: true });
+  const version = path.join(installsOf(data, "rust"), "1.0.0");
 
-  symlinkSync(
-    path.join(was, ".cargo/bin"),
-    path.join(installsOf(data, "rust"), "1.0.0")
-  );
+  if (!existsSync(version)) {
+    mkdirSync(path.dirname(version), { recursive: true });
+    rmSync(version, { force: true });
+    symlinkSync(path.join(was, ".cargo/bin"), version);
+  }
 };
 
 const placeVersion = (data: string, id: ToolId, was: string) => {
@@ -441,7 +443,7 @@ const otherEnds = ({ m, data }: Built, old: Old, isNpmOver: boolean) => {
   write(file, `${before}${latest(ids)}`);
 
   for (const id of ids) {
-    mkdirSync(path.join(installsOf(data, id), "1.0.0"), { recursive: true });
+    placeVersion(data, id, data);
   }
 };
 
