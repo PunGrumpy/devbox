@@ -384,6 +384,7 @@ const skillsHereSchema = z.object({
   broken: z.number().int().nonnegative(),
   count: z.number().int().nonnegative(),
   repos: z.number().int().nonnegative().nullable(),
+  rev: z.string(),
   unlisted: z.number().int().nonnegative(),
   unread: z.number().int().nonnegative(),
   unseen: z.record(z.string(), z.number().int().nonnegative()),
