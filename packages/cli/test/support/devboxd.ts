@@ -336,6 +336,7 @@ const noStore = Layer.succeed(HubStore, {
 
 /** `devbox hub` with a machine that answers each signed request over HTTP with `says`. */
 export const machineOver = ({
+  kv = memoryKv(),
   dotfiles = noDotfiles(),
   has,
   noticePlaces = noNoticePlaces(),
@@ -376,6 +377,7 @@ export const machineOver = ({
         now,
         snapshot: snapshotAt(now),
         month: emptyMonth(now),
+        skillLists: kv,
         settings: NOTHING_SET,
       },
       constUndefined
@@ -392,6 +394,7 @@ export const machineOver = ({
             agentTokens: tokens,
             github: SIGN_IN,
             secrets: SIGNER,
+            skillLists: kv,
             spokePort: 3782,
             t3Port: 3773,
             tunnels: Semaphore.makeUnsafe(1),

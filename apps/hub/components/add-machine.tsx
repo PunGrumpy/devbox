@@ -41,7 +41,7 @@ import type { InstallRequest } from "@/lib/install";
 import { joiningOf, specLike, takesPlaceOf } from "@/lib/like";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { DEFAULTS, sameSpec } from "@/lib/recipe";
+import { NOTHING, sameSpec } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
 import { fleetSkills } from "@/lib/setup";
 import {
@@ -51,6 +51,7 @@ import {
   getsOf,
   hasProgress,
   isLost,
+  meansOf,
   installerOf,
   mintedOf,
   runOf,
@@ -400,7 +401,7 @@ const NO_MACHINES: readonly Machine[] = [];
 interface ArrivalStepProps {
   dispatch: Dispatch<SheetEvent>;
   enroll: boolean;
-  /** The machine the new one starts out like, or null for devbox's defaults. */
+  /** The machine the new one starts out like, or null for one that starts with nothing. */
   from?: Machine | null;
   machines?: readonly Machine[];
   number?: number;
@@ -478,8 +479,7 @@ const Gets = ({ dispatch, fleet, from, sheet }: GetsProps) => {
   const [open, setOpen] = useState(false);
   const pickerId = useId();
   const like = from === null ? null : specLike(from);
-  const spec = like ?? DEFAULTS;
-  const usual = sameSpec(sheet, spec);
+  const spec = like ?? NOTHING;
 
   return (
     <div className="bg-fg/4 border-line flex flex-col gap-4 border-t px-4 py-3">
@@ -500,28 +500,32 @@ const Gets = ({ dispatch, fleet, from, sheet }: GetsProps) => {
           {open ? "Done" : "Change"}
         </button>
       </div>
+      <p aria-live="polite" className="text-muted text-sm leading-normal">
+        {meansOf(sheet)}
+      </p>
       <div className="flex flex-col gap-4" hidden={!open} id={pickerId}>
-        {usual ? null : (
-          <div className="flex justify-end">
-            <button
-              className={QUIET_BUTTON}
-              onClick={() => {
-                dispatch({ spec, like: from?.name ?? null, type: "like" });
-              }}
-              type="button"
-            >
-              {from === null ? "Reset to defaults" : `Reset to ${from.name}`}
-            </button>
-          </div>
-        )}
         {open ? (
-          <SpecPicker
-            fleet={fleet}
-            onTick={(tick) => {
-              dispatch({ tick, type: "tick" });
-            }}
-            spec={sheet}
-          />
+          <>
+            <div className="flex justify-end">
+              <button
+                className={QUIET_BUTTON}
+                disabled={sameSpec(sheet, spec)}
+                onClick={() => {
+                  dispatch({ spec, like: from?.name ?? null, type: "like" });
+                }}
+                type="button"
+              >
+                {from === null ? "Untick all" : `Reset to ${from.name}`}
+              </button>
+            </div>
+            <SpecPicker
+              fleet={fleet}
+              onTick={(tick) => {
+                dispatch({ tick, type: "tick" });
+              }}
+              spec={sheet}
+            />
+          </>
         ) : null}
       </div>
     </div>

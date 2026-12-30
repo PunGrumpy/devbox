@@ -162,7 +162,7 @@ describe("devbox spoke", () => {
     return fixture;
   };
 
-  test("answers with what the machine is, its vitals, the keys it trusts, and the defaults up would choose", async () => {
+  test("answers with what the machine is, its vitals, the keys it trusts, and that up would choose nothing", async () => {
     const { m, base } = env();
     const response = await fetch(`${base}/api/spoke`);
     expect(response.status).toBe(200);
@@ -178,9 +178,9 @@ describe("devbox spoke", () => {
       rex: null,
       apps: [],
       chosen: {
-        agents: ["claude", "codex"],
+        agents: [],
         apps: [],
-        tools: ["go", "rust"],
+        tools: [],
         skills: [],
         skillRefs: [],
       },

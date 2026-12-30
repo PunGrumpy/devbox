@@ -83,20 +83,18 @@ const miseUses = (m: FakeMachine, from = 0) =>
     .filter((argv) => argv[0]?.endsWith("/mise") === true && argv[1] === "use");
 
 describe("devbox up --tools", () => {
-  test("with no flag and nothing saved it installs Go and Rust, saves nothing and asks nothing, even on a terminal", async () => {
+  test("with no flag and nothing saved it installs no tool, saves that and asks nothing, even on a terminal", async () => {
     const m = withMise();
     const r = await up(m, [], []);
     expect(r.code).toBe(0);
     expect(r.asked).toEqual([]);
-    expect([...m.mise].toSorted()).toEqual([
-      "gh@latest",
-      "go@latest",
-      "rust@latest",
-      "starship@latest",
-    ]);
-    expect(existsSync(toolsFile(m))).toBe(false);
-    expect(r.err).toContain("go, rust (default)");
-    expect(r.err).toContain("tools: Go, Rust, starship and gh ready");
+    expect([...m.mise].toSorted()).toEqual(["gh@latest", "starship@latest"]);
+    expect(savedTools(m)).toEqual([]);
+    expect(r.err).toContain("tools       none (default)");
+    expect(r.err).toContain("tools: starship and gh ready");
+    expect(r.err).toContain(
+      "NOTE: installs no tool, since nobody named one. Add some with `devbox up --tools node,python,uv`, or pick them on a terminal with `devbox up --tools pick`"
+    );
   });
 
   test("a list installs those tools with starship and saves them, and the recorded flags leave --tools out", async () => {
@@ -146,7 +144,7 @@ describe("devbox up --tools", () => {
     expect(miseUses(m, before)).toEqual([]);
   });
 
-  test("serve's setup installs the saved tools, and the defaults when none are saved", async () => {
+  test("serve's setup installs the saved tools, and none when none are saved", async () => {
     const saved = withMise();
     const fresh = withMise();
     saveTools(saved, ["python"]);
@@ -177,8 +175,10 @@ describe("devbox up --tools", () => {
 
     expect(saved.mise.has("python@latest")).toBe(true);
     expect(saved.mise.has("go@latest")).toBe(false);
-    expect(fresh.mise.has("go@latest")).toBe(true);
-    expect(fresh.mise.has("rust@latest")).toBe(true);
+    expect([...fresh.mise].toSorted()).toEqual([
+      "gh@latest",
+      "starship@latest",
+    ]);
   });
 
   test("a tool added while T3 keeps running is installed now, not at T3's next start", async () => {
@@ -273,7 +273,7 @@ describe("devbox up --tools", () => {
 
   test("unticked, a tool comes off with mise, and the run after changes nothing", async () => {
     const m = withMise();
-    await up(m, []);
+    await up(m, ["--tools", "go,rust"]);
     expect(existsSync(installs(m, "go"))).toBe(true);
 
     const r = await up(m, ["--tools", "rust", "--remove", "go"]);
@@ -312,7 +312,7 @@ describe("devbox up --tools", () => {
 
   test("a removal mise refuses is a failed check, and the next run finishes it", async () => {
     const m = withMise();
-    await up(m, []);
+    await up(m, ["--tools", "go,rust"]);
     m.respond = (argv) =>
       argv[1] === "unuse"
         ? { code: 1, stdout: "", stderr: "mise: locked" }
@@ -401,7 +401,7 @@ describe("devbox up --tools", () => {
 
   test("--no-setup removes no tool", async () => {
     const m = withMise();
-    await up(m, []);
+    await up(m, ["--tools", "go,rust"]);
 
     const r = await up(m, [
       "--tools",
@@ -422,7 +422,7 @@ describe("devbox up --tools", () => {
     expect(r.err).not.toContain("no longer chosen");
   });
 
-  test("pick asks once, with the defaults ticked when nothing is saved, and saves the answer", async () => {
+  test("pick asks once, with nothing ticked when nothing is saved, and saves the answer", async () => {
     const m = withMise();
     const r = await up(m, ["--tools", "pick"], [["Node.js", "Go"]]);
     expect(r.code).toBe(0);
@@ -433,8 +433,8 @@ describe("devbox up --tools", () => {
           { title: "Node.js", selected: false },
           { title: "Python", selected: false },
           { title: "uv", selected: false },
-          { title: "Go", selected: true },
-          { title: "Rust", selected: true },
+          { title: "Go", selected: false },
+          { title: "Rust", selected: false },
           { title: "Deno", selected: false },
           { title: "pnpm", selected: false },
           { title: "Java", selected: false },

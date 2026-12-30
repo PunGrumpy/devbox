@@ -1,10 +1,11 @@
-import { currentAgents, presentAgents } from "@devbox/machine/agents.ts";
+import { presentAgents } from "@devbox/machine/agents.ts";
 import { chosenApps, readSavedApps } from "@devbox/machine/apps.ts";
 import { lastSetUp } from "@devbox/machine/config.ts";
+import { currentAgents, currentTools } from "@devbox/machine/had.ts";
 import { isSettingUp } from "@devbox/machine/setting-up.ts";
 import { oldIdsOf, refText } from "@devbox/machine/skill-refs.ts";
 import { currentSkills } from "@devbox/machine/skills.ts";
-import { currentTools, toolsOnDisk } from "@devbox/machine/tools.ts";
+import { toolsOnDisk } from "@devbox/machine/tools.ts";
 import type { Chosen, Installed } from "@devbox/machine/vitals.ts";
 import { Effect, Option } from "effect";
 
@@ -17,8 +18,8 @@ const dataOf = (
 
 /**
  * The agents, apps, tools and skills this machine has chosen: what the next `devbox up` with its
- * recorded flags would use, from the files it saved, else the defaults it falls back to without a
- * terminal, by the rule `devbox up` chooses apps by. It never asks.
+ * recorded flags would use, from the files it saved, else what it has, by the rules `devbox up`
+ * chooses by. It never asks.
  */
 export const listsHere = (home: string) =>
   Effect.gen(function* () {
@@ -27,9 +28,9 @@ export const listsHere = (home: string) =>
     const rex = Option.exists(setUp, ({ up }) => up.includes("--rex"));
 
     return {
-      agents: yield* currentAgents(data),
+      agents: yield* currentAgents(home, data),
       apps: (yield* chosenApps(yield* readSavedApps(data), rex, data)).ids,
-      tools: yield* currentTools(data),
+      tools: yield* currentTools(home, data),
       skills: yield* currentSkills(data),
     } satisfies Lists;
   });

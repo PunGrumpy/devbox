@@ -72,6 +72,7 @@ import {
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
+import { memoryKv } from "./support/kv.ts";
 import {
   devbox,
   machineLayer,
@@ -894,6 +895,7 @@ const ask = (
       snapshot: snapshot(cloudflare),
       now: NOW,
       month: emptyMonth(NOW),
+      skillLists: memoryKv(),
       settings: NOTHING_SET,
     },
     constUndefined
@@ -1354,6 +1356,7 @@ const settings = (
       snapshot: snapshot(null),
       now: NOW,
       month: emptyMonth(NOW),
+      skillLists: memoryKv(),
       settings: NOTHING_SET,
     },
     constUndefined

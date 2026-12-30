@@ -15,7 +15,9 @@ import {
   AGENTS,
   APPS,
   commandFor,
-  DEFAULTS,
+  NEED_AN_AGENT,
+  NOTHING,
+  sameSpec,
   SSH_PORT,
   targetProblems,
   toggled,
@@ -95,7 +97,7 @@ export type Phase =
     };
 
 export interface Sheet extends Spec {
-  /** The machine of yours that it starts out like, or null for one with devbox's defaults. */
+  /** The machine of yours that it starts out like, or null for one that starts with nothing. */
   readonly like: string | null;
   readonly name: string;
   /**
@@ -126,7 +128,7 @@ type EditEvent =
   | {
       readonly type: "like";
       readonly like: string | null;
-      /** What that machine has, or devbox's defaults. */
+      /** What that machine has, or nothing. */
       readonly spec: Spec;
     };
 
@@ -168,14 +170,14 @@ export type SheetEvent = EditEvent | MintEvent | ReportEvent | InstallEvent;
 const EDITING: Phase = { failure: null, kind: "editing" };
 
 /**
- * A new sheet for the machine `name`, with devbox's defaults ticked, that gives a command to paste
+ * A new sheet for the machine `name`, with nothing ticked, that gives a command to paste
  * there. `installer` is the machine of yours that installs it if the person picks ssh instead.
  */
 export const startSheet = (name: string, installer = "") => {
   const sheet: Sheet = {
     name,
     installer,
-    ...DEFAULTS,
+    ...NOTHING,
     like: null,
     ops: SERVER_OPS,
     phase: EDITING,
@@ -834,4 +836,26 @@ export const getsOf = (spec: Spec) => {
   );
 
   return parts.length === 0 ? "devbox alone" : parts.join(", ");
+};
+
+const HERE = "from here at any time";
+
+/** What comes of what is ticked, in one or two sentences. What waits for an agent says so. */
+export const meansOf = (spec: Spec) => {
+  const apps = APPS.flatMap(({ id, name }) =>
+    spec.apps.includes(id) && NEED_AN_AGENT.includes(id) ? [name] : []
+  );
+
+  const waiting = spec.skills.length === 0 ? apps : [...apps, "skills"];
+
+  if (spec.agents.length === 0 && waiting.length > 0) {
+    const names = apps.length === 0 ? "Skills" : namesPhrase(waiting);
+    const isOne = waiting.length === 1 && apps.length === 1;
+
+    return `${names} ${isOne ? "needs" : "need"} a coding agent, and none is ticked. Tick one under Change, or add one ${HERE}.`;
+  }
+
+  return sameSpec(spec, NOTHING)
+    ? `The machine gets devbox and its shell, and reports to this hub. You can add agents, apps, tools and skills ${HERE}.`
+    : `The machine gets these beside devbox and its shell. You can add more, or take any of it off, ${HERE}.`;
 };

@@ -23,6 +23,7 @@ import { answerDotfiles } from "./dotfiles-answer.ts";
 import { isDotfilesAsk } from "./dotfiles-ask.ts";
 import type { DotfilesAsk } from "./dotfiles-ask.ts";
 import type { Dotfiles, Listed } from "./dotfiles-store.ts";
+import type { Kv } from "./enroll.ts";
 import type { GitHubSignIn } from "./github.ts";
 import { answerInvites, isInvitesAsk } from "./invite-ask.ts";
 import type { InvitesAsk } from "./invite-ask.ts";
@@ -52,6 +53,7 @@ import type { HubSecrets } from "./secrets.ts";
 import { answerSetups } from "./setups-answer.ts";
 import { isSetupsAsk } from "./setups-ask.ts";
 import type { SetupsAsk } from "./setups-ask.ts";
+import { dropSkills } from "./skill-lists.ts";
 import { searchSkills } from "./skills.ts";
 import type { SkillsAsk } from "./skills.ts";
 import type { HubStore } from "./store.ts";
@@ -72,6 +74,8 @@ export interface AskContext {
   readonly agentTokens: AgentTokens;
   readonly noticePlaces: NoticePlaces;
   readonly dotfiles: Dotfiles;
+  /** Where the hub keeps the skills of each machine. */
+  readonly skillLists: Kv;
   readonly github: Option.Option<GitHubSignIn>;
   /** Who the request is from. None for one that needs no sign-in. */
   readonly by: Option.Option<Asker>;
@@ -131,7 +135,16 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
   install: spokeAnswers("install"),
   log: spokeAnswers("log"),
   board: spokeAnswers("board"),
-  leave: spokeAnswers("leave"),
+  leave: (machine, context, fields) =>
+    Effect.tap(spokeAnswers("leave")(machine, context, fields), (reply) =>
+      reply.status === 200
+        ? Effect.ignore(
+            Effect.try(() => {
+              dropSkills(context.skillLists, machine.name);
+            })
+          )
+        : Effect.void
+    ),
   "restart-unit": spokeAnswers("restart-unit"),
   reboot: spokeAnswers("reboot"),
   updates: spokeAnswers("updates"),
@@ -302,7 +315,11 @@ interface Told {
   readonly answered: Option.Option<Answer>;
 }
 
-const tellSpoke = (
+/**
+ * Asks the spoke of a machine to do the action: a nonce, then a request signed with it. `sent` says
+ * whether that went out, so whether the spoke may have done it.
+ */
+export const tellSpoke = (
   machine: Machine,
   action: Do,
   fields: Fields,

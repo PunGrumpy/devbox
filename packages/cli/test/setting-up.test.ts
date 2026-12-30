@@ -8,8 +8,7 @@ import { absolutePath } from "@devbox/machine/paths.ts";
 import { claimSetup, setupMarker } from "@devbox/machine/setting-up.ts";
 import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
 import { normalizeTools } from "@devbox/machine/tools.ts";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { constVoid } from "effect/Function";
 
 import {
@@ -21,7 +20,7 @@ import { launch } from "./search/process.ts";
 import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine, SELF } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
-import { devbox, machineLayer, poll, runWith, start } from "./support/run.ts";
+import { devbox, madeUpLayer, poll, runWith, start } from "./support/run.ts";
 import { answerOf } from "./support/spoke.ts";
 
 const Marker = Schema.Struct({
@@ -270,7 +269,7 @@ describe("a machine setting itself up", () => {
       const busy = await launch(
         { machine: m, clock },
         claimSetup(m.home),
-        Layer.mergeAll(machineLayer(m), BunServices.layer)
+        madeUpLayer(m)
       ).end();
 
       expect(busy).toEqual(Option.none());
