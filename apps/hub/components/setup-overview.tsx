@@ -8,6 +8,7 @@ import { Choice, EmptyCard } from "@/components/frame";
 import { CloseIcon, PlusIcon } from "@/components/icons";
 import { useIsPhone } from "@/components/is-phone";
 import { NoneShown, TEXT_LINK, ToolSearch } from "@/components/list";
+import { Clipped } from "@/components/popover";
 import { Alone, Found } from "@/components/setup-found";
 import { Listed } from "@/components/setup-rows";
 import { useStillRows } from "@/components/still-rows";
@@ -61,7 +62,7 @@ const Bar = ({ onPick, options, picking }: BarProps) => {
           }}
           type="button"
         >
-          <span className="truncate">{`on ${on}`}</span>
+          <Clipped>{`on ${on}`}</Clipped>
           <CloseIcon className="size-2.5 shrink-0" />
         </button>
       )}

@@ -208,6 +208,12 @@ const Popover = ({ readout, target, x }: PopoverProps) => {
   const body = useSyncExternalStore(subscribeToNothing, getBody, getServerBody);
 
   useLayoutEffect(() => {
+    if (body !== null) {
+      node.current?.showPopover();
+    }
+  }, [body]);
+
+  useLayoutEffect(() => {
     const place = () => {
       const box = target.current?.getBoundingClientRect();
       const self = node.current;
@@ -248,7 +254,8 @@ const Popover = ({ readout, target, x }: PopoverProps) => {
     : createPortal(
         <div
           aria-hidden="true"
-          className="bg-surface border-line rounded-chip pointer-events-none absolute top-0 left-0 z-50 w-max max-w-[min(18rem,calc(100vw-1rem))] animate-[fade_120ms_var(--ease-out)] border px-3 py-2 text-sm leading-normal wrap-anywhere motion-reduce:animate-none"
+          className="bg-surface border-line rounded-chip pointer-events-none absolute inset-auto top-0 left-0 m-0 w-max max-w-[min(18rem,calc(100vw-1rem))] animate-[fade_120ms_var(--ease-out)] border px-3 py-2 text-sm leading-normal wrap-anywhere motion-reduce:animate-none"
+          popover="manual"
           ref={node}
         >
           <p className="text-fg tabular-nums">{readout.head}</p>

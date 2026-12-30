@@ -23,6 +23,7 @@ import { Retry, TEXT_LINK } from "@/components/list";
 import { Refusal, SeverityMark } from "@/components/mark";
 import { useOrigin } from "@/components/origin";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { Skeleton } from "@/components/skeleton-parts";
 import { listed } from "@/lib/count";
 import { requestCode } from "@/lib/dotfiles";
@@ -191,7 +192,7 @@ const Line = ({ code, origin }: { code: string | null; origin: string }) => {
     <div className="flex flex-col gap-3">
       {code === null ? (
         <p className="edge rounded-panel text-muted flex h-8 items-center px-4 font-mono text-xs">
-          <span className="truncate">{`DEVBOX_DOTFILES=… devbox dotfiles use ${origin}`}</span>
+          <Clipped>{`DEVBOX_DOTFILES=… devbox dotfiles use ${origin}`}</Clipped>
         </p>
       ) : (
         <Command

@@ -5,6 +5,7 @@ import { useId, useMemo, useState } from "react";
 import { PANEL } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
+import { Clipped } from "@/components/popover";
 import { fileChanges, listChanges } from "@/lib/dotfiles-changes";
 import type { FileChange } from "@/lib/dotfiles-changes";
 import type { Content } from "@/lib/dotfiles-draft";
@@ -133,9 +134,7 @@ const Change = ({ change, isShut }: ChangeProps) => {
         <ChevronIcon
           className={`text-muted size-3 shrink-0 transition-[rotate] duration-(--speed-turn) ${open ? "rotate-180" : "rotate-90"} ${hasLines ? "" : "invisible"}`}
         />
-        <span className="min-w-0 truncate font-mono">
-          {visible(homePath(path))}
-        </span>
+        <Clipped className="font-mono">{visible(homePath(path))}</Clipped>
         {kind === null ? null : (
           <span className="text-muted shrink-0 text-xs">{kind}</span>
         )}
@@ -189,7 +188,7 @@ export const Changes = ({ isShut = false, now, was }: ChangesProps) => {
             <span data-sign={isNew ? "in" : "out"}>{isNew ? "+" : "−"}</span>
             <span className="sr-only">{isNew ? "Added: " : "Taken off: "}</span>
           </span>
-          <span className="min-w-0 truncate">{name}</span>
+          <Clipped>{name}</Clipped>
           <span className="text-muted ml-auto shrink-0 text-xs">{kind}</span>
         </li>
       ))}

@@ -4,9 +4,11 @@ import { renderToString } from "react-dom/server";
 
 import { HubSkeleton } from "@/components/skeleton";
 import { SET_SHELL } from "@/lib/first-paint";
-import { router } from "@/lib/route";
+import { AREA_GROUPS, isListed, mayHide } from "@/lib/nav";
+import { FIRST_WORDS, hrefOf, parseRoute, router } from "@/lib/route";
 import { hiddenAreas } from "@/lib/view";
 
+import { ADDRESSES } from "./browser/words";
 import { livePage, machine } from "./support/live-page";
 import { step } from "./support/step";
 import { atWork, thread } from "./support/work";
@@ -225,6 +227,9 @@ test("focus goes to the row that is open when the row it came from was taken out
   expect(document.activeElement?.textContent).toBe("Home");
 });
 
+const AREAS = AREA_GROUPS.flatMap(({ areas }) => areas.map(({ to }) => to));
+const ALL_GONE = AREAS.filter(mayHide).map(hrefOf).join(" ");
+
 const painted = async () => {
   const host = document.createElement("div");
 
@@ -292,6 +297,21 @@ describe("before the hub has answered", () => {
     expect(rows).toContain("#/topology");
     expect(rows).not.toContain("#/marketplace");
   });
+
+  test.each([...new Set([...ADDRESSES, ...FIRST_WORDS])])(
+    "the HTML's guess at #/%s has the rows the page has there",
+    async (at) => {
+      hide(ALL_GONE);
+      await go(`#/${at}`);
+
+      const { rows } = await painted();
+      const open = parseRoute(`#/${at}`);
+
+      expect(rows).toEqual(
+        AREAS.filter((to) => isListed(to, ALL_GONE, open)).map(hrefOf)
+      );
+    }
+  );
 
   test("the HTML's guess is painted whole for a person who took nothing out", async () => {
     const { groups, rows } = await painted();

@@ -25,6 +25,7 @@ import {
 import { CheckIcon, ChevronIcon } from "@/components/icons";
 import { ToolSearch } from "@/components/list";
 import { Refusal, SeverityMark } from "@/components/mark";
+import { Clipped } from "@/components/popover";
 import { useEdit } from "@/components/setup-acts";
 import { ThingMark, ThingName, useOneStop } from "@/components/setup-things";
 import { TickThing } from "@/components/setup-tick";
@@ -281,9 +282,7 @@ export const FirstMenu = ({ first, names, onChoose }: FirstProps) => {
     <Menu {...menu}>
       <MenuTrigger className="text-muted hover:text-fg data-open:text-fg inline-flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm transition-[color] duration-(--speed-quick)">
         <span className="sr-only">Which machine gets it first: </span>
-        <span className="truncate">
-          {first === null ? "All at once" : `${first} first`}
-        </span>
+        <Clipped>{first === null ? "All at once" : `${first} first`}</Clipped>
         <ChevronIcon className="size-3 shrink-0 rotate-180" />
       </MenuTrigger>
       <MenuContent
@@ -304,9 +303,9 @@ export const FirstMenu = ({ first, names, onChoose }: FirstProps) => {
               key={name}
               value={name}
             >
-              <span className="truncate">
+              <Clipped>
                 {name === EVERY ? "All at once" : `${name} first`}
-              </span>
+              </Clipped>
               <MenuItemIndicator className="flex">
                 <CheckIcon className="size-3.5" />
               </MenuItemIndicator>

@@ -348,11 +348,11 @@ const Install = ({ asked, id, machines, now, onClose, tick }: InstallProps) => {
             disabled={picked.length === 0}
             type="submit"
           >
-            <span className="block max-w-48 truncate">
+            <Clipped className="max-w-48">
               {picked.length > 1
                 ? `Install on ${countWords(picked.length, "machine")}`
                 : `Install on ${picked[0]?.machine.name ?? "a machine"}`}
-            </span>
+            </Clipped>
           </button>
         ) : null}
       </CardFoot>

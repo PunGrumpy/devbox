@@ -5,6 +5,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { CloseIcon } from "@/components/icons";
+import { Clipped } from "@/components/popover";
 import { settled, usePressBeside } from "@/lib/dialog";
 import { focusPage, isFocusLost } from "@/lib/page-focus";
 
@@ -118,10 +119,10 @@ export const DotDialog = ({
       <div className="dot-dialog-body flex min-h-0 flex-col">
         <header className="flex shrink-0 items-center gap-3 py-2 pr-2 pl-4">
           <h2
-            className={`min-w-0 truncate text-sm ${isPath ? "font-mono" : "font-heading"}`}
+            className={`min-w-0 text-sm ${isPath ? "font-mono" : "font-heading"}`}
             id={id}
           >
-            {title}
+            <Clipped>{title}</Clipped>
           </h2>
           {beside}
           <button
