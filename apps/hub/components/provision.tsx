@@ -35,6 +35,7 @@ import { useJoinCode } from "@/components/join-code";
 import { RunMark } from "@/components/mark";
 import { OpTicks } from "@/components/op-ticks";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import {
   DOTFILES,
   fileNameOf,
@@ -360,7 +361,7 @@ const File = ({ name, onWhole, text }: FileProps) => {
     >
       <div className="border-line flex min-h-12 shrink-0 items-center gap-2 border-b py-2 pr-2 pl-4 text-sm">
         <Solid className="text-muted size-4 shrink-0" name="logs" />
-        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <Clipped className="flex-1">{name}</Clipped>
         <button
           className={SMALL_ACTION}
           onClick={() => {

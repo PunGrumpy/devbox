@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { POPUP, POPUP_ITEM } from "@/components/frame";
 import { CheckIcon, SearchIcon } from "@/components/icons";
+import { Clipped } from "@/components/popover";
 import { askSkills } from "@/lib/ask-skills";
 import {
   addedWords,
@@ -46,10 +47,10 @@ const Result = ({ found, ticked }: ResultProps) => (
     label={refWords(found.ref)}
     value={found.ref}
   >
-    <span className="min-w-0 truncate">
+    <Clipped>
       <span className="text-fg">{skillOf(found.ref) ?? "Every skill"}</span>{" "}
       <span className="text-muted">{repoOf(found.ref)}</span>
-    </span>
+    </Clipped>
     <span className="text-muted text-xs tabular-nums">
       {installsWords(found.installs)}
     </span>
@@ -166,9 +167,9 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
         />
         <p
           aria-live="polite"
-          className="text-muted max-w-[55%] truncate text-sm empty:hidden"
+          className="text-muted max-w-[55%] text-sm empty:hidden"
         >
-          {said}
+          {said === "" ? null : <Clipped>{said}</Clipped>}
         </p>
         {said === "" && on.length > 0 ? (
           <span className="text-xs whitespace-nowrap tabular-nums">
@@ -189,9 +190,7 @@ export const SkillSearch = ({ on, onAdd }: SkillSearchProps) => {
               label={addWords(typed)}
               value={`${TYPED}${typed}`}
             >
-              <span className="text-fg min-w-0 truncate">
-                {addWords(typed)}
-              </span>
+              <Clipped className="text-fg">{addWords(typed)}</Clipped>
               <span />
               {covers(on, typed) ? (
                 <CheckIcon aria-label="Added" className="text-muted size-3.5" />

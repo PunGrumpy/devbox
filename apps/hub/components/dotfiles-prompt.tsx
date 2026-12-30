@@ -6,6 +6,7 @@ import { PART_ROW } from "@/components/dotfiles-frame";
 import type { Drawing } from "@/components/dotfiles-shell";
 import { TEXT_LINK } from "@/components/list";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { writeFile } from "@/lib/dotfiles-editing";
 import type { Editing } from "@/lib/dotfiles-editing";
 import {
@@ -108,8 +109,10 @@ const Colors = ({
         </button>
       </div>
       {color.swatch === null ? (
-        <p className="text-muted mt-2 truncate text-xs">
-          Your own: <span className="font-mono">{visible(color.style)}</span>
+        <p className="text-muted mt-2 text-xs">
+          <Clipped>
+            Your own: <span className="font-mono">{visible(color.style)}</span>
+          </Clipped>
         </p>
       ) : null}
     </div>
@@ -154,9 +157,9 @@ const Part = ({ onOpen, onWrite, open, part, toml }: PartProps) => {
             {isMark ? null : <Dot part={part} toml={toml} />}
             <span className="min-w-0 truncate">{PART_LABEL[part]}</span>
             {isMark ? (
-              <span className="text-muted ml-auto max-w-24 truncate font-mono">
+              <Clipped className="text-muted ml-auto max-w-24 font-mono">
                 {visible(markOf(toml))}
-              </span>
+              </Clipped>
             ) : null}
           </button>
         ) : (
@@ -215,10 +218,10 @@ export const PromptControls = ({
 
   const file = (
     <PageLink
-      className="text-muted hover:text-fg min-w-0 truncate font-mono text-xs transition-[color] duration-(--speed-quick)"
+      className="text-muted hover:text-fg min-w-0 font-mono text-xs transition-[color] duration-(--speed-quick)"
       href={hrefOf({ file: prompt.path, kind: "dotfiles", set: editing.id })}
     >
-      {visible(nameOf(prompt.path))}
+      <Clipped>{visible(nameOf(prompt.path))}</Clipped>
     </PageLink>
   );
 

@@ -7,6 +7,7 @@ import { ADD, TAKE_OFF } from "@/components/dotfiles-head";
 import { PANEL, Section } from "@/components/frame";
 import { CloseIcon, PlusIcon } from "@/components/icons";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import {
   ALIAS_IDEAS,
   aliasesIn,
@@ -262,7 +263,9 @@ export const ShortCommands = ({ editing }: { editing: Editing }) => {
         {ideas.map((idea) => (
           <li className="dot-command text-muted" key={idea.name}>
             <code>{idea.name}</code>
-            <code>{idea.runs}</code>
+            <code>
+              <Clipped>{idea.runs}</Clipped>
+            </code>
             <button
               aria-label={`Add ${idea.name}, which runs ${idea.runs}`}
               className={`${ADD} px-3`}

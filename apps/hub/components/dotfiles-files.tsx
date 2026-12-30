@@ -7,6 +7,7 @@ import { PANEL, Section, WHOLE_LINK } from "@/components/frame";
 import { ChevronIcon, PlusIcon } from "@/components/icons";
 import { TEXT_LINK } from "@/components/list";
 import { PageLink } from "@/components/page-link";
+import { Clipped } from "@/components/popover";
 import { withFile } from "@/lib/dotfiles-draft";
 import { changeFile, changeSet } from "@/lib/dotfiles-editing";
 import type { Editing } from "@/lib/dotfiles-editing";
@@ -62,22 +63,20 @@ const Row = ({
       className={`relative flex min-h-12 min-w-0 items-center gap-3 px-3 py-1 text-sm transition-[background-color] duration-(--speed-quick) ${isGone ? "text-muted" : "hover:bg-fg/4"}`}
     >
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">
-          {isGone ? (
-            name
-          ) : (
-            <PageLink
-              className={WHOLE_LINK}
-              href={hrefOf({ file: path, kind: "dotfiles", set: editing.id })}
-            >
-              {name}
-            </PageLink>
-          )}
-        </span>
+        {isGone ? (
+          <Clipped>{name}</Clipped>
+        ) : (
+          <PageLink
+            className={`block ${WHOLE_LINK}`}
+            href={hrefOf({ file: path, kind: "dotfiles", set: editing.id })}
+          >
+            <Clipped under="li">{name}</Clipped>
+          </PageLink>
+        )}
         {says === null ? null : (
-          <span className="text-muted truncate font-mono text-xs">
+          <Clipped className="text-muted font-mono text-xs" under="li">
             {visible(homePath(path))}
-          </span>
+          </Clipped>
         )}
       </span>
       {mark === null ? null : (
