@@ -382,48 +382,43 @@ export const SetupLink = ({
   const [first] = picked;
 
   return (
-    <>
-      {into === null ? (
-        <h1 className="font-heading text-lg">New setup</h1>
-      ) : null}
-      <div className={SETUP_GRID}>
-        <div className={`${SETUP_MAIN} flex flex-col gap-6`}>
-          <Chips
-            machines={machines}
-            now={now}
-            onToggle={(name) => {
-              const next = new Set(names);
+    <div className={SETUP_GRID}>
+      <div className={`${SETUP_MAIN} flex flex-col gap-6`}>
+        <Chips
+          machines={machines}
+          now={now}
+          onToggle={(name) => {
+            const next = new Set(names);
 
-              if (!next.delete(name)) {
-                next.add(name);
-              }
-
-              setNames(next);
-            }}
-            picked={new Set(picked.map(({ name }) => name))}
-            setups={setups}
-          />
-          {linked.groups.map((group) => (
-            <GroupList
-              group={group}
-              key={group.key}
-              linked={linked}
-              onAnswer={onAnswer}
-            />
-          ))}
-          <Alike
-            rows={linked.alike}
-            title={
-              picked.length === 1 && first !== undefined
-                ? `What ${first.name} has`
-                : "The same already"
+            if (!next.delete(name)) {
+              next.add(name);
             }
+
+            setNames(next);
+          }}
+          picked={new Set(picked.map(({ name }) => name))}
+          setups={setups}
+        />
+        {linked.groups.map((group) => (
+          <GroupList
+            group={group}
+            key={group.key}
+            linked={linked}
+            onAnswer={onAnswer}
           />
-        </div>
-        <div className={`${SETUP_SIDE} self-stretch`}>
-          <Side into={into} linked={linked} picked={picked} setups={setups} />
-        </div>
+        ))}
+        <Alike
+          rows={linked.alike}
+          title={
+            picked.length === 1 && first !== undefined
+              ? `What ${first.name} has`
+              : "The same already"
+          }
+        />
       </div>
-    </>
+      <div className={`${SETUP_SIDE} self-stretch`}>
+        <Side into={into} linked={linked} picked={picked} setups={setups} />
+      </div>
+    </div>
   );
 };

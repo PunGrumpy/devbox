@@ -28,6 +28,12 @@ const placeOf = (id: string) =>
 
 const CLEAR = { foot: 56, head: 24 };
 
+const headOf = ({ documentElement }: Document) => {
+  const { scrollPaddingTop } = getComputedStyle(documentElement);
+
+  return CLEAR.head + (Number(scrollPaddingTop.replace("px", "")) || 0);
+};
+
 /**
  * Moves the page by the least that shows the first of `spots` that has room in the window, or else
  * the last of them from its top. Each is where a part of the map stands in the window, and `foot`
@@ -38,11 +44,12 @@ export const rollTo = (
   { foot = 0, isGlide = false } = {}
 ) => {
   const end = window.innerHeight - Math.max(foot, CLEAR.foot);
+  const head = headOf(document);
 
-  const { height = 0, y = CLEAR.head } =
-    spots.find((spot) => spot.height <= end - CLEAR.head) ?? spots.at(-1) ?? {};
+  const { height = 0, y = head } =
+    spots.find((spot) => spot.height <= end - head) ?? spots.at(-1) ?? {};
 
-  const over = y - CLEAR.head;
+  const over = y - head;
   const under = y + height - end;
   const top = over < 0 ? over : Math.max(0, Math.min(over, under));
 
