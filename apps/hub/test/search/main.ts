@@ -1,4 +1,3 @@
-import { boxWorks } from "@/world/boxes";
 import { nightMarket } from "@/world/market";
 
 import { runSearch } from "../../../../packages/cli/test/search/runner";
@@ -33,7 +32,6 @@ const SEARCHES = new Map<string, Look>([
   ["topology", searching(topology)],
   ["sidebar", searching(sidebar)],
   ["night-market", searching(worldOf(nightMarket))],
-  ["box-works", searching(worldOf(boxWorks))],
   ["headquarters", searching(worldOf(house))],
 ]);
 

@@ -81,7 +81,7 @@ const ONE: Vec3 = [1, 1, 1];
 /**
  * All that moves with somebody: the body of its character, what they carry, and what they hold up. Each frame starts from
  * nobody, and `end` draws whoever was put down since. A `prop` is one of the things of this world alone. `reserve` makes room for more people and pieces of
- * work, and `undress` is for characters that look otherwise from now on. What is put on the ground between `startGround` and `keepGround` stays there.
+ * work. What is put on the ground between `startGround` and `keepGround` stays there.
  */
 export const createCrowd = (
   { atlas, things }: { readonly atlas: Atlas; readonly things: Things },
@@ -376,15 +376,6 @@ export const createCrowd = (
     },
     tear: (spot: Spot) => {
       torn.add(put(spot));
-    },
-    undress: () => {
-      for (const batch of bodies.values()) {
-        parent.remove(batch.mesh);
-        batch.dispose();
-        all.delete(batch);
-      }
-
-      bodies.clear();
     },
   };
 };

@@ -1,8 +1,5 @@
 import { OWN_CHOICES } from "@/lib/factory-look";
 import type { Choices } from "@/lib/factory-look";
-import { boxWorks } from "@/world/boxes";
-import { boxTrade } from "@/world/boxes/trade";
-import { WORDS as BOXES } from "@/world/boxes/words";
 import { clamp } from "@/world/engine/motion";
 import type { Box, Scene, Skin } from "@/world/engine/types";
 import { CHOICES } from "@/world/every";
@@ -56,13 +53,6 @@ export const BUILT = [
     choices: CHOICES.market,
     name: "the night market",
     review: MARKET.check,
-  },
-  {
-    board: BOXES.board,
-    builder: builder(boxWorks, boxTrade),
-    choices: CHOICES.boxes,
-    name: "Box works",
-    review: BOXES.review,
   },
   {
     board: HOUSE.board,

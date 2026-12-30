@@ -5,7 +5,6 @@ import type { Now, Room, Vec2, Vec3 } from "@/world/engine/types";
 import type { Atlas } from "@/world/town/atlas";
 import type { Build } from "@/world/town/figures";
 import type { Piece } from "@/world/town/kit";
-import type { Toned } from "@/world/town/mesher";
 import type { Pen } from "@/world/town/pen";
 import type { Town } from "@/world/town/plan";
 import type { Acts } from "@/world/town/poses";
@@ -102,7 +101,7 @@ export interface Slips<Own extends Town = Town> {
   readonly size: number;
 }
 
-/** A town as a person has it: its tone, its characters, its colours and its words. */
+/** A town as a person has it: its characters, its colours and its words. */
 export interface Dress<Own extends Town = Town> {
   /** Who an agent is, by its app and by a number from 0 to 1 that is its own. */
   readonly castOf: (app: string, seed: number) => Character;
@@ -112,12 +111,7 @@ export interface Dress<Own extends Town = Town> {
     (pen: Pen, isNight: boolean) => void,
   ];
   readonly light: { readonly day: Light; readonly night: Light };
-  /** The colour of every cut edge, where it is all drawn. */
-  readonly line?: number;
   readonly piecesOf: (town: Own, rooms: readonly Room[]) => readonly Piece[];
-  /** The name of its tone. What stands on the ground is painted again only for another. */
-  readonly tone: string;
-  readonly toned?: Toned;
 }
 
 /** All that one world brings to a town, from its people to what takes merged work away. */
