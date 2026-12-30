@@ -1,16 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  driftOf,
-  driftSentences,
-  missingCount,
-  missingNote,
-  removalSentence,
-} from "@/lib/drift";
+import { driftOf, lackingWords, missingCount } from "@/lib/drift";
+import { takeOffWords } from "@/lib/has";
 import type { Machine, Run } from "@/lib/machines";
-import type { Spec } from "@/lib/recipe";
+import type { Spec, Tick } from "@/lib/recipe";
 
 import { machine as machineNamed } from "./support/machine";
+import { refOf } from "./support/skills";
 
 type Chosen = NonNullable<Machine["chosen"]> & Spec;
 
@@ -236,188 +232,72 @@ describe("missingCount", () => {
   });
 });
 
-const sentencesOf = (m: Machine) => {
+const lackingOf = (m: Machine) => {
   const drift = driftOf(m);
 
-  return drift === null ? null : driftSentences(m, drift);
+  return drift === null ? null : lackingWords(m, drift);
 };
 
-describe("what the Users tab says about drift", () => {
-  const stopped = machine(
-    { agents: [], apps: ["herdr", "orca"], tools: ["node"], skills: [] },
-    { agents: [], tools: ["go", "rust"] },
-    { apps: [{ id: "orca", running: false, version: null }] }
-  );
-
-  const drift = driftOf(stopped);
-
-  if (drift === null) {
-    throw new Error("expected a drift");
-  }
-
-  test("names what the machine chose and lacks, apart from an app installed and not running, and what it left behind", () => {
-    expect(driftSentences(stopped, drift)).toEqual({
-      extra: "Still installed, no longer chosen: Go, Rust.",
-      missing:
-        "edge-7 chose herdr and Node.js but does not have them. Orca is installed but not running.",
-    });
+describe("lackingWords", () => {
+  test("names what the machine chose and lacks, apart from an app installed and not running", () => {
+    expect(
+      lackingOf(
+        machine(
+          { agents: [], apps: ["herdr", "orca"], tools: ["node"], skills: [] },
+          { agents: [], tools: ["go", "rust"] },
+          { apps: [{ id: "orca", running: false, version: null }] }
+        )
+      )
+    ).toBe(
+      "edge-7 chose herdr and Node.js but does not have them. Orca is installed but not running."
+    );
   });
 
-  test("one missing thing is it, and with nothing to say both are null", () => {
-    const one = machine(
-      { ...EMPTY, tools: ["node"] },
-      { agents: [], tools: [] }
-    );
+  test("calls one missing thing it, and says nothing where nothing is missing", () => {
+    const none = { agents: [], tools: [] };
 
-    const settled = machine(EMPTY, { agents: [], tools: [] });
-
-    expect(sentencesOf(one)?.missing).toBe(
+    expect(lackingOf(machine({ ...EMPTY, tools: ["node"] }, none))).toBe(
       "edge-7 chose Node.js but does not have it."
     );
-    expect(sentencesOf(settled)).toEqual({ extra: null, missing: null });
-  });
-
-  test("a chip's note says whether the choice is not installed or not running, and nothing for one it has", () => {
-    expect(missingNote(stopped, drift, { id: "node", kind: "tools" })).toBe(
-      "not installed"
-    );
-    expect(missingNote(stopped, drift, { id: "orca", kind: "apps" })).toBe(
-      "not running"
-    );
-    expect(missingNote(stopped, drift, { id: "go", kind: "tools" })).toBeNull();
+    expect(lackingOf(machine(EMPTY, none))).toBeNull();
   });
 });
 
-describe("removalSentence", () => {
-  const has = machine(
-    {
-      agents: ["claude", "codex"],
-      apps: ["board", "rex"],
-      tools: ["node"],
-      skills: [],
-    },
-    null
-  );
+const asked = (tick: Tick, apps: Spec["apps"] = []) =>
+  takeOffWords("edge-7", { ...EMPTY, apps }, tick);
 
-  test("says the rule while the ticks drop nothing, even when they add something", () => {
-    expect(
-      removalSentence(has, {
-        agents: ["claude", "codex"],
-        apps: ["board", "rex", "herdr"],
-        tools: ["node"],
-        skills: [],
-      })
-    ).toBe("Unticking something removes it from the machine.");
-  });
-
-  test("says that taking T3 Code off ends the machine's agent sessions", () => {
-    const t3 = machine({ ...EMPTY, apps: ["t3", "herdr"] }, null);
-
-    expect(removalSentence(t3, { ...EMPTY, apps: ["herdr"] })).toBe(
-      "Apply removes T3 Code from edge-7. Its settings and data stay. That ends every agent session on edge-7."
-    );
-    expect(removalSentence(t3, { ...EMPTY, apps: ["t3"] })).toBe(
-      "Apply removes herdr from edge-7. Its settings and data stay."
+describe("takeOffWords", () => {
+  test("says that the settings and data stay", () => {
+    expect(asked({ id: "go", kind: "tools" })).toBe(
+      "Take Go off edge-7? Its settings and data stay."
     );
   });
 
-  test("names the one thing an Apply takes off", () => {
-    expect(
-      removalSentence(has, {
-        agents: ["claude", "codex"],
-        apps: ["rex"],
-        tools: ["node"],
-        skills: [],
-      })
-    ).toBe("Apply removes Board from edge-7. Its settings and data stay.");
+  test("says that T3 Code ends the machine's agent sessions", () => {
+    expect(asked({ id: "t3", kind: "apps" })).toBe(
+      "Take T3 Code off edge-7? That ends every agent session on edge-7. Its settings and data stay."
+    );
   });
 
-  test("names every agent, app and tool an Apply takes off", () => {
-    const tooled = machine(
-      {
-        agents: ["claude", "codex"],
-        apps: ["board", "rex"],
-        tools: ["go"],
-        skills: [],
-      },
-      null
-    );
+  test("does not promise that Node.js goes, and says which apps keep it", () => {
+    const node = { id: "node", kind: "tools" } as const;
 
+    expect(asked(node, ["rex"])).toBe(
+      "Take Node.js off edge-7? Node.js comes off unless devbox's own npm runs on it."
+    );
+    expect(asked(node, ["rex", "board"])).toBe(
+      "Take Node.js off edge-7? Node.js stays, since Board runs on it."
+    );
+    expect(asked(node, ["agent-browser", "board"])).toBe(
+      "Take Node.js off edge-7? Node.js stays, since agent-browser and Board run on it."
+    );
+  });
+
+  test("names a skill with its repo", () => {
     expect(
-      removalSentence(tooled, {
-        agents: ["claude"],
-        apps: [],
-        tools: [],
-        skills: [],
-      })
+      asked({ id: refOf("acme/skills@tide-tables"), kind: "skills" })
     ).toBe(
-      "Apply removes Codex, Rex, Board and Go from edge-7. Their settings and data stay."
-    );
-  });
-
-  test("does not promise to take off Node.js, which stays while devbox's own npm runs on it", () => {
-    expect(
-      removalSentence(has, {
-        agents: ["claude"],
-        apps: [],
-        tools: [],
-        skills: [],
-      })
-    ).toBe(
-      "Apply removes Codex, Rex and Board from edge-7. Their settings and data stay. Node.js comes off unless devbox's own npm runs on it."
-    );
-    expect(
-      removalSentence(has, {
-        agents: ["claude", "codex"],
-        apps: ["rex"],
-        tools: [],
-        skills: [],
-      })
-    ).toBe(
-      "Apply removes Board from edge-7. Its settings and data stay. Node.js comes off unless devbox's own npm runs on it."
-    );
-  });
-
-  test("says only what happens to Node.js when it is all the ticks drop", () => {
-    const noApps = machine(
-      { agents: ["claude"], apps: [], tools: ["node"], skills: [] },
-      null
-    );
-
-    expect(
-      removalSentence(noApps, {
-        agents: ["claude"],
-        apps: [],
-        tools: [],
-        skills: [],
-      })
-    ).toBe("Node.js comes off unless devbox's own npm runs on it.");
-  });
-
-  test("does not name Node.js while a ticked app runs on it, and says why it stays", () => {
-    expect(
-      removalSentence(has, {
-        agents: ["claude", "codex"],
-        apps: ["board", "rex"],
-        tools: [],
-        skills: [],
-      })
-    ).toBe("Node.js stays, since Board runs on it.");
-    expect(
-      removalSentence(has, {
-        agents: ["claude"],
-        apps: ["agent-browser", "board"],
-        tools: [],
-        skills: [],
-      })
-    ).toBe(
-      "Apply removes Codex and Rex from edge-7. Their settings and data stay. Node.js stays, since agent-browser and Board run on it."
-    );
-  });
-
-  test("a machine that does not say what it chose gets the rule", () => {
-    expect(removalSentence(machine(null, null), EMPTY)).toBe(
-      "Unticking something removes it from the machine."
+      "Take tide-tables from acme/skills off edge-7? Add can bring it back."
     );
   });
 });

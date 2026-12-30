@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 
 import { EMPTY_LOG } from "@/lib/install";
-import type { Machine, Run } from "@/lib/machines";
+import type { Machine } from "@/lib/machines";
 
 import { loseFocus } from "./support/focus";
 import { machine } from "./support/machine";
@@ -45,7 +45,7 @@ const { RetryView } = await import("@/components/attention");
 const { AddMachineSheet } = await import("@/components/add-machine");
 const { ConnectNote } = await import("@/components/database-connect");
 const { LogView } = await import("@/components/log-view");
-const { SetupSection, useApply } = await import("@/components/setup");
+const { useApply } = await import("@/components/setup");
 
 let root: Root | null = null;
 
@@ -159,7 +159,6 @@ test("Install starts one install however often it is pressed, and keeps the keyb
 });
 
 const HAS = { agents: [], apps: [], skills: [], tools: [] };
-const WANTS = { ...HAS, apps: ["herdr"] } satisfies Machine["chosen"];
 
 const HOST = {
   disks: [],
@@ -173,60 +172,7 @@ const HOST = {
   updates: null,
 } satisfies Machine["host"];
 
-const applyRun = (status: string) =>
-  ({
-    endedAt: status === "running" ? null : "2026-12-02T10:21:00Z",
-    id: "20261202T102000000Z-new000",
-    startedAt: "2026-12-02T10:20:00.000Z",
-    tail: [],
-    what: "apply",
-    status,
-  }) satisfies Run;
-
 const applies = () => asked.filter((path) => path.endsWith("/apply"));
-
-const Installed = ({ on }: { on: Machine }) => (
-  <SetupSection
-    hub={null}
-    fleet={[]}
-    hubKey="pub-key-123"
-    machine={on}
-    setup={useApply(on)}
-  />
-);
-
-test("Apply sends one change however often it is pressed, and keeps the keyboard until its run has ended", async () => {
-  await show(<Installed on={machine("edge-7", { chosen: HAS, runs: [] })} />);
-  await press("herdr");
-
-  const button = submitButton();
-
-  await submit();
-  await submit();
-
-  expect(applies()).toEqual(["/api/machines/edge-7/apply"]);
-  expect(heldBy(button)).toBe(true);
-
-  await settledStep(() => {
-    replies[0]?.(JSON.stringify({ run: applyRun("running").id }));
-  });
-  await submit();
-
-  expect(document.body.textContent).toContain("edge-7 is setting itself up.");
-  expect(applies()).toHaveLength(1);
-  expect(heldBy(button)).toBe(true);
-
-  await show(
-    <Installed
-      on={machine("edge-7", { chosen: WANTS, runs: [applyRun("ok")] })}
-    />
-  );
-  await submit();
-
-  expect(document.body.textContent).not.toContain("setting itself up");
-  expect(applies()).toHaveLength(1);
-  expect(heldBy(button)).toBe(true);
-});
 
 const buttonOf = (name: string) => {
   const button = [...document.querySelectorAll("button")].find(

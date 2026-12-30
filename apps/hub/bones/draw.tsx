@@ -93,7 +93,7 @@ const rulesFor = async (
 };
 
 const isComing = (page: Element) =>
-  page.querySelector("[aria-busy=true]") !== null &&
+  page.querySelector("[aria-busy=true], .skeleton") !== null &&
   page.querySelector(".topology-bones") === null;
 
 const settled: (

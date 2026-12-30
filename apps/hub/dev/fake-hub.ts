@@ -709,7 +709,7 @@ const machines = new Map<string, FakeMachine>([
       ],
       chosen: {
         agents: ["claude", "codex"],
-        apps: ["rex"],
+        apps: ["t3", "rex"],
         tools: ["node"],
         skillRefs: [
           "vercel/turborepo@turborepo",
@@ -761,7 +761,10 @@ const machines = new Map<string, FakeMachine>([
         rootUsed: 90,
         usage: true,
       }),
-      installed: { agents: ["claude", "codex"], tools: ["node"] },
+      installed: {
+        agents: ["claude", "codex"],
+        tools: ["node", "python", "go"],
+      },
       kind: "vm",
       latencyMs: 9,
       name: "edge-7",

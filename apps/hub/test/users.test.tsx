@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { hasPart } from "@/components/has-part";
 import { UsersTab } from "@/components/users";
 import { snapshotSchema } from "@/lib/machines";
 import type { Machine, Users } from "@/lib/machines";
@@ -11,6 +12,8 @@ import { livePage } from "./support/live-page";
 import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 import { step } from "./support/step";
+
+await hasPart.ask();
 
 const NOW = Date.parse("2026-12-02T10:00:00Z");
 
@@ -62,9 +65,9 @@ const shownFor = (user?: string) => {
     : view.kind;
 };
 
-const tileOf = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>("[aria-pressed]")].find(
-    ({ textContent }) => textContent === name
+const agents = () =>
+  [...document.querySelectorAll<HTMLElement>("button[aria-expanded]")].find(
+    ({ textContent }) => textContent?.startsWith("Agents")
   );
 
 const rowsOf = (html: string) =>
@@ -305,21 +308,21 @@ describe("the Users tab", () => {
 describe("the Users tab of a live page", () => {
   const { show } = livePage(1280);
 
-  test("keeps what was ticked while another user shows", async () => {
+  test("keeps what was opened while another user shows", async () => {
     const machines = [box()];
 
     await show("#/machines/box-1/users", machines);
     await step(() => {
-      tileOf("Codex")?.click();
+      agents()?.click();
     });
     await show("#/machines/box-1/users?user=mint", machines);
 
-    expect(tileOf("Codex")?.closest("[hidden]")).not.toBeNull();
+    expect(agents()?.closest("[hidden]")).not.toBeNull();
 
     await show("#/machines/box-1/users", machines);
 
-    expect(tileOf("Codex")?.getAttribute("aria-pressed")).toBe("true");
-    expect(tileOf("Codex")?.closest("[hidden]")).toBeNull();
+    expect(agents()?.getAttribute("aria-expanded")).toBe("true");
+    expect(agents()?.closest("[hidden]")).toBeNull();
   });
 
   test("goes back to the user it last showed from any other tab", async () => {
