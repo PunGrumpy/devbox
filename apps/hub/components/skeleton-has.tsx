@@ -24,7 +24,7 @@ export const HasWords = ({ machine }: { machine: string }) => (
           <span className="size-3 shrink-0" />
           <span className={FOLD_LINE}>
             <span className="font-heading min-w-20 shrink-0">{label}</span>
-            <span className="min-w-0 flex-[1_1_16rem]">
+            <span className="h-lh min-w-0 flex-[1_1_16rem] self-center">
               <Word letters={letters} />
             </span>
           </span>
