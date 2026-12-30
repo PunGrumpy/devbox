@@ -18,13 +18,18 @@ export const CELL = { d: 4.7, own: 4.9, w: 6.7 } as const;
 /** The belt: how high and wide it is, and how far its middle is from the back of a cell. */
 export const BELT = { high: 0.74, w: 0.94, z: 2.62 } as const;
 
-/** Where the first row of cells begins, how far one is from the next, and what is before the last. */
+/**
+ * Where the first row of cells begins, how far one is from the next, and what is before the last: `front`
+ * after a belt that only comes back, and `wait` after one that people stand at. The next row, and those
+ * who rest, are so far off that one sees who waits down to the feet.
+ */
 export const ROWS = {
   back: 0.55,
   front: 0.5,
   home: 3.3,
-  pitch: 6.6,
+  pitch: 7,
   rest: 1.35,
+  wait: 1.4,
 } as const;
 
 /** What stands to the left and to the right of the cells: the chute, the stile, a bend and the arch. */
@@ -106,9 +111,9 @@ export const BENCH = [
 
 /** Where those stand who wait, and in the last place whoever failed. */
 export const FRONT = [
-  { x: 1.2, y: RUG, yaw: 0, z: 3.86 },
-  { x: -0.04, y: RUG, yaw: 0, z: 3.82 },
-  { x: -1.66, y: RUG, yaw: 0, z: 3.82 },
+  { x: 1.2, y: RUG, yaw: 0, z: 3.68 },
+  { x: -0.04, y: RUG, yaw: 0, z: 3.64 },
+  { x: -1.66, y: RUG, yaw: 0, z: 3.64 },
 ] as const satisfies readonly Pose[];
 
 /** The cell of one machine, by the middle of its back. */

@@ -16,7 +16,7 @@ const SHEET = both(0xd8_d4_c4, 0x98_9a_90);
 const WARM = 0xff_dc_a4;
 
 /** Where the lamp of a cell is, beside its name. */
-export const LAMP = { x: 1.52, y: 2.6, z: 0.6 } as const;
+export const LAMP = { x: 1.52, y: 2.39, z: 0.6 } as const;
 
 const plate = (
   { m, written }: WorksKit,

@@ -64,7 +64,8 @@ const siteFor = (count: number, across: number, columns: number) => {
   const pairs = Math.max(1, Math.floor((w - 0.1 - from) / REST.w));
   const rests = Math.max(1, Math.ceil(count / pairs));
   const end = endOf({ rows, runs });
-  const d = end + CELL.d - BELT.z + ROWS.front + rests * ROWS.rest;
+  const front = runs === rows ? ROWS.wait : ROWS.front;
+  const d = end + CELL.d - BELT.z + front + rests * ROWS.rest;
 
   return {
     across,
@@ -158,7 +159,7 @@ const slices = ({ max, min }: Box) =>
 export const NAME = {
   free: [0, 2.3, 0.6],
   off: [0, 1.78, 0.75],
-  open: [-0.1, 2.46, 0.6],
+  open: [-0.1, 2.25, 0.6],
 } as const satisfies Record<Cell["kind"], Vec3>;
 
 const nameAt = ({ kind, x, z }: Cell) => {
