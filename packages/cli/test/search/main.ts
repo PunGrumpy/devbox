@@ -29,6 +29,7 @@ import type { Look } from "./search.ts";
 import { settingUp } from "./setting-up.ts";
 import { signed } from "./signed.ts";
 import { skillAsides } from "./skill-asides.ts";
+import { skillFolders } from "./skill-folders.ts";
 import { skillLists } from "./skill-lists.ts";
 import { skillPresses } from "./skill-presses.ts";
 import { storage } from "./storage.ts";
@@ -73,6 +74,7 @@ const SEARCHES = new Map<string, Look>([
   ["visitors", searching(visitors)],
   ["dotfiles", searching(dotfiles)],
   ["tools", searching(tools)],
+  ["skill-folders", searching(skillFolders)],
   ["skill-lists", searching(skillLists)],
   ["skill-presses", searching(skillPresses)],
   ["skill-asides", searching(skillAsides)],
