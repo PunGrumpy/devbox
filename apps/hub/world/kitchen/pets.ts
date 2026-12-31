@@ -93,62 +93,60 @@ export const buildPet = {
   dog: (kit) => {
     const { m, mover } = kit;
 
-    m.group({ turn: [0, 0.2, 0] }, () => {
-      mover(breathes, [0, 0, 0], () => {
-        m.ball(1, FUR, {
-          at: [-0.18, 0.18, 0],
-          rings: 6,
-          scale: [0.4, 0.18, 0.22],
-          sides: 12,
-        });
-      });
-      m.ball(1, shade(FUR, 0.94), {
-        at: [-0.42, 0.17, 0.08],
-        rings: 5,
-        scale: [0.19, 0.16, 0.2],
-        sides: 9,
-      });
+    mover(breathes, [0, 0, 0], () => {
       m.ball(1, FUR, {
-        at: [0.24, 0.32, 0.08],
-        rings: 7,
-        scale: [0.18, 0.17, 0.17],
-        sides: 11,
+        at: [-0.18, 0.18, 0],
+        rings: 6,
+        scale: [0.4, 0.18, 0.22],
+        sides: 12,
+      });
+    });
+    m.ball(1, shade(FUR, 0.94), {
+      at: [-0.42, 0.17, 0.08],
+      rings: 5,
+      scale: [0.19, 0.16, 0.2],
+      sides: 9,
+    });
+    m.ball(1, FUR, {
+      at: [0.24, 0.32, 0.08],
+      rings: 7,
+      scale: [0.18, 0.17, 0.17],
+      sides: 11,
+    });
+    m.ball(1, HOUSE.bone, {
+      at: [0.28, 0.27, 0.24],
+      rings: 5,
+      scale: [0.1, 0.075, 0.12],
+      sides: 9,
+    });
+    m.ball(0.036, EYE, { at: [0.29, 0.31, 0.35], rings: 3, sides: 7 });
+    eyes(kit, [0.25, 0.38, 0.225], 0.08);
+    m.ball(1, shade(FUR, 0.6), {
+      at: [0.17, 0.4, 0.2],
+      rings: 4,
+      scale: [0.07, 0.07, 0.05],
+      sides: 8,
+    });
+
+    for (const side of [-1, 1]) {
+      m.cyl(0.075, 0.18, shade(FUR, 0.7), {
+        at: [0.24 + side * 0.13, 0.5, 0.05],
+        end: 0.012,
+        sides: 5,
+        turn: [0, 0, side * -0.34],
       });
       m.ball(1, HOUSE.bone, {
-        at: [0.28, 0.27, 0.24],
-        rings: 5,
-        scale: [0.1, 0.075, 0.12],
-        sides: 9,
+        at: [0.16 + side * 0.09, 0.05, 0.3],
+        rings: 3,
+        scale: [0.06, 0.05, 0.13],
+        sides: 7,
       });
-      m.ball(0.036, EYE, { at: [0.29, 0.31, 0.35], rings: 3, sides: 7 });
-      eyes(kit, [0.25, 0.38, 0.225], 0.08);
-      m.ball(1, shade(FUR, 0.6), {
-        at: [0.17, 0.4, 0.2],
-        rings: 4,
-        scale: [0.07, 0.07, 0.05],
-        sides: 8,
-      });
+    }
 
-      for (const side of [-1, 1]) {
-        m.cyl(0.075, 0.18, shade(FUR, 0.7), {
-          at: [0.24 + side * 0.13, 0.5, 0.05],
-          end: 0.012,
-          sides: 5,
-          turn: [0, 0, side * -0.34],
-        });
-        m.ball(1, HOUSE.bone, {
-          at: [0.16 + side * 0.09, 0.05, 0.3],
-          rings: 3,
-          scale: [0.06, 0.05, 0.13],
-          sides: 7,
-        });
-      }
-
-      m.cyl(0.165, 0.05, HOUSE.blueDark, {
-        at: [0.16, 0.24, 0.05],
-        sides: 11,
-        turn: [0.3, 0, -0.5],
-      });
+    m.cyl(0.165, 0.05, HOUSE.blueDark, {
+      at: [0.16, 0.24, 0.05],
+      sides: 11,
+      turn: [0.3, 0, -0.5],
     });
     mover(wags, [-0.56, 0.2, 0.1], () => {
       m.bar([0, 0, 0], [-0.22, 0.12, -0.02], 0.05, FUR);
@@ -194,17 +192,16 @@ export const buildPet = {
           });
         }
       }
-
-      mover(
-        ({ idle }) => ({ turn: [0, 0, Math.sin(idle * 2.4) * 0.3] }),
-        [0, -0.15, 0],
-        () => {
-          m.bar([0, 0, 0], [0.04, -0.28, 0], 0.045, shade(SKIN, 0.9), {
-            end: 0.01,
-          });
-        }
-      );
     });
+    mover(
+      ({ idle }) => ({ turn: [0, 0, 0.3 + Math.sin(idle * 2.4) * 0.3] }),
+      [0.044, 0.557, 0.1],
+      () => {
+        m.bar([0, 0, 0], [0.04, -0.28, 0], 0.045, shade(SKIN, 0.9), {
+          end: 0.01,
+        });
+      }
+    );
     m.cyl(0.11, 0.02, HOUSE.lit, {
       at: [0.2, 0.92, 0.09],
       shine: 0.8,

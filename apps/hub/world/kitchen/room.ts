@@ -54,8 +54,18 @@ const wall = ({ m }: HouseKit, w: number) => {
   });
 };
 
-const side = ({ m, picture }: HouseKit, d: number) => {
-  const { high, low, side: deep } = WALL;
+const lining = ({ picture }: HouseKit, long: number, tall: number) => {
+  for (const part of [0.25, 0.75]) {
+    picture("flowers", [long / 2, tall], {
+      at: [0.012, tall / 2, long * part],
+      turn: [0, PI / 2, 0],
+    });
+  }
+};
+
+const side = (kit: HouseKit) => {
+  const { m } = kit;
+  const { high, side: deep } = WALL;
   const x = -WALL.d / 2;
 
   m.box([WALL.d, high, deep], HOUSE.wall, {
@@ -68,31 +78,21 @@ const side = ({ m, picture }: HouseKit, d: number) => {
     bevel: 0.03,
     top: HOUSE.bone,
   });
-  m.box([WALL.d, low, d - deep - 1.7], HOUSE.wall, {
-    at: [x, low / 2, (d + deep - 1.7) / 2],
-    front: HOUSE.blueDeep,
-    top: HOUSE.blueDeep,
-  });
-
-  for (const [from, until] of [
-    [WALL.d, deep],
-    [deep, d - 1.7],
-  ] as const) {
-    const tall = from === WALL.d ? DADO : low - 0.14;
-
-    for (let at = 0; at < 2; at += 1) {
-      const long = (until - from) / 2;
-
-      picture("flowers", [long, tall], {
-        at: [0.012, tall / 2, from + (at + 0.5) * long],
-        turn: [0, PI / 2, 0],
-      });
-    }
-  }
-
   m.box([0.1, 0.12, deep - WALL.d], HOUSE.blueDark, {
     at: [0.03, DADO + 0.04, (deep + WALL.d) / 2],
   });
+  shifted(kit, [0, 0, WALL.d], (own) => {
+    lining(own, deep - WALL.d, DADO);
+  });
+};
+
+const low = (kit: HouseKit, long: number) => {
+  kit.m.box([WALL.d, WALL.low, long], HOUSE.wall, {
+    at: [-WALL.d / 2, WALL.low / 2, long / 2],
+    front: HOUSE.blueDeep,
+    top: HOUSE.blueDeep,
+  });
+  lining(kit, long, WALL.low - 0.14);
 };
 
 const window = ({ halo, lamp, m }: HouseKit) => {
@@ -279,13 +279,13 @@ const bowl = (kit: HouseKit) => {
     });
     m.ball(0.14, HOUSE.amber, { at: [0.75, 1.42, 0.76], rings: 4, sides: 9 });
 
-    for (const [x, turn] of [
-      [0.3, -0.5],
-      [0.62, -0.42],
+    for (const [z, turn] of [
+      [-0.62, 0.1],
+      [-0.4, -0.04],
     ] as const) {
-      m.group({ at: [x, 1.2, -0.5], turn: [-0.2, 0, turn] }, () => {
-        m.cyl(0.06, 2, HOUSE.teak, { at: [0, 0.95, 0], end: 0.085, sides: 7 });
-        m.cyl(0.095, 0.3, HOUSE.blueDark, { at: [0, 1.85, 0], sides: 7 });
+      m.group({ at: [-0.5, 1.42, z], turn: [0, turn, -1.42] }, () => {
+        m.cyl(0.055, 2.5, HOUSE.teak, { at: [0, 1, 0], end: 0.08, sides: 7 });
+        m.cyl(0.088, 0.34, HOUSE.blueDark, { at: [0, 2.2, 0], sides: 7 });
       });
     }
 
@@ -334,6 +334,8 @@ export const roomPieces = ({ site }: House, name: string) => {
   const panels = Math.max(2, Math.round((w - SIDE.table) / PANEL));
   const wide = (w - 0.02) / panels;
   const bowlX = w - BOWL.x;
+  const dayX = w - SIDE.table + 0.2;
+  const long = d - WALL.side - 1.7;
 
   return [
     {
@@ -389,14 +391,24 @@ export const roomPieces = ({ site }: House, name: string) => {
       } satisfies Piece<HouseKit>;
     }),
     {
-      d,
-      build: (kit) => {
-        side(kit, d);
-      },
+      build: side,
+      d: WALL.side,
       key: "side",
       w: WALL.d,
       x: -WALL.d,
       z: 0,
+    },
+    {
+      build: (kit) => {
+        shifted(kit, [0, 0, WALL.side], (own) => {
+          low(own, long);
+        });
+      },
+      d: long,
+      key: "low",
+      w: WALL.d,
+      x: -WALL.d,
+      z: WALL.side,
     },
     ...windowsIn(site).map(
       ({ key, x }) =>
@@ -425,6 +437,18 @@ export const roomPieces = ({ site }: House, name: string) => {
       w: SIGN.wide,
       x: signX - SIGN.wide / 2,
       z: 0,
+    },
+    {
+      build: (kit) => {
+        shifted(kit, [dayX, 2, WALL.d], ({ picture }) => {
+          picture("calendar", [0.62, 0.9], { at: [0, 0, 0.03], glow: 0.4 });
+        });
+      },
+      d: 0.1,
+      key: "calendar",
+      w: 0.6,
+      x: dayX - 0.3,
+      z: WALL.d,
     },
     {
       build: (kit) => {

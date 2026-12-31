@@ -1,7 +1,7 @@
-import { clamp } from "@/world/engine/motion";
+import { clamp, smooth } from "@/world/engine/motion";
 import type { Now, Vec3 } from "@/world/engine/types";
 import type { HouseAtlas } from "@/world/kitchen/atlas";
-import { bikeIn, DEEP } from "@/world/kitchen/floor";
+import { DEEP, STREET } from "@/world/kitchen/floor";
 import type { House } from "@/world/kitchen/floor";
 import { HOUSE } from "@/world/kitchen/palette";
 import { both } from "@/world/town/ink";
@@ -14,7 +14,7 @@ const { PI } = Math;
 /** How long the motorbike is away, and how long it waits for more work before that. */
 export const RIDE = { away: 11, boards: 2 } as const;
 
-const AT = { back: 7, down: 10.6, gone: 5.2, up: 0.9 };
+const AT = { back: 7, down: 10.6, gone: 4.6, up: 0.6 };
 const WIDE = 3;
 const LONG = 4;
 const WHEEL = 0.38;
@@ -234,23 +234,25 @@ const puffAt = (gone: number, index: number) => {
 };
 
 const rearsAt = (gone: number) =>
-  gone < 0.35 || gone > 1.9 ? 0 : 0.24 * Math.sin(((gone - 0.35) / 1.55) * PI);
+  0.24 * Math.sin(clamp((gone - AT.up) / 1.5, 0, 1) * PI);
 
-const ridden = (since: number, { site }: House, { out }: Now) => {
+const ridden = (since: number, { bay, site }: House, { out }: Now) => {
   const gone = since - RIDE.boards;
   const isAway = gone >= 0 && gone < RIDE.away;
   const part = goneAt(isAway ? gone : -1);
-  const at = bikeIn(site);
+  const at = [bay.x, DEEP, bay.z] satisfies Vec3;
   const [x, y, z] = at;
 
   const reach = (side: number) =>
     Math.max(1, out(at, [side * LONG, 0, 0], WIDE)) * LONG;
 
   const far = part === null ? 0 : part * reach(part < 0 ? -1 : 1);
+  const comes = far < 0 ? smooth(0.4, 4.4, -far) : 0;
+  const off = comes * (site.street.ride - STREET.lane);
   const rears = isAway ? rearsAt(gone) : 0;
 
   return {
-    at: [x + far, y + rears * 0.72, z],
+    at: [x + far, y + rears * 0.72, z + off],
     halos: [
       {
         at: [0.72, 1.17, 0],
@@ -273,8 +275,8 @@ const ridden = (since: number, { site }: House, { out }: Now) => {
         puffAt(isAway ? gone : -1, index)
       ),
     ],
-    shade: { at: [x + far, DEEP, z], power: 0.5, size: [1.7, 0.62] },
-    turn: [0, 0, rears],
+    shade: { at: [x + far, DEEP, z + off], power: 0.5, size: [1.7, 0.62] },
+    turn: [0, far < 0 ? 0.5 * Math.sin(comes * PI) : 0, rears],
   } satisfies Ridden;
 };
 

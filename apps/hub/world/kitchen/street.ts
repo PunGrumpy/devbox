@@ -1,5 +1,5 @@
 import type { Vec3 } from "@/world/engine/types";
-import { DEEP, POLE, STREET, WALL } from "@/world/kitchen/floor";
+import { DEEP, POLE, WALL } from "@/world/kitchen/floor";
 import type { House, Site } from "@/world/kitchen/floor";
 import { shifted } from "@/world/kitchen/kit";
 import type { HouseKit } from "@/world/kitchen/kit";
@@ -8,8 +8,8 @@ import { shade } from "@/world/town/ink";
 import type { Piece } from "@/world/town/kit";
 
 const { PI } = Math;
-const FADE = 7;
-const BITS = 6;
+const FADE = 9;
+const BITS = 14;
 const DASH = 2.2;
 const CABLE = 0x34_38_40;
 
@@ -31,13 +31,13 @@ const patch = (
   );
 };
 
-const fading = (kit: HouseKit, way: number) => {
+const fading = (kit: HouseKit, way: number, d: number) => {
   const step = FADE / BITS;
 
   for (let bit = 0; bit < BITS; bit += 1) {
     const [near, far] = [bit * step * way, (bit + 1) * step * way];
 
-    patch(kit, [Math.min(near, far), Math.max(near, far)], [0, STREET.d], {
+    patch(kit, [Math.min(near, far), Math.max(near, far)], [0, d], {
       clear: (bit + 0.5) / BITS,
       ink: HOUSE.road,
       y: DEEP + 0.006,
@@ -116,39 +116,41 @@ const dashesIn = ({ main: { w } }: Site) => Math.ceil(w / DASH);
 
 /** The street before the house, which goes on out of the picture on both sides, with its pole and its wires. */
 export const streetPieces = ({ site }: House) => {
-  const { d, w } = site.main;
-  const [left, right] = [-1.7, w + 1];
+  const {
+    main: { d, w },
+    street,
+  } = site;
 
   return [
     {
       w,
       build: (kit) => {
         shifted(kit, [0, 0, d], (own) => {
-          patch(own, [left, right], [0, STREET.d], {
+          patch(own, [0, w], [0, street.d], {
             ink: HOUSE.road,
             y: DEEP + 0.006,
           });
-          patch(own, [left, right], [0.24, 0.32], {
+          patch(own, [0, w], [0.24, 0.32], {
             ink: shade(HOUSE.road, 0.86),
             y: DEEP + 0.01,
           });
         });
       },
-      d: STREET.d,
+      d: street.d,
       key: "street",
       x: 0,
       z: d,
     },
     ...[-1, 1].map((way) => {
-      const x = way < 0 ? left : right;
+      const x = way < 0 ? 0 : w;
 
       return {
         build: (kit) => {
           shifted(kit, [x, 0, d], (own) => {
-            fading(own, way);
+            fading(own, way, street.d);
           });
         },
-        d: STREET.d,
+        d: street.d,
         key: `street:${way}`,
         w: FADE,
         x: Math.min(x, x + way * FADE),
@@ -160,7 +162,7 @@ export const streetPieces = ({ site }: House) => {
 
       return {
         build: (kit) => {
-          shifted(kit, [x, 0, d + STREET.d], (own) => {
+          shifted(kit, [x, 0, d + street.d], (own) => {
             patch(own, [-0.55, 0.55], [-0.3, -0.18], {
               ink: HOUSE.bone,
               y: DEEP + 0.012,
@@ -171,7 +173,7 @@ export const streetPieces = ({ site }: House) => {
         key: `dash:${at}`,
         w: 1.1,
         x: x - 0.55,
-        z: d + STREET.d - 0.3,
+        z: d + street.d - 0.3,
       } satisfies Piece<HouseKit>;
     }),
     {
