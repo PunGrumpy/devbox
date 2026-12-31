@@ -69,7 +69,7 @@ Claude Code says its own title and status wherever it runs. Codex does while its
 
 ### Look around the floor
 
-Press a machine, the Board, **Pull request** or **Merged** on the floor, or its name. The floor goes there, and the list has what is there and nothing else. The bar says where you are, with the way back and the place before and after it. The address is of that place, so you can send it to somebody. `Esc` goes back.
+Press a machine, the Board, **Pull request** or **Merged** on the floor, or its name. The floor goes there, and the list has what is there and nothing else. The path over the page names it. The bar says how much is there and who needs you, with the way back and the place before and after it. The address is of that place, so you can send it to somebody. `Esc` goes back.
 
 The tools at the foot of the floor each have a key:
 
