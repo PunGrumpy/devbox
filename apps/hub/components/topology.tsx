@@ -39,7 +39,6 @@ import {
   useWhole,
 } from "@/components/use-topology-map";
 import type { Seen } from "@/components/use-topology-map";
-import { countText } from "@/lib/count";
 import { countWords, daemonHubOf } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import { machineCounts } from "@/lib/machines";
@@ -72,6 +71,7 @@ import { nearestTo } from "@/lib/topology-near";
 import { firstOf, partIn, partsLit } from "@/lib/topology-parts";
 import type { Plan } from "@/lib/topology-plan";
 import { TROUBLE_TONE } from "@/lib/topology-rows";
+import { troubleText } from "@/lib/topology-said";
 import { allWires, sceneOf, wholeOf } from "@/lib/topology-scene";
 import type { Scene } from "@/lib/topology-scene";
 import type { Measure } from "@/lib/topology-text";
@@ -162,9 +162,7 @@ const Sum = ({ graph, id }: { graph: Graph; id: string | null }) => {
           className={`min-w-0 underline-offset-3 hover:underline ${TROUBLE_TONE[wanted.some(({ trouble }) => trouble === "failed") ? "failed" : "look"]} ${TAP}`}
           href={pickHref(next)}
         >
-          <Clipped>
-            {`${countText(wanted.length)} ${wanted.length === 1 ? "needs" : "need"} a look`}
-          </Clipped>
+          <Clipped>{troubleText(wanted.length)}</Clipped>
         </PageLink>
       )}
     </span>

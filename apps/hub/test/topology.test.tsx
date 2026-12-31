@@ -273,13 +273,13 @@ describe("the map", () => {
     );
   });
 
-  test("counts what is on it, and leads to what needs a look", async () => {
+  test("counts what is on it, and leads to what has trouble", async () => {
     await at("#/topology", YOURS);
 
     const sum = document.querySelector("main .topology p");
     const wanted = sum?.querySelector("a");
 
-    expect(textOf(sum)).toBe("2 machines, 1 other device, 1 needs a look");
+    expect(textOf(sum)).toBe("2 machines, 1 other device, 1 with trouble");
     expect(wanted?.getAttribute("href")).toBe(
       machineAt("cloud-2")?.getAttribute("href")
     );
