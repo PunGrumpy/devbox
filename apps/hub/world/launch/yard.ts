@@ -1,3 +1,4 @@
+import { seedOf } from "@/world/engine/motion";
 import type { Pose, Vec2, Vec3 } from "@/world/engine/types";
 import type { Town } from "@/world/town/plan";
 import { RUG } from "@/world/town/rug";
@@ -70,6 +71,7 @@ export const POINT = { d: 4.6, w: 2.7 } as const;
 
 /** The room that what lies about takes where nobody is at work. */
 export const THINGS = {
+  box: { d: 0.6, w: 0.8 },
   castle: { d: 1.2, w: 1.5 },
   telescope: { d: 0.9, w: 0.9 },
   tug: { d: 1.3, w: 3.9 },
@@ -144,16 +146,20 @@ export const petIn = ({ beach, main }: Site) =>
 const PET_ROOM = 1.3;
 const LEAD = 0.9;
 
-/** Where the two of a machine rest, by which pair they are. */
-export const restsFor = ({ beach, main }: Site, pair: number) => {
+/** Where the two of the machine `name` rest, by which pair they are. Each pair is turned in its own way, wherever it is. */
+export const restsFor = (
+  { beach, main }: Pick<Site, "beach" | "main">,
+  name: string,
+  pair: number
+) => {
   const wide = beach.w - PET_ROOM - LEAD;
   const across = Math.max(1, Math.floor(wide / SAND.pair));
   const row = Math.floor(pair / across);
   const step = wide / across;
   const x = beach.x + LEAD + ((pair % across) + 0.5) * step;
 
-  const turned = pair % 2 === 0 ? 0.3 : -0.42;
-  const z = main.d + SAND.first + 0.3 + row * SAND.d + (pair % 2) * 0.16;
+  const turned = seedOf(name) * 0.84 - 0.44;
+  const z = main.d + SAND.first + 0.36 + row * SAND.d;
 
   const on = (side: number) =>
     ({

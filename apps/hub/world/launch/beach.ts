@@ -31,12 +31,6 @@ const chair = ({ m }: PortKit, ink: number) => {
   });
 };
 
-const box = ({ m }: PortKit) => {
-  m.box([0.62, 0.34, 0.42], PORT.seaDark, { at: [0, 0.17, 0], bevel: 0.03 });
-  m.box([0.66, 0.1, 0.46], PORT.white, { at: [0, 0.39, 0], bevel: 0.02 });
-  m.bar([-0.26, 0.46, 0], [0.26, 0.46, 0], 0.03, PORT.steelDark);
-};
-
 const standing = (
   kit: PortKit,
   [x, z]: Vec2,
@@ -49,12 +43,12 @@ const standing = (
   });
 };
 
-/** Where people rest: two folding chairs on the sand for each machine, and a cool box by the first of them. */
+/** Where people rest: two folding chairs on the sand for each machine. */
 export const restPieces = ({ seats, site }: Yard) => {
   const names = seats.size === 0 ? ["nobody"] : [...seats.keys()];
 
   return names.map((name, pair) => {
-    const [one, other] = restsFor(site, pair);
+    const [one, other] = restsFor(site, name, pair);
 
     return {
       build: (kit) => {
@@ -65,10 +59,6 @@ export const restPieces = ({ seats, site }: Yard) => {
           standing(kit, [x, z], yaw, (own) => {
             chair(own, ink);
           });
-        }
-
-        if (pair === 0) {
-          standing(kit, [(one.x + other.x) / 2 + 0.1, one.z + 0.86], 0.3, box);
         }
       },
       d: SAND.d,

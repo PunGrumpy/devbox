@@ -116,6 +116,7 @@ const thingsIn = (
 ) => {
   const right = beach.x + beach.w;
   const isWide = beach.w > (Math.max(1, pairs) + 1.4) * SAND.pair + 1;
+  const [one, other] = restsFor({ beach, main }, "", 0);
   const isBusy = last === undefined || last.includes("open");
 
   return [
@@ -123,6 +124,11 @@ const thingsIn = (
     ...(isWide
       ? [{ id: "castle", x: right - 2.5, z: main.d + 1.1 } as const]
       : []),
+    {
+      id: "box",
+      x: (one.x + other.x) / 2 + 0.1,
+      z: (one.z + other.z) / 2 + 0.98,
+    } as const,
     { id: "telescope", x: beach.x + 0.5, z: main.d + 0.6 } as const,
   ];
 };
@@ -436,14 +442,14 @@ const lotOf = (
   } satisfies Lot;
 };
 
-const seatsAt = (site: Site, { x, z }: Bay, pair: number) => {
+const seatsAt = (site: Site, { name, x, z }: Bay, pair: number) => {
   const here = (pose: Pose) =>
     ({ ...pose, x: x + pose.x, z: z + pose.z }) satisfies Pose;
 
   return {
     bench: WORK.map(here),
     front: FRONT.map(here),
-    rest: restsFor(site, pair),
+    rest: restsFor(site, name, pair),
   } satisfies Seats;
 };
 

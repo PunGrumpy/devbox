@@ -134,7 +134,14 @@ const telescope = ({ m }: PortKit) => {
   });
 };
 
+const box = ({ m }: PortKit) => {
+  m.box([0.62, 0.34, 0.42], PORT.seaDark, { at: [0, 0.17, 0], bevel: 0.03 });
+  m.box([0.66, 0.1, 0.46], PORT.white, { at: [0, 0.39, 0], bevel: 0.02 });
+  m.bar([-0.26, 0.46, 0], [0.26, 0.46, 0], 0.03, PORT.steelDark);
+};
+
 const BUILDS = {
+  box: { build: box, y: SAND.y },
   castle: { build: castle, y: SAND.y },
   telescope: { build: telescope, y: SAND.y },
   tug: { build: tug, y: 0 },
