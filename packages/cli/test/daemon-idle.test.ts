@@ -6,26 +6,50 @@ import { runDaemon } from "@devbox/daemon/main.ts";
 import { Clock, Effect, Fiber } from "effect";
 
 import { makeClocks } from "./search/clocks.ts";
-import type { FakeMachine } from "./support/host.ts";
 import { daemon, serverWith, WEB } from "./support/projects.ts";
 import type { Server } from "./support/projects.ts";
-import { capture, daemonLayer, poll } from "./support/run.ts";
+import { capture, daemonLayer } from "./support/run.ts";
 
 const MINUTES = 60;
 
 const QUIET_LOOKS = 10;
 
-const untilQuiet: (
-  machine: FakeMachine,
-  before?: number,
+const MOST_LOOKS = 1000;
+
+const STARTING_LOOKS = 100;
+
+const MOST_STARTING_MINUTES = 10;
+
+const untilStill: (
+  picture: () => string,
+  isRest: () => boolean,
+  left?: number,
+  last?: string,
   quiet?: number
-) => Promise<void> = async (machine, before = -1, quiet = 0) => {
-  if (quiet < QUIET_LOOKS) {
-    const { length } = machine.calls;
+) => Promise<void> = async (
+  picture,
+  isRest,
+  left = MOST_LOOKS,
+  last = "",
+  quiet = 0
+) => {
+  if (left > 0 && quiet < QUIET_LOOKS) {
     await Bun.sleep(1);
-    await untilQuiet(machine, length, length === before ? quiet + 1 : 0);
+
+    const now = picture();
+
+    await untilStill(
+      picture,
+      isRest,
+      left - 1,
+      now,
+      isRest() && now === last ? quiet + 1 : 0
+    );
   }
 };
+
+const sameWaits = (now: readonly number[], then: readonly number[]) =>
+  now.length === then.length && now.every((ms, at) => ms === then[at]);
 
 const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
   m.binaries.add("apt-get");
@@ -49,21 +73,51 @@ const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
   writeFileSync(path.join(state, "hub-join"), "made-up-join-token-0123456789");
 
   const clocks = makeClocks(Date.parse("2026-12-02T10:00:00.000Z"));
-  let atRest = 0;
+  const frames = () => m.sockets.flatMap(({ sent }) => sent).length;
+  let rest: readonly number[] | undefined;
+  let odd: readonly string[] = [];
 
-  const settle = async () => {
-    const due = 2 * (Math.floor(clocks.steady() / 60_000) + 1);
+  const picture = () =>
+    `${m.calls.length} ${frames()} ${clocks.waits().join(" ")}`;
 
-    await poll(
-      () =>
-        clocks.asleep() >= atRest &&
-        m.sockets.flatMap(({ sent }) => sent).length >= due
-          ? true
-          : undefined,
-      1000,
-      1
-    );
-    await untilQuiet(m);
+  const settle = async (looks: number) => {
+    const before = rest;
+
+    const isBack = () =>
+      before === undefined ? frames() >= 2 : sameWaits(clocks.waits(), before);
+
+    await untilStill(picture, isBack, looks);
+
+    if (!isBack()) {
+      await untilStill(picture, () => true);
+    }
+
+    rest = clocks.waits();
+
+    if (before !== undefined && !sameWaits(rest, before)) {
+      odd = [
+        ...odd,
+        `after ${clocks.steady()} ms it waits ${rest.join(" ")} and no more ${before.join(" ")}`,
+      ];
+    }
+  };
+
+  const started: (left: number) => Promise<void> = async (left) => {
+    const before = odd.length;
+
+    await clocks.pass(60_000, async () => {
+      await settle(STARTING_LOOKS);
+    });
+
+    if (odd.length !== before) {
+      if (left === 1) {
+        throw new Error(
+          `the daemon still starts things after ${MOST_STARTING_MINUTES} minutes: ${odd.join(", ")}`
+        );
+      }
+
+      await started(left - 1);
+    }
   };
 
   const written = () =>
@@ -82,14 +136,22 @@ const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
     )
   );
 
-  await settle();
-  await clocks.pass(60_000, settle);
-  atRest = clocks.asleep();
+  await settle(MOST_LOOKS);
+  await started(MOST_STARTING_MINUTES);
 
   const before = written();
   m.calls.splice(0);
+  odd = [];
 
-  await clocks.pass(minutes * 60_000, settle);
+  await clocks.pass(minutes * 60_000, async () => {
+    await settle(MOST_LOOKS);
+  });
+
+  if (odd.length > 0) {
+    throw new Error(
+      `the daemon did not come back to the rest it had, so its ${minutes} minutes cannot be counted: ${odd.join(", ")}`
+    );
+  }
 
   const calls = new Map<string, number>();
 

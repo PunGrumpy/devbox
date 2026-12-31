@@ -3,13 +3,15 @@ import { Duration, Effect } from "effect";
 
 interface Sleeper {
   readonly at: number;
+  readonly ms: number;
   readonly wake: () => void;
 }
 
 /**
  * A machine's two clocks: one that only counts up, which every wait runs on, and the one people
  * set, which `set` puts that many ms ahead of where it started. `pass` moves both on, and has
- * `settle` run after each moment something woke in. `asleep` counts the waits that have not ended.
+ * `settle` run after each moment something woke in. `asleep` counts the waits that have not ended,
+ * and `waits` says how long each was asked to be, the shortest first.
  */
 export const makeClocks = (start: number) => {
   let steady = 0;
@@ -21,7 +23,7 @@ export const makeClocks = (start: number) => {
   const steadyNanos = () => BigInt(steady) * 1_000_000n;
 
   const at = (ms: number, wake: () => void) => {
-    const sleeper: Sleeper = { wake, at: steady + ms };
+    const sleeper: Sleeper = { ms, wake, at: steady + ms };
     const after = sleeping.findIndex((each) => each.at > sleeper.at);
 
     sleeping = sleeping.toSpliced(
@@ -63,6 +65,7 @@ export const makeClocks = (start: number) => {
     wall,
     steady: () => steady,
     asleep: () => sleeping.length,
+    waits: () => sleeping.map((each) => each.ms).toSorted((a, b) => a - b),
     set: (ms: number) => {
       ahead = start + ms;
     },
