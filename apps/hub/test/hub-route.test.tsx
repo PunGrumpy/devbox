@@ -251,11 +251,12 @@ describe("Refresh in the top bar", () => {
 
     const Probe = () => {
       const shown = TopRefresh({
+        checkedAt: "2026-12-02T10:00:00Z",
+        failing: false,
         onRefresh: async () => {
           asked += 1;
           await Promise.resolve();
         },
-        status: "Checked 4s ago",
       });
 
       pressed = pressOf(shown);

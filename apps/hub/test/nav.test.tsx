@@ -23,6 +23,7 @@ const nav = (route: Route) =>
   renderToStaticMarkup(<Nav machines={[]} route={route} />);
 
 const shell = {
+  checkedAt: "2026-12-02T10:00:00Z",
   failing: false,
   machines: [],
   now: 0,
@@ -31,7 +32,6 @@ const shell = {
   onSignOut: () => null,
   route: { kind: "overview" },
   signedInAs: null,
-  status: "Checked 2s ago",
 } as const;
 
 const head = (signedInAs: SignedIn | null) =>
@@ -195,19 +195,19 @@ describe("the sidebar", () => {
 
     expect(links(menu)).toEqual(links(sidebar, ".side-list:not([inert]) a"));
     expect(links(menu)).toEqual(links(nav({ kind: "overview" })));
-    expect(menu).toContain("Checked 2s ago");
+    expect(menu).toContain("Checked 0s ago");
   });
 
   test("the head names who is signed in by their GitHub name, their login without one, and the hub when the hub does not say", () => {
     const user = { id: "4242", image: null, login: "made-up-user" };
 
     expect(head({ ...user, name: "Made Up" })).toEqual([
-      ["Made Up", "Checked 2s ago"],
+      ["Made Up", "Checked 0s ago"],
     ]);
     expect(head({ ...user, name: "" })).toEqual([
-      ["made-up-user", "Checked 2s ago"],
+      ["made-up-user", "Checked 0s ago"],
     ]);
-    expect(head(null)).toEqual([["devbox hub", "Checked 2s ago"]]);
+    expect(head(null)).toEqual([["devbox hub", "Checked 0s ago"]]);
   });
 
   test("the head shows the hub's logo until a picture of who is signed in loads", () => {
@@ -229,7 +229,7 @@ describe("the sidebar", () => {
       />
     );
 
-    expect(textOf(html)).toContain("Made UpChecked 2s ago");
+    expect(textOf(html)).toContain("Made UpChecked 0s ago");
   });
 
   test("Machines is the current page on every machine list", () => {
