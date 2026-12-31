@@ -70,7 +70,7 @@ An update runs on the machine, so you can leave the page. One of very many accou
 - An update only adds. What the machine has stays, and it changes no account there.
 - Installing an agent or Board restarts T3 Code, which ends the agent sessions open there. The page says so before you start. For any other restart, the machine stops while sessions are open and asks first.
 - Each account it adds signs in to a folder of its own, `~/.agent-accounts/<id>`. The page only names an account. The machine makes the folder.
-- It runs `devbox up`. Something you dropped there earlier that devbox could not remove yet [comes off then](machine.md#what-stays-when-you-run-it-again), as in any run.
+- It runs `devbox up`. Something you dropped there earlier that devbox could not remove yet [comes off then](machine.md#what-stays-when-you-run-it-again), as in any run. For a skill, that is only [as far as it is devbox's](agents.md#drop-a-skill).
 
 ## Sign in to every account
 

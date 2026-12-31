@@ -174,6 +174,21 @@ These ids still work in `--skills`, each for the skills it stands for:
 | `craft` | `gustavo-fior/craft` | `craft-design-engineering` |
 | `pungrumpy` | `PunGrumpy/agents` | `cli-builder`, `dx-design`, `rust-best-practices`, `style-transfer`, `system-design`, `testing-patterns` |
 
+### Drop a skill
+
+`devbox up` looks at a skill you dropped right before it takes it off, in `~/.claude/skills` and `~/.agents/skills`:
+
+| What stands there | What happens |
+| --- | --- |
+| The text that was added | It is deleted |
+| Another text, since you changed it or put your own in its place | It moves to `~/.config/devbox/skills-aside`, and the hub can [put it back](manage-machines.md#change-what-a-machine-has) for 30 days. Then the machine deletes it for good |
+| A text nobody can compare, since `~/.agents/.skill-lock.json` has no hash of what was added, or the skill has a `metadata.json` in its repo, which `npx skills` counts in the hash and does not copy | The same |
+| A skill from another repo or a folder, a link to a skill you keep elsewhere, or one that nothing says devbox added | It stays, the run says so, and devbox does not try again |
+
+The hash is the one `npx skills` writes when it adds a skill, so this holds for skills added by an older devbox too. A Git folder inside a skill counts as a change. What Python and npm make there does not.
+
+A whole repo you drop goes by the same rule, skill by skill. When you keep one skill of it, that one stays as it is. When the lock file cannot be read, nothing comes off until you fix or delete it.
+
 ## Where the choices are saved
 
 `agents.json`, `apps.json`, `tools.json` and `skills.json` are in `<data>/.config/devbox`, where `<data>` is `--data`, `$HOME` by default. Run `devbox up` with the same `--data` each time.

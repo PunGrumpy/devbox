@@ -72,7 +72,7 @@ const pressedOf = (pressed: Pressed, { folders, links }: Plan) =>
 const recordFor = (
   { name, plan, source }: Going,
   pressed: Pressed,
-  taken: { readonly at: number; readonly day: number }
+  taken: Pick<AsideRecord, "at" | "day" | "owes">
 ) =>
   ({
     ...taken,
@@ -90,7 +90,6 @@ const recordFor = (
       to: readlinkSync(at),
     })),
     pressed: pressedOf(pressed, plan),
-    owes: ["lists", "lock"],
   }) satisfies AsideRecord;
 
 const nowHere = Effect.gen(function* () {
@@ -191,12 +190,7 @@ const finishLists = (
     });
   }).pipe(Effect.ignore);
 
-/**
- * Moves a skill aside, with every link that led to it, and takes it out of the lists of devbox. It is
- * all of it or none, and a list that cannot be written is one `settleAside` writes later. The caller
- * holds the file of pressed links.
- */
-export const takeOff = (home: string, data: string, going: Going) =>
+const moveAside = (data: string, going: Going, owes: AsideRecord["owes"]) =>
   Effect.gen(function* () {
     const pressed = readPressed(data);
 
@@ -213,24 +207,49 @@ export const takeOff = (home: string, data: string, going: Going) =>
         recordFor(going, pressed.success, {
           at: now.wall,
           day: countIn(store, now).days,
+          owes,
         })
       )
     );
 
-    if (went?.kind !== "aside") {
-      return Result.fail<NotMoved>(
-        went?.kind === "halfway" ? "halfway" : "failed"
-      );
+    return went?.kind === "aside"
+      ? Result.succeed(went)
+      : Result.fail<NotMoved>(went?.kind === "halfway" ? "halfway" : "failed");
+  });
+
+/**
+ * Moves a skill aside, with every link that led to it, and takes it out of the lists of devbox. It is
+ * all of it or none, and a list that cannot be written is one `settleAside` writes later. The caller
+ * holds the file of pressed links.
+ */
+export const takeOff = (home: string, data: string, going: Going) =>
+  Effect.gen(function* () {
+    const went = yield* moveAside(data, going, ["lists", "lock"]);
+
+    if (Result.isFailure(went)) {
+      return Result.fail(went.failure);
     }
 
-    yield* finishLists(home, data, went.id, went.record);
+    const { id, record } = went.success;
+    yield* finishLists(home, data, id, record);
 
     return Result.succeed<AsideTold>({
       act: "off",
-      links: went.record.links.length,
+      links: record.links.length,
       left: 0,
     });
   });
+
+/**
+ * Moves a skill aside that `devbox up` takes off, all of it or none, and says whether it did. The caller
+ * keeps the lists of devbox and the lock of `npx skills`.
+ */
+export const setAside = (data: string, going: Going) =>
+  Effect.gen(function* () {
+    const isHeld = (yield* holdPressed(data, true)) === null;
+
+    return isHeld && Result.isSuccess(yield* moveAside(data, going, []));
+  }).pipe(Effect.scoped);
 
 const isOwnText = (
   data: string,
