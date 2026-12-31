@@ -52,7 +52,13 @@ export const ROOM = { d: 3.9, high: 2.5, off: 0.7, w: 4.5 } as const;
 export const BENCH = { columns: 5, high: 0.86, step: 0.78 } as const;
 
 /** The sand, by how high it lies and the room that two who rest there take. */
-export const SAND = { d: 1.6, first: 0.55, pair: 1.95, y: -0.32 } as const;
+export const SAND = {
+  d: 1.55,
+  first: 0.55,
+  most: 2.5,
+  pair: 1.95,
+  y: -0.32,
+} as const;
 
 export const SEA = -0.72;
 
@@ -79,9 +85,11 @@ export const THINGS = {
 
 /** How large the ground is, and where its landmarks stand on it. */
 export interface Site {
-  /** The sand, by its left end, how wide it is and how far to the front it goes. */
+  /** The sand, by its left end, how wide it is and how far to the front it goes, and how the pairs sit on it. */
   readonly beach: {
     readonly d: number;
+    readonly rows: number;
+    readonly step: number;
     readonly w: number;
     readonly x: number;
   };
@@ -152,14 +160,9 @@ export const restsFor = (
   name: string,
   pair: number
 ) => {
-  const wide = beach.w - PET_ROOM - LEAD;
-  const across = Math.max(1, Math.floor(wide / SAND.pair));
-  const row = Math.floor(pair / across);
-  const step = wide / across;
-  const x = beach.x + LEAD + ((pair % across) + 0.5) * step;
-
+  const x = beach.x + LEAD + (pair + 0.5) * beach.step;
   const turned = seedOf(name) * 0.84 - 0.44;
-  const z = main.d + SAND.first + 0.36 + row * SAND.d;
+  const z = main.d + SAND.first + 0.36 + (pair % beach.rows) * SAND.d;
 
   const on = (side: number) =>
     ({
@@ -172,10 +175,23 @@ export const restsFor = (
   return [on(-1), on(1)] as const;
 };
 
-/** How wide the sand is for so many pairs who rest there, and how far to the front it goes. */
+/**
+ * The sand for so many pairs who rest there, where it has room for `most`. More than two of them sit in
+ * more than one row, each between two of the row before.
+ */
 export const beachFor = (pairs: number, most: number) => {
-  const across = Math.max(1, Math.floor((most - PET_ROOM - LEAD) / SAND.pair));
-  const rows = Math.max(1, Math.ceil(pairs / across));
+  const wide = most - PET_ROOM - LEAD;
+  const count = Math.max(1, pairs);
 
-  return { d: SAND.first + rows * SAND.d, w: most };
+  const rows = Math.max(
+    count > 2 ? 2 : 1,
+    Math.ceil((count * SAND.pair) / wide)
+  );
+
+  return {
+    rows,
+    d: SAND.first + rows * SAND.d,
+    step: Math.min(wide / count, SAND.most),
+    w: most,
+  };
 };

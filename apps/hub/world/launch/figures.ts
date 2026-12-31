@@ -172,9 +172,9 @@ const BODIES = {
 
     helmet(made, PORT.suit);
     pack(made, look.spot);
-    m.cyl(0.27, 0.2, PORT.white, {
-      at: [0, middle + 0.5, -0.1],
-      end: 0.29,
+    m.cyl(0.25, 0.14, PORT.white, {
+      at: [0, middle + 0.47, -0.1],
+      end: 0.27,
       sides: 12,
       turn: [-0.16, 0, 0],
     });
@@ -185,8 +185,8 @@ const BODIES = {
       [0, -0.2],
       [0, 0.12],
     ] as const) {
-      m.ball(0.21, PORT.white, {
-        at: [x, middle + 0.7, z - 0.13],
+      m.ball(0.17, PORT.white, {
+        at: [x * 0.9, middle + 0.6, z - 0.12],
         rings: 5,
         sides: 9,
       });

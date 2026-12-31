@@ -27,7 +27,6 @@ import {
   ROAD,
   ROOM,
   ROWS,
-  SAND,
   SEA,
   TOWER,
   WORK,
@@ -75,7 +74,7 @@ const rowsOf = (kinds: readonly BayKind[], most: number, room: number) => {
     }
   }
 
-  if (totalOf(rows.at(-1) ?? []) + GAP + room > most) {
+  if (rows.length === 0 || totalOf(rows.at(-1) ?? []) + GAP + room > most) {
     rows.push([]);
   }
 
@@ -115,7 +114,7 @@ const thingsIn = (
   { last, pairs }: { last: readonly BayKind[] | undefined; pairs: number }
 ) => {
   const right = beach.x + beach.w;
-  const isWide = beach.w > (Math.max(1, pairs) + 1.4) * SAND.pair + 1;
+  const isWide = beach.w > (Math.max(1, pairs) + 1.5) * beach.step + 1.4;
   const [one, other] = restsFor({ beach, main }, "", 0);
   const isBusy = last === undefined || last.includes("open");
 
