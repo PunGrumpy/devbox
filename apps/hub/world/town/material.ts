@@ -163,7 +163,8 @@ const darkOf = () => {
  * materials share their `uniforms`, so night falls on everything at once, and near a lamp a colour stays
  * that colour and does not burn to white.
  *
- * `half` is half the size of the town, for the dark on the page under it. `crowd` is for people and what
+ * `half` is half the size of the town, for the dark on the page under it. On that page a shadow fades soon after
+ * the town ends, or the edge of the picture would cut off that of a tall thing. `crowd` is for people and what
  * they carry: each has a tint and may be faint, and the samples of a pixel take that share, so nothing has
  * to be sorted. One that is more than 2 there is a grey ghost. Neither makes what is behind it any clearer,
  * or the page would shine through at each edge. `cut` is the same with a picture cut out of the signs, and
@@ -244,9 +245,34 @@ export const createMaterials = (map: Texture) => {
       );
   };
 
+  const page = keep(new ShadowMaterial({ depthWrite: false }));
+
+  page.onBeforeCompile = (shader) => {
+    shader.uniforms.uHalf = { value: half };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform vec2 uHalf; varying vec2 vPast;"
+      )
+      .replace(
+        "#include <worldpos_vertex>",
+        "#include <worldpos_vertex>\nvPast = (modelMatrix * vec4(position, 1.0)).xz - uHalf;"
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform vec2 uHalf; varying vec2 vPast;"
+      )
+      .replace(
+        "opacity * (",
+        "opacity * smoothstep(3.2, 1.4, length(max(abs(vPast) - uHalf, 0.0))) * ("
+      );
+  };
+
   return {
     depth,
     half,
+    page,
     uniforms,
     blob: keep(
       new ShaderMaterial({
@@ -328,7 +354,6 @@ export const createMaterials = (map: Texture) => {
           }`,
       })
     ),
-    page: keep(new ShadowMaterial({ depthWrite: false })),
     spill: keep(
       new ShaderMaterial({
         depthWrite: false,
