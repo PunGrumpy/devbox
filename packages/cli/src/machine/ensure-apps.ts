@@ -1,5 +1,7 @@
 import {
+  AGENT_BROWSER_SKILL,
   agentBrowserParts,
+  agentBrowserSkillStamp,
   ensureAgentBrowser,
   removeAgentBrowser,
 } from "@devbox/machine/agent-browser.ts";
@@ -12,8 +14,10 @@ import {
 } from "@devbox/machine/apps.ts";
 import type { AppIds } from "@devbox/machine/apps.ts";
 import {
+  BOARD_SKILL,
   BOARD_UNIT,
   boardPackageJson,
+  boardSkillStamp,
   ensureBoard,
   removeBoard,
 } from "@devbox/machine/board.ts";
@@ -45,8 +49,9 @@ import {
 } from "@devbox/machine/rex.ts";
 import type { RexFailed } from "@devbox/machine/rex.ts";
 import type { ToolId } from "@devbox/machine/tool-read.ts";
-import { Effect, Option } from "effect";
-import type { FileSystem } from "effect";
+import { Effect, FileSystem, Option } from "effect";
+
+import { agentsForSkill } from "./install-skills.ts";
 
 interface Places {
   readonly home: string;
@@ -79,6 +84,36 @@ interface Setup {
   readonly removable?: (at: Places) => readonly string[];
 }
 
+const lettingItsSkill =
+  (
+    ensure: Setup["ensure"],
+    source: { readonly repo: string; readonly skill: string },
+    stampOf: (data: string) => string
+  ) =>
+  (at: At, added: boolean) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+
+      const stamp = yield* fs
+        .readFileString(stampOf(at.data))
+        .pipe(Effect.option);
+
+      const isThere = Option.exists(
+        stamp,
+        (text) => text.trim() === at.skillAgents.join(",")
+      );
+
+      return yield* ensure(
+        isThere && !added
+          ? at
+          : {
+              ...at,
+              skillAgents: yield* agentsForSkill(at, at.skillAgents, source),
+            },
+        added
+      );
+    });
+
 const SETUP: Record<AppId, Setup> = {
   t3: {
     ensure: () => Effect.succeed(0),
@@ -103,12 +138,20 @@ const SETUP: Record<AppId, Setup> = {
     removable: () => [ORCA_UNIT],
   },
   "agent-browser": {
-    ensure: ensureAgentBrowser,
+    ensure: lettingItsSkill(
+      ensureAgentBrowser,
+      { repo: AGENT_BROWSER_SKILL.repo, skill: "agent-browser" },
+      agentBrowserSkillStamp
+    ),
     remove: removeAgentBrowser,
     removable: agentBrowserParts,
   },
   board: {
-    ensure: ensureBoard,
+    ensure: lettingItsSkill(
+      ensureBoard,
+      { repo: BOARD_SKILL.repo, skill: "board" },
+      boardSkillStamp
+    ),
     remove: removeBoard,
     removable: (at) => [boardPackageJson(at.data)],
   },

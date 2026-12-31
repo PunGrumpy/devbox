@@ -329,6 +329,20 @@ describe("devbox up writes over no skill of a person's", () => {
     expect(r.err).toContain("skills: left out acme/skills@one, since");
     expect(textAt(m, ".claude", "one")).toBe("Notes for later\n");
   });
+
+  test("the skills of agent-browser and Board leave a person's alone", async () => {
+    const m = makeMachine({ userBus: true });
+    put(m, ".claude", "agent-browser", MINE);
+    put(m, ".agents", "board", MINE);
+
+    const r = await up(m, ["--apps", "agent-browser,board"]);
+    expect(r.err).toContain(
+      "skills: left out vercel-labs/agent-browser@agent-browser, since"
+    );
+    expect(r.err).toContain("skills: left out vercel/board@board, since");
+    expect(textAt(m, ".claude", "agent-browser")).toBe(MINE);
+    expect(textAt(m, ".agents", "board")).toBe(MINE);
+  });
 });
 
 describe("devbox up --skills", () => {
