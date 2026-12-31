@@ -40,10 +40,6 @@ export const chosenSpec = ({ chosen }: Machine) =>
     ? null
     : ({ ...chosen, skills: chosen.skills ?? [] } satisfies Spec);
 
-/** Every skill the fleet's machines say they chose, in the order of the machines. */
-export const fleetSkills = (machines: readonly Machine[]) =>
-  machines.flatMap(({ chosen }) => chosen?.skills ?? []);
-
 /** What the Users tab follows of a machine's report. */
 export const reportOf = (machine: Machine) =>
   ({ chosen: chosenSpec(machine), runs: machine.runs }) satisfies Report;

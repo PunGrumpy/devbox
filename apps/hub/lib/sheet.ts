@@ -852,7 +852,7 @@ export const meansOf = (spec: Spec) => {
     const names = apps.length === 0 ? "Skills" : namesPhrase(waiting);
     const isOne = waiting.length === 1 && apps.length === 1;
 
-    return `${names} ${isOne ? "needs" : "need"} a coding agent, and none is ticked. Tick one under Change, or add one ${HERE}.`;
+    return `${names} ${isOne ? "needs" : "need"} a coding agent, and none is chosen. Add one now, or ${HERE}.`;
   }
 
   return sameSpec(spec, NOTHING)

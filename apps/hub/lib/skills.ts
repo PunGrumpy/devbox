@@ -94,41 +94,6 @@ export const toggledRef = (refs: readonly SkillRef[], ref: SkillRef) => {
   return covers(refs, ref) ? refs : normalizeRefs([...refs, ref]);
 };
 
-/** The refs of one repo, the whole-repo ref first when there is one. */
-export interface SkillGroup {
-  readonly repo: string;
-  readonly owner: string;
-  readonly refs: readonly SkillRef[];
-}
-
-/**
- * One group per repo for the Skills section, from the refs the fleet's machines report, then those
- * found in this visit. Each ref once, each repo where it first appears, and within a repo the refs
- * in the order they first appear after its whole-repo ref.
- */
-export const skillGroups = (
-  fleet: readonly SkillRef[],
-  found: readonly SkillRef[]
-) => {
-  const groups: { repo: string; owner: string; refs: SkillRef[] }[] = [];
-
-  for (const ref of uniqueRefs([...fleet, ...found])) {
-    const group = groups.find(
-      ({ repo }) => repo.toLowerCase() === repoKey(ref)
-    );
-
-    if (group === undefined) {
-      groups.push({ owner: ownerOf(ref), refs: [ref], repo: repoOf(ref) });
-    } else if (skillOf(ref) === null) {
-      group.refs.unshift(ref);
-    } else {
-      group.refs.push(ref);
-    }
-  }
-
-  return groups satisfies readonly SkillGroup[];
-};
-
 /** How a ref reads in a sentence: `turborepo from vercel/turborepo`, or `every skill in vercel/turborepo`. */
 export const refWords = (ref: SkillRef) => {
   const skill = skillOf(ref);
