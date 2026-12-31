@@ -20,7 +20,7 @@ import {
   sinceText,
   stoppedBy,
   wayTo,
-} from "@/lib/work";
+} from "@/lib/work-found";
 
 /** How many rows show before `Show all`. */
 export const FIRST_ROWS = 14;

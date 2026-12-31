@@ -12,7 +12,8 @@ import { appsOf } from "@/lib/apps";
 import { agentsAtWork, latelyOf } from "@/lib/home";
 import { isTailscaleOnly, snapshotSchema } from "@/lib/machines";
 import type { Machine, OtherAgents, Rex } from "@/lib/machines";
-import { titleOf, whereHere, whereOf, workFound } from "@/lib/work";
+import { titleOf, whereHere } from "@/lib/work";
+import { whereOf, workFound } from "@/lib/work-found";
 
 import { agentsBesideRex, agentsInEveryApp } from "../dev/other-agents";
 import { manyAccounts, threadsAtWork, UNKNOWN_DATABASE } from "../dev/t3-work";

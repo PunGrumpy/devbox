@@ -4,7 +4,8 @@ import path from "node:path";
 import { machineAgents } from "@/lib/agents";
 import { snapshotSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { titleOf, whereOf } from "@/lib/work";
+import { titleOf } from "@/lib/work";
+import { whereOf } from "@/lib/work-found";
 
 const SLOW_MACHINE_MS = 60_000;
 
