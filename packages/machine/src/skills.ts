@@ -41,7 +41,7 @@ export const skillsAddArgs = (
   ...agents,
 ];
 
-/** Takes skills off every agent `skills` put them on: each by name, or by `owner/name` every one the lock says that repo added. */
+/** Takes skills off every agent `skills` put them on: each by name, or by `owner/name` every one the lock says came from that repo. */
 export const skillsRemoveArgs = (words: readonly string[]) => [
   "npx",
   "-y",
@@ -52,7 +52,8 @@ export const skillsRemoveArgs = (words: readonly string[]) => [
   "--yes",
 ];
 
-const isWhole = (group: RepoRefs) =>
+/** Whether a repo's refs are the whole of it. */
+export const isWhole = (group: RepoRefs) =>
   group.refs.some((ref) => ref.skill === null);
 
 /** What one `npx skills add` takes for a repo's refs: the repo by its GitHub URL, and the skills named, none for all of them. */
@@ -64,10 +65,16 @@ export const addSourceOf = (group: RepoRefs) =>
     ),
   }) satisfies SkillSource;
 
-/** What one `npx skills remove` takes for a repo's refs: the repo itself for the whole of it, else its skills by name. */
-export const removeWordsOf = (group: RepoRefs) =>
+/**
+ * What one `npx skills remove` takes for a repo's refs: its skills by name. For the whole of it that
+ * is `names`, or the repo itself where nothing says which skills devbox put there.
+ */
+export const removeWordsOf = (
+  group: RepoRefs,
+  names: Option.Option<readonly string[]> = Option.none()
+) =>
   isWhole(group)
-    ? [group.repo]
+    ? Option.getOrElse(names, () => [group.repo])
     : group.refs.flatMap((ref) => (ref.skill === null ? [] : [ref.skill]));
 
 /** What a machine that chose nothing gets. */
@@ -109,7 +116,8 @@ export const skillsJson = (choice: Pick<SkillChoice, "refs" | "dropped">) =>
 /**
  * What devbox may have put on the machine and not taken off yet, as `{"skills": [...]}`. It is not
  * the choice: that changes before anything is removed, and this list loses a ref only once its
- * removal finished, so a removal that failed is still owed.
+ * removal finished, so a removal that failed is still owed. For a whole repo, `repos` says which
+ * skills devbox put there, as a `RepoNames`.
  */
 export const installedSkillsFile = (data: string) =>
   configFile(data, "installed-skills.json");
@@ -311,11 +319,74 @@ export const chooseSkills = (
     return choice(current, hadAll ? "kept" : "default");
   });
 
-const writeInstalled = (data: string, refs: SkillRefs) =>
+/**
+ * Which skills of a whole repo devbox put on the machine, by the names `npx skills` gives them. An
+ * older devbox kept no such names, and what it wrote has none.
+ */
+export const RepoNames = Schema.Struct({
+  /** What an install put there. */
+  added: Schema.Array(Schema.String),
+  /** What a person had from that repo before an install. */
+  before: Schema.Array(Schema.String),
+  /** Whether an install began that nothing says ended. */
+  isAdding: Schema.Boolean,
+});
+
+export type RepoNames = typeof RepoNames.Type;
+
+type NamesByRepo = ReadonlyMap<string, RepoNames>;
+
+const NamesFile = Schema.fromJsonString(
+  Schema.Struct({ repos: Schema.Record(Schema.String, RepoNames) })
+);
+
+const readRepoNames = (data: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+
+    const text = yield* fs
+      .readFileString(installedSkillsFile(data))
+      .pipe(Effect.option);
+
+    return Option.match(
+      Option.flatMap(text, Schema.decodeUnknownOption(NamesFile)),
+      {
+        onNone: () => new Map<string, RepoNames>(),
+        onSome: ({ repos }) => new Map(Object.entries(repos)),
+      }
+    );
+  });
+
+const inOrder = ({ added, before, isAdding }: RepoNames) => ({
+  added: added.toSorted(),
+  before: before.toSorted(),
+  isAdding,
+});
+
+const writeInstalled = (data: string, refs: SkillRefs, names: NamesByRepo) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const file = installedSkillsFile(data);
-    const content = `${JSON.stringify({ skills: refs.map(refText) }, null, 2)}\n`;
+
+    const repos = Object.fromEntries(
+      refs.flatMap((ref) => {
+        const key = ref.repo.toLowerCase();
+        const known = names.get(key);
+
+        return ref.skill === null && known !== undefined
+          ? [[key, inOrder(known)]]
+          : [];
+      })
+    );
+
+    const list = { skills: refs.map(refText) };
+
+    const content = `${JSON.stringify(
+      Object.keys(repos).length === 0 ? list : { ...list, repos },
+      null,
+      2
+    )}\n`;
+
     const current = yield* fs.readFileString(file).pipe(Effect.option);
 
     if (!Option.contains(current, content)) {
@@ -339,11 +410,77 @@ export const installedSkills = (data: string, before: SkillRefs) =>
     })
   );
 
-/** Adds the chosen refs to `installedSkillsFile`, before anything installs them. */
-export const recordChosenSkills = (data: string, refs: Refs) =>
-  Effect.flatMap(installedSkills(data, refs.before), (had) =>
-    writeInstalled(data, normalizeRefs([...had, ...refs.chosen]))
+/** The names devbox keeps of the whole `repo`. None where it chose that before it kept any. */
+export const repoNames = (data: string, repo: string) =>
+  Effect.map(readRepoNames(data), (names) =>
+    Option.fromUndefinedOr(names.get(repo.toLowerCase()))
   );
+
+/** Keeps `names` for the whole `repo`, which `installedSkillsFile` lists. */
+export const writeRepoNames = (data: string, repo: string, names: RepoNames) =>
+  Effect.gen(function* () {
+    const all = new Map(yield* readRepoNames(data));
+    const refs = yield* installedSkills(data, NO_SKILLS);
+    yield* writeInstalled(data, refs, all.set(repo.toLowerCase(), names));
+  });
+
+const putFrom = (had: SkillRefs, repo: string) =>
+  had.flatMap((ref) =>
+    ref.skill !== null && ref.repo.toLowerCase() === repo ? [ref.skill] : []
+  );
+
+/**
+ * Adds the chosen refs to `installedSkillsFile`, before anything installs them. A whole repo that is
+ * new there gets names from now on, and a skill chosen by its own name counts as put there by devbox.
+ * A machine that takes over what `from` had there gets its names too.
+ */
+export const recordChosenSkills = (
+  data: string,
+  refs: Refs,
+  from: string = data
+) =>
+  Effect.gen(function* () {
+    const had = yield* installedSkills(data, refs.before);
+    const names = new Map(yield* readRepoNames(data));
+    const known = yield* readRepoNames(from);
+
+    const elsewhere =
+      from === data ? NO_SKILLS : yield* installedSkills(from, refs.before);
+
+    const all = normalizeRefs([...had, ...elsewhere, ...refs.chosen]);
+
+    for (const { repo, skill } of all) {
+      const key = repo.toLowerCase();
+      const whole = { repo, skill: null };
+
+      const isHad = covers(had, whole);
+
+      if (skill !== null || (isHad && names.has(key))) {
+        continue;
+      }
+
+      const there = known.get(key);
+
+      if (there !== undefined) {
+        names.set(key, there);
+      } else if (isHad || covers(elsewhere, whole)) {
+        names.delete(key);
+      } else {
+        names.set(key, {
+          added: putFrom(had, key),
+          before: [],
+          isAdding: false,
+        });
+      }
+    }
+
+    for (const [key, { added, ...rest }] of names) {
+      const chosen = putFrom(refs.chosen, key);
+      names.set(key, { ...rest, added: [...new Set([...added, ...chosen])] });
+    }
+
+    yield* writeInstalled(data, all, names);
+  });
 
 /**
  * Takes off what the machine has and no longer chooses, one `remove` per repo, and keeps count of
@@ -385,7 +522,11 @@ export const removeUnchosenSkills = <E, R>(
       );
     }
 
-    yield* writeInstalled(data, normalizeRefs([...refs.chosen, ...stuck]));
+    yield* writeInstalled(
+      data,
+      normalizeRefs([...refs.chosen, ...stuck]),
+      yield* readRepoNames(data)
+    );
 
     return { changes, taken };
   });
@@ -469,5 +610,117 @@ export const forgetAddedSkills = (data: string, refs: readonly SkillRef[]) =>
 
     if (added.agents !== null && left.length < added.refs.length) {
       yield* saveAdded(data, added.agents, left);
+    }
+  });
+
+/** The skills of `npx skills`, each with the repo it came from, or null where they cannot be read. */
+type Locked = ReadonlyMap<string, string | null> | null;
+
+const othersOf = (
+  repo: string,
+  isNamed: (skill: string) => boolean,
+  locked: Locked,
+  names: RepoNames | undefined
+) => {
+  const from =
+    locked === null
+      ? null
+      : [...locked].flatMap(([name, source]) =>
+          source === repo.toLowerCase() ? [name] : []
+        );
+
+  const put =
+    names === undefined || names.isAdding
+      ? (from ?? []).filter((name) => names?.before.includes(name) !== true)
+      : names.added;
+
+  if (![...put, ...(from ?? [])].some(isNamed)) {
+    return Option.none();
+  }
+
+  const others = put
+    .filter((name) => !isNamed(name) && from?.includes(name) !== false)
+    .map((skill) => ({ repo, skill }) satisfies SkillRef);
+
+  return others.every((ref) => Result.isSuccess(refsOfWord(refText(ref))))
+    ? Option.some(others)
+    : Option.none();
+};
+
+/**
+ * Takes the skill `isNamed` finds out of what this machine chose and what devbox put on it, so that no
+ * `devbox up` adds it again. A whole repo becomes its other skills by name, but stays whole where
+ * nothing says which those are. `first` runs before anything is written, with what stays added.
+ */
+export const chooseWithout = <A, E, R>(
+  data: string,
+  isNamed: (skill: string) => boolean,
+  locked: Locked,
+  first: (added: SkillRefs) => Effect.Effect<A, E, R>
+) =>
+  Effect.gen(function* () {
+    const saved = yield* readSavedSkills(data);
+    const hadAll = yield* hadEverySkill(data);
+    const names = yield* readRepoNames(data);
+    const chosen = savedOrKept(saved, hadAll);
+    const installed = yield* installedSkills(data, skillsBefore(saved, hadAll));
+    const added = yield* readAddedSkills(data);
+
+    const without = (refs: SkillRefs) => {
+      const left = refs.flatMap((ref) => {
+        if (ref.skill !== null) {
+          return isNamed(ref.skill) ? [] : [ref];
+        }
+
+        return Option.getOrElse(
+          othersOf(
+            ref.repo,
+            isNamed,
+            locked,
+            names.get(ref.repo.toLowerCase())
+          ),
+          () => [ref]
+        );
+      });
+
+      const isSame =
+        left.length === refs.length &&
+        left.every((ref, at) => ref === refs[at]);
+
+      return isSame ? null : normalizeRefs(left);
+    };
+
+    const [nowChosen, nowInstalled, nowAdded] = [
+      without(chosen),
+      without(installed),
+      without(added.refs),
+    ];
+
+    yield* first(nowAdded ?? added.refs);
+
+    if (nowChosen !== null) {
+      const gone = chosen.filter((ref) => !covers(nowChosen, ref));
+
+      yield* writeWhole(
+        skillsFile(data),
+        skillsJson({
+          refs: nowChosen,
+          dropped: uniqueRefs([
+            ...Option.match(saved, {
+              onNone: () => [],
+              onSome: ({ dropped }) => dropped,
+            }),
+            ...gone,
+          ]),
+        })
+      );
+    }
+
+    if (nowAdded !== null && added.agents !== null) {
+      yield* saveAdded(data, added.agents, nowAdded);
+    }
+
+    if (nowInstalled !== null) {
+      yield* writeInstalled(data, nowInstalled, names);
     }
   });

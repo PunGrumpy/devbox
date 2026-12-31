@@ -4,6 +4,8 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { DotDialog } from "@/components/dotfiles-dialog";
+import { AsideAnswer, OffIt } from "@/components/has-aside";
+import type { Asides } from "@/components/has-aside";
 import { hub } from "@/components/has-hub";
 import { LinkAct, LinkLines, LinkSaid } from "@/components/has-link";
 import type { Links } from "@/components/has-link";
@@ -24,6 +26,7 @@ import {
   seersOf,
 } from "@/lib/skill-one";
 import type { Place, Seer } from "@/lib/skill-one";
+import { spotIn } from "@/lib/skill-spots";
 import type { SkillsAnswer } from "@/lib/skills-list";
 import { aboutWords, offWords } from "@/lib/skills-look";
 import type { LookSkill, SkillsLook } from "@/lib/skills-look";
@@ -337,22 +340,6 @@ const About = ({ isCut, look, machine, ours, skill }: AboutProps) => {
   );
 };
 
-const spotIn = (box: HTMLElement | null, near: readonly string[]) => {
-  const spots = new Map(
-    [
-      ...(box?.querySelectorAll<HTMLElement>("[data-stop^='about ']") ?? []),
-    ].flatMap((spot) =>
-      spot.closest("[inert], [hidden]") === null
-        ? [[spot.dataset.stop ?? "", spot] as const]
-        : []
-    )
-  );
-
-  const kept = near.find((stop) => spots.has(stop));
-
-  return kept === undefined ? box : (spots.get(kept) ?? box);
-};
-
 const readIn = (
   { list }: SkillsAnswer,
   look: SkillsLook | null,
@@ -386,6 +373,7 @@ export interface Opened {
 
 interface OneSkillProps {
   answer: SkillsAnswer;
+  asides: Asides;
   /** The list it was opened from. */
   box: RefObject<HTMLElement | null>;
   chosen: ReadonlyMap<string, HereSkill>;
@@ -405,6 +393,7 @@ interface OneSkillProps {
  */
 export const OneSkill = ({
   answer,
+  asides,
   box,
   chosen,
   links,
@@ -422,6 +411,10 @@ export const OneSkill = ({
   const read = readIn(answer, look, name);
   const standing = standingWords(answer, machine, now);
   const ours = read === null ? undefined : chosen.get(name);
+  const isAside = read !== null && asides.can !== "no";
+  const hasOld = asides.can === "no" && (ours?.tick ?? null) !== null;
+  const { said } = asides;
+  const isTold = said?.name === name && said.act === "off" && !said.isRefused;
 
   useLayoutEffect(
     () => () => {
@@ -438,7 +431,10 @@ export const OneSkill = ({
     <DotDialog
       foot={
         <>
-          <OffButton done={done} ours={ours} takeOff={takeOff} />
+          {isAside ? <OffIt asides={asides} name={name} /> : null}
+          {hasOld ? (
+            <OffButton done={done} ours={ours} takeOff={takeOff} />
+          ) : null}
           <button className={ACTION} onClick={onClose} ref={done} type="button">
             Done
           </button>
@@ -448,7 +444,7 @@ export const OneSkill = ({
       onClose={onClose}
       title={title}
     >
-      <FocusNext away={(ours?.tick ?? null) !== null} next={done} />
+      <FocusNext away={isAside || hasOld} next={done} />
       <section
         aria-label={`About ${title}`}
         className="relative flex min-h-0 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--focus)"
@@ -460,11 +456,12 @@ export const OneSkill = ({
             {standing.why} {list === null ? null : heldWords(list, now)}
           </p>
         )}
+        <AsideAnswer asides={asides} name={name} />
         <p
           aria-live="polite"
           className="leading-normal wrap-anywhere empty:hidden"
         >
-          {list === null || read !== null
+          {list === null || read !== null || isTold
             ? null
             : goneWords(title, machine.name, list)}
         </p>

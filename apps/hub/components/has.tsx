@@ -9,6 +9,7 @@ import { Fold, Things } from "@/components/has-parts";
 import type { TakeOff } from "@/components/has-parts";
 import { SkillsHere, useSkills } from "@/components/has-skills";
 import type { useApply } from "@/components/setup";
+import { useAsides } from "@/components/use-asides";
 import { useLeaving } from "@/components/use-leaving";
 import { ENROLL_CAVEAT, enrollToTrust } from "@/lib/commands";
 import type { DaemonHub } from "@/lib/commands";
@@ -159,6 +160,7 @@ const Skills = ({
   words,
 }: SkillsProps) => {
   const asked = useSkills(machine.name);
+  const pressing = useAsides(machine, asked.refresh, asked.box);
   const { skills } = machine;
   const list = asked.rows?.list ?? null;
   const isNamed = list !== null || (asked.rows === null && asked.why === null);
@@ -168,9 +170,15 @@ const Skills = ({
       ? null
       : list.left + list.skills.filter(({ broken }) => broken === null).length;
 
+  const counts = pressing.isBehind
+    ? [held, skills?.count]
+    : [skills?.count, held];
+
+  const count = counts.find((each) => (each ?? null) !== null);
+
   return (
     <Fold
-      count={skills?.count ?? held ?? (chosen.length || null)}
+      count={count ?? (chosen.length || null)}
       label="Skills"
       onWant={() => {
         asked.want();
@@ -187,6 +195,7 @@ const Skills = ({
           machine={machine}
           machines={machines}
           now={now}
+          pressing={pressing}
           takeOff={takeOff}
         />
       )}
@@ -203,14 +212,12 @@ interface RowsProps extends Pick<AddProps, "machine" | "state"> {
 const Rows = ({ machine, machines, now, state, takeOff }: RowsProps) => {
   const here = thingsHere(machine, state);
   const skills = skillsChosen(machine, state);
-  const count = machine.skills?.count ?? null;
   const said = skillsHereWords(machine);
+  const { aside, broken, count, unread } = machine.skills ?? {};
 
   const hasSkills =
     skills.length > 0 ||
-    [count, machine.skills?.broken, machine.skills?.unread].some(
-      (each) => (each ?? 0) > 0
-    );
+    [aside, broken, count, unread].some((each) => (each ?? 0) > 0);
 
   const kinds = [
     { label: "Agents", things: here.agents },
@@ -446,7 +453,7 @@ export const HasPanel = ({
   now,
   setup,
 }: HasProps) => {
-  const { CARD, EmptyCard, Frame, FocusNext } = hub();
+  const { CARD, EmptyCard, Frame, FocusNext, PANEL } = hub();
   const { apply, dispatch, state } = setup;
   const add = useRef<HTMLButtonElement>(null);
   const ticks = ticksOf(state, chosenSpec(machine));
@@ -552,7 +559,7 @@ export const HasPanel = ({
       title={`What ${name} has`}
     >
       <FocusNext away={hasActs} next={add} />
-      <div className={CARD}>
+      <div className={`${PANEL} overflow-clip`}>
         <Rows
           machine={machine}
           machines={machines}

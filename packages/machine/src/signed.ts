@@ -223,6 +223,7 @@ export type Do =
   | "clean"
   | "skills"
   | "link"
+  | "aside"
   | RootOp;
 
 const SignedFields = Schema.Struct({

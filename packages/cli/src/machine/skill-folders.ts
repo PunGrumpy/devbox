@@ -228,6 +228,7 @@ export const heldIn = (folder: string, before: Held | undefined) =>
 /** A name in a folder of skills, and the folder it ends at, or why there is none. */
 export interface Entry {
   readonly name: string;
+  readonly isLink: boolean;
   readonly ends: Result.Result<string, Nothing>;
 }
 
@@ -264,10 +265,11 @@ export const entriesIn = (dir: string) =>
             )
         )
         .map(
-          ({ name }) =>
+          (entry) =>
             ({
-              name,
-              ends: attempt(() => realpathSync(path.join(dir, name))),
+              name: entry.name,
+              isLink: entry.isSymbolicLink(),
+              ends: attempt(() => realpathSync(path.join(dir, entry.name))),
             }) satisfies Entry
         )
         .filter(mayBeFolder)

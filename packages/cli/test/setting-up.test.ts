@@ -178,7 +178,7 @@ describe("a machine setting itself up", () => {
       { repo: "mattpocock/skills", skill: "grilling" },
     ]);
 
-    await runWith(m, installSkills(m.home, {}, ["claude-code"], refs));
+    await runWith(m, installSkills(m.home, m.home, {}, ["claude-code"], refs));
 
     expect(
       seen.map((text) => Schema.decodeUnknownSync(Marker)(JSON.parse(text)).pid)
@@ -366,7 +366,7 @@ describe("a machine setting itself up", () => {
     );
 
     m.processes = m.processes.filter(({ pid }) => pid !== 5555);
-    await runWith(m, installSkills(m.home, env, ["claude-code"], refs));
+    await runWith(m, installSkills(m.home, m.home, env, ["claude-code"], refs));
     await devbox(env, base, { machine: m });
 
     expect(m.skills.has("grilling")).toBe(false);

@@ -33,12 +33,21 @@ import { isSettingUp } from "@devbox/machine/setting-up.ts";
 import type { SignInState } from "@devbox/machine/sign-in.ts";
 import {
   ALREADY_RUNNING,
+  moment,
   NO_SUCH_RUN,
   NOT_RECORDED,
   PAIR_MS,
   RUN_NOT_STARTED,
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
+import {
+  ASIDE_FAILED,
+  ASIDE_HALFWAY,
+  ASIDE_REFUSED,
+  ASIDE_TAKEN,
+  asideAskOf,
+} from "@devbox/machine/skill-aside.ts";
+import type { AsideAsk, AsideTold } from "@devbox/machine/skill-aside.ts";
 import {
   LINK_REFUSED,
   linkAskOf,
@@ -105,7 +114,7 @@ import type { LogChunk } from "./log.ts";
 import { looksHere } from "./looks.ts";
 import { anyRunning, beginRun, dataOf, runsDir } from "./runs.ts";
 import type { RunFiles } from "./runs.ts";
-import type { NotLinked, SkillsReader } from "./skills.ts";
+import type { NotLinked, NotMoved, SkillsReader } from "./skills.ts";
 
 /** What a spoke or a workspace agent answers a request with, as JSON. */
 export type ReplyBody =
@@ -121,6 +130,7 @@ export type ReplyBody =
   | { readonly looking: true }
   | { readonly looked: string }
   | CleanPage
+  | AsideTold
   | SkillsPage
   | LinkTold
   | {
@@ -244,11 +254,23 @@ const NOT_LINKED = {
   unwritten: refuse(500, LINKS_UNWRITTEN),
 } as const satisfies Record<NotLinked, Reply>;
 
+const NOT_MOVED = {
+  ...NOT_LINKED,
+  "no-place": refuse(400, ASIDE_REFUSED),
+  taken: refuse(409, ASIDE_TAKEN),
+  failed: refuse(500, ASIDE_FAILED),
+  halfway: refuse(500, ASIDE_HALFWAY),
+} as const satisfies Record<NotMoved, Reply>;
+
+const SETTLE_EVERY = "1 minute";
+
+const FORGET_AGAIN_MS = 60 * 60 * 1000;
+
 /**
  * What a hub may ask the workspace for, by name, each its action: start a run of `devbox up` or
  * `devbox update`, publish or unpublish T3 Code, pair, install devbox on another machine over ssh,
  * add what another machine has, read a run's log or the Board, back up what agents remember, look at
- * what can be cleared, list it and clear what of it a person picked, list the skills and link them for more accounts, and leave. One
+ * what can be cleared, list it and clear what of it a person picked, list the skills, link them for more accounts, take one off and put it back, and leave. One
  * run at a time: a second while one goes is refused. One that was taken goes to its end, though the
  * socket it came over drops. For as long as the scope lasts, the machine also looks by itself, as
  * `looksHere` says.
@@ -732,6 +754,8 @@ export const actionsHere = ({
         }
       );
 
+    let forgetFrom = 0;
+
     const linkNow = (asked: LinkAsk) =>
       Effect.gen(function* () {
         const data = yield* dataOf(home);
@@ -758,6 +782,66 @@ export const actionsHere = ({
         onFailure: (why) => Effect.succeed(refuse(400, why)),
         onSuccess: (asked) => oneRunAtATime(linkNow(asked)),
       });
+
+    const isFree = Effect.gen(function* () {
+      const data = yield* dataOf(home);
+
+      return !(
+        (yield* anyRunning(runsDir(data))) || (yield* isSettingUp(data))
+      );
+    });
+
+    const asideNow = (asked: AsideAsk) =>
+      Effect.gen(function* () {
+        if (!(yield* isFree)) {
+          return busy;
+        }
+
+        forgetFrom = 0;
+
+        return Result.match(
+          yield* Effect.provideService(
+            skillsReader.aside(home, asked),
+            Output,
+            out
+          ),
+          {
+            onFailure: (why) => NOT_MOVED[why],
+            onSuccess: (told) => reply(200, told),
+          }
+        );
+      });
+
+    const aside = ({ fields, hasMore }: Asked) =>
+      Result.match(hasMore ? Result.fail(ASIDE_REFUSED) : asideAskOf(fields), {
+        onFailure: (why) => Effect.succeed(refuse(400, why)),
+        onSuccess: (asked) => oneRunAtATime(asideNow(asked)),
+      });
+
+    const settle = Effect.gen(function* () {
+      if (yield* isFree) {
+        yield* skillsReader.settle(home);
+      }
+    });
+
+    const forget = Effect.gen(function* () {
+      const { steady } = yield* moment;
+
+      if (steady >= forgetFrom && (yield* isFree)) {
+        forgetFrom = Number.POSITIVE_INFINITY;
+
+        if (!(yield* skillsReader.forget(home))) {
+          forgetFrom = Math.min(forgetFrom, steady + FORGET_AGAIN_MS);
+        }
+      }
+    });
+
+    yield* settle.pipe(
+      Effect.andThen(Effect.sleep(SETTLE_EVERY)),
+      Effect.andThen(forget),
+      Effect.forever,
+      Effect.forkScoped
+    );
 
     const canLook = computer.platform === "linux";
 
@@ -859,6 +943,7 @@ export const actionsHere = ({
       ["copy", copy],
       ["skills", skills],
       ["link", link],
+      ["aside", aside],
       ...(canLook ? ([["clean", clean]] as const) : []),
     ]) satisfies ReadonlyMap<string, Action>;
   });

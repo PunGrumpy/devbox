@@ -174,6 +174,7 @@ const ABOUT: Readonly<Record<Action, ((fields: Fields) => About) | null>> = {
   "sign-in": ({ name = "" }) => ({ account: name }),
   clean: naming(),
   link: naming("act"),
+  aside: naming("act"),
 };
 
 /**

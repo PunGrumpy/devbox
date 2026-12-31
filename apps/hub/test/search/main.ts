@@ -3,7 +3,7 @@ import { nightMarket } from "@/world/market";
 import { runSearch } from "../../../../packages/cli/test/search/runner";
 import { searching } from "../../../../packages/cli/test/search/search";
 import type { Look } from "../../../../packages/cli/test/search/search";
-import { house, port } from "../support/worlds";
+import { house, port, works } from "../support/worlds";
 import { addMachine } from "./add-machine";
 import { command } from "./command";
 import { databases } from "./databases";
@@ -33,6 +33,7 @@ const SEARCHES = new Map<string, Look>([
   ["sidebar", searching(sidebar)],
   ["night-market", searching(worldOf(nightMarket))],
   ["headquarters", searching(worldOf(house))],
+  ["factory-line", searching(worldOf(works))],
   ["launch-site", searching(worldOf(port))],
 ]);
 

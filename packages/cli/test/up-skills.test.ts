@@ -12,6 +12,13 @@ import path from "node:path";
 import { serveConfig } from "@devbox/machine/config.ts";
 import { OLD_SKILL_IDS } from "@devbox/machine/old-skill-ids.ts";
 import { absolutePath } from "@devbox/machine/paths.ts";
+import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
+import {
+  NO_SKILLS,
+  recordChosenSkills,
+  repoNames,
+  writeRepoNames,
+} from "@devbox/machine/skills.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { postStart } from "../src/machine/setup.ts";
@@ -38,6 +45,11 @@ const EVERY_SKILL = OLD_SKILL_IDS.flatMap((skill) => skill.skills);
 const SkillsFile = Schema.Struct({
   skills: Schema.Array(Schema.String),
   dropped: Schema.optional(Schema.Array(Schema.String)),
+});
+
+const LockFile = Schema.Struct({
+  skills: Schema.Record(Schema.String, Schema.Json),
+  version: Schema.Number,
 });
 
 const up = async (
@@ -84,6 +96,33 @@ const withAcme = (m: FakeMachine) => {
   m.repos.set("acme/skills", ["one", "two", "three"]);
 
   return m;
+};
+
+const byHand = (m: FakeMachine, repo: string, skills: readonly string[]) => {
+  const file = path.join(m.home, ".agents", ".skill-lock.json");
+
+  const lock = existsSync(file)
+    ? readJson(LockFile, readFileSync(file, "utf-8"))
+    : { skills: {}, version: 3 };
+
+  for (const skill of skills) {
+    m.skills.add(skill);
+    m.skillLock.set(skill, repo);
+  }
+
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...lock,
+      skills: {
+        ...lock.skills,
+        ...Object.fromEntries(
+          skills.map((skill) => [skill, { source: repo, sourceType: "github" }])
+        ),
+      },
+    })
+  );
 };
 
 const setUpByOldDevbox = async () => {
@@ -258,8 +297,131 @@ describe("devbox up --skills", () => {
     const r = await up(m, ["--skills", "grilling", "--remove", "acme/skills"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain("removed acme/skills from your agents");
-    expect(skillCalls(m, "remove", before)).toEqual([removed(["acme/skills"])]);
+    expect(skillCalls(m, "remove", before)).toEqual([
+      removed(["one", "two", "three"]),
+    ]);
     expect([...m.skills]).toEqual(["grilling"]);
+  });
+
+  test("a dropped whole repo leaves what a person added from it by hand, before devbox did and after", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    byHand(m, "acme/skills", ["two"]);
+    await up(m, ["--skills", "acme/skills"]);
+    m.repos.set("acme/skills", ["one", "two", "three", "four"]);
+    byHand(m, "acme/skills", ["four"]);
+    const before = m.calls.length;
+
+    const r = await up(m, ["--skills", "none", "--remove", "acme/skills"]);
+
+    expect(r.err).toContain("removed acme/skills from your agents");
+    expect(skillCalls(m, "remove", before)).toEqual([
+      removed(["one", "three"]),
+    ]);
+    expect([...m.skills].toSorted()).toEqual(["four", "two"]);
+  });
+
+  test("a move that was killed before it wrote its list still knows which skills devbox put there", async () => {
+    const m = makeMachine();
+    const [from, to] = [path.join(m.base, "one"), path.join(m.base, "two")];
+    const whole = normalizeRefs([{ repo: "acme/skills", skill: null }]);
+    const names = { added: ["one"], before: ["two"], isAdding: false };
+
+    const kept = Effect.gen(function* () {
+      yield* recordChosenSkills(from, { chosen: whole, before: NO_SKILLS });
+      yield* writeRepoNames(from, "acme/skills", names);
+      yield* recordChosenSkills(to, { chosen: whole, before: whole }, from);
+
+      return yield* repoNames(to, "acme/skills");
+    });
+
+    const { value } = await runWith(m, kept);
+    expect(value).toEqual(Option.some(names));
+  });
+
+  test("a skill chosen by name comes off with the whole repo it was chosen beside", async () => {
+    const m = makeMachine();
+    const data = path.join(m.base, "one");
+    const whole = normalizeRefs([{ repo: "acme/skills", skill: null }]);
+    const two = normalizeRefs([{ repo: "acme/skills", skill: "two" }]);
+
+    const { value } = await runWith(
+      m,
+      Effect.gen(function* () {
+        yield* recordChosenSkills(data, { chosen: whole, before: NO_SKILLS });
+        yield* recordChosenSkills(data, { chosen: two, before: whole });
+
+        return yield* repoNames(data, "acme/skills");
+      })
+    );
+
+    expect(Option.map(value, (names) => names.added)).toEqual(
+      Option.some(["two"])
+    );
+  });
+
+  test("a skill that another repo took the name of since stays, and so does one the person removed", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills"]);
+    m.repos.set("other/skills", ["one"]);
+    byHand(m, "other/skills", ["one"]);
+    const before = m.calls.length;
+
+    await up(m, ["--skills", "none", "--remove", "acme/skills"]);
+
+    expect(skillCalls(m, "remove", before)).toEqual([
+      removed(["two", "three"]),
+    ]);
+    expect([...m.skills]).toEqual(["one"]);
+  });
+
+  test("a whole repo added for one more agent still counts as devbox's, and one skill of it from before too", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills@two"]);
+    await up(m, ["--skills", "acme/skills"]);
+    await up(m, ["--agents", "claude,codex,opencode"]);
+    const before = m.calls.length;
+
+    await up(m, ["--skills", "none", "--remove", "acme/skills"]);
+
+    expect(skillCalls(m, "remove", before)[0]).toContain("two");
+    expect([...m.skills]).toEqual([]);
+  });
+
+  test("an install of a whole repo that was killed is taken off by what it had put there", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    byHand(m, "acme/skills", ["two"]);
+    let isKilled = false;
+
+    m.respond = (argv) => {
+      if (argv[0] === "npx" && argv[3] === "add") {
+        isKilled = true;
+        byHand(m, "acme/skills", ["one"]);
+
+        throw new Error("killed");
+      }
+    };
+
+    await up(m, ["--skills", "acme/skills"]).catch(() => null);
+    expect(isKilled).toBe(true);
+    m.respond = () => {};
+
+    await up(m, ["--skills", "none", "--remove", "acme/skills"]);
+    expect([...m.skills]).toEqual(["two"]);
+  });
+
+  test("a whole repo from a list that has no names comes off by its source, as an older devbox takes it off", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills"]);
+    writeFileSync(
+      configFile(m, "installed-skills.json"),
+      '{"skills":["acme/skills"]}\n'
+    );
+    const before = m.calls.length;
+
+    await up(m, ["--skills", "none", "--remove", "acme/skills"]);
+
+    expect(skillCalls(m, "remove", before)).toEqual([removed(["acme/skills"])]);
+    expect([...m.skills]).toEqual([]);
   });
 
   test("narrowed from a whole repo to one skill in it, that skill goes back on after the repo comes off", async () => {
@@ -275,7 +437,9 @@ describe("devbox up --skills", () => {
     ]);
 
     expect(r.code).toBe(0);
-    expect(skillCalls(m, "remove", before)).toEqual([removed(["acme/skills"])]);
+    expect(skillCalls(m, "remove", before)).toEqual([
+      removed(["one", "two", "three"]),
+    ]);
     expect(skillCalls(m, "add", before)).toEqual([
       added("acme/skills", ["two"]),
     ]);

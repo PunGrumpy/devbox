@@ -381,6 +381,7 @@ const dotfilesSchema = z.object({
 });
 
 const skillsHereSchema = z.object({
+  aside: z.number().int().nonnegative().optional(),
   broken: z.number().int().nonnegative(),
   count: z.number().int().nonnegative(),
   repos: z.number().int().nonnegative().nullable(),

@@ -5,7 +5,7 @@ import { askLink } from "@/lib/link-ops";
 import type { LinkAsk, LinkTold } from "@/lib/link-ops";
 import { toldWords } from "@/lib/link-words";
 import type { PressedFor } from "@/lib/link-words";
-import type { LinkWay } from "@/lib/skill-link";
+import type { SkillWay } from "@/lib/skill-link";
 import type { SkillsList } from "@/lib/skills-list";
 
 /** What a person pressed. */
@@ -140,6 +140,6 @@ export const useLinks = (name: string, refresh: () => Promise<void>) => {
 
 /** What the buttons of one list share. */
 export interface Links extends LinksState {
-  readonly can: LinkWay["can"];
+  readonly can: SkillWay["can"];
   readonly onPress: (pressed: Pressed) => void;
 }

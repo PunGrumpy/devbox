@@ -110,18 +110,17 @@ export const skillLinkable = (
 ) => linesOf(list, names, [skill]);
 
 /**
- * Whether a person can link skills on a machine from here: `now`, `soon` while the hub reads the
- * list again, or `no`, where `said` says why unless the page does already.
+ * Whether a person can do an act with the skills of a machine from here: `now`, `soon` while the hub
+ * reads the list again, or `no`, where `said` says why unless the page does already.
  */
-export interface LinkWay {
+export interface SkillWay {
   readonly can: "no" | "now" | "soon";
   readonly said: { readonly mend: SkillsMend; readonly why: string } | null;
 }
 
 const WORKSPACE_OP = "workspace";
 
-/** Of a machine where a press can do nothing, and the page says why elsewhere. */
-export const NO_WAY: LinkWay = { can: "no", said: null };
+const NO_WAY: SkillWay = { can: "no", said: null };
 
 const COMES: ReadonlySet<SkillsAnswer["state"]> = new Set([
   "asking",
@@ -129,49 +128,108 @@ const COMES: ReadonlySet<SkillsAnswer["state"]> = new Set([
   "untold",
 ]);
 
-const saidWhere = (
-  { accounts, skills }: SkillsList,
-  mend: SkillsMend,
-  why: string
-) => {
-  const isMissed = skills.some(
+const isMissed = ({ accounts, skills }: SkillsList) =>
+  skills.some(
     ({ broken, seenBy }) => broken === null && seenBy.length < accounts.length
   );
 
-  return isMissed
-    ? ({ can: "no", said: { mend, why } } satisfies LinkWay)
-    : NO_WAY;
-};
+const noWay = (mend: SkillsMend, why: string) =>
+  ({ can: "no", said: { mend, why } }) satisfies SkillWay;
 
-/** {@link LinkWay} for the machine whose skills `answer` has. */
-export const linkWayOf = (
-  { list, state }: Pick<SkillsAnswer, "list" | "state">,
+type Listed = Pick<SkillsAnswer, "list" | "state">;
+
+const knownFor = (
+  act: "aside" | "link",
+  { list, state }: Listed,
   machine: Machine
 ) => {
-  const { host, name, role, skills: summary } = machine;
-  const isComing = COMES.has(state) && summary !== undefined;
+  const isComing = COMES.has(state) && machine.skills !== undefined;
   const isKnown = isComing || state === "current";
-  const isMine = canChange(machine) && may(role, "link");
+  const isMine = canChange(machine) && may(machine.role, act);
 
-  if (list === null || !isKnown || !isMine) {
+  return list === null || !isKnown || !isMine
+    ? null
+    : {
+        list,
+        can: isComing ? ("soon" as const) : ("now" as const),
+        isRead: machine.host?.ops?.includes(WORKSPACE_OP) === false,
+      };
+};
+
+/** {@link SkillWay} to link the skills of the machine whose skills `answer` has. */
+export const linkWayOf = (answer: Listed, machine: Machine) => {
+  const known = knownFor("link", answer, machine);
+
+  if (known === null) {
     return NO_WAY;
   }
 
-  if (host?.ops?.includes(WORKSPACE_OP) === false) {
-    return saidWhere(
-      list,
-      "let-hub-act",
-      `${name} does not let the hub link skills.`
-    );
+  const { can, isRead, list } = known;
+  const { name } = machine;
+
+  if (isRead) {
+    return isMissed(list)
+      ? noWay("let-hub-act", `${name} does not let the hub link skills.`)
+      : NO_WAY;
   }
 
   if (list.skills.some(({ canLink }) => canLink === undefined)) {
-    return saidWhere(
-      list,
-      "update-devbox",
-      `${name} runs an older devbox that cannot link skills for the accounts that miss them.`
+    return isMissed(list)
+      ? noWay(
+          "update-devbox",
+          `${name} runs an older devbox that cannot link skills for the accounts that miss them.`
+        )
+      : NO_WAY;
+  }
+
+  return { can, said: null } satisfies SkillWay;
+};
+
+/** {@link SkillWay} to take a skill off that machine, and to put one back. */
+export const asideWayOf = (answer: Listed, machine: Machine) => {
+  const known = knownFor("aside", answer, machine);
+
+  if (known === null) {
+    return NO_WAY;
+  }
+
+  const { can, isRead, list } = known;
+  const { name } = machine;
+
+  if (list.skills.length + (list.aside?.length ?? 0) === 0) {
+    return NO_WAY;
+  }
+
+  if (isRead) {
+    return noWay(
+      "let-hub-act",
+      `${name} does not let the hub take skills off.`
     );
   }
 
-  return { can: isComing ? "soon" : "now", said: null } satisfies LinkWay;
+  return list.aside === undefined
+    ? noWay(
+        "update-devbox",
+        `${name} runs an older devbox that can take off only the skills it put there.`
+      )
+    : ({ can, said: null } satisfies SkillWay);
+};
+
+/** Why neither can be done, in one line where the same mends both, or null where there is no more to say. */
+export const waysSaid = (
+  name: string,
+  { said: link }: SkillWay,
+  { said: aside }: SkillWay
+) => {
+  if (link === null || aside === null) {
+    return link ?? aside;
+  }
+
+  return {
+    mend: aside.mend,
+    why:
+      aside.mend === "let-hub-act"
+        ? `${name} does not let the hub link skills or take them off.`
+        : `${name} runs an older devbox that cannot link skills for the accounts that miss them, and can take off only those it put there.`,
+  };
 };

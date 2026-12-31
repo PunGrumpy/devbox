@@ -449,16 +449,18 @@ describe("the Look of the Factory", () => {
     expect(presetNames()).toEqual([
       "Headquarters",
       "Night market",
+      "Factory line",
       "Launch site",
     ]);
     await pick("Pet", "hen");
     expect(presetNames()).toEqual([
       "Headquarters",
       "Night market, yours",
+      "Factory line",
       "Launch site",
     ]);
     expect(said(".look-presets")).toBe(
-      "HeadquartersNight marketYoursLaunch site"
+      "HeadquartersNight marketYoursFactory lineLaunch site"
     );
   });
 

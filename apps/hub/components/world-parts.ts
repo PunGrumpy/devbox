@@ -12,8 +12,9 @@ const partsOf = () => {
 
   return {
     hq: createPart<World>(async () => await import("@/world/hq")),
-    launch: createPart<World>(async () => await import("@/world/launch")),
     market: createPart<World>(async () => await import("@/world/market")),
+    factory: createPart<World>(async () => await import("@/world/factory")),
+    launch: createPart<World>(async () => await import("@/world/launch")),
   };
 };
 

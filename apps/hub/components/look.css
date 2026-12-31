@@ -120,6 +120,14 @@
     background-image: url("./looks/headquarters-night.webp");
   }
 
+  .look-picture[data-picture="factory-line-day"] {
+    background-image: url("./looks/factory-line-day.webp");
+  }
+
+  .look-picture[data-picture="factory-line-night"] {
+    background-image: url("./looks/factory-line-night.webp");
+  }
+
   .look-picture[data-picture="launch-site-day"] {
     background-image: url("./looks/launch-site-day.webp");
   }
@@ -248,6 +256,14 @@
 
   .look-drawing[data-sheet="hq-pets"] {
     background-image: url("./looks/hq-pets.webp");
+  }
+
+  .look-drawing[data-sheet="factory-cast"] {
+    background-image: url("./looks/factory-cast.webp");
+  }
+
+  .look-drawing[data-sheet="factory-pets"] {
+    background-image: url("./looks/factory-pets.webp");
   }
 
   .look-drawing[data-sheet="launch-cast"] {

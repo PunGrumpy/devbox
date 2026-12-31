@@ -33,6 +33,7 @@ import { signInOp, withNumbers, withSignIns } from "./sign-ins";
 import {
   BUILD_SKILLS,
   EDGE_SKILLS,
+  asideOp,
   linkOp,
   skillsReply,
   summaryOf,
@@ -1967,10 +1968,10 @@ const shownRoute = async (
     takesMs: run.lines.length * LINE_MS,
   });
 
-  if (what === "link") {
+  if (what === "aside" || what === "link") {
     await later();
 
-    return await linkOp(request, machine);
+    return await (what === "aside" ? asideOp : linkOp)(request, machine);
   }
 
   if (what === "clean") {
@@ -1998,6 +1999,7 @@ const shownRoute = async (
 
 const SHOWN_ACTS = new Set([
   "apply",
+  "aside",
   "backup-memory",
   "clean",
   "copy",
