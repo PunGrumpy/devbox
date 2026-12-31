@@ -561,6 +561,13 @@ describe("what a person types", () => {
     expect(said()).toContain("desk has Go already.");
     expect(rows().some((row) => row.startsWith("Go "))).toBe(false);
   });
+
+  test("names once what the place both has and was asked to get", async () => {
+    await show([LAPTOP], { ...DESK, things: [...DESK.things, ...DESK.things] });
+    await type("go");
+
+    expect(said()).toContain("desk has Go already.");
+  });
 });
 
 describe("what is picked", () => {

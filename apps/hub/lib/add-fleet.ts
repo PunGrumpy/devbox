@@ -122,7 +122,13 @@ export const holdsOf = (
     }),
   ];
 
-  return { named, keys: keysOf(all), things: all } satisfies Holds;
+  const once = new Map(all.map((thing) => [thingKey(thing), thing]));
+
+  return {
+    named,
+    keys: new Set(once.keys()),
+    things: [...once.values()],
+  } satisfies Holds;
 };
 
 /** The agents, apps and tools on a machine that devbox can install elsewhere too. */

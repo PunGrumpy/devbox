@@ -14,8 +14,8 @@ import {
 import { DotDialog } from "@/components/dotfiles-dialog";
 import { hub } from "@/components/has-hub";
 import { useAddLists, useSkillSearch } from "@/components/use-add-lists";
+import { useKeptPlace } from "@/components/use-kept-place";
 import { useOneStop } from "@/components/use-one-stop";
-import { useStillRows } from "@/components/use-still-rows";
 import { fleetOf, holdsIt, holdsOf } from "@/lib/add-fleet";
 import type { Fleet, Holds } from "@/lib/add-fleet";
 import { offersOf } from "@/lib/add-offers";
@@ -326,7 +326,7 @@ export const AddThings = ({
     place,
   });
 
-  const { box, ...still } = useStillRows(query);
+  const { box, ...still } = useKeptPlace(query);
   const { onMore, opened, shut } = useOpened(box);
   const shown = offers(opened);
   const { already, groups } = shown;

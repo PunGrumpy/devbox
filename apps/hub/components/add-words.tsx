@@ -20,11 +20,11 @@ const LINK =
 
 const SEARCH_WORDS = {
   answered: null,
-  down: "skills.sh is not answering. All above works without it, and a skill can be named as owner/repo or owner/repo@skill.",
+  down: "skills.sh is not answering. A skill can still be named as owner/repo or owner/repo@skill.",
   idle: null,
   searching: "Searching skills.sh…",
   "signed-out": "You are signed out of this hub, so it did not ask skills.sh.",
-  slow: "skills.sh is slow to answer. All above works without it.",
+  slow: "skills.sh is slow to answer. Still waiting for it.",
 } satisfies Record<SearchPhase, string | null>;
 
 const someNames = (things: readonly Thing[]) => {
