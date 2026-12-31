@@ -41,6 +41,7 @@ const toggleMotion = () => {
 };
 
 interface ToolProps {
+  fills?: boolean;
   glyph: ToolGlyphName;
   isOn?: boolean;
   label: string;
@@ -48,7 +49,14 @@ interface ToolProps {
   shortcut: string;
 }
 
-const Tool = ({ glyph, isOn, label, onPress, shortcut }: ToolProps) => {
+const Tool = ({
+  fills = false,
+  glyph,
+  isOn,
+  label,
+  onPress,
+  shortcut,
+}: ToolProps) => {
   const { Tip } = hub();
   const keyName = shortcut.toUpperCase();
 
@@ -58,6 +66,7 @@ const Tool = ({ glyph, isOn, label, onPress, shortcut }: ToolProps) => {
         aria-keyshortcuts={keyName}
         aria-label={label}
         className="factory-tool"
+        data-fills={fills ? "" : undefined}
         data-on={isOn === true ? "" : undefined}
         onClick={onPress}
         type="button"
@@ -112,6 +121,7 @@ export const FloorTools = memo(
           )}
           {canFill ? (
             <Tool
+              fills
               glyph="screen"
               label="Full screen"
               onPress={onFill}

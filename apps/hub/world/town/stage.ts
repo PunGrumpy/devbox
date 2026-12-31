@@ -19,7 +19,7 @@ import type { Material } from "three";
 import type { Choices } from "@/lib/factory-look";
 import { mixed } from "@/world/engine/motion";
 import type { Now, Scene, Stage, Vec2, Vec3 } from "@/world/engine/types";
-import { goingFrom, placedAt, pointIn } from "@/world/town/blocks";
+import { goingFrom, placedAt, pointIn, stretchOf } from "@/world/town/blocks";
 import type { Going, Placed } from "@/world/town/blocks";
 import { buildPieces } from "@/world/town/build";
 import type { Solid } from "@/world/town/build";
@@ -172,13 +172,13 @@ export const openTown = <Own extends Town>(
 
   const now = (going: Going) => placedAt(going, settled);
 
-  const boneAt = ({ block }: Going, at: Placed) => {
-    const wide = at.w / block.w;
-    const deep = at.d / block.d;
+  const boneAt = (going: Going, at: Placed) => {
+    const { x, z } = going.block;
+    const [wide, high, deep] = stretchOf(going, at);
 
     return matrix
-      .makeScale(wide, Math.max(at.high, 1e-4), deep)
-      .setPosition(at.x - block.x * wide, 0, at.z - block.z * deep);
+      .makeScale(wide, high, deep)
+      .setPosition(at.x - x * wide, 0, at.z - z * deep);
   };
 
   const pointAt = (part: number, x: number, z: number) => {
