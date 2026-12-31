@@ -43,7 +43,7 @@ describe("the list made of mise's registry", () => {
     ]);
   });
 
-  test("leaves out what devbox installs itself, and names apart what mise needs a plugin for", () => {
+  test("leaves out what devbox installs itself, and names apart what only a plugin installs", () => {
     const { plugins, tools } = read(
       row("gh"),
       row("claude"),
@@ -54,8 +54,8 @@ describe("the list made of mise's registry", () => {
       row("bare", { backends: [] })
     );
 
-    expect(tools.map(({ id }) => id)).toEqual(["zoxide"]);
-    expect(plugins).toEqual(["bare", "clojure", "lua"]);
+    expect(tools.map(({ id }) => id)).toEqual(["clojure", "zoxide"]);
+    expect(plugins).toEqual(["bare", "lua"]);
   });
 
   test("is the same for the same registry, whatever the order of its rows, with a sentence on one line and no :name: of a picture before it", () => {

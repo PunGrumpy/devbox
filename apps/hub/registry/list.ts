@@ -18,8 +18,8 @@ const rowsSchema = z.array(
 
 type Row = z.infer<typeof rowsSchema>[number];
 
-const isPlugin = ({ backends: [first = "asdf:"] }: Row) =>
-  /^(?:asdf|vfox):/u.test(first);
+const isPlugin = ({ backends }: Row) =>
+  backends.every((backend) => /^(?:asdf|vfox):/u.test(backend));
 
 const byName = (a: string, b: string) => (a < b ? -1 : 1);
 
@@ -40,8 +40,9 @@ const toolOf = ({ aliases, bins, description, short }: Row) => {
 /**
  * The tools Add finds by typing, from what `mise registry --json` prints. mise has a row for each
  * second name too, and only the row that is not among its own second names stays. What devbox installs
- * itself is left out. So is a tool that mise installs with a plugin first, which no machine takes:
- * `plugins` has those by name, for the page to say why.
+ * itself is left out. So is a tool that mise installs only with a plugin, which no machine takes:
+ * `plugins` has those by name, for the page to say why. One with another way too comes that way,
+ * since a machine lets mise use no plugin.
  */
 export const listFrom = (mise: string, printed: string) => {
   const rows = rowsSchema

@@ -350,7 +350,7 @@ const pluginRows = (id: string | null) =>
     ? []
     : [
         {
-          about: "mise installs it with a plugin, and devbox runs none.",
+          about: "mise installs it only with a plugin, and devbox runs none.",
           key: `stays ${id}`,
           kind: "stays",
           name: id,

@@ -1,7 +1,6 @@
 {
-  "mise": "2026.12.20",
+  "mise": "2026.12.21",
   "plugins": [
-    "1password",
     "aapt2",
     "ag",
     "android-sdk",
@@ -26,21 +25,23 @@
     "leiningen",
     "lua",
     "mysql",
-    "neovim",
     "oci",
     "php",
-    "pipenv",
-    "poetry",
     "scala",
     "spring-boot",
     "teleport-community",
     "teleport-ent",
     "tiny",
     "tinytex",
-    "v",
-    "yarn"
+    "v"
   ],
   "tools": [
+    {
+      "id": "1password",
+      "about": "Password manager developed by AgileBits Inc",
+      "commands": ["op"],
+      "names": ["1password-cli", "op"]
+    },
     {
       "id": "7zip",
       "about": "7-Zip is a file archiver with a high compression ratio",
@@ -3744,6 +3745,12 @@
       "names": []
     },
     {
+      "id": "neovim",
+      "about": "Vim-fork focused on extensibility and usability",
+      "commands": ["nvim"],
+      "names": []
+    },
+    {
       "id": "nerdctl",
       "about": "contaiNERD CTL - Docker-compatible CLI for containerd, with support for Compose, Rootless, eStargz, OCIcrypt, IPFS,",
       "commands": [
@@ -4198,6 +4205,12 @@
       "names": []
     },
     {
+      "id": "pipenv",
+      "about": "Python Development Workflow for Humans",
+      "commands": [],
+      "names": []
+    },
+    {
       "id": "pipx",
       "about": "Install and Run Python Applications in Isolated Environments",
       "commands": [],
@@ -4267,6 +4280,12 @@
     {
       "id": "podman-tui",
       "about": "Podman Terminal UI",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "poetry",
+      "about": "Python packaging and dependency management made easy",
       "commands": [],
       "names": []
     },
@@ -6236,6 +6255,12 @@
       "id": "yara-x",
       "about": "The pattern matching swiss army knife",
       "commands": ["yr"],
+      "names": []
+    },
+    {
+      "id": "yarn",
+      "about": "Yarn is a package manager that doubles down as project manager. Whether you work on simple projects or industry monorepos, whether you're an open source developer or an enterprise user, Yarn has your back",
+      "commands": [],
       "names": []
     },
     {

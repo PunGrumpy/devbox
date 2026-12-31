@@ -633,13 +633,21 @@ describe("the tools mise knows", () => {
     );
   });
 
-  test("say why a tool that needs a plugin is not among them", async () => {
+  test("say why a tool that only a plugin installs is not among them", async () => {
+    await show();
+    await type("lua");
+
+    expect(said()).toContain(
+      "lua mise installs it only with a plugin, and devbox runs none."
+    );
+  });
+
+  test("have a tool that a plugin installs first, since mise has another way", async () => {
     await show();
     await type("neovim");
 
-    expect(said()).toContain(
-      "neovim mise installs it with a plugin, and devbox runs none."
-    );
+    expect(said()).toContain("neovim");
+    expect(said()).not.toContain("with a plugin");
   });
 
   test("that another machine has are offered with it, also by hand and by a second name", async () => {
