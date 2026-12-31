@@ -8,7 +8,7 @@ const LEANS = 1.2;
 const APART = 0.25;
 const OUTWARD = 0.03;
 
-const CLEAR = { nook: 0.55, room: 1.35, suite: 2.8, wall: 0.9 } as const;
+const CLEAR = { nook: 0.95, room: 1.35, suite: 2.8, wall: 0.9 } as const;
 
 type Kind = Suite["kind"];
 
@@ -61,11 +61,11 @@ const placesFor = (wide: number, w: number) => {
  * Puts the corners of `kinds` on a floor that is `w` wide: along the wall at the back for as long as there is
  * room, and then each as far back and as far out as it can be, so that nothing hides who waits and the
  * middle stays empty. `room` is where the glass room begins. What people have at work anyhow stands
- * along the wall where `hasThings`.
+ * along the wall as far as there is room for it.
  */
 export const packed = (
   kinds: readonly Kind[],
-  { hasThings, room, w }: { hasThings: boolean; room: number; w: number }
+  { room, w }: { room: number; w: number }
 ) => {
   const lift = LIFT.x + LIFT.w;
   const heights = heightsFor(w);
@@ -76,14 +76,15 @@ export const packed = (
 
   const { coffee, copies } = THINGS;
 
-  if (hasThings) {
-    const z = HALL.back + coffee.d / 2;
+  const z = HALL.back + coffee.d / 2;
 
-    things.push(
-      { id: "coffee", x: from + coffee.w / 2, z },
-      { id: "copies", x: until - copies.w / 2, z }
-    );
+  if (from + coffee.w <= until) {
+    things.push({ id: "coffee", x: from + coffee.w / 2, z });
     from += coffee.w + APART;
+  }
+
+  if (from + copies.w <= until) {
+    things.push({ id: "copies", x: until - copies.w / 2, z });
     until -= copies.w + APART;
   }
 
@@ -111,12 +112,12 @@ export const packed = (
       let least = Number.POSITIVE_INFINITY;
 
       for (const x of placesFor(size.w, w)) {
-        const z = heights.over(x, x + size.w + LEANS);
+        const back = heights.over(x, x + size.w + LEANS);
         const off = Math.min(x, w - x - size.w);
 
-        if (z + off * OUTWARD < least) {
-          least = z + off * OUTWARD;
-          spot = { x, z };
+        if (back + off * OUTWARD < least) {
+          least = back + off * OUTWARD;
+          spot = { x, z: back };
         }
       }
     }
@@ -131,10 +132,10 @@ export const packed = (
 
   const d = Math.max(
     ROOM.z + ROOM.d + HALL.least,
-    ...spots.map(({ z }, at) => {
+    ...spots.map((spot, at) => {
       const { d: deep } = sizeOf(kinds[at] ?? "free");
 
-      return z + deep + HALL.front;
+      return spot.z + deep + HALL.front;
     })
   );
 

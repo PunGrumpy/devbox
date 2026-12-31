@@ -1,6 +1,6 @@
 import { clamp } from "@/world/engine/motion";
 import type { Room, Scene } from "@/world/engine/types";
-import { OPEN_LOT, SMALL_LOT } from "@/world/town/lots";
+import { IDLE_LOT, OPEN_LOT, SMALL_LOT } from "@/world/town/lots";
 import type { Site } from "@/world/town/plan";
 
 export const STRIP = 2.45;
@@ -40,6 +40,8 @@ export const add = (numbers: readonly number[]) => {
 
 export interface Machine {
   readonly at: number;
+  /** Whether nobody is on it. */
+  readonly isIdle: boolean;
   readonly room: Room;
   readonly standing: Room["kind"];
 }
@@ -51,10 +53,15 @@ export interface Sized {
   readonly w: number;
 }
 
-const sized = (machine: Machine, counter: number) =>
-  (machine.standing === "open"
-    ? { machine, d: counter + OPEN_LOT.d, w: OPEN_LOT.w }
-    : { machine, ...SMALL_LOT }) satisfies Sized;
+const sized = (machine: Machine, counter: number) => {
+  if (machine.standing !== "open") {
+    return { machine, ...SMALL_LOT } satisfies Sized;
+  }
+
+  const { d, w } = machine.isIdle ? IDLE_LOT : OPEN_LOT;
+
+  return { machine, w, d: counter + d } satisfies Sized;
+};
 
 const wideOf = (row: readonly Sized[]) =>
   add(row.map(({ w }) => w)) + GAP * Math.max(0, row.length - 1);

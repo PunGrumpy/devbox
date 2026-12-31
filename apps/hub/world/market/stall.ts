@@ -2,11 +2,11 @@ import { seedOf } from "@/world/engine/motion";
 import type { Account, Vec2, Vec3 } from "@/world/engine/types";
 import { FONTS } from "@/world/market/fonts";
 import type { MarketKit } from "@/world/market/kit";
-import { chases, isByDay, spins } from "@/world/market/motions";
+import { chases } from "@/world/market/motions";
 import { drinkInk, MARKET } from "@/world/market/palette";
 import type { Tarp } from "@/world/market/palette";
 import { buildCat } from "@/world/market/pets";
-import { FLOOR } from "@/world/market/site";
+import { FLOOR, signOf } from "@/world/market/site";
 import { WORDS } from "@/world/market/words";
 import { appInk } from "@/world/town/apps";
 import { under } from "@/world/town/blocks";
@@ -21,7 +21,7 @@ const FRONT = 2.62;
 const BACK = 2.02;
 const JAR = { high: 0.56, radius: 0.175 };
 const MOST_JARS = 6;
-const SIGN = { high: 0.86, lift: 0.66 };
+const SIGN = { high: 0.86, lift: 0.66, wide: 4.4 };
 
 /** A lot with the cloth of its machine. */
 export interface Covered extends Lot {
@@ -80,7 +80,7 @@ const jar = ({ m }: MarketKit, [x, y, z]: Vec3, account: Account) => {
 };
 
 const floorOf = (
-  { blot, m }: MarketKit,
+  { blot, lamp, m }: MarketKit,
   { d, room, tarp, w, x, z }: Covered
 ) => {
   const middle = x + w / 2;
@@ -90,6 +90,9 @@ const floorOf = (
   const seed = Math.round(seedOf(room.name) * 100);
 
   blot([middle, z + d / 2], [w + 0.35, d + 0.35], 0.55);
+
+  lamp([middle, z + d * 0.6], w * 0.62, 0xff_b2_5e, 0.42);
+
   m.box([w, FLOOR, d], 0x4a_2f_22, {
     at: [middle, FLOOR / 2, z + d / 2],
     isOpen: true,
@@ -493,157 +496,8 @@ const matOf = ({ m }: MarketKit, { d, w, x, z }: Patch) => {
   }
 };
 
-const fanOf = ({ m, mover }: MarketKit, [x, y, z]: Vec3, turn: number) => {
-  m.group({ at: [x, y, z], turn: [0, turn, 0] }, () => {
-    m.cyl(0.2, 0.05, 0x3b_41_60, { at: [0, 0.03, 0] });
-    m.cyl(0.025, 1.1, MARKET.steel, { at: [0, 0.58, 0], sides: 6 });
-    m.group({ at: [0, 1.2, 0] }, () => {
-      m.cyl(0.08, 0.2, 0x2f_8f_83, {
-        at: [0, 0, -0.06],
-        sides: 8,
-        turn: [PI / 2, 0, 0],
-      });
-
-      m.lathe(
-        [
-          [0.292, -0.02],
-          [0.326, 0],
-          [0.292, 0.02],
-        ],
-        14,
-        0xdf_e5_ef,
-        { at: [0, 0, 0.1], isOpen: true, turn: [PI / 2, 0, 0] }
-      );
-
-      for (let index = 0; index < 8; index += 1) {
-        const angle = (index / 8) * PI * 2;
-
-        m.bar(
-          [Math.cos(angle) * 0.31, Math.sin(angle) * 0.31, 0.1],
-          [0, 0, 0.16],
-          0.007,
-          0xc3_cb_db,
-          { sides: 3 }
-        );
-      }
-    });
-  });
-
-  mover(
-    spins(turn),
-    [x + Math.sin(turn) * 0.09, y + 1.2, z + Math.cos(turn) * 0.09],
-    () => {
-      for (let index = 0; index < 3; index += 1) {
-        m.group({ turn: [0, 0, (index / 3) * PI * 2] }, () => {
-          const blade = [
-            [-0.03, 0.03, 0.02],
-            [0.05, 0.03, -0.02],
-            [0.13, 0.24, -0.02],
-            [-0.04, 0.27, 0.03],
-          ] satisfies readonly Vec3[];
-
-          m.face(blade, 0x7f_e0_d0);
-          m.face(blade.toReversed(), 0x5b_bc_ae);
-        });
-      }
-    }
-  );
-};
-
-const morningOf = ({ blot, m, mover }: MarketKit, { d, w, x, z }: Lot) => {
-  const at = [x + 1.72, 0, z + d + 0.42] satisfies Vec3;
-
-  blot([at[0], at[2]], [1, 0.7], 0.35);
-  mover(isByDay, at, () => {
-    for (const [right, up, front, turn] of [
-      [-0.2, 0.13, 0, 0.2],
-      [0.24, 0.13, 0.06, -0.3],
-      [0.02, 0.36, 0.02, 0.6],
-    ] as const) {
-      m.box([0.42, 0.25, 0.34], 0xe4_f3_fb, {
-        at: [right, up, front],
-        bevel: 0.09,
-        turn: [0, turn, 0],
-      });
-      m.box([0.1, 0.07, 0.1], MARKET.bluePlastic, {
-        at: [right, up + 0.15, front],
-        bevel: 0.02,
-        turn: [0, turn, 0],
-      });
-    }
-  });
-  mover(isByDay, [x + w - 1.05, 0, z + d + 0.5], () => {
-    m.bar([0, 0.02, 0], [-0.15, 1.5, -0.44], 0.022, MARKET.woodPale);
-    m.lathe(
-      [
-        [0.17, 0],
-        [0.14, 0.12],
-        [0.04, 0.36],
-      ],
-      7,
-      0xc9_a1_4a,
-      { at: [0.01, 0, -0.02], isFlat: true }
-    );
-  });
-};
-
-const HIGH = 2.35;
-
-const postsOf = (
-  { m, strung }: MarketKit,
-  { d, w, x, z }: Lot,
-  front: number
-) => {
-  const end = z + d - 0.16;
-
-  for (const [side, inner] of [
-    [x + 0.1, x + 0.08],
-    [x + w - 0.1, x + w - 0.08],
-  ] as const) {
-    m.bar([side, 0, end], [side, HIGH, end], 0.045, 0xb9_a4_5a, { sides: 6 });
-
-    for (let index = 1; index < 5; index += 1) {
-      m.cyl(0.055, 0.03, 0x93_80_3f, {
-        at: [side, index * 0.46, end],
-        sides: 6,
-      });
-    }
-
-    strung([inner, FRONT, front], [side, HIGH, end], { sag: 0.16 });
-  }
-};
-
-const lightPieces = (
-  { d, w, x, z }: Lot,
-  front: number,
-  keyOf: (part: string) => string
-) => {
-  const deep = z + d - 0.16 - front;
-  const rows = Math.max(1, Math.round(deep / 2.6));
-
-  return Array.from({ length: rows }, (_, row) => {
-    const part = (row + 1) / (rows + 0.35);
-    const at = front + deep * part;
-    const y = FRONT + (HIGH - FRONT) * part;
-
-    return {
-      w,
-      x,
-      build: ({ strung }) => {
-        strung([x + 0.09, y, at], [x + w - 0.09, y, at], {
-          every: 0.95,
-          sag: 0.24,
-        });
-      },
-      d: 1,
-      key: keyOf(`lights:${row}`),
-      z: at,
-    } satisfies Piece<MarketKit>;
-  });
-};
-
 const buildRoof = (kit: MarketKit, lot: Covered) => {
-  const { counter, w, x, z } = lot;
+  const { counter, z } = lot;
   const front = z + counter + 0.1;
   const back = z + 0.12;
 
@@ -651,7 +505,6 @@ const buildRoof = (kit: MarketKit, lot: Covered) => {
 
   counterOf(kit, lot, front);
   wallOf(kit, lot, back);
-  fanOf(kit, [x + w - 0.32, FLOOR, front + 0.45], -0.6);
 };
 
 const buildSign = (
@@ -665,7 +518,7 @@ const buildSign = (
     at: [middle, FRONT + SIGN.lift, front + 0.1],
     high: SIGN.high,
     isLit: true,
-    most: w - 0.2,
+    most: Math.min(w - 0.2, SIGN.wide),
   });
 
   for (const side of [-0.9, 0.9]) {
@@ -680,8 +533,8 @@ const buildSign = (
 };
 
 const buildFront = (kit: MarketKit, lot: Lot) => {
-  const { cooler, letters, stools } = kit;
-  const { at, d, room, w, x, z } = lot;
+  const { cooler, stools } = kit;
+  const { d, room, w, x, z } = lot;
   const isEven = seedOf(room.name) < 0.5;
 
   cooler([x + 0.62, z + d + 0.36], isEven ? 0x25_99_7a : 0x2a_6f_cb, 0.12);
@@ -689,13 +542,6 @@ const buildFront = (kit: MarketKit, lot: Lot) => {
     [x + w - 0.5, z + d + 0.34],
     isEven ? 3 : 4,
     isEven ? MARKET.bluePlastic : MARKET.greenPlastic
-  );
-  morningOf(kit, lot);
-  letters(
-    `${WORDS.lot} ${at + 1}`,
-    [x + w / 2 + 0.3, 0.012, z + d + 0.42],
-    0.6,
-    MARKET.line
   );
 };
 
@@ -878,23 +724,13 @@ export const lotPieces = (lot: Covered) => {
       key: keyOf("roof"),
     },
     {
-      w,
-      x,
       build: (kit) => {
-        postsOf(kit, lot, front);
-      },
-      d: d - counter,
-      key: keyOf("posts"),
-      z: z + counter,
-    },
-    {
-      build: (kit) => {
-        buildSign(kit, lot, [x + w / 2, front]);
+        buildSign(kit, lot, [signOf(lot), front]);
       },
       d: 1,
       key: keyOf("sign"),
       w: 1,
-      x: x + w / 2,
+      x: signOf(lot),
       z: front,
     },
     {
@@ -908,7 +744,6 @@ export const lotPieces = (lot: Covered) => {
       z: z + counter - 1,
     },
     ...goodPieces(lot, keyOf),
-    ...lightPieces(lot, front, keyOf),
     ...benchPieces(lot, keyOf),
     ...(mat === null
       ? []

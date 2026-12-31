@@ -485,7 +485,7 @@ const MachineRow = ({
   ].flatMap((choice) => choice ?? []) satisfies readonly Choice[];
 
   return (
-    <li className="flex min-h-14.25 min-w-0 flex-wrap items-center gap-x-2 py-2">
+    <li className="dense flex min-h-14.25 min-w-0 flex-wrap items-center gap-x-2 py-2">
       {machine === null ? null : <Follow machine={machine} />}
       <div className="min-w-0 flex-1">
         {machine === null ? (

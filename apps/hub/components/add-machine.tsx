@@ -571,7 +571,7 @@ const Methods = ({
 }) => (
   <SegmentedControl
     aria-label="How it gets devbox"
-    className="grid h-8.75 grid-cols-2 gap-1 rounded-full p-1 shadow-[inset_0_0_0_1px_var(--line)]"
+    className="grid h-(--control) grid-cols-2 gap-1 rounded-full p-1 shadow-[inset_0_0_0_1px_var(--line)]"
     onValueChange={(next) => {
       const chosen = WAYS.find(({ key }) => key === next);
 

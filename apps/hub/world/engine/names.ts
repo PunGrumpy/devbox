@@ -11,6 +11,7 @@ const MANY = 9;
 const NARROW = 500;
 const EDGE = 8;
 const LEAST = 6;
+const READ = 12;
 const WEIGHS = { asks: 80, elsewhere: 0.12, head: 6, sign: 1.1, somebody: 0.5 };
 
 const turnOf = ({ isCalling, isSpare }: Tag) =>
@@ -38,11 +39,37 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
   let ring: Element | null = null;
   let tools: readonly Area[] = [];
 
-  const perchesOf = ({ anchors }: Place, camera: PerspectiveCamera) =>
-    anchors.map(({ at, isFoot = false }) => ({
+  const perchesOf = (
+    { anchors, id, sign }: Place,
+    camera: PerspectiveCamera
+  ) => {
+    if (sign !== undefined && labels.isSigned(id)) {
+      const { at, wide } = sign;
+      const [x, y, z] = at;
+
+      return [wide / 2, -wide / 2].map((side) => ({
+        ...sight.project([x + side, y, z], camera),
+        isFoot: false,
+      }));
+    }
+
+    return anchors.map(({ at, isFoot = false }) => ({
       ...sight.project(at, camera),
       isFoot,
     }));
+  };
+
+  const isRead = ({ sign }: Place, camera: PerspectiveCamera) => {
+    if (sign === undefined) {
+      return false;
+    }
+
+    const { at, high } = sign;
+    const [x, y, z] = at;
+    const top = sight.project([x, y + high, z], camera);
+
+    return sight.project(at, camera).y - top.y >= READ;
+  };
 
   const weightOf = (
     actor: Actor,
@@ -159,6 +186,10 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
         place: id,
       }));
 
+      for (const place of places) {
+        labels.sign(place.id, isRead(place, camera));
+      }
+
       const tags = places.flatMap((place) => {
         const own = labels.sizeOf(place.id);
         const isSpare = isBusy && own?.isSpare === true;
@@ -177,7 +208,8 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
                 h: own.h,
                 had: own.had,
                 id: place.id,
-                isCalling: own.isCalling,
+                isCalling: own.isCalling && target?.kind !== "place",
+                isSigned: own.isSigned,
                 perches: perchesOf(place, camera),
                 w: own.w,
               } satisfies Tag,

@@ -89,7 +89,7 @@ export const SetupSection = (props: HasProps) => (
   <Later
     coming={
       <Frame
-        action={<span className="h-8" />}
+        action={<span className="h-(--control)" />}
         title={`What ${props.machine.name} has`}
       >
         <Skeleton className="h-78 w-full sm:h-52 lg:h-46" />

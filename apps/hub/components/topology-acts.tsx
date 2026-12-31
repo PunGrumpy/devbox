@@ -53,7 +53,7 @@ const Buttons = ({
   notice?: ReactNode;
 }) => (
   <div>
-    <div className="flex flex-wrap items-center gap-2">{children}</div>
+    <div className="dense flex flex-wrap items-center gap-2">{children}</div>
     <div className="mt-2 empty:hidden">{notice}</div>
   </div>
 );

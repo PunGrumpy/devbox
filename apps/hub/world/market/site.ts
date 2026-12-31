@@ -1,5 +1,6 @@
-import type { Anchor, Box, Sight, Vec3 } from "@/world/engine/types";
+import type { Anchor, Box, Sight, Sign, Vec3 } from "@/world/engine/types";
 import { LENS } from "@/world/town/lens";
+import { lettersOn } from "@/world/town/pen";
 import { placesWith, plate } from "@/world/town/places";
 import type { Ground, Lot, Patch, Site } from "@/world/town/plan";
 
@@ -42,8 +43,12 @@ export const petAt = ({ bay, road }: Ground) =>
     z: road.z + 0.92,
   }) satisfies Patch;
 
-const overLot = ({ d, standing, w, x, z }: Lot) => {
-  const middle = x + w / 2;
+/** Where the sign of a stall is, from left to right: clear of who failed at the stall behind it. */
+export const signOf = ({ w, x }: Lot) => x + Math.min(w / 2, 2.4);
+
+const overLot = (lot: Lot) => {
+  const { d, standing, w, x, z } = lot;
+  const middle = signOf(lot);
 
   return (
     standing === "open"
@@ -59,8 +64,9 @@ const overLot = ({ d, standing, w, x, z }: Lot) => {
   ) satisfies readonly Anchor[];
 };
 
-const lotSign = ({ counter, d, standing, w, x, z }: Lot) => {
-  const middle = x + w / 2;
+const lotSign = (lot: Lot) => {
+  const { counter, d, standing, w, z } = lot;
+  const middle = signOf(lot);
 
   return standing === "open"
     ? plate([middle, 2.62 + SIGN.lift, z + counter + 0.2], {
@@ -68,6 +74,18 @@ const lotSign = ({ counter, d, standing, w, x, z }: Lot) => {
         wide: Math.min(w, SIGN.wide),
       })
     : plate([middle, 1.7, z + d / 2 - 0.7], { high: 0.6, wide: 1.8 });
+};
+
+const LETTERS = { high: 0.54, wide: 3.2 };
+
+const nameOf = (lot: Lot) => {
+  const { max, min } = lotSign(lot);
+
+  return {
+    at: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]],
+    high: lettersOn(lot.room.name, LETTERS),
+    wide: max[0] - min[0],
+  } satisfies Sign;
 };
 
 const signsOf = ({ bay, board, lots, shelves, slips, w }: Ground) => {
@@ -126,8 +144,7 @@ const hullOf = ({ road, w }: Ground) => {
     [0, DEEP, 0],
     [w * 0.16, 4.5, 0.3],
     [w * 0.66, 4.4, 0.3],
-    [w - 0.4, 4.9, 0.4],
-    [-1.4, DEEP, deep - 0.4],
+    [w - 0.2, 3.6, 0.6],
   ] satisfies readonly Vec3[];
 };
 
@@ -161,6 +178,7 @@ export const SITE: Site = {
         { at: [shelves.x, 0, front], isFoot: true },
       ];
     },
+    sign: nameOf,
     tall: {
       board: 2,
       merged: 2,

@@ -95,7 +95,7 @@ A world of the Factory has colours, light and shadows of its own, and so has wha
 
 - Red and pink mean that an agent waits or failed, and nothing else. The two have a shape of their own as well.
 - It has no card and no frame. It stands on the page's own ground, over a faint grid that ends before its edges, and has all the room that the panel at its right leaves. The page scrolls and the floor stays.
-- A name stands outside the outline of the world where there is room, with a line to a dot on its place, and never on another name's line. One that a person points at draws a line round its place, and a place that is pointed at marks its name.
+- A name stands outside the outline of the world where there is room, with a line to a dot on its place, and never on another name's line. One that finds only a poor place is left out, unless somebody waits there. A name that a person points at draws a line round its place, and a place that is pointed at marks its name.
 - Its tools float over its foot, in one line, and one that cannot work there is not shown. A place seen from near is an address, and the bar names it, so its own name on the floor goes.
 - The names over it, and all it knows, are the page's. It shows what the list has, and never a state of its own. Where it cannot be drawn, the list has the whole width and one line says so.
 - It says nothing to a screen reader and takes no focus. The names over it are links, and the list beside it has the rest.
@@ -107,6 +107,7 @@ A world of the Factory has colours, light and shadows of its own, and so has wha
 - Numbers that change or line up are `tabular-nums`. What a person would type or paste is in the mono font.
 - Space is 4, 8, 12, 16, 24, 32, 48, 64, 96 or 128 px.
 - Corners are 24 px for a card, 12 for a panel, 8 for a row that is pressed and 6 for a chip. A button is round.
+- Everything on one line has one height: a button, its `MoreMenu`, a field, a select and a `Choice`. It is 32 px, and 36 under a finger. A row of a list or a card is `dense`, at 28 px, and takes `SMALL_ACTION`. A control never sets a height of its own, and reads `--control` from the line it is on. The bots report a line with two.
 - What a finger presses reaches 8 px past what is drawn.
 
 ## The map

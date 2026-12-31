@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Coming } from "@/components/bones";
 import { DatabaseMending, RefusedOr } from "@/components/database-acts";
 import { DocsLink } from "@/components/docs-link";
-import { EmptyCard, PRIMARY, SMALL_ACTION_LINK } from "@/components/frame";
+import { EmptyCard, PILL, PRIMARY } from "@/components/frame";
 import {
   Line,
   LINE_ACT,
@@ -447,7 +447,7 @@ export const FleetBackups = ({
       <ListBar said={foundWords(backupsFound(rows, query), rows, "backup")}>
         <ToolSearch label="Search backups" onChange={setQuery} value={query} />
         {isNone || !may("backup-memory") ? null : (
-          <PageLink className={SMALL_ACTION_LINK} href={SETUP}>
+          <PageLink className={PILL} href={SETUP}>
             Set up backups
           </PageLink>
         )}

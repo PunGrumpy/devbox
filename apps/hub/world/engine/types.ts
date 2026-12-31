@@ -81,12 +81,22 @@ export interface Anchor {
   readonly isFoot?: boolean;
 }
 
+/** The name of a place as the world itself has it: the middle of that sign, and how high its letters are. */
+export interface Sign {
+  readonly at: Vec3;
+  readonly high: number;
+  readonly wide: number;
+}
+
 /** What a person can point at and go to: a machine by its name, or a station. */
 export interface Place {
   /** Where its label may stand, the best first. */
   readonly anchors: readonly Anchor[];
+  /** All of it that one has to see from near by, which is also whoever waits for a person there. */
   readonly box: Box;
   readonly id: string;
+  /** Not there where the world does not have its name. */
+  readonly sign?: Sign;
 }
 
 /** What the camera can go to without anybody pointing at it, such as the sign of a world. */

@@ -31,7 +31,7 @@ export const SHEET =
 export const COLUMN = "mx-auto flex w-full max-w-(--measure) flex-col";
 
 /** A secondary button or link drawn as a pill: clear, with a ring, washed on hover. */
-export const PILL = `${RING} text-fg text-sm font-button inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) [&_svg]:size-3.5 ${TAP}`;
+export const PILL = `${RING} text-fg text-sm font-button inline-flex h-(--control) shrink-0 items-center gap-2 rounded-full px-4 whitespace-nowrap hover:bg-fg/8 transition-[color,background-color,opacity] duration-(--speed-quick) [&_svg]:size-3.5 ${TAP}`;
 
 export const PANEL = "edge rounded-panel min-w-0";
 
@@ -102,7 +102,7 @@ export const Choice = <Key extends string>({
   >
     {options.map((option) => (
       <SegmentedControlItem
-        className={`text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-1 whitespace-nowrap ${TAP}`}
+        className={`text-muted hover:text-fg data-checked:text-fg data-checked:bg-fg/8 control-part inline-flex cursor-pointer items-center gap-2 rounded-full px-3 whitespace-nowrap ${TAP}`}
         key={option.key}
         value={option.key}
       >
@@ -120,7 +120,7 @@ export const Choice = <Key extends string>({
 const QUIET_ACTION = `${RING} text-fg font-button inline-block shrink-0 cursor-pointer rounded-full text-center whitespace-nowrap hover:bg-fg/8 off:cursor-default off:opacity-50 off:hover:bg-transparent aria-busy:off:cursor-progress aria-busy:off:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /** A quiet button or link that does one thing to a machine. */
-export const ACTION = `${QUIET_ACTION} text-sm px-4 py-2`;
+export const ACTION = `${QUIET_ACTION} control text-sm px-4`;
 
 /** The same button among the small text of a dense row, 28 px tall. */
 export const SMALL_ACTION = `${QUIET_ACTION} text-xs h-7 px-3`;
@@ -150,7 +150,7 @@ export const QUIET_LINK =
  * that turns `disabled`, so one that waits for an answer or a deploy is `aria-disabled` in its place
  * and ignores a press itself.
  */
-export const PRIMARY = `bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 py-2 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] off:cursor-default off:opacity-40 off:hover:bg-fg aria-busy:cursor-progress aria-busy:off:cursor-progress aria-busy:off:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+export const PRIMARY = `control bg-fg text-sm text-page font-button inline-block shrink-0 cursor-pointer rounded-full px-4 text-center hover:bg-[color-mix(in_srgb,var(--fg)_84%,var(--page))] off:cursor-default off:opacity-40 off:hover:bg-fg aria-busy:cursor-progress aria-busy:off:cursor-progress aria-busy:off:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 /**
  * What pops from a trigger stands on: a raised panel that fades in over 120 ms, as Rex's session
