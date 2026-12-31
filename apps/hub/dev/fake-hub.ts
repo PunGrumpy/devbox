@@ -28,6 +28,7 @@ import { recordRoute } from "./record";
 import { refuse } from "./refuse";
 import { repoReply } from "./repo";
 import { setupFleet } from "./setup-fleets";
+import { withFolderOf } from "./setup-folders";
 import { leaveSetups, setupsRoute } from "./setups";
 import { signInOp, withNumbers, withSignIns } from "./sign-ins";
 import {
@@ -1913,7 +1914,7 @@ const machineRoute = async (request: Request, url: URL, parts: string[]) => {
 const shownNow = (request: Request) => {
   const dataset = datasetOf(request);
 
-  return withNumbers(
+  const shown = withNumbers(
     withStorage(
       request,
       withSignIns(
@@ -1925,6 +1926,13 @@ const shownNow = (request: Request) => {
       )
     )
   );
+
+  return setupFleet(dataset) === null
+    ? shown
+    : {
+        ...shown,
+        machines: shown.machines.map((each) => withFolderOf(dataset, each)),
+      };
 };
 
 interface ShownRoute {

@@ -103,11 +103,12 @@ const DESK_SKILLS = [
 
 const TIDY = "studio-kit/skills@tidy-css";
 const QUICK = "sample-org/kit@quick-notes";
+const RUNBOOKS = "northwind/runbooks";
 
 const LISTS = {
   agents: ["claude", "codex", "opencode"],
   apps: ["t3", "rex", "board", "herdr"],
-  skillRefs: [...SKILLS, ...DESK_SKILLS, TIDY],
+  skillRefs: [...SKILLS, ...DESK_SKILLS, TIDY, RUNBOOKS],
   tools: toolsOf("node", "uv", "go", "pnpm", "rust", "zig", "ripgrep"),
 } satisfies Lists;
 
