@@ -13,6 +13,7 @@ import {
   beltAt,
   CELL,
   CHUTE,
+  columnOf,
   DEEP,
   endOf,
   FRONT,
@@ -111,29 +112,64 @@ const sizeIn = (site: Site, ratio: number) => {
   return Math.min(ratio / across, 1 / up);
 };
 
-const laidOut = (count: number, columns: number, ratio: number) => {
-  let best = siteFor(count, Math.max(1, count), columns);
-  let most = 0;
-
-  for (let across = 1; across <= Math.max(1, count); across += 1) {
-    const site = siteFor(count, across, columns);
-    const size = sizeIn(site, ratio);
-
-    if (size > most && site.main.d < site.main.w * SLIM) {
-      best = site;
-      most = size;
-    }
-  }
-
-  return best;
-};
-
 /** Where the middle of the back of cell `at` is. */
 export const spotIn = ({ across, first }: Site, at: number) => {
   const row = Math.floor(at / across);
-  const column = at % across;
 
-  return { x: first + (column + 0.5) * CELL.w, z: rowAt(row) };
+  return {
+    x: first + (columnOf(at, across) + 0.5) * CELL.w,
+    z: rowAt(row),
+  };
+};
+
+const FAR = 13.5;
+
+const furthest = (site: Site, names: readonly string[], before: Hall) =>
+  Math.max(
+    0,
+    ...names.flatMap((name, at) => {
+      const cell = before.cells.find((each) => each.name === name);
+      const spot = spotIn(site, at);
+      const rests = before.seats.get(name)?.rest ?? [];
+
+      return [
+        cell === undefined ? 0 : Math.hypot(spot.x - cell.x, spot.z - cell.z),
+        ...restsFor(site, at).map(({ x, z }, index) => {
+          const was = rests[index];
+
+          return was === undefined ? 0 : Math.hypot(x - was.x, z - was.z);
+        }),
+      ];
+    })
+  );
+
+const laidOut = (
+  names: readonly string[],
+  columns: number,
+  { before, ratio }: { readonly before: Hall | null; readonly ratio: number }
+) => {
+  const count = names.length;
+
+  const sites = Array.from({ length: Math.max(1, count) }, (_, index) => {
+    const site = siteFor(count, index + 1, columns);
+    const { d, w } = site.main;
+
+    return {
+      site,
+      far: before === null ? 0 : furthest(site, names, before),
+      isDeep: d > w * SLIM,
+      size: sizeIn(site, ratio),
+    };
+  });
+
+  const [best] = sites.toSorted(
+    (one, other) =>
+      Math.max(FAR, one.far) - Math.max(FAR, other.far) ||
+      Number(one.isDeep) - Number(other.isDeep) ||
+      other.size - one.size
+  );
+
+  return best?.site ?? siteFor(count, 1, columns);
 };
 
 const boxAt = (
@@ -366,7 +402,7 @@ const seatsAt = (site: Site, { x, z }: Cell, at: number) => {
   } satisfies Seats;
 };
 
-const freshFor = (scene: Scene, ratio: number) => {
+const freshFor = (scene: Scene, ratio: number, before: Hall | null) => {
   const machines = machinesOf(scene);
 
   const lying = (stop: string) =>
@@ -377,7 +413,11 @@ const freshFor = (scene: Scene, ratio: number) => {
     Math.ceil(lying("pull-request") / (TIERS * 2))
   );
 
-  const site = laidOut(machines.length, columns, ratio);
+  const site = laidOut(
+    machines.map(({ room }) => room.name),
+    columns,
+    { before, ratio }
+  );
 
   const cells =
     machines.length === 0
@@ -482,7 +522,7 @@ const isTooLarge = ({ site: { main } }: Hall, fresh: Hall) =>
 
 /** Lays out the hall. It stays as it was `before` while everybody has a place in it. */
 export const planHall = (scene: Scene, ratio: number, before: Hall | null) => {
-  const fresh = freshFor(scene, ratio);
+  const fresh = freshFor(scene, ratio, before);
 
   return before === null ||
     !isRoomFor(scene, before) ||

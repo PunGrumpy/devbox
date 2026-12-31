@@ -29,7 +29,7 @@ export const ROWS = {
   home: 3.3,
   pitch: 7,
   rest: 1.35,
-  wait: 1.4,
+  wait: 1.6,
 } as const;
 
 /** What stands to the left and to the right of the cells: the chute, the stile, a bend and the arch. */
@@ -141,6 +141,13 @@ export const doorIn = ({ main }: Pick<Site, "main">) =>
 export const petIn = (site: Site) =>
   [site.main.w - 1.3, endOf(site) + 1.73] satisfies Vec2;
 
+/** The column of `at` where every other row of `across` runs back, as the belt does, so that neighbours stay neighbours. */
+export const columnOf = (at: number, across: number) => {
+  const column = at % across;
+
+  return Math.floor(at / across) % 2 === 0 ? column : across - 1 - column;
+};
+
 /** The pallets that two people rest on: how wide with the room round them, and how high one sits there. */
 export const REST = { high: 0.32, side: 0.7, w: 2.75 } as const;
 
@@ -148,7 +155,7 @@ export const REST = { high: 0.32, side: 0.7, w: 2.75 } as const;
 export const restsFor = ({ main, rests }: Site, pair: number) => {
   const { across, from, rows } = rests;
   const row = Math.floor(pair / across) % rows;
-  const x = from + ((pair % across) + 0.5) * REST.w;
+  const x = from + (columnOf(pair, across) + 0.5) * REST.w;
   const z = main.d - 0.78 - (rows - 1 - row) * ROWS.rest;
 
   return [-1, 1].map(
