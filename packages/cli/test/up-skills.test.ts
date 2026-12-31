@@ -293,6 +293,24 @@ describe("devbox up writes over no skill of a person's", () => {
     expect(textAt(m, ".claude", "one")).toBe(skillText("other/skills", "one"));
   });
 
+  test("a name moves from one repo to another in one run, since the old one is devbox's own", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    m.repos.set("other/skills", ["one"]);
+    await up(m, ["--skills", "acme/skills@one"]);
+
+    const r = await up(m, [
+      "--skills",
+      "other/skills@one",
+      "--remove",
+      "acme/skills@one",
+    ]);
+
+    expect(r.err).not.toContain("left out");
+    expect(savedSkills(m)).toEqual(["other/skills@one"]);
+    expect(textAt(m, ".claude", "one")).toBe(skillText("other/skills", "one"));
+    expect(textAt(m, ".agents", "one")).toBe(skillText("other/skills", "one"));
+  });
+
   test("a skill of a person's in another Claude home keeps its name too", async () => {
     const m = withAcme(makeMachine({ userBus: true }));
     mkdirSync(path.join(m.home, ".claude-pun"));

@@ -1611,6 +1611,10 @@ const skillsRemove = (
   rest: readonly string[],
   env: Readonly<Record<string, string>>
 ) => {
+  if (!isLockWhole(m)) {
+    return fail(1, "fake npx skills: SKILLS_INVALID_GLOBAL_LOCK");
+  }
+
   for (const word of rest.filter((arg) => !arg.startsWith("-"))) {
     const gone = word.includes("/")
       ? [...m.skillLock].flatMap(([skill, from]) =>

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 
 import { absolutePath } from "@devbox/machine/paths.ts";
@@ -15,8 +15,11 @@ import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { Effect, Option, Result } from "effect";
 import { constVoid } from "effect/Function";
 
-import { itself, orNull } from "../../src/clean/folder.ts";
-import { installAddedSkills } from "../../src/machine/install-skills.ts";
+import { itself } from "../../src/clean/folder.ts";
+import {
+  installAddedSkills,
+  withoutTaken,
+} from "../../src/machine/install-skills.ts";
 import {
   linkAddedSkills,
   postStart,
@@ -158,37 +161,34 @@ export class World {
     });
   }
 
-  private readAgain() {
-    for (const name of CHOSEN) {
-      const file = path.join(this.dir("claudeAgent"), name, "SKILL.md");
-
-      if (orNull(() => readFileSync(file, "utf-8")) === `# ${name}\n`) {
-        writeSkill(this.dir("claudeAgent"), name);
-      }
-    }
-  }
-
   async up() {
     const { home } = this.m;
     const data = absolutePath(home);
     const config = { data, baseDir: absolutePath(path.join(home, ".t3")) };
 
-    const refs = normalizeRefs(
+    const wanted = normalizeRefs(
       this.chosen.map((skill) => ({
         repo: "acme/skills",
         skill: skill === "all" ? null : skill,
       }))
     );
 
-    const { err } = await runWith(
+    const { err, value } = await runWith(
       this.m,
       Effect.gen(function* () {
         const before = yield* currentSkills(home);
+
+        const { refs } = yield* withoutTaken(
+          { data, setup: true },
+          home,
+          ["claude-code"],
+          { dropped: [], from: "flag", refs: wanted },
+          before
+        );
+
         yield* recordChosenSkills(home, { before, chosen: refs });
         yield* writeWhole(skillsFile(home), skillsJson({ refs, dropped: [] }));
         const all = { ...config, setup: true };
-        yield* installAddedSkills(all, home, ["claude-code"], refs, false);
-
         yield* removeDroppedSkills(
           all,
           home,
@@ -197,11 +197,15 @@ export class World {
           false
         );
 
+        yield* installAddedSkills(all, home, ["claude-code"], refs, false);
+
         yield* linkAddedSkills(all, home, true, false);
+
+        return refs;
       })
     );
 
-    this.readAgain();
+    this.chosen = value.map(({ skill }) => skill ?? "all");
 
     return err;
   }
@@ -224,19 +228,18 @@ export class World {
         data
       )
     );
-
-    this.readAgain();
   }
 
   put({ dir, name, what }: Put) {
     const into = this.dir(dir);
     const file = path.join(into, name);
+    const isDevboxs = this.chosen.includes(name) || this.chosen.includes("all");
     const isChosen = CHOSEN.some((each) => each === name);
 
-    if (
-      (isChosen && dir === "claudeAgent") ||
-      itself(into)?.isSymbolicLink() === true
-    ) {
+    const isClearedByName =
+      isChosen && (dir === "claudeAgent" || (isDevboxs && dir === "shared"));
+
+    if (isClearedByName || itself(into)?.isSymbolicLink() === true) {
       return;
     }
 

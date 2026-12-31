@@ -1877,14 +1877,6 @@ export const up = Command.make("up", upFlags, (given) =>
       started
     );
 
-    const skillChanges = yield* installAddedSkills(
-      config,
-      home,
-      skillsAgentsOf(agents.ids),
-      skills.refs,
-      setUpThisRun
-    );
-
     const skillRemovals = yield* removeDroppedSkills(
       config,
       home,
@@ -1894,6 +1886,14 @@ export const up = Command.make("up", upFlags, (given) =>
         before: had.skills,
       },
       started
+    );
+
+    const skillChanges = yield* installAddedSkills(
+      config,
+      home,
+      skillsAgentsOf(agents.ids),
+      skills.refs,
+      setUpThisRun
     );
 
     const skillLinks = yield* linkAddedSkills(

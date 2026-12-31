@@ -8,6 +8,7 @@ import {
   covers,
   normalizeRefs,
   refText,
+  sameRef,
 } from "@devbox/machine/skill-refs.ts";
 import type {
   RepoRefs,
@@ -219,19 +220,24 @@ const addAll = ({ env }: Machine, { repo }: RepoRefs, free: Sorted["free"]) =>
     const source = addSourceOf({ repo, refs: [] });
     const batches = Map.groupBy(free, ({ agents }) => agents.join(" "));
 
-    const codes = yield* Effect.forEach(batches.values(), (batch) =>
-      inBox((cwd) =>
-        host.run(
-          skillsAddArgs(
-            { repo: source.repo, skills: batch.map(({ skill }) => skill.name) },
-            batch[0]?.agents ?? []
-          ),
-          { cwd, env, inherit: true }
-        )
-      )
+    const put = yield* Effect.forEach(batches.values(), (batch) =>
+      Effect.gen(function* () {
+        const names = batch.map(({ skill }) => skill.name);
+
+        const argv = skillsAddArgs(
+          { repo: source.repo, skills: names },
+          batch[0]?.agents ?? []
+        );
+
+        const { code } = yield* inBox((cwd) =>
+          host.run(argv, { cwd, env, inherit: true })
+        );
+
+        return code === 0 ? names : [];
+      })
     );
 
-    return codes.every(({ code }) => code === 0);
+    return new Set(put.flat());
   });
 
 interface Done {
@@ -281,14 +287,15 @@ const putAll = (
     }
 
     const began = yield* beforeAdding(machine, group, names);
-    const isAdded = yield* addAll(machine, group, free);
+    const added = yield* addAll(machine, group, free);
     const { room } = roomsFor(machine, group, names);
 
-    const isIn = free.every(({ skill }) =>
-      Room.$is("Here")(room(skill.folder, true))
+    const isIn = free.every(
+      ({ skill }) =>
+        added.has(skill.name) && Room.$is("Here")(room(skill.folder, true))
     );
 
-    if (!(isAdded && isIn)) {
+    if (!isIn) {
       return false;
     }
 
@@ -333,6 +340,13 @@ const addWhole = (
     }
 
     const holds = new Set(held.success.map(({ folder }) => folder));
+    const before = machine.leftOut.get(repo.toLowerCase()) ?? NOTHING_LEFT;
+
+    const looked = new Set([
+      ...before.gone,
+      ...known.free.map(({ skill }) => skill.folder),
+    ]);
+
     const some = now.free.map(({ skill }) => skill.folder);
 
     const what =
@@ -342,9 +356,7 @@ const addWhole = (
       failed: [],
       fresh: some.length === 0 ? null : what,
       left: {
-        gone: known.free.flatMap(({ skill: { folder } }) =>
-          holds.has(folder) ? [] : [folder]
-        ),
+        gone: [...looked].filter((folder) => !holds.has(folder)),
         taken: now.taken.map(({ skill }) => skill.folder),
       },
       there: group.refs,
@@ -361,14 +373,12 @@ const addSingles = (
     const now = sorted(skills, ({ folder }) => room(folder));
     yield* sayAllTaken(group, now);
 
-    const isAdded =
-      now.free.length === 0 || (yield* addAll(machine, group, now.free));
-
+    const added = yield* addAll(machine, group, now.free);
     const after = roomsFor(machine, group, names);
     const some = now.free.map(({ skill }) => skill);
 
-    const isIn = ({ folder }: Skill) =>
-      isAdded && Room.$is("Here")(after.room(folder, true));
+    const isIn = ({ folder, name }: Skill) =>
+      added.has(name) && Room.$is("Here")(after.room(folder, true));
 
     const fresh = refsAmong(group, some.filter(isIn));
 
@@ -550,7 +560,8 @@ export const installSkills = (
 /**
  * `choice` without each skill, chosen by its own name and new here, whose name something else on the
  * machine has. It goes before anything writes the choice down, so that dropping it later cannot take
- * the other one off. `hadBefore` is what the machine chose before.
+ * the other one off. One of devbox's own that this choice takes off is not in the way. `hadBefore` is
+ * what the machine chose before.
  */
 export const withoutTaken = (
   { data, setup }: Pick<ServeConfig, "data" | "setup">,
@@ -566,18 +577,47 @@ export const withoutTaken = (
 
     const had = [...hadBefore, ...(yield* installedSkills(data, hadBefore))];
 
+    const wholes = new Map(
+      yield* Effect.forEach(
+        had.filter(({ skill }) => skill === null),
+        ({ repo }) =>
+          Effect.map(
+            repoNames(data, repo),
+            (names) => [repo.toLowerCase(), names] as const
+          )
+      )
+    );
+
+    const isDevboxs = (repo: string, name: string) =>
+      had.some((ref) => sameRef(ref, { repo, skill: name })) ||
+      Option.match(wholes.get(repo.toLowerCase()) ?? Option.none(), {
+        onNone: () => wholes.has(repo.toLowerCase()),
+        onSome: ({ added }) => added.includes(name),
+      });
+
     const homes = yield* claudeHomesHere(home);
     const { roomOf } = skillRooms({ data, home, homes }, agents);
 
     const taken = choice.refs.flatMap((ref) => {
-      if (ref.skill === null || covers(had, ref)) {
+      const { repo, skill } = ref;
+
+      if (skill === null || isDevboxs(repo, skill)) {
         return [];
       }
 
-      const { folder } = skillNamed(ref.skill);
-      const room = roomOf({ folder, isPut: false, repo: ref.repo });
+      const { folder } = skillNamed(skill);
+      const room = roomOf({ folder, repo, isPut: false });
 
-      return Room.$is("Taken")(room) ? [{ ref, room }] : [];
+      if (!Room.$is("Taken")(room)) {
+        return [];
+      }
+
+      const isLeaving =
+        room.from !== null &&
+        isDevboxs(room.from, skill) &&
+        !covers(choice.refs, { repo: room.from, skill });
+
+      return isLeaving ? [] : [{ ref, room }];
     });
 
     yield* Effect.forEach(

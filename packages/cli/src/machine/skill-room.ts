@@ -38,7 +38,9 @@ export interface Wanted {
  * Says of a skill whether `agents` have it, by the folders and the lock that the hub's list of skills
  * is read from. A skill is of the repo that the lock names. What the lock does not name is of the repo
  * devbox put it there from, and else a person's. Of what stands where a skill goes, only an empty one
- * may be written over, and only where the lock says it is of that repo.
+ * may be written over, and only where the lock says it is of that repo. Anything in the two folders of
+ * `npx skills` is in the way, for an agent that is not chosen too, since dropping the skill later
+ * clears its name in both.
  */
 export const skillRooms = (
   {
@@ -66,20 +68,15 @@ export const skillRooms = (
     ...(otherAgents.length === 0 ? [] : [{ agents: otherAgents, dir: shared }]),
   ];
 
-  const written = new Set(places.map(({ dir }) => dir));
-
-  const all = new Set([
-    claude,
-    shared,
-    ...homes.map(({ dir }) => skillsDir(dir)),
-  ]);
+  const own = new Set([claude, shared]);
+  const all = new Set([...own, ...homes.map(({ dir }) => skillsDir(dir))]);
 
   const inTheWay = (folder: string) =>
     [...all].flatMap((dir) => {
       const file = path.join(dir, folder);
       const stands = standingAt(file);
 
-      return stands === "skill" || (written.has(dir) && stands !== "nothing")
+      return stands === "skill" || (own.has(dir) && stands !== "nothing")
         ? [file]
         : [];
     });
