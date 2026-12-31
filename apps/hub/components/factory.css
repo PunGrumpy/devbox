@@ -98,8 +98,17 @@
       }
     }
 
+    /* A finger has no hover, so the press says what the hover does. */
     @media (pointer: coarse) {
       width: 2.5rem;
+
+      &:active {
+        color: var(--fg);
+      }
+
+      &:active:not([aria-pressed="true"]) {
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
     }
 
     /* The last one's glyph is on the page's edge, and its hover past it. */
@@ -202,6 +211,11 @@
     }
 
     @media (pointer: coarse) {
+      &:active {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+
       &::after {
         content: "";
         position: absolute;
@@ -334,6 +348,10 @@
     }
 
     @media (pointer: coarse) {
+      &:active:not([aria-disabled="true"]) {
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+      }
+
       &::after {
         content: "";
         position: absolute;
@@ -381,6 +399,10 @@
     }
 
     @media (pointer: coarse) {
+      &:active {
+        background: color-mix(in srgb, var(--fg) 12%, transparent);
+      }
+
       &::after {
         content: "";
         position: absolute;
@@ -433,6 +455,12 @@
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+
+    @media (pointer: coarse) {
+      &:active {
         background: color-mix(in srgb, var(--fg) 4%, transparent);
       }
     }
@@ -503,6 +531,13 @@
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+
+    @media (pointer: coarse) {
+      &:active {
         color: var(--fg);
         background: color-mix(in srgb, var(--fg) 4%, transparent);
       }
@@ -861,8 +896,16 @@
     border: 1px solid var(--line);
     border-radius: 999px;
 
-    &:hover {
-      color: var(--fg);
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--fg);
+      }
+    }
+
+    @media (pointer: coarse) {
+      &:active {
+        color: var(--fg);
+      }
     }
   }
 
@@ -909,6 +952,11 @@
     border-radius: var(--radius-row);
 
     @media (pointer: coarse) {
+      &:active {
+        z-index: 1;
+        border-color: var(--fg);
+      }
+
       &::after {
         content: "";
         position: absolute;
