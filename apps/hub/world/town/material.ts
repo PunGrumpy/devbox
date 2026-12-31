@@ -265,7 +265,7 @@ export const createMaterials = (map: Texture) => {
       )
       .replace(
         "opacity * (",
-        "opacity * smoothstep(3.2, 1.4, length(max(abs(vPast) - uHalf, 0.0))) * ("
+        "opacity * (1.0 - smoothstep(1.4, 3.2, length(max(abs(vPast) - uHalf, 0.0)))) * ("
       );
   };
 
