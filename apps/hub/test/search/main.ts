@@ -4,6 +4,7 @@ import { runSearch } from "../../../../packages/cli/test/search/runner";
 import { searching } from "../../../../packages/cli/test/search/search";
 import type { Look } from "../../../../packages/cli/test/search/search";
 import { house, works } from "../support/worlds";
+import { add } from "./add";
 import { addMachine } from "./add-machine";
 import { command } from "./command";
 import { databases } from "./databases";
@@ -19,6 +20,7 @@ import { views } from "./views";
 import { worldOf } from "./world";
 
 const SEARCHES = new Map<string, Look>([
+  ["add", searching(add)],
   ["add-machine", searching(addMachine)],
   ["store", searching(store)],
   ["setup", searching(setup)],

@@ -274,7 +274,7 @@ const said = () => document.querySelector("dialog")?.textContent ?? "";
 
 const chips = () =>
   [...document.querySelectorAll('ul[aria-label="Picked"] li')].map(
-    ({ textContent }) => textContent
+    ({ textContent }) => textContent.trim()
   );
 
 const atKeys = () =>
@@ -322,7 +322,7 @@ describe("the dialog as it opens", () => {
 
     expect(rows().length).toBeGreaterThan(20);
     expect(rows().join(" ")).toContain("Grok Build");
-    expect(rows().filter((row) => row.startsWith("Codex ")).length).toBe(1);
+    expect(rows().filter((row) => row.startsWith("Codex "))).toHaveLength(1);
   });
 
   test("says that it reads the lists, and moves nothing that stood there when they come", async () => {
@@ -557,7 +557,8 @@ describe("what is picked", () => {
     await type("marlowe/kit");
     await tick("kit marlowe/kit, every skill");
 
-    expect(chips()).toEqual(["kit"]);
+    expect(chips()).toEqual(["kit marlowe/kit, every skill"]);
+    expect(button("Take every skill from marlowe/kit out")).toBeDefined();
 
     await type("");
 
@@ -582,7 +583,7 @@ describe("what is picked", () => {
 
     await tick("knots");
 
-    expect(chips()).toEqual(["knotsfennel/craft", "knotsmarlowe/kit"]);
+    expect(chips()).toEqual(["knots fennel/craft", "knots marlowe/kit"]);
   });
 
   test("loses what the place got in the meantime, with its row", async () => {

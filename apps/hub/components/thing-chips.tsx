@@ -6,7 +6,13 @@ import { hub } from "@/components/has-hub";
 import { Face } from "@/components/has-parts";
 import { fullNameOf, namesTwice } from "@/lib/add-picks";
 import { countText } from "@/lib/count";
-import { calledOf, repoIn, thingKey } from "@/lib/setups-view";
+import {
+  calledOf,
+  isWholeRepo,
+  repoIn,
+  repoWords,
+  thingKey,
+} from "@/lib/setups-view";
 
 import { accountOf } from "../../../packages/machine/src/setup";
 import type { Thing } from "../../../packages/machine/src/setup";
@@ -83,8 +89,9 @@ export const ThingChips = ({
       ref={list}
     >
       {shown.map((thing, at) => {
-        const repo = repoIn(thing);
         const name = calledOf(thing);
+        const isClear = !twice.has(name) && !isWholeRepo(thing);
+        const repo = isClear ? null : repoWords(thing);
 
         return (
           <li
@@ -92,10 +99,10 @@ export const ThingChips = ({
             key={thingKey(thing)}
           >
             <AddMark thing={thing} />
-            <Clipped>{name}</Clipped>
-            {twice.has(name) && repo !== null ? (
+            <Clipped>{name}</Clipped>{" "}
+            {repo === null ? null : (
               <Clipped className="text-muted text-xs">{repo}</Clipped>
-            ) : null}
+            )}
             <button
               aria-label={`Take ${fullNameOf(thing)} out`}
               className="text-muted hover:text-fg hover:bg-fg/8 rounded-chip relative grid size-7 shrink-0 cursor-pointer place-items-center transition-[color,background-color] duration-(--speed-quick) pointer-coarse:after:absolute pointer-coarse:after:-inset-1"

@@ -3,7 +3,7 @@ import type { Holds } from "@/lib/add-fleet";
 import { countText, listed } from "@/lib/count";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import type { Spec, Tick } from "@/lib/recipe";
-import { calledOf, repoIn, repoWords, thingKey } from "@/lib/setups-view";
+import { calledOf, isWholeRepo, repoIn, thingKey } from "@/lib/setups-view";
 import { skillRefOf } from "@/lib/skills";
 
 import type { Thing } from "../../../packages/machine/src/setup";
@@ -50,9 +50,10 @@ export const fromWords = (picked: readonly Thing[]) => {
 
 /** A thing with its repo, for where its name alone could be another's. */
 export const fullNameOf = (thing: Thing) => {
-  const repo = repoWords(thing);
+  const repo = repoIn(thing);
+  const name = isWholeRepo(thing) ? "every skill" : calledOf(thing);
 
-  return repo === null ? calledOf(thing) : `${calledOf(thing)} from ${repo}`;
+  return repo === null ? name : `${name} from ${repo}`;
 };
 
 /** The names two of `picked` share. */

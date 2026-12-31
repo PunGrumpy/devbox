@@ -212,6 +212,16 @@ const hasMore = (
   );
 };
 
+const useFirst = (name: string | null) => {
+  const [first, setFirst] = useState(name);
+
+  if (first === null && name !== null) {
+    setFirst(name);
+  }
+
+  return first ?? name;
+};
+
 const useOffers = ({
   isWhole = false,
   machines,
@@ -226,9 +236,11 @@ const useOffers = ({
   const [query, setQuery] = useState("");
   const [isAsked, setIsAsked] = useState(isWhole);
   const hasSkills = kinds.includes("skill");
+  const [first] = machines;
 
-  const asked = machine ?? machines[0]?.name ?? null;
-  const told = useAddLists(hasSkills && machines.length > 0 ? asked : null);
+  const told = useAddLists(
+    useFirst(hasSkills && first !== undefined ? (machine ?? first.name) : null)
+  );
 
   const { ask, found, phase } = useSkillSearch(hasSkills ? query : "");
   const { isComing, lists } = told;
