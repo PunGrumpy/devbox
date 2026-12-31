@@ -28,7 +28,7 @@ import { endRun, makeMachine, SELF } from "./host.ts";
 import type { FakeMachine } from "./host.ts";
 import { readJson } from "./json.ts";
 import { PASSWD } from "./proc.ts";
-import { runWith } from "./run.ts";
+import { poll, runWith } from "./run.ts";
 
 const HUB_KEY = generateKeyPairSync("ed25519").privateKey;
 
@@ -182,6 +182,11 @@ export interface Playing {
   readonly tick: (ms: number) => Promise<void>;
   /** The same, and waits until each look that began has ended. */
   readonly pass: (ms: number) => Promise<void>;
+  /**
+   * Asks, and waits until the look which that started has ended. How long it takes to begin depends on
+   * this computer, so a pause may be over before it did.
+   */
+  readonly looked: <A>(asking: () => Promise<A>) => Promise<A>;
 }
 
 const A_MOMENT = 10;
@@ -214,6 +219,20 @@ export const withCleanAgent = async <A>(
     await tick(ms);
     await Promise.all(begun);
     await Bun.sleep(A_MOMENT);
+  };
+
+  const looked: Playing["looked"] = async (asking) => {
+    const before = begun.length;
+    const answered = await asking();
+    await poll(() => (begun.length > before ? true : undefined), 1000, 5);
+
+    if (begun.length === before) {
+      throw new Error("no look began");
+    }
+
+    await Promise.all(begun);
+
+    return answered;
   };
 
   const { value } = await runWith(
@@ -335,6 +354,7 @@ export const withCleanAgent = async <A>(
             ask,
             half,
             halfNow,
+            looked,
             pass,
             storage,
             tick,
