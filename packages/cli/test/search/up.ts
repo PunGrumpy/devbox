@@ -12,6 +12,7 @@ import path from "node:path";
 
 import { hubJoinFile, tokenFor } from "@devbox/daemon/dial.ts";
 import { flagValue } from "@devbox/daemon/leave.ts";
+import { presentAgents } from "@devbox/machine/agents.ts";
 import { lastSetUp } from "@devbox/machine/config.ts";
 import { SOURCED_BY_DEVBOX } from "@devbox/machine/dotfiles-here.ts";
 import { OWED_T3, readOwed } from "@devbox/machine/owed.ts";
@@ -20,6 +21,7 @@ import { publicKeyOf } from "@devbox/machine/signed.ts";
 import { Effect, Option } from "effect";
 
 import { postStart } from "../../src/machine/setup.ts";
+import { lockHere } from "../../src/machine/skill-lock.ts";
 import { write } from "../support/files.ts";
 import { makeMachine, ok } from "../support/host.ts";
 import type { FakeMachine } from "../support/host.ts";
@@ -709,6 +711,20 @@ class Played {
     });
   }
 
+  async there() {
+    const { value } = await runWith(this.m, presentAgents(this.data));
+
+    const agents = new Set<string>(
+      [...value].flatMap(([id, isThere]) => (isThere ? [id] : []))
+    );
+
+    return this.saved().filter((each) => {
+      const [flag, id = ""] = each.split(" ");
+
+      return flag !== "--agents" || agents.has(id);
+    });
+  }
+
   async recorded() {
     const { value } = await runWith(this.m, lastSetUp(this.m.home));
 
@@ -717,7 +733,7 @@ class Played {
 
   async paste(flag: Pasted, names: string) {
     const { m } = this;
-    const had = this.saved();
+    const had = await this.there();
     const flags = await this.recorded();
     const owed = await runWith(m, readOwed(m.home));
     const running = this.running();
@@ -886,8 +902,8 @@ class Played {
       );
     }
 
-    for (const skill of m.skills) {
-      seen.set(`skill ${skill}`, m.skillLock.get(skill) ?? "");
+    for (const [skill, { source }] of lockHere(m.home) ?? []) {
+      seen.set(`skill ${skill}`, source);
     }
 
     for (const at of seen.keys()) {
@@ -1008,7 +1024,12 @@ const mayDiffer = (at: string, flags: Flags) =>
 const LISTS_IN_DATA =
   /^\/home\/\.config\/devbox\/(?:(?:installed-|own-)?(?:agents|apps|tools|skills)\.json|skills-(?:added|left-out\.json)|board-skill|agent-browser-skill)$/u;
 
-const staysBehind = (at: string, flags: Flags, returns: boolean) =>
+interface Past {
+  readonly returns: boolean;
+  readonly stopped: boolean;
+}
+
+const staysBehind = (at: string, flags: Flags, { returns, stopped }: Past) =>
   [
     at.startsWith("/second/") && !flags.moved,
     at.startsWith("/persist/") && flags.moved,
@@ -1020,6 +1041,8 @@ const staysBehind = (at: string, flags: Flags, returns: boolean) =>
     /\/(?:mise\/installs|\.(?:agents|claude)\/skills|\.agents\.devbox-\d+)\//u.test(
       at
     ) && returns,
+    /^\/home\/\.agents\.devbox-\d+\//u.test(at) && stopped,
+    at.startsWith("skill ") && returns,
   ].some(Boolean);
 
 const nodeMayStay = (flags: Flags) =>
@@ -1029,14 +1052,14 @@ const differs = (
   got: ReadonlyMap<string, string>,
   want: ReadonlyMap<string, string>,
   flags: Flags,
-  returns: boolean
+  past: Past
 ) => {
   const about = (at: string) =>
     nodeMayStay(flags) &&
     /(?:installs\/node|mise\/config\.toml|installed-tools\.json)$/u.test(at);
 
   for (const [at, text] of got) {
-    if (staysBehind(at, flags, returns)) {
+    if (staysBehind(at, flags, past)) {
       continue;
     }
 
@@ -1050,7 +1073,7 @@ const differs = (
   }
 
   const missing = [...want.keys()].find(
-    (at) => !got.has(at) && !about(at) && !staysBehind(at, flags, returns)
+    (at) => !got.has(at) && !about(at) && !staysBehind(at, flags, past)
   );
 
   return missing === undefined ? null : `missing: ${missing}`;
@@ -1137,7 +1160,7 @@ const trusting = (flags: Flags, recorded: readonly string[]) =>
 const falls = async (
   played: Played,
   asked: Flags,
-  { moved, returns }: { readonly moved: boolean; readonly returns: boolean },
+  { moved, ...past }: Past & { readonly moved: boolean },
   code: number
 ) => {
   const flags = trusting(named(asked, moved), await played.recorded());
@@ -1163,7 +1186,7 @@ const falls = async (
     return `lost the person's own ${lost}`;
   }
 
-  const differ = differs(got.seen, want.seen, flags, returns);
+  const differ = differs(got.seen, want.seen, flags, past);
 
   if (differ !== null) {
     return differ;
@@ -1177,7 +1200,7 @@ const falls = async (
     }`.replaceAll(played.m.base, "");
   }
 
-  const after = differs(played.snapshot(flags), got.seen, flags, returns);
+  const after = differs(played.snapshot(flags), got.seen, flags, past);
 
   return after === null ? null : `a second run changed the machine, ${after}`;
 };
@@ -1194,7 +1217,8 @@ const falls = async (
  * first. The search runs either, and `devbox up` again. A `--data` or `--base-dir` the machine left
  * keeps what `staysBehind` names, and one it is back in also has the tools mise and the skills
  * Claude Code had there the last time, and an `.agents` that was in the way. A move out of `$HOME`
- * that stopped before it was recorded leaves `~/.agents` the link it became.
+ * that stopped before it was recorded leaves `~/.agents` the link it became, and after any run that
+ * stopped half way an `.agents` that was in the way may be kept beside it.
  *
  * `mayDiffer` leaves out what docs/apps.md and docs/agents.md say stays or depends on what the
  * machine chose before: T3 Code's own files once it is dropped, the network choice T3 keeps, the
@@ -1370,6 +1394,9 @@ export const up: Search<Step> = {
             returns: steps.some(
               (step) =>
                 step.do === "up" && step.flags.moved !== last.flags.moved
+            ),
+            stopped: steps.some(
+              (step) => step.do === "up" && step.trouble !== null
             ),
           },
           code
