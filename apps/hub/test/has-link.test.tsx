@@ -458,7 +458,7 @@ describe("a page with no press", () => {
     await look(MANY.map(({ canLink: _can, linkedFor: _for, ...rest }) => rest));
 
     expect(said()).toContain(
-      "cannot link skills for the accounts that miss them. Run devbox update on edge-7."
+      "cannot link skills for the accounts that miss them, and can take off only those it put there. Run devbox update on edge-7."
     );
     expect(presses()).toEqual([]);
   });
@@ -469,7 +469,7 @@ describe("a page with no press", () => {
     await look(MANY, host === undefined ? {} : { host });
 
     expect(said()).toContain(
-      "edge-7 does not let the hub link skills. Let the hub act there."
+      "edge-7 does not let the hub link skills or take them off. Let the hub act there."
     );
     expect(presses()).toEqual([]);
   });

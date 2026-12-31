@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -409,6 +410,10 @@ test("a skill dropped in the new --data and chosen again back in the old one is 
 
   await run(one, "acme/skills@one");
   expect([...m.skills]).toEqual(["one"]);
+  cpSync(path.join(one, ".agents"), path.join(two, ".agents"), {
+    recursive: true,
+  });
+
   await up(m, "--data", two, "--remove", "acme/skills@one");
   expect([...m.skills]).toEqual([]);
 

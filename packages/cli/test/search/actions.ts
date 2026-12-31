@@ -220,6 +220,7 @@ interface Message {
 }
 
 interface Sleeper {
+  readonly loop: number;
   readonly ms: number;
   readonly at: number;
   readonly wake: () => void;
@@ -236,10 +237,12 @@ interface Box {
   readonly m: FakeMachine;
   readonly port: number;
   readonly sleepers: Set<Sleeper>;
+  readonly steady: Set<number>;
   readonly stop: () => Promise<void>;
   readonly ended: () => boolean;
   listed: Machine | null;
   aheadMs: number;
+  reportedAt: number;
   room: number | null;
 }
 
@@ -275,8 +278,49 @@ const turnsPass: (turns: number) => Promise<void> = async (turns) => {
   }
 };
 
-const awaitsNextReport = ({ sleepers }: Pick<Box, "sleepers">) =>
-  [...sleepers].some(({ ms }) => ms === REPORT_MS);
+const loopsOf = (sleepers: Iterable<Sleeper>) =>
+  new Set([...sleepers].map(({ loop }) => loop));
+
+const awaitsFirstReport = (
+  { sleepers }: Pick<Box, "sleepers">,
+  before: ReadonlySet<Sleeper>
+) => {
+  const older = loopsOf(before);
+
+  return [...sleepers].some(
+    ({ loop, ms }) => ms === REPORT_MS && !older.has(loop)
+  );
+};
+
+const sleepAgain = (
+  { sleepers }: Pick<Box, "sleepers">,
+  woken: Iterable<Sleeper>
+) => loopsOf(woken).isSubsetOf(loopsOf(sleepers));
+
+const waitsToDial = (
+  { sleepers, steady }: Pick<Box, "sleepers" | "steady">,
+  before: ReadonlySet<Sleeper>
+) =>
+  [...sleepers].some(
+    (sleeper) => !steady.has(sleeper.loop) && !before.has(sleeper)
+  );
+
+const dialsAgain = (
+  box: Pick<Box, "sleepers" | "steady">,
+  woken: ReadonlySet<Sleeper>
+) => {
+  const loops = loopsOf(woken);
+
+  return [...box.sleepers].some(
+    ({ loop }) => loops.has(loop) && !box.steady.has(loop)
+  );
+};
+
+const LOOPS_AT_START = 2;
+
+const hasStarted = ({ sleepers }: Pick<Box, "sleepers">) =>
+  loopsOf([...sleepers].filter(({ ms }) => ms === REPORT_MS)).size ===
+  LOOPS_AT_START;
 
 const nanos = (ms: number) => BigInt(ms) * 1_000_000n;
 
@@ -291,24 +335,27 @@ const clockOf = (box: Pick<Box, "aheadMs" | "sleepers">, now: () => number) => {
     monotonicTimeNanosUnsafe: () => nanos(now()),
     monotonicTimeNanos: Effect.sync(() => nanos(now())),
     sleep: (duration) =>
-      Effect.callback<null>((resume) => {
-        const ms = Duration.toMillis(duration);
+      Effect.withFiber(({ id }) =>
+        Effect.callback<null>((resume) => {
+          const ms = Duration.toMillis(duration);
 
-        const sleeper: Sleeper = {
-          ms,
-          at: now() + ms,
-          wake: () => {
+          const sleeper: Sleeper = {
+            ms,
+            loop: id,
+            at: now() + ms,
+            wake: () => {
+              box.sleepers.delete(sleeper);
+              resume(Effect.succeed(null));
+            },
+          };
+
+          box.sleepers.add(sleeper);
+
+          return Effect.sync(() => {
             box.sleepers.delete(sleeper);
-            resume(Effect.succeed(null));
-          },
-        };
-
-        box.sleepers.add(sleeper);
-
-        return Effect.sync(() => {
-          box.sleepers.delete(sleeper);
-        });
-      }).pipe(Effect.asVoid),
+          });
+        })
+      ).pipe(Effect.asVoid),
   } satisfies Clock.Clock;
 };
 
@@ -400,11 +447,16 @@ const boxOf = async (name: string, token: string, now: () => number) => {
 
   setUp(m, name, token);
 
-  const state: Pick<Box, "aheadMs" | "listed" | "room" | "sleepers"> = {
+  const state: Pick<
+    Box,
+    "aheadMs" | "listed" | "reportedAt" | "room" | "sleepers" | "steady"
+  > = {
     aheadMs: 0,
+    reportedAt: 0,
     room: null,
     listed: null,
     sleepers: new Set(),
+    steady: new Set(),
   };
 
   const args = [
@@ -788,6 +840,7 @@ const world = async () => {
       } else {
         hears(box.name, line, text);
         reports += 1;
+        box.reportedAt = now;
       }
     };
 
@@ -1144,7 +1197,7 @@ const world = async () => {
       const through = next?.hand();
       end();
       await until(
-        () => [...box.sleepers].some((sleeper) => !asleep.has(sleeper)),
+        () => waitsToDial(box, asleep),
         "a spoke to let go of its socket"
       );
       await through;
@@ -1171,22 +1224,20 @@ const world = async () => {
     }
 
     const before = { accepted, reports };
-    const asleep = [...box.sleepers];
+    const asleep = new Set(box.sleepers);
 
     for (const { wake } of asleep) {
       wake();
     }
 
     await until(
-      () =>
-        accepted > before.accepted ||
-        [...box.sleepers].some((sleeper) => !asleep.includes(sleeper)),
+      () => accepted > before.accepted || dialsAgain(box, asleep),
       "a spoke to dial"
     );
 
     if (accepted > before.accepted) {
       await until(
-        () => reports > before.reports && awaitsNextReport(box),
+        () => reports > before.reports && awaitsFirstReport(box, asleep),
         "a first report"
       );
       await turnsPass(TURNS_TO_HEAR);
@@ -1202,14 +1253,12 @@ const world = async () => {
       return;
     }
 
-    const before = reports;
-
     for (const { wake } of due) {
       wake();
     }
 
     await until(
-      () => reports > before && awaitsNextReport(box),
+      () => now - box.reportedAt < REPORT_MS && sleepAgain(box, due),
       "a report that is due"
     );
     await turnsPass(TURNS_TO_HEAR);
@@ -1263,6 +1312,7 @@ const world = async () => {
     name,
     token
   ) => {
+    const before = reports;
     const box = await boxOf(name, token, () => now);
 
     box.m.onDial = (socket) => {
@@ -1270,7 +1320,8 @@ const world = async () => {
     };
 
     await until(
-      () => box.ended() || (live.has(name) && awaitsNextReport(box)),
+      () =>
+        box.ended() || (live.has(name) && reports > before && hasStarted(box)),
       "a spoke to start"
     );
 
@@ -1289,6 +1340,10 @@ const world = async () => {
     const box = await starts(name, token);
     boxes.push(box);
     await turnsPass(TURNS_TO_HEAR);
+
+    for (const loop of loopsOf(box.sleepers)) {
+      box.steady.add(loop);
+    }
 
     const seen = served(kv, edge.attachments(), now, SIGNER).machines.find(
       (machine) => machine.name === name

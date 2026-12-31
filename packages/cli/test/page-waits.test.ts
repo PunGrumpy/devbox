@@ -195,6 +195,7 @@ const slowestThere = async (action: SpokeAction) => {
 
 const PRESSED = [
   ["apply", "apply"],
+  ["aside", "aside"],
   ["backup-database", "backup-database"],
   ["backup-memory", "backup-memory"],
   ["backup-project", "backup-project"],
@@ -232,14 +233,17 @@ describe("how long the page waits for the hub", () => {
     );
   });
 
-  test("covers a press that links skills and the list the hub then asks for", async () => {
-    const hub = Math.max(
-      await slowestHere(asking("link")),
-      await slowestThere("link")
-    );
+  test.each(["aside", "link"] as const)(
+    "covers a press on %s and the list of skills the hub then asks for",
+    async (press) => {
+      const hub = Math.max(
+        await slowestHere(asking(press)),
+        await slowestThere(press)
+      );
 
-    expect(WAIT_MS.link).toBeGreaterThan(hub + LIST_WAIT_MS);
-  });
+      expect(WAIT_MS[press]).toBeGreaterThan(hub + LIST_WAIT_MS);
+    }
+  );
 
   test.each(PRESSED)(
     "%s ends on the page only after the hub has given up on the machine",

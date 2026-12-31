@@ -159,9 +159,20 @@ const isUnlimited = (op: string) =>
 
 const SECRET_FIELDS = new Set(["token", "join", "settings"]);
 
+const COUNTED_FIELDS = new Set(["skills"]);
+
+const NONE = new Set(["", "none"]);
+
+const countOf = (list: string) =>
+  NONE.has(list.trim()) ? 0 : list.split(",").length;
+
 const loggedParams = (fields: Fields) =>
   Object.fromEntries(
-    Object.entries(fields).filter(([name]) => !SECRET_FIELDS.has(name))
+    Object.entries(fields).flatMap(([name, value]) =>
+      SECRET_FIELDS.has(name)
+        ? []
+        : [[name, COUNTED_FIELDS.has(name) ? countOf(value) : value]]
+    )
   );
 
 const Started = Schema.fromJsonString(
@@ -263,9 +274,10 @@ interface Verified {
  * even when the socket that asked drops meanwhile. Each line of the log, readable by root alone in
  * a directory only root opens, both checked before every write as `appendToActionLog` says, says
  * when, the op, the fingerprint of the key that signed for it, and what happened, and for the
- * workspace as whom, its parameters without a token or a join code, and the run's id. A key that
- * asks for more than `MOST_LOGGED_A_MINUTE` such things, or writes more than
- * `MOST_SECRETS_A_MINUTE` secrets, gets 429, logged not at all, and can still leave.
+ * workspace as whom, its parameters without a token or a join code and with how many skills it names
+ * but not which, and the run's id. A key that asks for more than `MOST_LOGGED_A_MINUTE` such things,
+ * or writes more than `MOST_SECRETS_A_MINUTE` secrets, gets 429, logged not at all, and can still
+ * leave.
  */
 export const answerer = ({
   ops,

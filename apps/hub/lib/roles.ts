@@ -34,6 +34,7 @@ const LEAST = {
   "add-person": owner,
   "add-setup": owner,
   apply: owner,
+  aside: owner,
   "backup-database": ({ act }) => (act === "dump" ? "member" : "owner"),
   "backup-memory": ({ act }) => (act === "run" ? "member" : "owner"),
   "backup-project": member,

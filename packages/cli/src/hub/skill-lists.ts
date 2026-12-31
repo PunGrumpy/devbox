@@ -2,6 +2,7 @@ import type { Answer } from "@devbox/machine/http.ts";
 import { okBody } from "@devbox/machine/http.ts";
 import { NO_WORKSPACE, WORKSPACE_NOT_ALLOWED } from "@devbox/machine/signed.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
+import { AsideTold } from "@devbox/machine/skill-aside.ts";
 import { LinkTold } from "@devbox/machine/skill-link.ts";
 import {
   MOST_SKILLS,
@@ -10,7 +11,7 @@ import {
   SkillsList,
   SkillsPage,
 } from "@devbox/machine/skills-list.ts";
-import type { SkillRow } from "@devbox/machine/skills-list.ts";
+import type { AsideRow, SkillRow } from "@devbox/machine/skills-list.ts";
 import type { Machine } from "@devbox/machine/snapshot.ts";
 import { Effect, Fiber, Option, Result, Schema } from "effect";
 
@@ -264,6 +265,7 @@ export type AskSkills<R> = (
 const readOnce = <R>(ask: AskSkills<R>) =>
   Effect.gen(function* () {
     const skills: SkillRow[] = [];
+    const aside: AsideRow[] = [];
     let about = Option.none<string>();
     let rev: string | null = null;
     let bytes = 0;
@@ -285,6 +287,7 @@ const readOnce = <R>(ask: AskSkills<R>) =>
       const { next, ...list } = page.value;
       const said = aboutOf(list);
       skills.push(...list.skills);
+      aside.push(...(list.aside ?? []));
       bytes += keptBytes(JSON.stringify(list));
 
       if (
@@ -297,7 +300,11 @@ const readOnce = <R>(ask: AskSkills<R>) =>
       }
 
       if (next === null) {
-        return Result.succeed({ ...list, skills }) satisfies SkillsRead;
+        const whole = { ...list, skills };
+
+        return Result.succeed(
+          list.aside === undefined ? whole : { ...whole, aside }
+        ) satisfies SkillsRead;
       }
 
       about = Option.some(said);
@@ -387,32 +394,35 @@ export const newSkillsAsker = (kv: Kv, now: () => number) => {
     });
 };
 
-/** How long the reply to a request to link waits for the new list, which the page reads next. */
+/** How long the reply to a request that changes skills waits for the new list, which the page reads next. */
 export const LIST_WAIT_MS = 3000;
 
 const Linked = Schema.fromJsonString(LinkTold);
+
+const Moved = Schema.fromJsonString(AsideTold);
 
 const NO_REPLIES = new Set([502, 504]);
 
 const mayHaveNewList = ({ body, status }: Reply) =>
   status === LIST_GONE ||
   NO_REPLIES.has(status) ||
+  Option.isSome(Schema.decodeUnknownOption(Moved)(body)) ||
   Option.exists(
     Schema.decodeUnknownOption(Linked)(body),
     ({ skills }) => skills > 0
   );
 
 /**
- * The reply of `linking`, a request to link skills, after `list` asked the machine for its new list
- * where it may have one: it linked some, its list was another than the person saw, or no answer came.
+ * The reply of `changing`, a request that changes skills, after `list` asked the machine for its new
+ * list where it may have one: it changed some, its list was another than the person saw, or no answer came.
  * That goes on by itself where it takes longer than `LIST_WAIT_MS`.
  */
 export const withListAfter = <E, R, R2>(
-  linking: Effect.Effect<Reply, E, R>,
+  changing: Effect.Effect<Reply, E, R>,
   list: Effect.Effect<void, never, R2>
 ) =>
   Effect.gen(function* () {
-    const reply = yield* linking;
+    const reply = yield* changing;
 
     if (mayHaveNewList(reply)) {
       const asking = yield* Effect.forkDetach(list);
@@ -443,10 +453,23 @@ const stateOf = ({ list, tried }: Kept, { skills, spoke }: Telling) => {
   return spoke === "untrusted" ? "untrusted" : (tried?.why ?? "asking");
 };
 
-const shortOf = ({ cutAt: _cutAt, skills, ...list }: SkillsList) => ({
+const shortOf = ({
+  aside: _aside,
+  asideLeft: _asideLeft,
+  cutAt: _cutAt,
+  skills,
+  ...list
+}: SkillsList) => ({
   ...list,
   skills: skills.map(
-    ({ description: _description, isCut: _isCut, ...skill }) => skill
+    ({
+      description: _description,
+      isCut: _isCut,
+      isLink: _isLink,
+      keptBy: _keptBy,
+      ownOf: _ownOf,
+      ...skill
+    }) => skill
   ),
 });
 
@@ -476,7 +499,7 @@ export const isSkillsOf = (pathname: string) => PATH.test(pathname);
  * The reply to a signed-in `GET /api/machines/<name>/skills`: the list the hub keeps of that machine,
  * and those of the others without what their skills are for. `state` is `current` where the machine
  * last said that this is its list, and the list then has the time the machine last said so, or where the
- * hub read the list after that, as it does once somebody linked skills. It is `asking` until the first try, `untold`
+ * hub read the list after that, as it does once somebody changed its skills. It is `asking` until the first try, `untold`
  * where the machine does not say what it has, as one that is off may not, `untrusted` where it takes
  * no request from this hub, and else why the last try gave none. `list` is then the one before, or
  * null. It asks no machine, so it answers for one that is off.

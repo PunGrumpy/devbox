@@ -274,6 +274,11 @@ const ONE_SESSION = (() => {
   return bytes;
 })();
 
+const NAMES = /"(?:added|before)": \[[^\]]*\]/gu;
+
+const withoutNames = (at: string, text: string) =>
+  at.endsWith("/installed-skills.json") ? text.replaceAll(NAMES, "") : text;
+
 const textOf = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8") : "";
 
@@ -822,7 +827,7 @@ class Played {
         if (entry.isSymbolicLink()) {
           seen.set(at, `link to ${plain(readlinkSync(full))}`);
         } else if (!entry.isDirectory()) {
-          const text = plain(readFileSync(full, "utf-8"));
+          const text = plain(withoutNames(at, readFileSync(full, "utf-8")));
 
           seen.set(
             at,
@@ -986,6 +991,7 @@ const mayDiffer = (at: string, flags: Flags) =>
     at.endsWith(".tmp"),
     /\/(?:\.t3|t3-own)\//u.test(at) && flags.apps?.includes("t3") !== true,
     at.endsWith("/.config/devbox/skills.json"),
+    at.endsWith("/.agents/.skill-lock.json"),
     at.endsWith("/.config/devbox/skills-added") && flags.agents?.length === 0,
     at.endsWith("/.config/devbox/hub-join") &&
       (flags.spoke?.hub ?? null) === null,

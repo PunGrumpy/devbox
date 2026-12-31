@@ -1425,6 +1425,33 @@ const mise: Tool = (m, args, _, env) => {
 const claudeSkills = (m: Machine, env: Readonly<Record<string, string>>) =>
   path.join(env.CLAUDE_CONFIG_DIR ?? path.join(m.home, ".claude"), "skills");
 
+const LockFile = Schema.fromJsonString(
+  Schema.Struct({ skills: Schema.Record(Schema.String, Schema.Json) })
+);
+
+const withLock = (
+  m: Machine,
+  change: (skills: Map<string, typeof Schema.Json.Type>) => void
+) => {
+  const file = path.join(m.home, ".agents", ".skill-lock.json");
+
+  const skills = new Map(
+    existsSync(file)
+      ? Object.entries(
+          Schema.decodeUnknownSync(LockFile)(readFileSync(file, "utf-8")).skills
+        )
+      : []
+  );
+
+  change(skills);
+  mkdirSync(path.dirname(file), { recursive: true });
+
+  writeFileSync(
+    file,
+    JSON.stringify({ version: 3, skills: Object.fromEntries(skills) })
+  );
+};
+
 const skillsAdd = (
   m: Machine,
   rest: readonly string[],
@@ -1466,6 +1493,12 @@ const skillsAdd = (
     }
   }
 
+  withLock(m, (skills) => {
+    for (const skill of named) {
+      skills.set(skill, { source, sourceType: "github" });
+    }
+  });
+
   return ok();
 };
 
@@ -1489,12 +1522,40 @@ const skillsRemove = (
         force: true,
       });
     }
+
+    if (gone.length > 0) {
+      withLock(m, (skills) => {
+        for (const skill of gone) {
+          skills.delete(skill);
+        }
+      });
+    }
   }
 
   return ok();
 };
 
+const npxForgets = (m: Machine, [box = "", name = ""]: readonly string[]) => {
+  const lock = realpathSync(path.join(box, "state", "skills"));
+
+  if (lock !== realpathSync(path.join(m.home, ".agents"))) {
+    return fail(1, "fake npx skills: no such lock");
+  }
+
+  withLock(m, (skills) => {
+    skills.delete(name);
+  });
+
+  m.skillLock.delete(name);
+
+  return ok();
+};
+
 const npx: Tool = (m, args, _stdin, env) => {
+  if (args.includes("devbox-forget")) {
+    return npxForgets(m, args.slice(args.indexOf("devbox-forget") + 1));
+  }
+
   if (args[1] !== "skills") {
     return;
   }

@@ -52,9 +52,26 @@ export const SkillRow = Schema.Struct({
   canLink: Schema.optionalKey(Schema.Boolean),
   /** The accounts that see it by a link a press made, by their place in `accounts`. Left out for none. */
   linkedFor: Schema.optionalKey(Schema.Array(NonNegative)),
+  /** The accounts that still see one of its name once it is taken off, by their place. Left out for none. */
+  keptBy: Schema.optionalKey(Schema.Array(NonNegative)),
+  /** The account whose own folder it would be taken out of, by its place. Left out where it is shared. */
+  ownOf: Schema.optionalKey(NonNegative),
+  /** True where only links would go, since its folder is somewhere devbox does not look. */
+  isLink: Schema.optionalKey(Schema.Literal(true)),
 });
 
 export type SkillRow = typeof SkillRow.Type;
+
+/** A skill that was taken off, and that the machine still has. */
+export const AsideRow = Schema.Struct({
+  name: textOf(MOST_NAME_CHARS),
+  /** When it goes for good, as an ISO time. */
+  goes: textOf(64),
+  /** The repo it came from, or null where none was known. */
+  source: Schema.NullOr(textOf(MOST_SOURCE_CHARS)),
+});
+
+export type AsideRow = typeof AsideRow.Type;
 
 const Rev = Schema.String.check(Schema.isPattern(/^[0-9a-f]{12}$/u));
 
@@ -74,6 +91,10 @@ export const SkillsList = Schema.Struct({
   cutAt: NonNegative,
   /** By name, each name once. */
   skills: Schema.Array(SkillRow),
+  /** What was taken off, the newest first. Left out by a devbox that takes none off. */
+  aside: Schema.optionalKey(Schema.Array(AsideRow)),
+  /** How many more were taken off than `aside` holds. */
+  asideLeft: Schema.optionalKey(NonNegative),
 });
 
 export type SkillsList = typeof SkillsList.Type;
