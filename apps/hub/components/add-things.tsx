@@ -386,7 +386,7 @@ export const AddThings = ({
           query={query}
         />
         <div
-          className={`${PANEL} h-[min(28rem,50dvh)] min-h-32 scroll-pt-8 overflow-y-auto overscroll-contain [overflow-anchor:none]`}
+          className={`${PANEL} h-[min(28rem,50dvh)] min-h-32 scroll-pt-12 overflow-y-auto overscroll-contain [overflow-anchor:none]`}
           id={list}
           onKeyDownCapture={onKeys}
           ref={box}

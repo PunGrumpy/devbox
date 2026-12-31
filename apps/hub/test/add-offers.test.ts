@@ -391,3 +391,31 @@ describe("what was picked", () => {
     ]);
   });
 });
+
+describe("an account", () => {
+  const work = {
+    about: "#2563eb",
+    id: "claudeAgent:claudeAgent_2",
+    kind: "account",
+    name: "Work",
+  } satisfies Thing;
+
+  const rows = (query: string) =>
+    offersOf({
+      fleet: fleetOf([], NO_LISTS, [{ machine: "laptop", thing: work }]),
+      found: [],
+      isAll: false,
+      opened: new Set(),
+      picked: [],
+      place: { ...placeOf(), kinds: ["account"] },
+      query,
+    }).groups.flatMap((group) => group.rows);
+
+  test("says whose it is and not its colour, and is found by that", () => {
+    expect(rows("")).toMatchObject([
+      { about: "Claude Code account", end: "on laptop" },
+    ]);
+    expect(rows("claude")).toHaveLength(1);
+    expect(rows("2563")).toEqual([]);
+  });
+});

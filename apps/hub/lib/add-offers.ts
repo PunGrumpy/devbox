@@ -1,5 +1,6 @@
 import { holdsIt, keysOf, skillThing } from "@/lib/add-fleet";
 import type { Fleet, FleetThing, Holds, LooseSkill } from "@/lib/add-fleet";
+import { appOf } from "@/lib/agents";
 import { countText, listed } from "@/lib/count";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import { calledOf, repoWords, thingKey } from "@/lib/setups-view";
@@ -7,6 +8,7 @@ import { installsWords, typedRef } from "@/lib/skill-search";
 import type { FoundSkill } from "@/lib/skill-search";
 import { skillOf, skillRefOf } from "@/lib/skills";
 
+import { accountOf } from "../../../packages/machine/src/setup";
 import type { Thing, ThingKind } from "../../../packages/machine/src/setup";
 
 /** The place that gets what a person picks. */
@@ -105,8 +107,18 @@ const matcher = (query: string) => {
   };
 };
 
+const NAMES = new Map<string, string>(AGENTS.map(({ id, name }) => [id, name]));
+
+const accountWords = (id: string) => {
+  const { driver } = accountOf(id);
+
+  return `${NAMES.get(appOf(driver)) ?? driver} account`;
+};
+
 const aboutOf = (thing: Thing) =>
-  repoWords(thing) ?? WHY.get(thingKey(thing)) ?? thing.about;
+  thing.kind === "account"
+    ? accountWords(thing.id)
+    : (repoWords(thing) ?? WHY.get(thingKey(thing)) ?? null);
 
 const matches = (isFound: ReturnType<typeof matcher>, thing: Thing) =>
   isFound(calledOf(thing), thing.id, aboutOf(thing));

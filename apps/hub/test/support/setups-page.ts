@@ -2,6 +2,7 @@ import { afterEach } from "bun:test";
 
 import { z } from "zod";
 
+import { setupAddPart } from "@/components/setup-add-part";
 import { setupsPart } from "@/components/setups-part";
 import type { Machine } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
@@ -29,6 +30,8 @@ const RUN = "20261202-101500-0a1b";
 const NativeRequest = Request;
 
 await setupsPart.ask();
+
+await setupAddPart.ask();
 
 export interface Reply {
   readonly body: string;

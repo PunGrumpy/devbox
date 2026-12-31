@@ -124,24 +124,18 @@ export const AddGroup = ({
   group: { count, rows },
   label,
   ...rest
-}: AddGroupProps) => {
-  const { Clipped } = hub();
-
-  return (
-    <section aria-label={label}>
-      <h3 className="bg-surface text-muted border-line sticky top-0 z-1 flex h-8 items-center gap-3 border-b px-3 text-xs">
-        <Clipped>{label}</Clipped>{" "}
-        <span className="ml-auto max-w-3/5 min-w-0 shrink-0 tabular-nums">
-          <Clipped>{count}</Clipped>
-        </span>
-      </h3>
-      <ul className="border-line border-b">
-        {rows.map((row) => (
-          <li className="flex min-w-0" data-row={row.key} key={row.key}>
-            <RowOf row={row} {...rest} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-};
+}: AddGroupProps) => (
+  <section aria-label={label}>
+    <h3 className="bg-surface text-muted border-line sticky top-0 z-1 flex min-h-8 flex-wrap items-center gap-x-3 border-b px-3 py-2 text-xs">
+      <span className="mr-auto">{label}</span>{" "}
+      <span className="tabular-nums">{count}</span>
+    </h3>
+    <ul className="border-line border-b">
+      {rows.map((row) => (
+        <li className="flex min-w-0" data-row={row.key} key={row.key}>
+          <RowOf row={row} {...rest} />
+        </li>
+      ))}
+    </ul>
+  </section>
+);
