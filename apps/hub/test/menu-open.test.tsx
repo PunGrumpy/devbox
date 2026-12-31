@@ -68,11 +68,11 @@ const STOP = {
 } as const satisfies Stop;
 
 const FOOT = {
+  checkedAt: "2026-12-02T10:00:00Z",
   failing: false,
   onRefresh: idle,
   onSignOut: idle,
   signedInAs: null,
-  status: "Checked 2s ago",
 };
 
 const MENUS = [

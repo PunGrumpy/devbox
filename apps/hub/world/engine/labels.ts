@@ -116,25 +116,65 @@ const mostFor = ({ isCalling, isSpare }: Tag) => {
   return isSpare ? SPARE_MOST : TOO_MUCH;
 };
 
-const overlap = (one: Area, other: Area, gap: number) =>
-  Math.max(
-    0,
-    Math.min(one.x + one.w, other.x + other.w) - Math.max(one.x, other.x) + gap
-  ) *
-  Math.max(
-    0,
-    Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y) + gap
-  );
+const overlap = (one: Area, other: Area, gap: number) => {
+  const across =
+    Math.min(one.x + one.w, other.x + other.w) - Math.max(one.x, other.x) + gap;
+
+  if (across <= 0) {
+    return 0;
+  }
+
+  const down =
+    Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y) + gap;
+
+  return down <= 0 ? 0 : across * down;
+};
 
 const isOver = ({ h, w, x, y }: Area, px: number, py: number) =>
   px > x && px < x + w && py > y && py < y + h;
 
-const isInside = (outline: Outline, x: number, y: number) =>
-  outline.every((one, at) => {
-    const next = outline[at + 1] ?? outline[0] ?? one;
+const isInside = (outline: Outline, x: number, y: number) => {
+  let one = outline.at(-1);
 
-    return (next.x - one.x) * (y - one.y) >= (next.y - one.y) * (x - one.x);
-  });
+  for (const next of outline) {
+    if (
+      one !== undefined &&
+      (next.x - one.x) * (y - one.y) < (next.y - one.y) * (x - one.x)
+    ) {
+      return false;
+    }
+
+    one = next;
+  }
+
+  return true;
+};
+
+const isNear = (one: Area, other: Area) =>
+  one.x <= other.x + other.w &&
+  other.x <= one.x + one.w &&
+  one.y <= other.y + other.h &&
+  other.y <= one.y + one.h;
+
+interface Plot {
+  readonly area: Area;
+  readonly outline: Outline;
+}
+
+const plotOf = (outline: Outline) => {
+  const xs = outline.map(({ x }) => x);
+  const ys = outline.map(({ y }) => y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+
+  return {
+    outline,
+    area: { x, y, h: Math.max(...ys) - y, w: Math.max(...xs) - x },
+  } satisfies Plot;
+};
+
+const isIn = ({ area, outline }: Plot, x: number, y: number) =>
+  isOver(area, x, y) && isInside(outline, x, y);
 
 const outside = (area: Area, room: Area) =>
   Math.max(0, room.x - area.x) +
@@ -150,18 +190,31 @@ const lineFrom = ({ h, w, x, y }: Area, perch: Perch) => ({
 const lineCost = (
   area: Area,
   perch: Perch,
-  across: readonly Outline[],
-  { outline, weights }: Pick<Ground, "outline" | "weights">
+  across: readonly Plot[],
+  {
+    outline,
+    weights,
+  }: { readonly outline: Plot | null; readonly weights: Ground["weights"] }
 ) => {
   const from = lineFrom(area, perch);
   const step = Math.hypot(from.x - perch.x, from.y - perch.y) / ALONG.length;
+
+  const round = {
+    h: Math.abs(from.y - perch.y),
+    w: Math.abs(from.x - perch.x),
+    x: Math.min(from.x, perch.x),
+    y: Math.min(from.y, perch.y),
+  } satisfies Area;
+
+  const met = weights.filter((each) => isNear(round, each));
+  const passed = across.filter((each) => isNear(round, each.area));
   let cost = 0;
 
   for (const part of ALONG) {
     const x = mixed(perch.x, from.x, part);
     const y = mixed(perch.y, from.y, part);
 
-    for (const each of weights) {
+    for (const each of met) {
       if (isOver(each, x, y)) {
         cost +=
           each.weight > SOMEBODY
@@ -170,11 +223,11 @@ const lineCost = (
       }
     }
 
-    if (outline !== null && isInside(outline, x, y)) {
+    if (outline !== null && isIn(outline, x, y)) {
       cost += PRICE.through * step;
     }
 
-    if (across.some((each) => isInside(each, x, y))) {
+    if (passed.some((each) => isIn(each, x, y))) {
       cost += PRICE.across;
     }
   }
@@ -245,11 +298,31 @@ interface Put {
   readonly stood: Stood;
 }
 
-const isCrossed = (area: Area, from: Point, to: Point) =>
-  overlap(area, { h: 0, w: 0, ...to }, DOT) > 0 ||
-  ALONG.some((part) =>
-    isOver(area, mixed(from.x, to.x, part), mixed(from.y, to.y, part))
+const isCrossed = (area: Area, from: Point, to: Point) => {
+  const { h, w, x, y } = area;
+
+  if (
+    to.x > x - DOT &&
+    to.x < x + w + DOT &&
+    to.y > y - DOT &&
+    to.y < y + h + DOT
+  ) {
+    return true;
+  }
+
+  const isBeside =
+    Math.max(from.x, to.x) <= x ||
+    Math.min(from.x, to.x) >= x + w ||
+    Math.max(from.y, to.y) <= y ||
+    Math.min(from.y, to.y) >= y + h;
+
+  return (
+    !isBeside &&
+    ALONG.some((part) =>
+      isOver(area, mixed(from.x, to.x, part), mixed(from.y, to.y, part))
+    )
   );
+};
 
 const turn = (one: Point, two: Point, three: Point) =>
   Math.sign(
@@ -280,41 +353,107 @@ const crossings = (area: Area, perch: Perch, others: readonly Put[]) => {
   return cost;
 };
 
-const placed = (
-  tag: Tag,
-  { outline: world, room, weights }: Ground,
-  others: readonly Put[]
-) => {
-  const outline = tag.isSigned ? null : world;
-  let best: Put | null = null;
+interface Way extends Put {
+  readonly under: () => number;
+  readonly line: () => number;
+}
 
-  for (const { perch, price, stood: way } of waysOf(tag, room)) {
+interface Choice {
+  readonly tag: Tag;
+  readonly ways: readonly Way[];
+}
+
+const once = (work: () => number) => {
+  let made: number | null = null;
+
+  return () => {
+    made ??= work();
+
+    return made;
+  };
+};
+
+const choiceOf = (tag: Tag, { outline: seen, room, weights: all }: Ground) => {
+  const outline = tag.isSigned ? null : seen;
+  const across = tag.across.map(plotOf);
+  const weights = [...all, ...tag.clear];
+  const world = outline === null ? null : plotOf(outline);
+
+  const ways = waysOf(tag, room).map(({ perch, price, stood: way }) => {
     const stood = { ...way, dx: kept(tag, perch, room, way.dx) };
     const area = areaOf(tag, perch, stood);
-    let cost = price + outside(area, room) * PRICE.out;
 
-    cost -= isSame(tag.had, stood) ? PRICE.stays : 0;
+    const under = once(() =>
+      weights.reduce(
+        (sum, weight) => sum + overlap(area, weight, 2) * weight.weight,
+        outline === null ? 0 : shareIn(area, outline) * PRICE.over
+      )
+    );
 
+    return {
+      area,
+      perch,
+      stood,
+      under,
+      cost:
+        price +
+        outside(area, room) * PRICE.out -
+        (isSame(tag.had, stood) ? PRICE.stays : 0),
+      line: once(() =>
+        tag.isSigned
+          ? 0
+          : lineCost(area, perch, across, { outline: world, weights })
+      ),
+    } satisfies Way;
+  });
+
+  return {
+    tag,
+    ways: ways.toSorted((one, other) => one.cost - other.cost),
+  } satisfies Choice;
+};
+
+const costIn = (
+  { area, cost: least, line, perch, under }: Way,
+  isChoosy: boolean,
+  others: readonly Put[],
+  most: number
+) => {
+  let cost = least + under();
+
+  if (cost < most) {
     for (const other of others) {
       cost += overlap(area, other.area, 6) * PRICE.label;
     }
+  }
 
-    for (const weight of weights) {
-      cost += overlap(area, weight, 2) * weight.weight;
+  if (cost < most && isChoosy) {
+    cost += crossings(area, perch, others);
+  }
+
+  return cost < most ? cost + line() : cost;
+};
+
+const placed = (
+  { ways }: Choice,
+  isChoosy: boolean,
+  others: readonly Put[],
+  was: Put | undefined
+) => {
+  const first = ways.filter(({ stood }) => stood === was?.stood);
+  let best: Put | null = null;
+  let most = Number.POSITIVE_INFINITY;
+
+  for (const way of [...first, ...ways]) {
+    if (way.cost >= most) {
+      break;
     }
 
-    if (world !== null && (best === null || cost < best.cost)) {
-      cost +=
-        (outline === null ? 0 : shareIn(area, outline) * PRICE.over) +
-        crossings(area, perch, others);
-    }
+    const cost = costIn(way, isChoosy, others, most);
 
-    if (!tag.isSigned && (best === null || cost < best.cost)) {
-      cost += lineCost(area, perch, tag.across, { outline, weights });
-    }
-
-    if (best === null || cost < best.cost) {
-      best = { area, cost, perch, stood };
+    if (cost < most) {
+      best = { ...way, cost };
+      most = cost;
     }
   }
 
@@ -322,20 +461,19 @@ const placed = (
 };
 
 const standing = (
-  tags: readonly Tag[],
-  ground: Ground,
+  choices: readonly Choice[],
+  isChoosy: boolean,
   stood: ReadonlyMap<string, Put>
 ) => {
   const put = new Map(stood);
 
-  for (const tag of tags) {
+  for (const choice of choices) {
+    const { tag } = choice;
+    const was = put.get(tag.id);
+
     put.delete(tag.id);
 
-    const best = placed(
-      tag,
-      { ...ground, weights: [...ground.weights, ...tag.clear] },
-      [...put.values()]
-    );
+    const best = placed(choice, isChoosy, [...put.values()], was);
 
     if (best !== null && best.cost <= mostFor(tag)) {
       put.set(tag.id, best);
@@ -345,16 +483,19 @@ const standing = (
   return put;
 };
 
-const costOf = (tags: readonly Tag[], put: ReadonlyMap<string, Put>) =>
-  tags.reduce((sum, { id }) => sum + (put.get(id)?.cost ?? TOO_MUCH), 0);
+const costOf = (choices: readonly Choice[], put: ReadonlyMap<string, Put>) =>
+  choices.reduce(
+    (sum, { tag }) => sum + (put.get(tag.id)?.cost ?? TOO_MUCH),
+    0
+  );
 
-const inTurn = (tags: readonly Tag[], ground: Ground) => {
-  const twice = (some: readonly Tag[]) =>
-    standing(some, ground, standing(some, ground, new Map()));
+const inTurn = (choices: readonly Choice[], isChoosy: boolean) => {
+  const twice = (some: readonly Choice[]) =>
+    standing(some, isChoosy, standing(some, isChoosy, new Map()));
 
-  const put = twice(tags);
+  const put = twice(choices);
 
-  const [worst] = tags.toSorted(
+  const [worst] = choices.toSorted(
     (one, other) => costOf([other], put) - costOf([one], put)
   );
 
@@ -362,12 +503,11 @@ const inTurn = (tags: readonly Tag[], ground: Ground) => {
     return put;
   }
 
-  const other = twice([worst, ...tags.filter((tag) => tag !== worst)]);
-
-  const calling = tags.filter(({ isCalling }) => isCalling);
+  const other = twice([worst, ...choices.filter((each) => each !== worst)]);
+  const calling = choices.filter(({ tag }) => tag.isCalling);
 
   return costOf(calling, other) < costOf(calling, put) + YIELDS &&
-    costOf(tags, other) < costOf(tags, put)
+    costOf(choices, other) < costOf(choices, put)
     ? other
     : put;
 };
@@ -380,12 +520,17 @@ const inTurn = (tags: readonly Tag[], ground: Ground) => {
  * unless it calls.
  */
 export const labelsIn = (tags: readonly Tag[], ground: Ground) => {
-  const { false: first = [], true: spare = [] } = Object.groupBy(
-    tags,
-    ({ isSpare }) => (isSpare ? "true" : "false")
-  );
+  const isChoosy = ground.outline !== null;
+  const choices = tags.map((tag) => choiceOf(tag, ground));
 
-  const put = standing(spare, ground, inTurn(first, ground));
+  const put = standing(
+    choices.filter(({ tag }) => tag.isSpare),
+    isChoosy,
+    inTurn(
+      choices.filter(({ tag }) => !tag.isSpare),
+      isChoosy
+    )
+  );
 
   return new Map(tags.map(({ id }) => [id, put.get(id)?.stood ?? null]));
 };

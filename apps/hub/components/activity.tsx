@@ -172,7 +172,7 @@ export const Activity = ({ name, now, runs }: ActivityProps) => (
         <RunList keys={runs.map((run) => runKey(name, run))}>
           {runs.map((run) => (
             <RunRow
-              className="border-line border-t px-4 py-4 first:border-t-0"
+              className="border-line border-t p-4 first:border-t-0"
               key={run.id}
               length={run.status === "running" ? null : runLength(run, now)}
               machine={name}

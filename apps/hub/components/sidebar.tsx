@@ -17,6 +17,8 @@ import { Tip } from "@/components/tip";
 import { useListed } from "@/components/use-listed";
 import { needCount } from "@/lib/agents";
 import type { SignedIn } from "@/lib/auth";
+import { useChecked } from "@/lib/checked";
+import type { Checked } from "@/lib/checked";
 import { chordTo } from "@/lib/chords";
 import { DOCS } from "@/lib/integrations";
 import type { Machine } from "@/lib/machines";
@@ -298,13 +300,11 @@ export const Nav = ({
   );
 };
 
-export interface FootProps {
-  failing: boolean;
+export interface FootProps extends Checked {
   onRefresh: () => void;
   onSignOut: () => void;
   /** The GitHub user the page is signed in as, or null when the hub does not say. */
   signedInAs: SignedIn | null;
-  status: string;
 }
 
 /** A person by their GitHub picture, by a letter while it loads, or the hub when it does not say who. */
@@ -377,13 +377,14 @@ const AccountItems = ({
  * hub again or sign out. When the hub does not say who is signed in, it shows the hub instead.
  */
 export const HubFoot = ({
+  checkedAt,
   failing,
   onRefresh,
   onSignOut,
   signedInAs,
-  status,
 }: FootProps) => {
   const menu = useMenuOpen();
+  const status = useChecked({ checkedAt, failing });
 
   return (
     <div className="border-line flex h-14 shrink-0 items-center border-t px-2">
@@ -437,13 +438,14 @@ const AccountMark = ({ image }: { image: string | null }) =>
   );
 
 const Account = ({
+  checkedAt,
   failing,
   onRefresh,
   onSignOut,
   signedInAs,
-  status,
 }: FootProps) => {
   const { onOpenChange, open } = useMenuOpen();
+  const status = useChecked({ checkedAt, failing });
 
   return (
     <Menu
@@ -499,6 +501,7 @@ interface SidebarProps extends NavProps, FootProps {
 }
 
 export const Sidebar = ({
+  checkedAt,
   failing,
   now,
   onJump,
@@ -508,18 +511,17 @@ export const Sidebar = ({
   projects,
   shortcut,
   signedInAs,
-  status,
   ...nav
 }: SidebarProps) => (
   <aside className="side max-side:hidden" {...ON_SIDE}>
     <div className="mt-2 flex h-11 shrink-0 items-center gap-1 px-3">
       <div className="flex min-w-0 flex-1">
         <Account
+          checkedAt={checkedAt}
           failing={failing}
           onRefresh={onRefresh}
           onSignOut={onSignOut}
           signedInAs={signedInAs}
-          status={status}
         />
       </div>
       <Search
