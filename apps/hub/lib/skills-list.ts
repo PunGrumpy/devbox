@@ -55,7 +55,7 @@ export const skillsAnswerSchema = z.object({
   others: z.array(
     z.object({
       list: listSchema
-        .pick({ left: true, readAt: true })
+        .pick({ knowsSources: true, left: true, readAt: true })
         .extend({ skills: z.array(skillSchema) })
         .nullable(),
       machine: z.string(),
