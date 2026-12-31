@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { act } from "react";
 
-import { addPart } from "@/components/has-own";
+import { addPart } from "@/components/add-own";
 import { hasPart } from "@/components/has-part";
 import type { Machine, Run } from "@/lib/machines";
 import { SEARCH_PAUSE_MS } from "@/lib/skill-search";
@@ -142,7 +142,7 @@ const dialog = () => document.querySelector("dialog[open]");
 
 const offers = () =>
   [...(dialog()?.querySelectorAll("label:has([type=checkbox])") ?? [])].map(
-    ({ textContent }) => textContent
+    ({ textContent }) => textContent.replaceAll(/\s+/gu, " ").trim()
   );
 
 const pick = async (name: string) => {
@@ -161,7 +161,7 @@ const openAdd = async () => {
 
 const find = async (text: string) => {
   await step(() => {
-    typeIn(dialog()?.querySelector("input[type=search]") ?? null, text);
+    typeIn(dialog()?.querySelector("input[type=text]") ?? null, text);
   });
   await act(async () => {
     await Bun.sleep(SEARCH_PAUSE_MS + 50);
@@ -792,7 +792,7 @@ describe("Add", () => {
     await openAdd();
     await find("tables");
 
-    expect(offers()).toEqual(["knots marlowe/kit96k installs"]);
+    expect(offers()).toEqual(["knots marlowe/kit 96k installs"]);
     expect(dialog()?.textContent).toContain(
       "edge-7 has tide-tables from acme/skills already."
     );
@@ -822,7 +822,7 @@ describe("Add", () => {
     ]);
     await openAdd();
 
-    expect(offers()).toContain("margins ostrand/ink");
+    expect(offers()).toContain("margins ostrand/ink on edge-8");
 
     await find("fennel/craft@seams");
 

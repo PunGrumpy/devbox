@@ -38,6 +38,7 @@ import {
 import { Logo } from "@/components/logo";
 import { AgentMark, Refusal, RunMark, SeverityMark } from "@/components/mark";
 import { MoreMenu } from "@/components/more-menu";
+import { OwnerPicture } from "@/components/owner-picture";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { RoleText } from "@/components/role";
@@ -45,12 +46,12 @@ import { RunLog } from "@/components/run-log";
 import { Select } from "@/components/select";
 import { ShowAll } from "@/components/show-all";
 import { Word } from "@/components/skeleton-parts";
-import { OwnerPicture } from "@/components/skills";
 import { Away } from "@/components/standing";
 import { Tip } from "@/components/tip";
 import { UpdateAction } from "@/components/update-action";
 import { HUB_ACTIONS } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
+import { appOf } from "@/lib/agents";
 import { askOnce } from "@/lib/ask-once";
 import { askSkills } from "@/lib/ask-skills";
 import { boardSilence, requestBoard } from "@/lib/board";
@@ -140,6 +141,7 @@ export const HUB_PARTS = {
   UpdateAction,
   WAIT_MS,
   Word,
+  appOf,
   askOnce,
   askSkills,
   boardSilence,

@@ -1,0 +1,199 @@
+"use client";
+
+import type { PropsWithChildren } from "react";
+
+import { ThingChips } from "@/components/thing-chips";
+import type { useAddLists, SearchPhase } from "@/components/use-add-lists";
+import type { offersOf, Place } from "@/lib/add-offers";
+import { fromWords, fullNameOf } from "@/lib/add-picks";
+import { countText, listed } from "@/lib/count";
+import { noMatchWords } from "@/lib/skill-search";
+
+import type { Thing } from "../../../packages/machine/src/setup";
+
+const NAMED = 6;
+
+const LINE = "text-muted px-3 py-2 leading-normal wrap-anywhere";
+
+const LINK =
+  "text-fg decoration-line hover:decoration-muted cursor-pointer underline underline-offset-2";
+
+const SEARCH_WORDS = {
+  answered: null,
+  down: "skills.sh is not answering. All above works without it, and a skill can be named as owner/repo or owner/repo@skill.",
+  idle: null,
+  searching: "Searching skills.sh…",
+  "signed-out": "You are signed out of this hub, so it did not ask skills.sh.",
+  slow: "skills.sh is slow to answer. All above works without it.",
+} satisfies Record<SearchPhase, string | null>;
+
+const someNames = (things: readonly Thing[]) => {
+  const names = things.map(fullNameOf);
+
+  return names.length > NAMED + 1
+    ? listed([
+        ...names.slice(0, NAMED),
+        `${countText(names.length - NAMED)} more`,
+      ])
+    : listed(names);
+};
+
+const hasWords = (name: string, things: readonly Thing[]) =>
+  things.length === 0 ? null : `${name} has ${someNames(things)} already.`;
+
+type Shown = ReturnType<typeof offersOf>;
+
+interface AlreadyProps {
+  name: string;
+  things: readonly Thing[];
+}
+
+/** What of the words typed the place has. */
+export const Already = ({ name, things }: AlreadyProps) =>
+  things.length === 0 ? null : (
+    <p className={`${LINE} border-line border-b`}>{hasWords(name, things)}</p>
+  );
+
+interface BeforeProps {
+  hasOthers: boolean;
+  hasSkills: boolean;
+  isAll: boolean;
+  /** Whether the place did not say which skills are on it. */
+  isUnsaid: boolean;
+  onAll: () => void;
+  place: Pick<Place, "name"> & { readonly machine: string | null };
+  shown: Shown;
+  told: ReturnType<typeof useAddLists>;
+}
+
+/** What there is to know while nothing is typed. */
+export const BeforeWords = ({
+  hasOthers,
+  hasSkills,
+  isAll,
+  isUnsaid,
+  onAll,
+  place: { machine, name },
+  shown,
+  told: { again, isComing, isFailed },
+}: BeforeProps) => (
+  <>
+    {isComing ? (
+      <p className={LINE}>Reading which skills your machines have…</p>
+    ) : null}
+    {isFailed ? (
+      <p className={LINE}>
+        The hub did not say which skills your machines have, so only the ones
+        chosen for them can show here.{" "}
+        <button
+          className={LINK}
+          onClick={() => {
+            void again();
+          }}
+          type="button"
+        >
+          Try again
+        </button>
+      </p>
+    ) : null}
+    {isUnsaid ? (
+      <p className={LINE}>
+        {`${name} did not say which skills are on it, so it may have one of these already.`}
+      </p>
+    ) : null}
+    {hasOthers && !isComing && shown.groups[0]?.key !== "fleet" ? (
+      <p className={LINE}>
+        {`Your ${machine === null ? "" : "other "}machines have nothing more.`}
+      </p>
+    ) : null}
+    <p className={LINE}>
+      {hasSkills ? (
+        <>
+          Type to find more, also on skills.sh, or name a skill as{" "}
+          <span className="text-fg font-mono text-xs">owner/repo@skill</span>.
+        </>
+      ) : (
+        "Type to find more."
+      )}{" "}
+      {isAll ? null : (
+        <button className={LINK} onClick={onAll} type="button">
+          Show every agent, app and tool
+        </button>
+      )}
+    </p>
+  </>
+);
+
+interface AfterProps {
+  name: string;
+  phase: SearchPhase;
+  query: string;
+  shown: Shown;
+}
+
+const answerWords = ({ name, phase, query, shown }: AfterProps) => {
+  const { already, alreadyFound, groups } = shown;
+  const has = hasWords(name, alreadyFound);
+  const typed = query.trim();
+
+  if (groups.length + already.length + alreadyFound.length === 0) {
+    return phase === "answered"
+      ? noMatchWords(typed)
+      : `Nothing here holds “${typed}”.`;
+  }
+
+  return phase === "answered" && groups.at(-1)?.key !== "skill"
+    ? (has ?? `skills.sh has nothing more for “${typed}”.`)
+    : has;
+};
+
+/** What came of the words typed, where the rows do not say it. */
+export const AfterWords = (props: AfterProps) => (
+  <p className={`${LINE} empty:hidden`}>
+    {SEARCH_WORDS[props.phase] ?? answerWords(props)}
+  </p>
+);
+
+interface PickedProps extends PropsWithChildren {
+  hasSkills: boolean;
+  onEmpty: () => void;
+  onTakeOut: (thing: Thing) => void;
+  things: readonly Thing[];
+}
+
+/** All that is picked, and what a person should know of it. */
+export const Picked = ({
+  children,
+  hasSkills,
+  onEmpty,
+  onTakeOut,
+  things,
+}: PickedProps) => {
+  const from = fromWords(things);
+  const isEmpty = things.length === 0;
+
+  return (
+    <>
+      <output className="sr-only">
+        {isEmpty
+          ? null
+          : `${countText(things.length)} picked: ${someNames(things)}.`}
+      </output>
+      {isEmpty ? null : (
+        <ThingChips
+          label="Picked"
+          onEmpty={onEmpty}
+          onTakeOut={onTakeOut}
+          things={things}
+        />
+      )}
+      {from === null ? null : <p className="text-muted">{from}</p>}
+      {children}
+      {isEmpty && hasSkills ? (
+        <p className="text-muted">
+          Only the words you type here leave the hub.
+        </p>
+      ) : null}
+    </>
+  );
+};

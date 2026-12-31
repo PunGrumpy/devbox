@@ -124,7 +124,6 @@ import type {
 } from "@/lib/route";
 import { remember } from "@/lib/same";
 import { anchorOf, offersOf } from "@/lib/search";
-import { fleetSkills } from "@/lib/setup";
 import { siblingsOf } from "@/lib/siblings";
 import type { Fleet } from "@/lib/siblings";
 import { stepsOf } from "@/lib/steps";
@@ -648,7 +647,6 @@ const OneMachine = ({
       {...day}
       cloudflare={cloudflare}
       enroll={enroll}
-      fleet={fleetSkills(machines)}
       hubKey={hubKey}
       items={items.filter(({ machine }) => machine === viewing.name)}
       key={viewing.name}

@@ -1,16 +1,15 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import type { PropsWithChildren, ReactNode, Ref } from "react";
+import { useRef } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 
+import { Add } from "@/components/add-button";
 import { hub } from "@/components/has-hub";
-import { addPart } from "@/components/has-own";
 import { Fold, Things } from "@/components/has-parts";
 import type { TakeOff } from "@/components/has-parts";
 import { SkillsHere, useSkills } from "@/components/has-skills";
 import type { useApply } from "@/components/setup";
 import { useAsides } from "@/components/use-asides";
-import { useLeaving } from "@/components/use-leaving";
 import { ENROLL_CAVEAT, enrollToTrust } from "@/lib/commands";
 import type { DaemonHub } from "@/lib/commands";
 import { listed } from "@/lib/count";
@@ -46,7 +45,6 @@ import {
   ticksOf,
 } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
-import type { SkillRef } from "@/lib/skills";
 import { skillsFromWords, skillsHereWords } from "@/lib/skills-here";
 
 const NO_CHOICE: readonly HereSkill[] = [];
@@ -57,62 +55,10 @@ const UpdateIt = ({ name }: { name: string }) => {
   return <RunOn command="devbox update" name={name} />;
 };
 
-interface AddProps {
-  buttonRef: Ref<HTMLButtonElement>;
-  fleet: readonly SkillRef[];
+interface HereProps {
   machine: Machine;
-  onAdd: (ticks: readonly Tick[]) => void;
   state: SetupState;
 }
-
-const Add = ({ buttonRef, ...about }: AddProps) => {
-  const { PILL, PlusIcon } = hub();
-  const { again, ask, follow, getServerState, getState } = addPart();
-  const [isOpen, setIsOpen] = useState(false);
-
-  const part = useSyncExternalStore(follow, getState, getServerState);
-
-  const onClose = useCallback(() => {
-    setIsOpen(false);
-  }, []);
-
-  useLeaving(onClose);
-
-  return (
-    <>
-      {isOpen && part.kind === "failed" ? (
-        <span className="text-muted text-sm" role="alert">
-          The list did not load.
-        </span>
-      ) : null}
-      <button
-        aria-busy={isOpen && part.kind === "coming"}
-        aria-haspopup="dialog"
-        className={`${PILL} cursor-pointer aria-busy:cursor-progress`}
-        onClick={() => {
-          setIsOpen(true);
-
-          if (part.kind === "failed") {
-            void again();
-          } else {
-            void ask();
-          }
-        }}
-        onPointerEnter={() => {
-          void ask();
-        }}
-        ref={buttonRef}
-        type="button"
-      >
-        <PlusIcon />
-        Add
-      </button>
-      {isOpen && part.kind === "there" ? (
-        <part.part {...about} onClose={onClose} />
-      ) : null}
-    </>
-  );
-};
 
 const TrustNote = ({
   hub: daemon,
@@ -203,7 +149,7 @@ const Skills = ({
   );
 };
 
-interface RowsProps extends Pick<AddProps, "machine" | "state"> {
+interface RowsProps extends HereProps {
   machines: readonly Machine[];
   now: number;
   takeOff: TakeOff | null;
@@ -263,7 +209,7 @@ const Rows = ({ machine, machines, now, state, takeOff }: RowsProps) => {
   );
 };
 
-interface FootActsProps extends Pick<AddProps, "machine" | "state"> {
+interface FootActsProps extends HereProps {
   onDrop: () => void;
   onStop: (tick: Tick) => void;
   onTry: () => void;
@@ -428,12 +374,10 @@ const Foot = ({ acts, hints, machine, state }: FootProps) => {
 };
 
 export interface HasProps {
-  /** The skills the fleet's machines report, which Add offers. */
-  fleet: readonly SkillRef[];
   hub: DaemonHub | null;
   hubKey: string | null;
   machine: Machine;
-  /** Every machine of the hub, for where else a skill is. */
+  /** Every machine of the hub, for where else a skill is and for what Add offers. */
   machines: readonly Machine[];
   now: number;
   setup: ReturnType<typeof useApply>;
@@ -445,7 +389,6 @@ export interface HasProps {
  * is the machine's `useApply`, held by the page so its tabs can tell how a change goes.
  */
 export const HasPanel = ({
-  fleet,
   hub: daemon,
   hubKey,
   machine,
@@ -544,15 +487,19 @@ export const HasPanel = ({
     <Frame
       action={
         isOpen ? (
-          <Add
-            buttonRef={add}
-            fleet={fleet}
-            machine={machine}
-            onAdd={(picked) => {
-              change(picked.filter((tick) => !isIn(ticks, tick)));
-            }}
-            state={state}
-          />
+          <Add buttonRef={add}>
+            {({ AddToMachine }, onClose) => (
+              <AddToMachine
+                machine={machine}
+                machines={machines}
+                onAdd={(picked) => {
+                  change(picked.filter((tick) => !isIn(ticks, tick)));
+                }}
+                onClose={onClose}
+                state={state}
+              />
+            )}
+          </Add>
         ) : undefined
       }
       meta={isOff ? wasOff : undefined}

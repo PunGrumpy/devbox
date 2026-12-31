@@ -31,6 +31,7 @@ import {
 } from "@/components/has-parts";
 import type { Head, TakeOff } from "@/components/has-parts";
 import type { Opened } from "@/components/has-skill";
+import { askLists } from "@/components/skill-lists";
 import type { useAsides } from "@/components/use-asides";
 import { useLeaving } from "@/components/use-leaving";
 import { isSamePlace, useLinks } from "@/components/use-links";
@@ -47,7 +48,7 @@ import type { Linkable, SkillWay } from "@/lib/skill-link";
 import { stopsNear } from "@/lib/skill-spots";
 import { ownerOf, repoOf, skillOf } from "@/lib/skills";
 import { accountName, unreadWords } from "@/lib/skills-here";
-import { nextAskMs, skillsAnswerSchema, SOON_MS } from "@/lib/skills-list";
+import { nextAskMs, SOON_MS } from "@/lib/skills-list";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 import {
   aboutWords,
@@ -70,26 +71,8 @@ import type {
 import { leftWords, standingWords } from "@/lib/skills-standing";
 import type { SkillsMend } from "@/lib/skills-standing";
 
-const HTTP_OK = 200;
-
 const FEW = 24;
 const MORE = 96;
-
-const ask = async (name: string) => {
-  const { askOnce, jsonIn, opPath, settle, WAIT_MS } = hub();
-
-  return await settle(
-    askOnce(opPath(name, "skills"), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(WAIT_MS.skills),
-    }),
-    (status, _reply, body) =>
-      status === HTTP_OK
-        ? (skillsAnswerSchema.safeParse(jsonIn(body)).data ?? null)
-        : null,
-    `The hub did not say which skills ${name} has.`
-  );
-};
 
 interface Place {
   readonly row: string;
@@ -142,7 +125,7 @@ export const useSkills = (name: string) => {
   const [isWanted, setIsWanted] = useState(false);
 
   const store = useMemo(
-    () => createListStore(async () => await ask(name), markSignedOut),
+    () => createListStore(async () => await askLists(name), markSignedOut),
     [createListStore, markSignedOut, name]
   );
 
