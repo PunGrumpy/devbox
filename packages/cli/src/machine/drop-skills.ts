@@ -250,8 +250,13 @@ export const dropSkills = (
     const names = Option.getOrNull(yield* repoNames(data, repo));
     const added = yield* readAddedSkills(data);
 
+    // A name such as `..` gives no folder, and must never be taken for a path.
     const byFolder = new Map(
-      namesOf(lock, group, names).map((name) => [folderOf(name) || name, name])
+      namesOf(lock, group, names).flatMap((name) => {
+        const folder = folderOf(name);
+
+        return folder === "" ? [] : [[folder, name] as const];
+      })
     );
 
     const stays = (folder: string) =>

@@ -368,11 +368,11 @@ const refsInWords = (group: { readonly refs: RepoRefs["refs"] }) =>
  * Takes off each ref the machine has and no longer chooses, as far as it is devbox's, as `dropSkills`
  * says. A whole repo goes by the names an install of devbox put there, so a skill a person added from it
  * stays. Where an older devbox kept no names, it goes by its source, which takes every skill the lock
- * says came from it. What is still chosen from it stays, and is written down again as added. Once the list is recorded, the old
- * stamp of a machine that had every skill has nothing left to say, so it goes. While another process
- * adds the skills chosen before this run, each ref stays for the next run to take off, or that
- * process would put it back. A machine set up with `--no-setup` installs no skills, so it removes
- * none. Returns how many things changed.
+ * says came from it. What is still chosen from it stays, and is written down again as added. Once the
+ * list is recorded, the old stamp of a machine that had every skill has nothing left to say, so it
+ * goes. While another process adds the skills chosen before this run, each ref stays for the next run to
+ * take off, or that process would put it back. A machine set up with `--no-setup` installs no skills,
+ * so it removes none. Returns how many things changed.
  */
 export const removeDroppedSkills = (
   config: Pick<ServeConfig, "data" | "setup">,

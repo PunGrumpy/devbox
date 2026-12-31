@@ -9,7 +9,10 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { skillsAddedFile } from "@devbox/machine/skills.ts";
+import {
+  installedSkillsFile,
+  skillsAddedFile,
+} from "@devbox/machine/skills.ts";
 import { Schema } from "effect";
 
 import { itself } from "../src/clean/folder.ts";
@@ -316,3 +319,21 @@ test("a lock that cannot be read takes nothing off, and the next run tries again
   await up(m, "none");
   expect(says(m, ".claude")).toBeNull();
 });
+
+test.each(["..", ".", "../..", "/"])(
+  "a skill that the lock calls %s takes nothing off",
+  async (name) => {
+    const m = await withOne("acme/skills");
+    write(path.join(m.home, ".claude", "settings.json"), "{}\n");
+    write(path.join(m.home, ".claude", "skills", "mine", "SKILL.md"), MINE);
+    write(installedSkillsFile(m.home), '{"skills":["acme/skills"]}');
+    inLock(m, name, { source: "acme/skills", sourceType: "github" });
+
+    await drop(m, "acme/skills");
+    expect(existsSync(path.join(m.home, ".claude", "settings.json"))).toBe(
+      true
+    );
+    expect(says(m, ".claude", "mine")).toBe(MINE);
+    expect(existsSync(path.join(m.home, ".agents"))).toBe(true);
+  }
+);
