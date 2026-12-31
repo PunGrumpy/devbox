@@ -4,6 +4,7 @@ import { InstancedMesh, Matrix4, Raycaster, Vector3 } from "three";
 
 import { OWN_CHOICES } from "@/lib/factory-look";
 import { createRun } from "@/world/engine/run";
+import { FACTORY_CHOICES } from "@/world/factory/choices";
 import { HQ_CHOICES } from "@/world/hq/choices";
 import { nightMarket } from "@/world/market";
 import { MARKET_CHOICES } from "@/world/market/choices";
@@ -12,7 +13,7 @@ import { sceneOf } from "@/world/scene";
 import { factsOf } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
 import { atWork, thread } from "./support/work";
-import { house } from "./support/worlds";
+import { house, works } from "./support/worlds";
 
 graphicsCard();
 
@@ -26,6 +27,7 @@ afterEach(() => {
 const EVERYBODY = [
   ...MARKET_CHOICES.characters.map(({ id }) => [id, nightMarket] as const),
   ...HQ_CHOICES.characters.map(({ id }) => [id, house] as const),
+  ...FACTORY_CHOICES.characters.map(({ id }) => [id, works] as const),
 ];
 
 const SCENE = sceneOf(factsOf([atWork("edge-1", [thread("1")])]));
