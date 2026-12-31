@@ -197,11 +197,14 @@ describe.each(SKINS)("somebody in %s", (_, skin) => {
   });
 
   test("who holds the sign up is large, whoever sent it to work", () => {
-    const highIn = (status: AgentStatus, isHelper: boolean) =>
-      highOf(openRun(skin, only(status, isHelper)).things());
+    const [works, waits] = (["working", "blocked"] as const).map((status) =>
+      [true, false].map((isHelper) =>
+        highOf(openRun(skin, only(status, isHelper)).things())
+      )
+    );
 
-    expect(highIn("working", true)).toBeLessThan(highIn("working", false));
-    expect(highIn("blocked", true)).toBeCloseTo(highIn("blocked", false), 5);
+    expect(works?.[0]).toBeLessThan(works?.[1] ?? 0);
+    expect(waits?.[0]).toBeCloseTo(waits?.[1] ?? 0, 5);
   });
 
   test.each(NEEDS)(
