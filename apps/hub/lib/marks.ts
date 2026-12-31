@@ -1,6 +1,6 @@
-import type { AgentId, AppId, ToolId } from "@/lib/recipe";
+import type { AgentId, AppId, ListedToolId } from "@/lib/recipe";
 
-type CatalogId = AgentId | AppId | ToolId;
+type CatalogId = AgentId | AppId | ListedToolId;
 
 interface Mark {
   readonly fillRule?: "evenodd";

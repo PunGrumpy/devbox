@@ -187,11 +187,17 @@ test("an install that would not fit is refused in words, and one that is taken f
   ).toEqual([]);
 });
 
-test("only a page that shows every tool a machine has says so", () => {
+test("only a page that shows every tool a machine has says so, and only a machine that takes any is told", () => {
   expect(fieldsOf("apply", ["jq"]).fields?.anyTool).toBeUndefined();
   expect(
     fieldsOf("apply", ["jq"], NEW, { anyTool: true }).fields?.anyTool
   ).toBe("yes");
+
+  for (const machine of OLD) {
+    expect(
+      fieldsOf("apply", ["go"], machine, { anyTool: true }).fields?.anyTool
+    ).toBeUndefined();
+  }
 });
 
 describe.each([

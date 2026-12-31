@@ -893,6 +893,7 @@ export const describeActionReply = (
 };
 
 interface ApplyRequest {
+  readonly anyTool?: boolean;
   readonly agents: readonly string[];
   readonly apps: readonly string[];
   readonly tools: readonly string[];

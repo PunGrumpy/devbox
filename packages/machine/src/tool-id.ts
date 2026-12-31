@@ -31,6 +31,9 @@ const NOT_A_TOOL: ReadonlyMap<string, string> = new Map([
   ["pick", "stands alone, to pick on a terminal"],
 ]);
 
+/** Whether a word is shaped as mise's registry names a tool, whatever devbox makes of it. */
+export const isToolWord = (word: string) => TOOL_WORD.test(word);
+
 /**
  * Why a word names no tool that `--tools` can take, as the end of a sentence that starts with the
  * word, or undefined when it may name one. What devbox installs another way is none, also where mise's
@@ -39,6 +42,6 @@ const NOT_A_TOOL: ReadonlyMap<string, string> = new Map([
  * package, a version or a flag gets past any of them.
  */
 export const notATool = (word: string) =>
-  TOOL_WORD.test(word)
+  isToolWord(word)
     ? NOT_A_TOOL.get(word)
     : "is no name of a tool: a name has small letters, digits, dots, dashes and underscores, such as ripgrep";

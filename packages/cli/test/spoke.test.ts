@@ -183,6 +183,7 @@ describe("devbox spoke", () => {
         tools: [],
         skills: [],
         skillRefs: [],
+        anyTool: true,
       },
       installed: { agents: [], tools: [] },
       runs: [],

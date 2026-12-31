@@ -1,3 +1,4 @@
+import { isToolWord } from "../../../packages/machine/src/tool-id";
 import { sameRefs, toggledRef } from "./skills";
 import type { SkillRef } from "./skills";
 
@@ -70,7 +71,37 @@ export const TOOLS = [
   { id: "kubectl", name: "kubectl", why: "The Kubernetes command line." },
 ] as const;
 
-export type ToolId = (typeof TOOLS)[number]["id"];
+export type ListedToolId = (typeof TOOLS)[number]["id"];
+
+declare const otherBrand: unique symbol;
+
+/** A tool outside `TOOLS`, by the name mise's registry has for it. Only `toolIdOf` makes one. */
+export type OtherToolId = string & { readonly [otherBrand]: true };
+
+export type ToolId = ListedToolId | OtherToolId;
+
+const TOOL_AT = new Map<string, number>(TOOLS.map(({ id }, at) => [id, at]));
+
+const placeOf = (id: ToolId) => TOOL_AT.get(id) ?? TOOLS.length;
+
+/** Whether a tool is one that devbox has a name of its own for. */
+export const isListedTool = (id: string): id is ListedToolId => TOOL_AT.has(id);
+
+const isToolId = (word: string): word is ToolId =>
+  isListedTool(word) || isToolWord(word);
+
+/** The tool a word names, or null when none can have that name. */
+export const toolIdOf = (word: string) => (isToolId(word) ? word : null);
+
+/** What the page calls a tool: a name of its own for each of `TOOLS`, and for any other the one mise has. */
+export const toolName = (id: ToolId) => TOOLS[placeOf(id)]?.name ?? id;
+
+const byTool = (a: ToolId, b: ToolId) =>
+  placeOf(a) - placeOf(b) || (a < b ? -1 : 1);
+
+/** Each tool of `ids` once: those of `TOOLS` in their order, then the others by the alphabet. */
+export const toolsInOrder = (ids: Iterable<ToolId>) =>
+  [...new Set(ids)].toSorted(byTool);
 
 /** What a machine gets. */
 export interface Spec {
@@ -117,49 +148,47 @@ export type Tick =
 const ORDER = {
   agents: AGENTS.map(({ id }) => id),
   apps: APPS.map(({ id }) => id),
-  tools: TOOLS.map(({ id }) => id),
 };
 
-const flipped = <Id extends string>(
-  list: readonly Id[],
-  id: Id,
-  order: readonly Id[]
-) => {
+const flipped = <Id extends string>(list: readonly Id[], id: Id) => {
   const on = new Set(list);
 
-  if (on.has(id)) {
-    on.delete(id);
-  } else {
+  if (!on.delete(id)) {
     on.add(id);
   }
 
-  return order.filter((item) => on.has(item));
+  return on;
 };
+
+const ordered = <Id extends string>(
+  on: ReadonlySet<Id>,
+  order: readonly Id[]
+) => order.filter((id) => on.has(id));
 
 /**
  * The spec with one agent, app, tool or skill ticked or unticked: agents, apps and tools in catalog
- * order, and skills as `toggledRef` leaves them.
+ * order, any other tool after them by its name, and skills as `toggledRef` leaves them.
  */
 export const toggled = (spec: Spec, tick: Tick) => {
   switch (tick.kind) {
     case "agents": {
       return {
         ...spec,
-        agents: flipped(spec.agents, tick.id, ORDER.agents),
+        agents: ordered(flipped(spec.agents, tick.id), ORDER.agents),
       } satisfies Spec;
     }
 
     case "apps": {
       return {
         ...spec,
-        apps: flipped(spec.apps, tick.id, ORDER.apps),
+        apps: ordered(flipped(spec.apps, tick.id), ORDER.apps),
       } satisfies Spec;
     }
 
     case "tools": {
       return {
         ...spec,
-        tools: flipped(spec.tools, tick.id, ORDER.tools),
+        tools: toolsInOrder(flipped(spec.tools, tick.id)),
       } satisfies Spec;
     }
 

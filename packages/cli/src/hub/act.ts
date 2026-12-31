@@ -516,7 +516,9 @@ const applyFields = (body: string, machine: ToolsAt) =>
 
       return Result.flatMap(
         withTools(
-          anyTool === true ? { ...named, anyTool: "yes" } : named,
+          anyTool === true && machine.chosen?.anyTool === true
+            ? { ...named, anyTool: "yes" }
+            : named,
           tools,
           machine
         ),

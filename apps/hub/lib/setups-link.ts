@@ -1,5 +1,5 @@
 import { accountDriverOf, accountToAsk } from "@/lib/copy-ask";
-import { namesIt, thingKey, thingsIn } from "@/lib/setups-view";
+import { canShare, namesIt, thingKey, thingsIn } from "@/lib/setups-view";
 
 import {
   accountOf,
@@ -129,7 +129,13 @@ export const linkingOf = (
   answers: Answers,
   into: Setup | null
 ) => {
-  const rows = linkOf(machines).map(listedBy(machines, into));
+  const judge = listedBy(machines, into);
+
+  const rows = linkOf(machines).flatMap((each) => {
+    const row = judge(each);
+
+    return row.isListed || canShare(row.thing) ? [row] : [];
+  });
 
   const there = rows.flatMap(({ on, thing: { kind } }) =>
     on.map(({ id }) => ({ id, kind }))

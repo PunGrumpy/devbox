@@ -4,8 +4,15 @@ import { countText, listed } from "@/lib/count";
 import { isSettingUp, isStoppedApp } from "@/lib/drift";
 import { t3Answers } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, toggled, TOOLS } from "@/lib/recipe";
-import type { AppId, Spec, Tick } from "@/lib/recipe";
+import {
+  AGENTS,
+  APPS,
+  toggled,
+  toolName,
+  TOOLS,
+  toolsInOrder,
+} from "@/lib/recipe";
+import type { AppId, Spec, Tick, ToolId } from "@/lib/recipe";
 import {
   askedSpec,
   canSayWhose,
@@ -48,25 +55,30 @@ export interface HereSkill {
 interface Listed {
   readonly name: string;
   readonly tick: Exclude<Tick, { kind: "skills" }>;
-  readonly why: string;
 }
 
-const CATALOGUE: readonly Listed[] = [
-  ...AGENTS.map(({ id, name, why }) => ({
+const PROGRAMS: readonly Listed[] = [
+  ...AGENTS.map(({ id, name }) => ({
     tick: { id, kind: "agents" } satisfies Tick,
     name,
-    why,
   })),
-  ...APPS.map(({ id, name, why }) => ({
+  ...APPS.map(({ id, name }) => ({
     tick: { id, kind: "apps" } satisfies Tick,
     name,
-    why,
   })),
-  ...TOOLS.map(({ id, name, why }) => ({
-    tick: { id, kind: "tools" } satisfies Tick,
-    name,
-    why,
-  })),
+];
+
+const TOOL_IDS: readonly ToolId[] = TOOLS.map(({ id }) => id);
+
+const withToolsOf = (specs: readonly (Pick<Spec, "tools"> | null)[]) => [
+  ...PROGRAMS,
+  ...toolsInOrder([
+    ...TOOL_IDS,
+    ...specs.flatMap((spec) => spec?.tools ?? []),
+  ]).map(
+    (id) =>
+      ({ name: toolName(id), tick: { id, kind: "tools" } }) satisfies Listed
+  ),
 ];
 
 const KNOWN = new Set<string>(APPS.map(({ id }) => id));
@@ -195,8 +207,8 @@ const viewOf = (machine: Machine, state: SetupState, wants: Spec) => {
 
 /**
  * The agents, apps and tools that are on a machine, in catalogue order, and what stands out about
- * each. A machine that does not say what is installed has what it chose. An app this page does not
- * know goes by its id. What a machine chose and lacks is not among them.
+ * each. A machine that does not say what is installed has what it chose. An app or a tool this page
+ * does not know goes by its id. What a machine chose and lacks is not among them.
  */
 export const thingsHere = (machine: Machine, state: SetupState) => {
   const wants = ticksOf(state, chosenSpec(machine));
@@ -217,7 +229,15 @@ export const thingsHere = (machine: Machine, state: SetupState) => {
     wants
   );
 
-  for (const { name, tick } of CATALOGUE) {
+  const seen = withToolsOf([
+    wants,
+    chosenSpec(machine),
+    askedSpec(state),
+    specBefore(state),
+    { tools: machine.installed?.tools ?? [] },
+  ]);
+
+  for (const { name, tick } of seen) {
     if (isHere(tick)) {
       here[tick.kind].push({
         name,
@@ -307,11 +327,16 @@ export const chosenWords = (refs: readonly SkillRef[]) =>
   short(refs.map(refWords));
 
 /** What a tick is called in a sentence. */
-export const tickName = ({ id, kind }: Tick) =>
-  kind === "skills"
-    ? refWords(id)
-    : (CATALOGUE.find(({ tick }) => tick.kind === kind && tick.id === id)
+export const tickName = ({ id, kind }: Tick) => {
+  if (kind === "skills") {
+    return refWords(id);
+  }
+
+  return kind === "tools"
+    ? toolName(id)
+    : (PROGRAMS.find(({ tick }) => tick.kind === kind && tick.id === id)
         ?.name ?? id);
+};
 
 const NODE_APPS = new Set<AppId>(["board", "agent-browser"]);
 
@@ -373,7 +398,7 @@ const goingOf = (machine: Machine, state: SetupState) => {
 };
 
 const newIn = (spec: Spec, isNew: (tick: Tick) => boolean) => [
-  ...CATALOGUE.flatMap(({ name, tick }) =>
+  ...withToolsOf([spec]).flatMap(({ name, tick }) =>
     isIn(spec, tick) && isNew(tick) ? [name] : []
   ),
   ...spec.skills.flatMap((id) =>
@@ -445,7 +470,7 @@ export const ticksLacking = (machine: Machine, state: SetupState) => {
 
   return missing === undefined
     ? []
-    : CATALOGUE.flatMap(({ tick }) => {
+    : withToolsOf([missing]).flatMap(({ tick }) => {
         const ids: readonly string[] = missing[tick.kind];
 
         return ids.includes(tick.id) && !isStoppedApp(machine, tick.id)

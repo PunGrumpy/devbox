@@ -1,5 +1,5 @@
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
-import type { AgentId, AppId, ToolId } from "@/lib/recipe";
+import type { AgentId, AppId, ListedToolId } from "@/lib/recipe";
 
 const CONNECTED = {
   b2: "Backblaze B2",
@@ -17,7 +17,7 @@ const CONNECTED = {
 /** What the Marketplace adds with a form of its own, and not through a machine's lists. */
 export type FormEntryId = keyof typeof CONNECTED;
 
-export type EntryId = AgentId | AppId | FormEntryId | ToolId;
+export type EntryId = AgentId | AppId | FormEntryId | ListedToolId;
 
 /** Whether an entry is added with a form of its own. */
 export const hasForm = (id: EntryId): id is FormEntryId => id in CONNECTED;
@@ -89,7 +89,7 @@ export const MARKET_SHOWS = [
   readonly label: string;
 }[];
 
-const LINES: Readonly<Record<Exclude<EntryId, ToolId>, string>> = {
+const LINES: Readonly<Record<Exclude<EntryId, ListedToolId>, string>> = {
   "agent-browser": "A browser your agents drive.",
   agy: "Google’s agent for the terminal.",
   b2: "Keeps backups in a bucket of yours.",
