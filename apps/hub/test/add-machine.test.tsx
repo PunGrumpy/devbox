@@ -525,17 +525,20 @@ const press = async (name: string, isFocused = false) => {
   });
 };
 
-const mount = async (machines: readonly Machine[]) => {
-  const host = document.createElement("div");
-
-  document.body.append(host);
-  root = createRoot(host);
-
+const show = async (machines: readonly Machine[]) => {
   await step(() => {
     root?.render(
       <AddMachineSheet enroll={false} hubKey={KEY} machines={machines} />
     );
   });
+};
+
+const mount = async (machines: readonly Machine[]) => {
+  const host = document.createElement("div");
+
+  document.body.append(host);
+  root = createRoot(host);
+  await show(machines);
 };
 
 const line = () =>
@@ -680,5 +683,59 @@ describe("what the machine gets", () => {
     expect(rows).toContain("turborepo vercel/turborepo on edge-1");
     expect(rows).toContain("skills acme/skills, every skill on edge-1");
     expect(document.querySelectorAll("dialog :checked")).toHaveLength(0);
+  });
+
+  test("a skill is a chip too, and the last of its kind to go out leaves the keyboard on Add", async () => {
+    await mount([
+      waiting,
+      {
+        ...installer,
+        chosen: {
+          agents: [],
+          apps: [],
+          tools: ["node"],
+          skills: refsOf(["acme/skills@knots"]),
+        },
+      },
+    ]);
+    await add("knots");
+    await add("Node.js");
+
+    expect(chips()).toEqual(["Node.js", "knots"]);
+    expect(command()).toContain("--skills acme/skills@knots");
+
+    await press("Take knots from acme/skills out", true);
+
+    expect(chips()).toEqual(["Node.js"]);
+    expect(command()).toContain("--skills none");
+    expect(document.activeElement).toBe(button("Add") ?? null);
+  });
+
+  test("Add stands beside the form, and does not offer what the machine gets already", async () => {
+    await mount([waiting]);
+    await add("Node.js");
+    await press("Add");
+    await settle();
+
+    expect(document.querySelector("form dialog")).toBeNull();
+    expect(document.querySelector("dialog")?.textContent).not.toContain(
+      "Node.js"
+    );
+  });
+
+  test("Add shuts once the machine is there, since nothing can go in its command any more", async () => {
+    await mount([waiting]);
+    await press("Copy");
+    await settle();
+    await press("Add");
+    await settle();
+
+    expect(document.querySelector("dialog[open]")).not.toBeNull();
+
+    await show([{ ...installer, name: "edge-7" }]);
+    await settle();
+
+    expect(document.body.textContent).toContain("edge-7 is connected");
+    expect(document.querySelector("dialog[open]")).toBeNull();
   });
 });

@@ -297,6 +297,7 @@ describe("the dialog as it opens", () => {
       "knots marlowe/kit on laptop",
     ]);
     expect(said()).toContain("1 agent, 5 tools and 2 skills");
+    expect(said()).not.toContain("have nothing more");
     expect(said()).toContain(
       "shoot-names It stays on laptop, since no repo is known for it."
     );
@@ -311,6 +312,15 @@ describe("the dialog as it opens", () => {
 
     expect(rows()).toHaveLength(1 + 5 + 1);
     expect(atKeys()).toBe("tool/java");
+  });
+
+  test("shows the first of a kind again once other words were typed", async () => {
+    await show();
+    await press("Show all 5 tools");
+    await type("k");
+    await type("");
+
+    expect(button("Show all 5 tools")).toBeDefined();
   });
 
   test("shows all that devbox installs once a person asks", async () => {
@@ -345,7 +355,17 @@ describe("the dialog as it opens", () => {
     const late = Promise.withResolvers<Answer>();
 
     lists = late.promise;
-    await show();
+    await show([
+      {
+        ...LAPTOP,
+        chosen: {
+          agents: [],
+          apps: [],
+          skills: [refOf("marlowe/kit@knots")],
+          tools: [],
+        },
+      },
+    ]);
 
     const before = rows();
 
@@ -405,6 +425,20 @@ describe("the dialog as it opens", () => {
 });
 
 describe("what a person types", () => {
+  test("takes the answer to the words before it out of the list at once", async () => {
+    answers.set("turbo", Promise.resolve(answered({ skills: FOUND.turbo })));
+    await show();
+    await type("turbo");
+    await pause();
+
+    expect(rows()).toHaveLength(2);
+
+    await type("turb");
+
+    expect(rows()).toEqual([]);
+    expect(said()).toContain("Searching skills.sh…");
+  });
+
   test("goes to skills.sh once typing pauses, and nothing else does", async () => {
     answers.set("turbo", Promise.resolve(answered({ skills: FOUND.turbo })));
     await show();

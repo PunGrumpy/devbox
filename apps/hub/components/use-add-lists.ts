@@ -92,9 +92,8 @@ export const useSkillSearch = (query: string) => {
   });
 
   const isAsked = query.trim().length >= SEARCH_CHARS.min;
-  const isCurrent = search.query.trim() === query.trim();
-  const isAnswered = isAsked && isCurrent && search.status === "idle";
-  const isFailed = isAsked && isCurrent && search.status === "error";
+  const isAnswered = isAsked && search.status === "idle";
+  const isFailed = isAsked && search.status === "error";
   const isSlow = useIsSlow(isAsked && !isAnswered && !isFailed);
 
   const phase: () => SearchPhase = () => {

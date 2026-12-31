@@ -380,12 +380,6 @@ const Foot = ({ acts, hints, machine, state }: FootProps) => {
 const refsIn = (ticks: readonly Tick[]) =>
   ticks.flatMap((tick) => (tick.kind === "skills" ? [tick.id] : []));
 
-const refsThere = (added: readonly SkillRef[], machine: Machine) => {
-  const chosen = new Set(chosenSpec(machine)?.skills);
-
-  return added.filter((ref) => chosen.has(ref));
-};
-
 export interface HasProps {
   hub: DaemonHub | null;
   hubKey: string | null;
@@ -486,7 +480,7 @@ export const HasPanel = ({
   };
 
   const withIt = withItWords(state);
-  const there = isWorking(state) ? NO_REFS : refsThere(added, machine);
+  const there = isWorking(state) ? NO_REFS : added;
 
   const takeOff = {
     onTakeOff: (tick) => {
