@@ -149,7 +149,7 @@ const Need = ({ accounts, agent, isSignedIn, machine, now }: NeedProps) => {
           )}
         </p>
         <h3 className="factory-asked font-heading" id={title}>
-          {titleOf(agent)}
+          <Clipped lines={2}>{titleOf(agent)}</Clipped>
         </h3>
         <p className="factory-facts text-muted text-xs">
           <HostMark host={host} />
@@ -168,7 +168,9 @@ const Need = ({ accounts, agent, isSignedIn, machine, now }: NeedProps) => {
             </span>
           )}
         </p>
-        <p className="factory-words">{words}</p>
+        <p className="factory-words">
+          <Clipped lines={2}>{words}</Clipped>
+        </p>
       </div>
       {out !== null && machine !== null ? (
         <SignInFirst

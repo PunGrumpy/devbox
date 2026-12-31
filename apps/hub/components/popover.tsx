@@ -427,9 +427,14 @@ export const MetricPeek = ({
   );
 };
 
+const isLineCut = ({ clientHeight, scrollHeight }: Element) =>
+  isCut(scrollHeight, clientHeight + 1);
+
 const cutIn = (element: HTMLElement) =>
   [element, ...element.querySelectorAll("[data-part]")].some(
-    ({ clientWidth, scrollWidth }) => isCut(scrollWidth, clientWidth)
+    (part) =>
+      isCut(part.scrollWidth, part.clientWidth) ||
+      (part.matches(".two-lines") && isLineCut(part))
   );
 
 const firstCutIn = (control: HTMLElement) =>
@@ -602,11 +607,13 @@ const followMouseAndFocus = (
 interface ClippedProps {
   children: ReactNode;
   className?: string;
+  /** How many lines the text has before it is cut. */
+  lines?: 1 | 2;
   under?: string;
 }
 
 /**
- * Text cut to one line with an ellipsis, which shows in full in a tooltip when it is in fact cut:
+ * Text cut to one line, or two, with an ellipsis, which shows in full in a tooltip when it is in fact cut:
  * when a mouse rests on it, when the link or button it sits in takes keyboard focus, and when a
  * finger taps it, or holds it inside a link or button. A screen reader already hears the whole
  * text, so the tooltip stays out of its way. `under` is a selector for the ancestor to watch the
@@ -614,7 +621,12 @@ interface ClippedProps {
  * that keeps one part longer than another marks each part it cuts with `data-part`. A name that is
  * cut keeps its last letters, as {@link keepEnd} says.
  */
-export const Clipped = ({ children, className = "", under }: ClippedProps) => {
+export const Clipped = ({
+  children,
+  className = "",
+  lines = 1,
+  under,
+}: ClippedProps) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [text, setText] = useState<string | null>(null);
   const shownRef = useRef(false);
@@ -708,13 +720,19 @@ export const Clipped = ({ children, className = "", under }: ClippedProps) => {
 
   return (
     <span
-      className={`block min-w-0 truncate [-webkit-touch-callout:none] ${className}`}
+      className={`block min-w-0 [-webkit-touch-callout:none] ${lines === 1 ? "truncate" : ""} ${className}`}
       data-clipped
       ref={ref}
     >
-      <span className="kept block truncate" data-part>
-        {children}
-      </span>
+      {lines === 1 ? (
+        <span className="kept block truncate" data-part>
+          {children}
+        </span>
+      ) : (
+        <span className="two-lines" data-part>
+          {children}
+        </span>
+      )}
       {text === null ? null : (
         <Popover readout={{ head: text, lines: [] }} target={ref} x={1 / 2} />
       )}
