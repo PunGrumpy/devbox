@@ -14,7 +14,7 @@ import {
   sameRef,
   skillsFlagValue,
 } from "@devbox/machine/skill-refs.ts";
-import { TOOL_IDS, toolName } from "@devbox/machine/tool-list.ts";
+import { readTool, toolName } from "@devbox/machine/tool-list.ts";
 import { normalizeTools } from "@devbox/machine/tools.ts";
 import { Effect, Option, Result } from "effect";
 
@@ -27,13 +27,23 @@ const refsIn = (words: readonly string[]) =>
   );
 
 const toolsIn = (words: readonly string[]) =>
-  TOOL_IDS.filter((id) => words.includes(id));
+  normalizeTools(
+    words.flatMap((word) =>
+      Result.match(readTool(word), {
+        onFailure: () => [],
+        onSuccess: (id) => [id],
+      })
+    )
+  );
 
-const known = ({ agents, skills, tools }: DotLists) => {
+const known = (
+  { agents, skills, tools }: DotLists,
+  notTaken: readonly string[]
+) => {
   const knows = {
     agents: agents.filter(isAgentId),
     skills: refsIn(skills),
-    tools: toolsIn(tools),
+    tools: toolsIn(tools.filter((word) => !notTaken.includes(word))),
   };
 
   return {
@@ -41,7 +51,9 @@ const known = ({ agents, skills, tools }: DotLists) => {
     unknown: [
       ...agents.filter((word) => !isAgentId(word)),
       ...skills.filter((word) => refsIn([word]).length === 0),
-      ...tools.filter((word) => toolsIn([word]).length === 0),
+      ...tools.filter(
+        (word) => notTaken.includes(word) || toolsIn([word]).length === 0
+      ),
     ],
   };
 };
@@ -56,14 +68,16 @@ const without = (words: readonly string[], gone: readonly string[]) =>
 
 /**
  * What a set does to the lists of a machine that has `had` and to which an earlier set brought `brought`.
- * `unknown` are words this devbox does not know, which it leaves out.
+ * `unknown` are words this devbox does not know, which it leaves out, as it does the tools its mise
+ * does not take, `notTaken`.
  */
 export const listsFor = (
   set: DotLists,
   had: Pick<Lists, "agents" | "skills" | "tools">,
-  brought: DotLists = NO_LISTS
+  brought: DotLists = NO_LISTS,
+  notTaken: readonly string[] = []
 ) => {
-  const wants = known(set);
+  const wants = known(set, notTaken);
 
   const add = {
     agents: wants.agents.filter((id) => !had.agents.includes(id)),

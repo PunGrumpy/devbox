@@ -204,6 +204,8 @@ export interface FakeMachine {
    * uses, deletes its directory once no global file names it.
    */
   mise: Set<string>;
+  /** What `mise registry --json` prints: the tools mise knows, each name of one in a row of its own. */
+  miseRegistry: string;
   /**
    * The skills `npx skills` put on the agents, by name. For Claude Code it copies each one into
    * `$CLAUDE_CONFIG_DIR/skills`, as the real one does, and `remove` takes that copy away.
@@ -1277,7 +1279,9 @@ const miseNamed = (file: string) =>
     ? readFileSync(file, "utf-8")
         .split("\n")
         .flatMap((line) => {
-          const found = /^(?<name>[\w-]+) = "(?<version>[^"]*)"/u.exec(line);
+          const found = /^"?(?<name>[\w.-]+)"? = "(?<version>[^"]*)"/u.exec(
+            line
+          );
 
           return found?.groups === undefined
             ? []
@@ -1289,11 +1293,16 @@ const writeNamed = (
   file: string,
   named: Iterable<readonly [string, string]>
 ) => {
-  const lines = [...named].map(([name, version]) => `${name} = "${version}"\n`);
+  const lines = [...named].map(
+    ([name, version]) =>
+      `${name.includes(".") ? `"${name}"` : name} = "${version}"\n`
+  );
 
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `[tools]\n${lines.join("")}`);
 };
+
+const installsDir = (name: string) => name.replaceAll(".", "-");
 
 const specName = (spec: string) => spec.split("@")[0] ?? spec;
 
@@ -1334,7 +1343,12 @@ const miseInstall = (
     named.set(name, version);
 
     if (env.MISE_DATA_DIR !== undefined) {
-      const installed = path.join(env.MISE_DATA_DIR, "installs", name, "1.0.0");
+      const installed = path.join(
+        env.MISE_DATA_DIR,
+        "installs",
+        installsDir(name),
+        "1.0.0"
+      );
 
       if (!existsSync(installed)) {
         rmSync(installed, { force: true });
@@ -1380,7 +1394,7 @@ const miseUnuse = (
   }
 
   if (env.MISE_DATA_DIR !== undefined) {
-    rmSync(path.join(env.MISE_DATA_DIR, "installs", name), {
+    rmSync(path.join(env.MISE_DATA_DIR, "installs", installsDir(name)), {
       force: true,
       recursive: true,
     });
@@ -1389,7 +1403,33 @@ const miseUnuse = (
   return ok();
 };
 
+const registryRow = (
+  short: string,
+  backend: string,
+  aliases: readonly string[] = []
+) => ({ short, backends: [backend], description: short, aliases });
+
+const RIPGREP = "aqua:BurntSushi/ripgrep";
+const NEOVIM = ["vfox:jdx/vfox-neovim", "aqua:neovim/neovim"];
+
+/** Some of what mise 2026.12 carries: one tool with a second name, two that need a plugin first. */
+export const MISE_REGISTRY = [
+  registryRow("ag", "vfox:jdx/vfox-ag"),
+  registryRow("jq", "aqua:jqlang/jq"),
+  registryRow("llama.cpp", "github:ggml-org/llama.cpp"),
+  { ...registryRow("neovim", ""), backends: NEOVIM },
+  registryRow("node", "core:node"),
+  registryRow("postgres", "conda:postgresql"),
+  registryRow("prettier", "npm:prettier"),
+  registryRow("rg", RIPGREP, ["rg"]),
+  registryRow("ripgrep", RIPGREP, ["rg"]),
+];
+
 const mise: Tool = (m, args, _, env) => {
+  if (args.join(" ") === "registry --json") {
+    return ok(m.miseRegistry);
+  }
+
   const dir = miseConfigDir(env.HOME ?? m.home, env);
   const [verb, scope, ...rest] = args;
   const pathGiven = scope === "--path" ? rest[0] : undefined;
@@ -1738,6 +1778,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     stdin: new Map(),
     brokenInstallers: new Set(),
     mise: new Set(),
+    miseRegistry: JSON.stringify(MISE_REGISTRY),
     skills: new Set(),
     skillLock: new Map(),
     repos: new Map(

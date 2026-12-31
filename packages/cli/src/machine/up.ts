@@ -123,6 +123,7 @@ import { linksToPlace, placeLink } from "./home-links.ts";
 import type { HomeLink } from "./home-links.ts";
 import { isHubsRun, namedAsBefore, sinceLastRun } from "./last-flags.ts";
 import type { AskedFlags } from "./last-flags.ts";
+import { checkNewTools } from "./new-tools.ts";
 import {
   BackupFact,
   Change,
@@ -1674,6 +1675,8 @@ export const up = Command.make("up", upFlags, (given) =>
         hint: "the hub saves it when it publishes this machine. Without a hub, see Reach T3 without Tailscale in docs/remote-access.md",
       });
     }
+
+    yield* checkNewTools(asked, tools.ids, had.tools);
 
     const reporting = yield* reportToHub(run, given, asked, home);
     const byDevboxd = reporting.kind !== "user";

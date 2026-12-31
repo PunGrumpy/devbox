@@ -49,6 +49,7 @@ import { hubAt, takeFrom } from "./dotfiles-take.ts";
 import type { HubAt, Taken } from "./dotfiles-take.ts";
 import { DotfilesFailed, lookAt } from "./dotfiles-writer.ts";
 import type { Move } from "./dotfiles-writer.ts";
+import { toolsNotTaken } from "./new-tools.ts";
 import { shellSource } from "./shell.ts";
 
 const failed = (message: string, hint?: string) =>
@@ -443,7 +444,13 @@ const use = Command.make(
         })
       );
 
-      const lists = listsFor(taken, had, state?.brought);
+      const lists = listsFor(
+        taken,
+        had,
+        state?.brought,
+        yield* toolsNotTaken(data, taken.tools, had.tools)
+      );
+
       const { owed } = lists;
       const title = titleOf({ name: taken.name, version: taken.n });
 

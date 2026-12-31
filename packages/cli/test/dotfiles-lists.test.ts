@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import { listsOn, machineToCopyTo } from "./support/copying.ts";
 import { backOn, putFiles, statusOn } from "./support/dotfiles-machine.ts";
@@ -63,17 +64,35 @@ describe("the agents, skills and tools of a set", () => {
 
   test("this devbox does not know are named and left out", async () => {
     const { m, ups } = await machineToCopyTo();
+    write(path.join(m.home, ".local/bin/mise"), "");
 
     const { code, err } = await putFiles(
       m,
       ZSHRC,
       {},
-      { agents: ["made-up-agent"], tools: ["go", "made-up-tool"] }
+      { agents: ["made-up-agent"], tools: ["go", "made-up-tool", "gh"] }
     );
 
     expect(code).toBe(0);
-    expect(err).toContain("Leaves out made-up-agent and made-up-tool");
+    expect(err).toContain("Leaves out made-up-agent, made-up-tool and gh");
     expect(ups).toEqual([]);
+  });
+
+  test("outside devbox's own tools come too, without the ones mise does not take", async () => {
+    const { m } = await machineToCopyTo();
+    write(path.join(m.home, ".local/bin/mise"), "");
+
+    const { code, err } = await putFiles(m, ZSHRC, YES, {
+      agents: ["codex"],
+      tools: ["jq", "rg"],
+    });
+
+    expect(code).toBe(0);
+    expect(err).toContain("Leaves out rg");
+    expect(await listsOn(m)).toMatchObject({
+      agents: ["claude", "codex"],
+      tools: ["go", "jq"],
+    });
   });
 
   test("an earlier version brought go with it, and what the machine had stays", async () => {

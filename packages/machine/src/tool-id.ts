@@ -28,6 +28,8 @@ const NOT_A_TOOL: ReadonlyMap<string, string> = new Map([
   ["starship", "comes with devbox"],
   ["cloudflared", "comes with --tunnel"],
   ["npm", "comes with the node tool"],
+  ["none", "stands alone, for no tool"],
+  ["pick", "stands alone, to pick on a terminal"],
 ]);
 
 /**

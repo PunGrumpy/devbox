@@ -128,6 +128,9 @@ export const readSavedTools = (data: string) =>
 /** The name mise knows a tool by, such as `node` for `node@lts`. */
 export const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
 
+/** mise names a tool's directory in kebab case: `llama-cpp` for `llama.cpp`. */
+const installsName = (id: ToolId) => miseName(id).replaceAll(/[._]+/gu, "-");
+
 const NO_NAMES: readonly string[] = [];
 
 const env = (name: string) =>
@@ -221,7 +224,7 @@ const someVersion = <R>(
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const dir = path.join(miseDataDir(data), "installs", miseName(id));
+    const dir = path.join(miseDataDir(data), "installs", installsName(id));
 
     const names = yield* fs
       .readDirectory(dir)

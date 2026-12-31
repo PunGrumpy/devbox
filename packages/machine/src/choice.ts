@@ -1,13 +1,6 @@
 import path from "node:path";
 
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Option,
-  Result,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
 import { UsageError } from "./errors.ts";
 import { Output } from "./output.ts";

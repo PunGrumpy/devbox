@@ -42,7 +42,7 @@ import {
   writeRepoNames,
 } from "@devbox/machine/skills.ts";
 import type { RepoNames } from "@devbox/machine/skills.ts";
-import { TOOL_IDS, toolName, toolSpec } from "@devbox/machine/tool-list.ts";
+import { isListedTool, toolName, toolSpec } from "@devbox/machine/tool-list.ts";
 import type { ToolId } from "@devbox/machine/tool-list.ts";
 import {
   miseGlobalConfig,
@@ -114,6 +114,9 @@ const extrasOnDisk = (data: string, home: string) =>
     return missing.length === 0;
   });
 
+/** With these mise never falls back to a plugin, which would run a script of the plugin's author. */
+const NO_PLUGINS = { MISE_DISABLE_BACKENDS: "asdf,vfox" };
+
 /**
  * The chosen tools with mise, and starship, which the shell's prompt needs. gh joins when the
  * machine has none. Each goes into devbox's own global file with a `mise use` of its own, so one
@@ -152,8 +155,12 @@ export const installTools = (
     const extras = yield* extraTools;
 
     const wanted = [
-      ...tools.map((id) => ({ name: toolName(id), spec: toolSpec(id) })),
-      ...extras.map((name) => ({ name, spec: `${name}@latest` })),
+      ...tools.map((id) => ({
+        name: toolName(id),
+        spec: toolSpec(id),
+        env: isListedTool(id) ? env : { ...env, ...NO_PLUGINS },
+      })),
+      ...extras.map((name) => ({ name, spec: `${name}@latest`, env })),
     ].map((tool) => ({
       ...tool,
       theirs: config.theirs.get(tool.spec.split("@")[0] ?? tool.spec),
@@ -170,11 +177,11 @@ export const installTools = (
       );
     }
 
-    const failed = yield* Effect.filter(ours, ({ name, spec }) =>
+    const failed = yield* Effect.filter(ours, ({ name, spec, env: withEnv }) =>
       Effect.gen(function* () {
         const use = yield* host.run(
           [mise, "use", "--path", config.file, "--yes", spec],
-          { env, inherit: true }
+          { env: withEnv, inherit: true }
         );
 
         if (use.code !== 0) {
@@ -312,9 +319,7 @@ export const removeDroppedTools = (
       return 0;
     }
 
-    const kept = TOOL_IDS.filter(
-      (id) => needed.has(id) && !ids.chosen.includes(id)
-    );
+    const kept = [...needed.keys()].filter((id) => !ids.chosen.includes(id));
 
     const staying = {
       chosen: normalizeTools([...ids.chosen, ...kept]),
