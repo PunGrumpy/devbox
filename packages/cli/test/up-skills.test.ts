@@ -23,7 +23,7 @@ import { Effect, Option, Schema } from "effect";
 
 import { postStart } from "../src/machine/setup.ts";
 import { recordedUp } from "./support/files.ts";
-import { makeMachine, skillText } from "./support/host.ts";
+import { lockedText, makeMachine, skillText } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, runWith, withT3 } from "./support/run.ts";
@@ -81,6 +81,14 @@ const skillCalls = (m: FakeMachine, verb: "add" | "remove", from = 0) =>
     .filter((argv) => argv[0] === "npx" && argv[3] === verb)
     .map((argv) => argv.join(" "));
 
+const isForget = (argv: readonly string[]) => argv.includes("devbox-forget");
+
+const forgot = (m: FakeMachine, from = 0) =>
+  m.calls
+    .slice(from)
+    .filter(isForget)
+    .map((argv) => argv.slice(argv.indexOf("devbox-forget") + 2));
+
 const AGENTS = "--global --yes --copy --agent claude-code codex";
 
 const added = (repo: string, skills: readonly string[]) =>
@@ -88,9 +96,6 @@ const added = (repo: string, skills: readonly string[]) =>
 
 const lookedAt = (repo: string) =>
   `npx -y skills add https://github.com/${repo}.git --project --yes --copy --agent codex`;
-
-const removed = (words: readonly string[]) =>
-  `npx -y skills remove ${words.join(" ")} --global --yes`;
 
 const withAcme = (m: FakeMachine) => {
   m.repos.set("acme/skills", ["one", "two", "three"]);
@@ -152,7 +157,14 @@ const byHand = (m: FakeMachine, repo: string, skills: readonly string[]) => {
       skills: {
         ...lock.skills,
         ...Object.fromEntries(
-          skills.map((skill) => [skill, { source: repo, sourceType: "github" }])
+          skills.map((skill) => [
+            skill,
+            {
+              source: repo,
+              skillFolderHash: lockedText(skillText(repo, skill)),
+              sourceType: "github",
+            },
+          ])
         ),
       },
     })
@@ -165,8 +177,8 @@ const setUpByOldDevbox = async () => {
   rmSync(configFile(m, "installed-skills.json"));
   writeFileSync(oldStamp(m), "0123abcd claude-code,codex\n");
 
-  for (const skill of EVERY_SKILL) {
-    m.skills.add(skill);
+  for (const { repo, skills } of OLD_SKILL_IDS) {
+    byHand(m, repo, skills);
   }
 
   return m;
@@ -444,7 +456,7 @@ describe("devbox up --skills", () => {
     );
     expect(again.err).toContain("No changes.");
     expect(skillCalls(m, "add", before)).toEqual([]);
-    expect(skillCalls(m, "remove", before)).toEqual([]);
+    expect(forgot(m, before)).toEqual([]);
   });
 
   test("a ref chosen while T3 keeps running is added now, alone", async () => {
@@ -481,8 +493,8 @@ describe("devbox up --skills", () => {
     expect(r.err).toContain(
       "removed emilkowalski/skills@emil-design-eng and emilkowalski/skills@review-animations from your agents"
     );
-    expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["emil-design-eng", "review-animations"]),
+    expect(forgot(m, before)).toEqual([
+      ["emil-design-eng", "review-animations"],
     ]);
     expect(skillCalls(m, "add", before)).toEqual([]);
     expect([...m.skills]).toEqual(["grilling"]);
@@ -525,9 +537,7 @@ describe("devbox up --skills", () => {
     const r = await up(m, ["--skills", "grilling", "--remove", "acme/skills"]);
     expect(r.code).toBe(0);
     expect(r.err).toContain("removed acme/skills from your agents");
-    expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["one", "three", "two"]),
-    ]);
+    expect(forgot(m, before)).toEqual([["one", "three", "two"]]);
     expect([...m.skills]).toEqual(["grilling"]);
   });
 
@@ -542,9 +552,7 @@ describe("devbox up --skills", () => {
     const r = await up(m, ["--skills", "none", "--remove", "acme/skills"]);
 
     expect(r.err).toContain("removed acme/skills from your agents");
-    expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["one", "three"]),
-    ]);
+    expect(forgot(m, before)).toEqual([["one", "three"]]);
     expect([...m.skills].toSorted()).toEqual(["four", "two"]);
   });
 
@@ -596,9 +604,7 @@ describe("devbox up --skills", () => {
 
     await up(m, ["--skills", "none", "--remove", "acme/skills"]);
 
-    expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["three", "two"]),
-    ]);
+    expect(forgot(m, before)).toEqual([["three", "two"]]);
     expect([...m.skills]).toEqual(["one"]);
   });
 
@@ -611,7 +617,7 @@ describe("devbox up --skills", () => {
 
     await up(m, ["--skills", "none", "--remove", "acme/skills"]);
 
-    expect(skillCalls(m, "remove", before)[0]).toContain("two");
+    expect(forgot(m, before)[0]).toContain("two");
     expect([...m.skills]).toEqual([]);
   });
 
@@ -669,11 +675,12 @@ describe("devbox up --skills", () => {
 
     await up(m, ["--skills", "none", "--remove", "acme/skills"]);
 
-    expect(skillCalls(m, "remove", before)).toEqual([removed(["acme/skills"])]);
+    expect(forgot(m, before)).toEqual([["one", "three", "two"]]);
+    expect(textAt(m, ".claude", "one")).toBeNull();
     expect([...m.skills]).toEqual([]);
   });
 
-  test("narrowed from a whole repo to one skill in it, that skill goes back on after the repo comes off", async () => {
+  test("narrowed from a whole repo to one skill in it, that skill stays and the others come off", async () => {
     const m = withAcme(makeMachine({ userBus: true }));
     await up(m, ["--skills", "acme/skills"]);
     const before = m.calls.length;
@@ -686,12 +693,8 @@ describe("devbox up --skills", () => {
     ]);
 
     expect(r.code).toBe(0);
-    expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["one", "three", "two"]),
-    ]);
-    expect(skillCalls(m, "add", before)).toEqual([
-      added("acme/skills", ["two"]),
-    ]);
+    expect(forgot(m, before)).toEqual([["one", "three"]]);
+    expect(skillCalls(m, "add", before)).toEqual([]);
     expect([...m.skills]).toEqual(["two"]);
 
     const again = await up(m, []);
@@ -762,7 +765,7 @@ describe("devbox up --skills", () => {
       lookedAt("acme/skills"),
       added("acme/skills", ["one", "three"]),
     ]);
-    expect(skillCalls(m, "remove", before)).toEqual([]);
+    expect(forgot(m, before)).toEqual([]);
     expect([...m.skills].toSorted()).toEqual(["one", "three", "two"]);
   });
 
@@ -770,7 +773,7 @@ describe("devbox up --skills", () => {
     const m = withAcme(makeMachine({ userBus: true }));
     await up(m, ["--skills", "acme/skills@one,acme/skills@two"]);
     m.respond = (argv) =>
-      argv[0] === "npx" && argv[3] === "remove"
+      isForget(argv)
         ? { code: 1, stdout: "", stderr: "skills: lock held" }
         : undefined;
 
@@ -794,7 +797,7 @@ describe("devbox up --skills", () => {
 
     const retried = await up(m, []);
     expect(retried.err).toContain("removed acme/skills@two from your agents");
-    expect(skillCalls(m, "remove", before)).toEqual([removed(["two"])]);
+    expect(forgot(m, before)).toEqual([["two"]]);
     expect([...m.skills]).toEqual(["one"]);
   });
 
@@ -844,7 +847,7 @@ describe("devbox up --skills", () => {
     );
     expect(savedSkills(m)).toEqual(EVERY_REF);
     expect(existsSync(oldStamp(m))).toBe(false);
-    expect(skillCalls(m, "remove", before)).toEqual([]);
+    expect(forgot(m, before)).toEqual([]);
     expect([...m.skills].toSorted()).toEqual(EVERY_SKILL.toSorted());
 
     const later = m.calls.length;
@@ -857,9 +860,7 @@ describe("devbox up --skills", () => {
     ]);
 
     expect(dropped.code).toBe(0);
-    expect(skillCalls(m, "remove", later)).toHaveLength(
-      OLD_SKILL_IDS.length - 1
-    );
+    expect(forgot(m, later)).toHaveLength(OLD_SKILL_IDS.length - 1);
     expect([...m.skills].toSorted()).toEqual([...skillsOf("pungrumpy")]);
   });
 
@@ -877,8 +878,8 @@ describe("devbox up --skills", () => {
     expect(r.code).toBe(0);
     expect(r.err).toContain("none (flag)");
     expect(r.err).not.toContain("Agent skills are a choice now");
-    expect(skillCalls(m, "remove", before)).toEqual(
-      OLD_SKILL_IDS.map((skill) => removed(skill.skills))
+    expect(forgot(m, before)).toEqual(
+      OLD_SKILL_IDS.map((skill) => [...skill.skills])
     );
     expect(skillCalls(m, "add", before)).toEqual([]);
     expect(m.skills.size).toBe(0);
@@ -997,7 +998,7 @@ describe("devbox up --skills", () => {
 
     expect(r.code).toBe(0);
     expect(skillCalls(m, "add", before)).toEqual([]);
-    expect(skillCalls(m, "remove", before)).toEqual([]);
+    expect(forgot(m, before)).toEqual([]);
     expect(savedSkills(m)).toEqual(refsOf("emil"));
     expect(m.skills.has("grilling")).toBe(true);
   });
@@ -1087,7 +1088,7 @@ describe("a machine whose skills an older devbox saved as ids", () => {
     );
     expect(r.err).toContain("No changes.");
     expect(skillCalls(m, "add", before)).toEqual([]);
-    expect(skillCalls(m, "remove", before)).toEqual([]);
+    expect(forgot(m, before)).toEqual([]);
 
     const saved = await up(m, ["--skills", "grilling,pungrumpy"]);
     expect(saved.code).toBe(0);
@@ -1112,9 +1113,7 @@ describe("a machine whose skills an older devbox saved as ids", () => {
     ]);
 
     expect(r.code).toBe(0);
-    expect(skillCalls(m, "remove", before)).toEqual([
-      removed(skillsOf("pungrumpy")),
-    ]);
+    expect(forgot(m, before)).toEqual([skillsOf("pungrumpy")]);
     expect([...m.skills]).toEqual(["grilling"]);
   });
 
@@ -1127,8 +1126,8 @@ describe("a machine whose skills an older devbox saved as ids", () => {
 
     const r = await up(m, []);
     expect(r.code).toBe(0);
-    expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["emil-design-eng", "review-animations"]),
+    expect(forgot(m, before)).toEqual([
+      ["emil-design-eng", "review-animations"],
     ]);
     expect([...m.skills]).toEqual(["grilling"]);
   });

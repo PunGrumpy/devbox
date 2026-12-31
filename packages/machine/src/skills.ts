@@ -41,7 +41,10 @@ export const skillsAddArgs = (
   ...agents,
 ];
 
-/** Takes skills off every agent `skills` put them on: each by name, or by `owner/name` every one the lock says came from that repo. */
+/**
+ * Takes skills off by name, from every agent `skills` knows. It asks nobody whose they are, so it is for a
+ * skill of an app alone, and never for one a person chose.
+ */
 export const skillsRemoveArgs = (words: readonly string[]) => [
   "npx",
   "-y",
@@ -64,18 +67,6 @@ export const addSourceOf = (group: RepoRefs) =>
       ref.skill === null ? [] : [ref.skill]
     ),
   }) satisfies SkillSource;
-
-/**
- * What one `npx skills remove` takes for a repo's refs: its skills by name. For the whole of it that
- * is `names`, or the repo itself where nothing says which skills devbox put there.
- */
-export const removeWordsOf = (
-  group: RepoRefs,
-  names: Option.Option<readonly string[]> = Option.none()
-) =>
-  isWhole(group)
-    ? Option.getOrElse(names, () => [group.repo])
-    : group.refs.flatMap((ref) => (ref.skill === null ? [] : [ref.skill]));
 
 /** What a machine that chose nothing gets. */
 export const NO_SKILLS = normalizeRefs([]);

@@ -1,5 +1,3 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { skillsAgentsOf, updateAgents } from "@devbox/machine/agents.ts";
@@ -21,14 +19,9 @@ import { covers, refText } from "@devbox/machine/skill-refs.ts";
 import type { RepoRefs, SkillRefs } from "@devbox/machine/skill-refs.ts";
 import {
   currentSkills,
-  forgetAddedSkills,
   oldSkillsStamp,
   removeUnchosenSkills,
-  removeWordsOf,
-  repoNames,
   SkillRemovalFailed,
-  skillsAddedFile,
-  skillsRemoveArgs,
 } from "@devbox/machine/skills.ts";
 import { isListedTool } from "@devbox/machine/tool-list.ts";
 import { toolName, toolSpec } from "@devbox/machine/tool-read.ts";
@@ -43,6 +36,7 @@ import {
 import type { ToolIds } from "@devbox/machine/tools.ts";
 import { Effect, FileSystem, Option } from "effect";
 
+import { dropSkills } from "./drop-skills.ts";
 import { installSkills } from "./install-skills.ts";
 import {
   claudeHomes,
@@ -55,7 +49,6 @@ import {
 import { linkSkills, removingPressed } from "./link-skills.ts";
 import { t3SettingsPath } from "./plan.ts";
 import { setupShell } from "./shell.ts";
-import { lockedHere, namesFrom } from "./skill-lock.ts";
 
 export const ensureMise = (data: string, env: Record<string, string>) =>
   Effect.gen(function* () {
@@ -371,84 +364,11 @@ const cafe = (data: string, env: Record<string, string>) =>
 const refsInWords = (group: { readonly refs: RepoRefs["refs"] }) =>
   inWords(group.refs.map(refText));
 
-const namesToRemove = (data: string, home: string, { repo }: RepoRefs) =>
-  Effect.map(
-    repoNames(data, repo),
-    Option.map(({ added, before, isAdding }) => {
-      const locked = lockedHere(home);
-
-      if (locked === null) {
-        return added;
-      }
-
-      const there = namesFrom(locked, repo);
-
-      return there.filter((name) =>
-        isAdding ? !before.includes(name) : added.includes(name)
-      );
-    })
-  );
-
-const removeRepoSkills = (
-  data: string,
-  home: string,
-  group: RepoRefs,
-  busy: Option.Option<number>
-) =>
-  Effect.gen(function* () {
-    if (Option.isSome(busy)) {
-      return yield* new SkillRemovalFailed({
-        message: stillSettingUp(busy.value),
-      });
-    }
-
-    const host = yield* Host;
-    const fs = yield* FileSystem.FileSystem;
-    const out = yield* Output;
-    const words = removeWordsOf(group, yield* namesToRemove(data, home, group));
-
-    yield* forgetAddedSkills(data, group.refs).pipe(
-      Effect.mapError(
-        ({ message }) =>
-          new SkillRemovalFailed({
-            message: `cannot write ${skillsAddedFile(data)}`,
-            hint: message,
-          })
-      )
-    );
-
-    if (words.length === 0) {
-      return 1;
-    }
-
-    const argv = skillsRemoveArgs(words);
-    const cwd = mkdtempSync(path.join(tmpdir(), "devbox-skills-"));
-
-    const ran = yield* host.run(argv, {
-      cwd,
-      env: processEnv(data),
-      timeoutMs: FIVE_MINUTES,
-    });
-
-    yield* fs.remove(cwd, { recursive: true }).pipe(Effect.ignore);
-
-    if (ran.code !== 0) {
-      return yield* new SkillRemovalFailed({
-        message: `${argv.join(" ")} exited with ${ran.code}`,
-        hint: ran.stderr.trim() || undefined,
-      });
-    }
-
-    yield* out.check(true, `removed ${refsInWords(group)} from your agents`);
-
-    return 1;
-  });
-
 /**
- * Takes off with `npx skills` each ref the machine has and no longer chooses. A whole repo goes by the
- * names an install of devbox put there, so a skill a person added from it stays. Where an older devbox
- * kept no names, it goes by its source, which takes every skill the lock says came from it. What is
- * still chosen from it goes too, so that goes back on at once. Once the list is recorded, the old
+ * Takes off each ref the machine has and no longer chooses, as far as it is devbox's, as `dropSkills`
+ * says. A whole repo goes by the names an install of devbox put there, so a skill a person added from it
+ * stays. Where an older devbox kept no names, it goes by its source, which takes every skill the lock
+ * says came from it. What is still chosen from it stays, and is written down again as added. Once the list is recorded, the old
  * stamp of a machine that had every skill has nothing left to say, so it goes. While another process
  * adds the skills chosen before this run, each ref stays for the next run to take off, or that
  * process would put it back. A machine set up with `--no-setup` installs no skills, so it removes
@@ -477,7 +397,14 @@ export const removeDroppedSkills = (
         const removed = yield* removeUnchosenSkills(
           config.data,
           refs,
-          (group) => removeRepoSkills(config.data, home, group, busy),
+          (group) =>
+            Option.match(busy, {
+              onNone: () => dropSkills(config.data, home, group, refs.chosen),
+              onSome: (pid) =>
+                Effect.fail(
+                  new SkillRemovalFailed({ message: stillSettingUp(pid) })
+                ),
+            }),
           (group, error) =>
             out.check(
               false,
