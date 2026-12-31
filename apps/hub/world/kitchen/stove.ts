@@ -127,7 +127,7 @@ const counter = ({ m, picture }: HouseKit) => {
 const board = ({ m }: HouseKit) => {
   m.cyl(0.36, 0.14, HOUSE.teak, {
     at: [0, 0.07, 0],
-    sides: 16,
+    sides: 13,
     top: HOUSE.teakPale,
   });
 
@@ -154,11 +154,11 @@ const jars = ({ m }: HouseKit) => {
         [0.035, high * 0.8],
         [0.035, high],
       ],
-      9,
+      7,
       ink,
       { at: [x, 0, z] }
     );
-    m.cyl(0.045, 0.06, HOUSE.bone, { at: [x, high + 0.02, z], sides: 7 });
+    m.cyl(0.045, 0.06, HOUSE.bone, { at: [x, high + 0.02, z], sides: 5 });
   }
 };
 
@@ -174,7 +174,7 @@ const gas = ({ blot, m }: HouseKit, isOn: boolean) => {
       [0.16, 0.74],
       [0, 0.76],
     ],
-    14,
+    11,
     ink
   );
   m.cyl(0.13, 0.14, ink, { at: [0, 0.82, 0], isOpen: true, sides: 10 });

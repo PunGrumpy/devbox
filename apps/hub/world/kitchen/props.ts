@@ -30,7 +30,7 @@ export const parcelGeometry = (atlas: HouseAtlas) =>
           [0.156, 0.014],
           [0.156, 0.06],
         ],
-        16,
+        12,
         ink,
         { at: [0, y, 0], isOpen: true, scale: oval }
       );
@@ -40,7 +40,7 @@ export const parcelGeometry = (atlas: HouseAtlas) =>
           [0.163, 0.08],
           [0.15, 0.082],
         ],
-        16,
+        12,
         HOUSE.blueDark,
         { at: [0, y, 0], isOpen: true, scale: oval }
       );
@@ -52,7 +52,7 @@ export const parcelGeometry = (atlas: HouseAtlas) =>
         [0.15, 0.012],
         [0, 0.014],
       ],
-      16,
+      12,
       HOUSE.amber,
       { at: [0, 0.248, 0], isOpen: true, scale: oval }
     );

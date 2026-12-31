@@ -1,4 +1,4 @@
-import type { Vec3 } from "@/world/engine/types";
+import type { Vec2, Vec3 } from "@/world/engine/types";
 import type { Crew } from "@/world/kitchen/choices";
 import type { Look } from "@/world/kitchen/looks";
 import { HOUSE } from "@/world/kitchen/palette";
@@ -50,11 +50,11 @@ interface Made {
 const clothes = ({ isFine, look, m }: Made) => {
   const { middle } = CHEST;
   const [x, y, z] = sized(CHEST.reach, look.size);
-  const sides = isFine ? 14 : 8;
+  const sides = isFine ? 11 : 8;
 
   m.ball(1, SHIRT, {
     at: [0, middle, 0],
-    rings: isFine ? 8 : 5,
+    rings: isFine ? 6 : 5,
     scale: [x, y, z],
     sides,
   });
@@ -65,7 +65,7 @@ const clothes = ({ isFine, look, m }: Made) => {
       [1.05, 0.62],
       [0.8, 0.86],
     ],
-    isFine ? 12 : 7,
+    isFine ? 10 : 7,
     look.apron,
     {
       arc: 3.5,
@@ -79,7 +79,7 @@ const clothes = ({ isFine, look, m }: Made) => {
       [1.16, 0.4],
       [1.17, 0.47],
     ],
-    isFine ? 14 : 8,
+    isFine ? 11 : 8,
     shade(look.apron, 0.72),
     { isOpen: true, scale: [x, 0.7, z] }
   );
@@ -92,12 +92,15 @@ const clothes = ({ isFine, look, m }: Made) => {
   }
 };
 
-const head = ({ isFine, look, m, middle, reach }: Made) => {
+const head = (
+  { isFine, look, m, middle, reach }: Made,
+  [sides, rings]: Vec2 = [16, 10]
+) => {
   m.ball(1, look.skin, {
     at: [0, middle, 0],
-    rings: isFine ? 10 : 6,
+    rings: isFine ? rings : 6,
     scale: reach,
-    sides: isFine ? 16 : 9,
+    sides: isFine ? sides : 9,
   });
 };
 
@@ -267,7 +270,7 @@ const HEADED = {
     const [x, y, z] = reach;
     const cloves = isFine ? 7 : 5;
 
-    head(made);
+    head(made, [13, 8]);
 
     for (let at = 0; at < cloves; at += 1) {
       const turn = ((at + 0.5) / cloves) * PI * 2 + PI;
@@ -276,9 +279,9 @@ const HEADED = {
       if (front < 0.62) {
         m.ball(1, at % 2 === 0 ? look.skin : shade(look.skin, 0.95), {
           at: [across * x * 0.42, middle - 0.02, front * z * 0.42],
-          rings: isFine ? 7 : 4,
+          rings: isFine ? 6 : 4,
           scale: [x * 0.68, y * 1.02, z * 0.68],
-          sides: isFine ? 9 : 6,
+          sides: isFine ? 7 : 6,
         });
       }
     }
@@ -310,7 +313,7 @@ const HEADED = {
     const { isFine, look, m, middle, reach } = made;
     const [, y, z] = reach;
 
-    head(made);
+    head(made, [14, 9]);
     m.group(
       { at: [0, middle + y * 0.62, -z * 0.42], turn: [-0.42, 0, 0] },
       () => {
@@ -324,7 +327,7 @@ const HEADED = {
             [0.22, 0.34],
             [0, 0.37],
           ],
-          isFine ? 20 : 11,
+          isFine ? 16 : 11,
           look.top,
           { paint: (up) => (up < 0.16 ? shade(look.skin, 0.88) : look.top) }
         );
@@ -340,9 +343,9 @@ const HEADED = {
 
           m.ball(1, shade(look.top, 1.24), {
             at: [Math.sin(round) * out, up, Math.cos(round) * out],
-            rings: 4,
+            rings: 3,
             scale: [size, size * 0.7, size],
-            sides: 8,
+            sides: 6,
           });
         }
       }
