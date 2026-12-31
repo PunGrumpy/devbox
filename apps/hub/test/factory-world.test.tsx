@@ -157,7 +157,7 @@ describe("the world on the Factory page", () => {
 
     const look = spyOn(openWorld(), "look");
 
-    expect(said(".factory-near")).toBe("Flooredge-14");
+    expect(said(".factory-near")).toBe("Floor4 agents, 2 need you");
     expect(find("article")).toBeNull();
     find(".factory-back")?.focus();
     await key("Escape");
@@ -339,7 +339,7 @@ describe("the tour of the floor", () => {
     jest.useFakeTimers();
     followInput();
     await key("t");
-    expect(told()).toBe("edge-1. 4 pieces of work, and 2 need you.");
+    expect(told()).toBe("edge-1. 4 agents, 2 need you.");
     expect(look).toHaveBeenLastCalledWith({
       id: "machine:edge-1",
       kind: "place",

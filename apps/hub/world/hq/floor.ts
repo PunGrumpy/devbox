@@ -15,7 +15,7 @@ export const SUITE = { d: 5.6, w: 5.4 } as const;
 /** The corner of a machine that nobody is at. */
 export const NOOK = { d: 2.35, w: 3 } as const;
 
-/** Where the corners at the wall begin, what is left before those at the front, and how deep a floor is at the least. */
+/** Where the corners at the wall begin, what is left before those in front, and the least depth of a floor. */
 export const HALL = { back: 0.55, front: 1, least: 2.6 } as const;
 
 /** The goods lift in the back left corner, with the belt that work comes out on. */

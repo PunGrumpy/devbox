@@ -72,7 +72,7 @@
     flex: none;
     place-items: center;
     width: 2rem;
-    height: 1.75rem;
+    height: var(--control);
     color: var(--muted);
     cursor: pointer;
     border-radius: 999px;
@@ -100,7 +100,6 @@
 
     @media (pointer: coarse) {
       width: 2.5rem;
-      height: 2.25rem;
     }
 
     /* The last one's glyph is on the page's edge, and its hover past it. */
@@ -127,7 +126,7 @@
     flex: none;
     gap: 0.25rem;
     align-items: center;
-    height: 2.25rem;
+    height: var(--control);
     padding-inline: 0.5rem;
     cursor: pointer;
     border-radius: 999px;
@@ -186,7 +185,7 @@
     flex: none;
     gap: 0.25rem;
     align-items: center;
-    height: 1.75rem;
+    height: var(--control);
     padding-inline: 0.5rem 0.75rem;
     margin-left: -0.5rem;
     outline-offset: -2px;
@@ -211,11 +210,27 @@
     }
   }
 
+  /* On the narrowest phone the way back is its arrow, so that who needs a person is not cut off. */
+  @media (width < 24rem) {
+    .factory-back {
+      padding-right: 0.5rem;
+
+      > span {
+        position: absolute;
+        clip-path: inset(50%);
+      }
+    }
+
+    .factory-steps > .factory-tool {
+      width: 2rem;
+    }
+  }
+
   .factory-head {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    min-height: 2rem;
+    min-height: var(--control);
     margin-bottom: 0.5rem;
   }
 
@@ -307,8 +322,8 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: var(--control);
+    height: var(--control);
     border-radius: 50%;
     cursor: pointer;
     transition:
@@ -693,6 +708,17 @@
       transition: opacity var(--speed-enter) var(--ease-out);
     }
 
+    /* What a place seen from near keeps clear of: the tools at the foot, and where the picture fades. */
+    scroll-padding-bottom: 5rem;
+
+    [data-beside] & {
+      scroll-padding-right: 10rem;
+    }
+
+    &[data-full] {
+      scroll-padding: 0;
+    }
+
     /* What reaches past the floor is gone long before the panel, so that no edge shows. */
     [data-beside] & > canvas {
       mask: linear-gradient(
@@ -743,12 +769,8 @@
     align-items: center;
 
     .factory-tool {
-      width: 2rem;
-      height: 2rem;
-
       @media (pointer: coarse) {
         width: 2.75rem;
-        height: 2.75rem;
       }
     }
   }
@@ -796,7 +818,7 @@
     bottom: 1rem;
     left: var(--page-x);
     z-index: 3;
-    height: 2rem;
+    height: var(--control);
     padding-inline: 1rem;
     color: var(--muted);
     cursor: pointer;
@@ -846,7 +868,8 @@
     padding-inline: 0.5rem;
     color: var(--fg);
     white-space: nowrap;
-    background: var(--surface);
+    /* The wash of the focus takes the place of a colour, and would let the floor through. */
+    background: linear-gradient(var(--surface) 0 0);
     border: 1px solid var(--line);
     border-radius: var(--radius-row);
 
@@ -884,7 +907,7 @@
   }
 
   /* A name with no place is out of sight and not out of reach: it shows itself to the keyboard. */
-  .factory-world :is([data-off], [data-off] *),
+  .factory-world :is([data-off], [data-off]:not(:focus-visible) *),
   .factory-world[data-away] :is(.factory-name, .factory-strings) {
     pointer-events: none;
 

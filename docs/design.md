@@ -96,7 +96,7 @@ A world of the Factory has colours, light and shadows of its own, and so has wha
 - Red and pink mean that an agent waits or failed, and nothing else. The two have a shape of their own as well.
 - It has no card and no frame. It stands on the page's own ground, over a faint grid that ends before its edges, and has all the room that the panel at its right leaves. The page scrolls and the floor stays.
 - A name stands outside the outline of the world where there is room, with a line to a dot on its place, and never on another name's line. One that finds only a poor place is left out, unless somebody waits there. A name that a person points at draws a line round its place, and a place that is pointed at marks its name.
-- Its tools float over its foot, in one line, and one that cannot work there is not shown. A place seen from near is an address, and the bar names it, so its own name on the floor goes.
+- Its tools float over its foot, in one line, and one that cannot work there is not shown. A place seen from near is an address, and the path names it, so its own name on the floor goes and the bar does not say it again.
 - The names over it, and all it knows, are the page's. It shows what the list has, and never a state of its own. Where it cannot be drawn, the list has the whole width and one line says so.
 - It says nothing to a screen reader and takes no focus. The names over it are links, and the list beside it has the rest.
 - It has the shapes, the words and the characters we made for it, and none of a brand but the marks the page draws already.

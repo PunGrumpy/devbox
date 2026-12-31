@@ -81,29 +81,51 @@ test("a stall that nobody is on is smaller than one with somebody, and has one p
   expect(seats.get("idle")?.bench).toEqual([]);
 });
 
-const hides = ({ max, min }: Box, { x, y, z }: Pose, high: number) => {
+const NARROW = 0.9;
+
+const hides = (
+  { max, min }: Box,
+  { x, y, z }: Pose,
+  { high, yaw }: { readonly high: number; readonly yaw: number }
+) => {
   const ahead = max[2] - z;
-  const right = x - ahead * Math.tan(LENS.yaw);
-  const up = y + high + (ahead * Math.tan(LENS.pitch)) / Math.cos(LENS.yaw);
+  const right = x - ahead * Math.tan(yaw);
+  const up = y + high + (ahead * Math.tan(LENS.pitch)) / Math.cos(yaw);
   const isAcross = right > min[0] && right < max[0];
 
   return ahead > 0 && isAcross && up > min[1] && up < max[1];
 };
 
-test("no sign of a stall stands before who failed at the stall behind it", () => {
-  const town = nightMarket.plan(sceneOf(factsOf(crowdOn(12, 144))), 1.3, null);
-  const signs = SITE.signsOf(town).slice(0, town.lots.length);
+const MIXED = [
+  atWork("busy", [thread("one", { status: "failed" })]),
+  atWork("idle", []),
+  atWork("idle too", []),
+];
 
-  const covered = [...town.seats].flatMap(([name, { front }]) => {
-    const failed = front.at(-1);
+const FLEETS = [
+  ["twelve that are busy", crowdOn(12, 144), 1.3],
+  ["one busy and two idle, on a phone", MIXED, 0.8],
+  ["one busy and two idle, on a desk", MIXED, 1.6],
+] as const;
 
-    return [0.2, 0.6, 1].flatMap((high) =>
-      failed !== undefined && signs.some((sign) => hides(sign, failed, high))
-        ? [`${name} at ${high}`]
-        : []
-    );
-  });
+test.each(FLEETS)(
+  "no sign of a stall stands before who failed at the stall behind it, of %s",
+  (_, machines, ratio) => {
+    const town = nightMarket.plan(sceneOf(factsOf(machines)), ratio, null);
+    const yaw = ratio < NARROW ? LENS.narrow : LENS.yaw;
+    const signs = SITE.signsOf(town).slice(0, town.lots.length);
 
-  expect(town.rows).toBeGreaterThan(1);
-  expect(covered).toEqual([]);
-});
+    const covered = [...town.seats].flatMap(([name, { front }]) => {
+      const failed = front.at(-1);
+
+      return [0, 0.5, 1].flatMap((high) =>
+        failed !== undefined &&
+        signs.some((sign) => hides(sign, failed, { high, yaw }))
+          ? [`${name} at ${high}`]
+          : []
+      );
+    });
+
+    expect(covered).toEqual([]);
+  }
+);
