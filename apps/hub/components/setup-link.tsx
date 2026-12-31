@@ -9,13 +9,14 @@ import { TEXT_LINK } from "@/components/list";
 import { Refusal, SeverityMark } from "@/components/mark";
 import { Clipped } from "@/components/popover";
 import { ThingMark, ThingName } from "@/components/setup-things";
-import { Ticked, TickThing } from "@/components/setup-tick";
+import { TickThing } from "@/components/setup-tick";
 import {
   CHIPS,
   SETUP_GRID,
   SETUP_MAIN,
   SETUP_SIDE,
 } from "@/components/setups-frame";
+import { Ticked } from "@/components/ticked";
 import { useOneStop } from "@/components/use-one-stop";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";

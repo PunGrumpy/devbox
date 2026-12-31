@@ -31,6 +31,7 @@ import {
 } from "@/components/has-parts";
 import type { Head, TakeOff } from "@/components/has-parts";
 import type { Opened } from "@/components/has-skill";
+import { askLists } from "@/components/skill-lists";
 import type { useAsides } from "@/components/use-asides";
 import { useLeaving } from "@/components/use-leaving";
 import { isSamePlace, useLinks } from "@/components/use-links";
@@ -46,8 +47,8 @@ import { asideWayOf, linkable, linkWayOf, waysSaid } from "@/lib/skill-link";
 import type { Linkable, SkillWay } from "@/lib/skill-link";
 import { stopsNear } from "@/lib/skill-spots";
 import { ownerOf, repoOf, skillOf } from "@/lib/skills";
-import { accountName, unreadWords } from "@/lib/skills-here";
-import { nextAskMs, skillsAnswerSchema, SOON_MS } from "@/lib/skills-list";
+import { namesIn, unreadWords } from "@/lib/skills-here";
+import { nextAskMs, SOON_MS } from "@/lib/skills-list";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 import {
   aboutWords,
@@ -58,7 +59,6 @@ import {
   offWords,
   oddWords,
   partsOf,
-  plainLine,
   skillsFound,
 } from "@/lib/skills-look";
 import type {
@@ -70,26 +70,8 @@ import type {
 import { leftWords, standingWords } from "@/lib/skills-standing";
 import type { SkillsMend } from "@/lib/skills-standing";
 
-const HTTP_OK = 200;
-
 const FEW = 24;
 const MORE = 96;
-
-const ask = async (name: string) => {
-  const { askOnce, jsonIn, opPath, settle, WAIT_MS } = hub();
-
-  return await settle(
-    askOnce(opPath(name, "skills"), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(WAIT_MS.skills),
-    }),
-    (status, _reply, body) =>
-      status === HTTP_OK
-        ? (skillsAnswerSchema.safeParse(jsonIn(body)).data ?? null)
-        : null,
-    `The hub did not say which skills ${name} has.`
-  );
-};
 
 interface Place {
   readonly row: string;
@@ -133,16 +115,17 @@ const stay = () => doNothing;
 
 /**
  * The skills of a machine, asked for once a person wants them and forgotten with the page. A new list
- * leaves the row a person reads, or stands on, where it is in the window.
+ * leaves the row a person reads, or stands on, where it is in the window. With `isAsked` it is asked
+ * for at once.
  */
-export const useSkills = (name: string) => {
+export const useSkills = (name: string, isAsked = false) => {
   const { createListStore, markSignedOut } = hub();
   const box = useRef<HTMLElement>(null);
   const places = useRef<readonly Place[]>([]);
-  const [isWanted, setIsWanted] = useState(false);
+  const [isWanted, setIsWanted] = useState(isAsked);
 
   const store = useMemo(
-    () => createListStore(async () => await ask(name), markSignedOut),
+    () => createListStore(async () => await askLists(name), markSignedOut),
     [createListStore, markSignedOut, name]
   );
 
@@ -193,7 +176,8 @@ const usePastRevs = (rev: string | null) => {
   return had.past;
 };
 
-const useNews = (
+/** Asks for the list again while a newer one can come. `rev` is what the machine says of it now. */
+export const useNews = (
   { refresh, rows, why }: Asked,
   isOpen: boolean,
   rev: string | null
@@ -234,16 +218,15 @@ const linkAt = remember((list: SkillsList, names: string) =>
   linkable(list, names.split("\n"))
 );
 
-const namesIn = ({ accounts }: SkillsList, machine: Machine) =>
-  accounts.map((id) => plainLine(accountName(machine, id))).join("\n");
-
 const lookIn = ({ list, others }: SkillsAnswer, machine: Machine) =>
-  list === null ? null : lookAt(list, others, namesIn(list, machine));
+  list === null
+    ? null
+    : lookAt(list, others, namesIn(list, machine).join("\n"));
 
 const NO_LINKS: Linkable = { count: 0, lines: [], linked: 0, why: null };
 
 const linkIn = (list: SkillsList, machine: Machine) =>
-  linkAt(list, namesIn(list, machine));
+  linkAt(list, namesIn(list, machine).join("\n"));
 
 const Repo = ({ repo }: { repo: string }) => {
   const { Clipped } = hub();

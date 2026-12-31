@@ -988,11 +988,11 @@ describe("what comes of what is ticked", () => {
     );
   });
 
-  test("an app or a skill that waits for an agent says so, until one is ticked", () => {
+  test("an app or a skill that waits for an agent says so, until one is chosen", () => {
     const skills = [refOf("acme/skills")];
 
     const rest =
-      " a coding agent, and none is ticked. Tick one under Change, or add one from here at any time.";
+      " a coding agent, and none is chosen. Add one now, or from here at any time.";
 
     expect(means({ apps: ["t3"] })).toBe(`T3 Code needs${rest}`);
     expect(means({ skills })).toBe(`Skills need${rest}`);

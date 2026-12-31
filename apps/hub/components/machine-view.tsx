@@ -33,7 +33,6 @@ import { TAB_LABEL } from "@/lib/route";
 import type { MachineTab } from "@/lib/route";
 import { applyMark } from "@/lib/setup";
 import { shareChoices } from "@/lib/share-menu";
-import type { SkillRef } from "@/lib/skills";
 import { whatItIs } from "@/lib/summary";
 import type { MachineUsage } from "@/lib/usage";
 
@@ -136,15 +135,11 @@ export const MachineTop = ({
   </PlaceTop>
 );
 
-const NO_SKILLS: readonly SkillRef[] = [];
-
 const NO_MACHINES: readonly Machine[] = [];
 
 interface MachineViewProps extends MachineDetailProps {
   /** Whether this is a hub on Cloudflare, which hands out join tokens and can forget a machine. */
   enroll?: boolean;
-  /** The skills the fleet's machines report, which Users offers. */
-  fleet?: readonly SkillRef[];
   /** Every machine of the hub, which Users names where one of them has a skill too. */
   machines?: readonly Machine[];
   items: readonly Item[];
@@ -197,7 +192,6 @@ const Place = ({ children, current, place }: PlaceProps) => (
 export const MachineView = ({
   cloudflare = null,
   enroll = false,
-  fleet = NO_SKILLS,
   hubKey = null,
   items,
   latency,
@@ -268,7 +262,6 @@ export const MachineView = ({
       <Place current={tab} place="users">
         <UsersTab machine={machine} now={now} user={user}>
           <SetupSection
-            fleet={fleet}
             hub={hub}
             hubKey={hubKey}
             machine={machine}

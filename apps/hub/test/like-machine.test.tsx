@@ -60,8 +60,8 @@ const said = () => main()?.textContent ?? "";
 const buttons = () => [...(main()?.querySelectorAll("button") ?? [])];
 
 const press = async (name: string) => {
-  const target = buttons().find(({ textContent }) =>
-    textContent.startsWith(name)
+  const target = buttons().find((each) =>
+    (each.getAttribute("aria-label") ?? each.textContent).startsWith(name)
   );
 
   if (target === undefined) {
@@ -151,7 +151,7 @@ describe("A machine like one you have", () => {
     );
   });
 
-  test("fills what the command installs, which Change still changes and Reset brings back", async () => {
+  test("fills what the command installs, which a person still changes and Reset brings back", async () => {
     await see(edge());
     await press("edge-7");
     await nameIt("build-2");
@@ -164,8 +164,7 @@ describe("A machine like one you have", () => {
       "2 accounts of edge-7 come too, once the new machine has joined with T3 Code on it."
     );
 
-    await press("Change");
-    await press("Codex");
+    await press("Take Codex out");
 
     expect(command()).toContain("--agents claude ");
     expect(said()).toContain("1 account of edge-7 comes too");

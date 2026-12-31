@@ -24,16 +24,17 @@ import {
   Input,
   Step,
 } from "@/components/form";
-import { ACTION, PRIMARY } from "@/components/frame";
+import { PRIMARY } from "@/components/frame";
+import { getsPart } from "@/components/gets-part";
 import { Help } from "@/components/help";
 import { Solid } from "@/components/icons";
 import { InstallProgress, NextSteps } from "@/components/install-log";
 import { Late } from "@/components/late";
+import { Later } from "@/components/later";
 import { AccountsFollow, LikeStep } from "@/components/like-machine";
 import { RunMark } from "@/components/mark";
 import { AllowedOps } from "@/components/op-ticks";
 import { Select } from "@/components/select";
-import { SpecPicker } from "@/components/spec-picker";
 import { requestEnroll, withoutSpoke } from "@/lib/actions";
 import { canCopyFrom } from "@/lib/copy-setup";
 import { installersOf, requestInstall } from "@/lib/install";
@@ -41,9 +42,8 @@ import type { InstallRequest } from "@/lib/install";
 import { joiningOf, specLike, takesPlaceOf } from "@/lib/like";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { NOTHING, sameSpec } from "@/lib/recipe";
+import { NOTHING } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
-import { fleetSkills } from "@/lib/setup";
 import {
   arrivalOf,
   editable,
@@ -67,14 +67,10 @@ import type {
   TargetFields,
   Way,
 } from "@/lib/sheet";
-import type { SkillRef } from "@/lib/skills";
 import { markSignedOut } from "@/lib/store";
 
 const INSTALL_SCRIPT =
   "https://github.com/PunGrumpy/devbox/blob/main/install.sh";
-
-const QUIET_BUTTON =
-  "text-sm text-muted hover:text-fg decoration-line hover:decoration-muted cursor-pointer underline underline-offset-4 transition-[color,text-decoration-color] duration-(--speed-quick) off:cursor-default off:opacity-40";
 
 const TARGET_FIELDS = [
   { field: "user", label: "User", placeholder: "pun" },
@@ -471,66 +467,52 @@ export const ArrivalStep = ({
 interface GetsProps {
   dispatch: Dispatch<SheetEvent>;
   from: Machine | null;
-  fleet: readonly SkillRef[];
+  machines: readonly Machine[];
   sheet: Sheet;
 }
 
-const Gets = ({ dispatch, fleet, from, sheet }: GetsProps) => {
-  const [open, setOpen] = useState(false);
-  const pickerId = useId();
-  const like = from === null ? null : specLike(from);
-  const spec = like ?? NOTHING;
-  const isSame = sameSpec(sheet, spec);
-
-  return (
-    <div className="bg-fg/4 border-line flex flex-col gap-4 border-t px-4 py-3">
-      <div className="flex min-h-7.5 items-center gap-x-3 gap-y-1 text-sm">
+const Gets = ({ dispatch, from, machines, sheet }: GetsProps) => {
+  const head = (acts: ReactNode) => (
+    <>
+      <div className="flex min-h-(--control) flex-wrap items-center justify-end gap-x-3 gap-y-2 text-sm">
         <span className="text-muted shrink-0">Gets</span>
-        <p aria-live="polite" className="text-fg side:truncate min-w-0 flex-1">
+        <p
+          aria-live="polite"
+          className="text-fg min-w-0 flex-[1_1_8rem] wrap-anywhere"
+        >
           {getsOf(sheet)}
         </p>
-        <button
-          aria-controls={pickerId}
-          aria-expanded={open}
-          className={ACTION}
-          onClick={() => {
-            setOpen(!open);
-          }}
-          type="button"
-        >
-          {open ? "Done" : "Change"}
-        </button>
+        {acts}
       </div>
       <p aria-live="polite" className="text-muted text-sm leading-normal">
         {meansOf(sheet)}
       </p>
-      <div className="flex flex-col gap-4" hidden={!open} id={pickerId}>
-        {open ? (
-          <>
-            <div className="flex justify-end">
-              <button
-                aria-disabled={isSame}
-                className={QUIET_BUTTON}
-                onClick={() => {
-                  if (!isSame) {
-                    dispatch({ spec, like: from?.name ?? null, type: "like" });
-                  }
-                }}
-                type="button"
-              >
-                {from === null ? "Untick all" : `Reset to ${from.name}`}
-              </button>
-            </div>
-            <SpecPicker
-              fleet={fleet}
-              onTick={(tick) => {
-                dispatch({ tick, type: "tick" });
-              }}
-              spec={sheet}
-            />
-          </>
-        ) : null}
-      </div>
+    </>
+  );
+
+  return (
+    <div className="bg-fg/4 border-line flex flex-col gap-4 border-t px-4 py-3">
+      <Later
+        coming={head(null)}
+        name="What it gets"
+        part={getsPart}
+        props={{
+          head,
+          machines,
+          isOpen: editable(sheet),
+          onStart: ({ like, spec }) => {
+            dispatch({ like, spec, type: "like" });
+          },
+          onTick: (tick) => {
+            dispatch({ tick, type: "tick" });
+          },
+          spec: sheet,
+          start: {
+            like: from?.name ?? null,
+            spec: (from === null ? null : specLike(from)) ?? NOTHING,
+          },
+        }}
+      />
     </div>
   );
 };
@@ -827,8 +809,8 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       <fieldset className="min-w-0" disabled={!editable(sheet)}>
         <Gets
           dispatch={dispatch}
-          fleet={fleetSkills(machines)}
           from={from}
+          machines={machines}
           sheet={sheet}
         />
         {enroll && way === "paste" ? (

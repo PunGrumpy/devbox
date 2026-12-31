@@ -20,6 +20,8 @@ import {
   CommandStep,
   InstallStep,
 } from "@/components/add-machine";
+import { addPart } from "@/components/add-own";
+import { getsPart } from "@/components/gets-part";
 import { InstallProgress } from "@/components/install-log";
 import { appendChunk, EMPTY_LOG } from "@/lib/install";
 import type { Job } from "@/lib/install";
@@ -31,7 +33,7 @@ import { refsOf } from "@/lib/skills";
 
 import { machine } from "./support/machine";
 import { textOf } from "./support/markup";
-import { step } from "./support/step";
+import { settle, step } from "./support/step";
 
 const KEY = "-pub-key-123";
 
@@ -116,7 +118,7 @@ describe("A machine I code on", () => {
     expect(html).toContain("Copy command");
   });
 
-  test("says in one line what the machine gets, with the picker closed", () => {
+  test("says in one line what the machine gets, and lists nothing that it does not", () => {
     const html = sheet(false);
 
     expect(html).toContain("devbox alone");
@@ -124,9 +126,8 @@ describe("A machine I code on", () => {
       "The machine gets devbox and its shell, and reports to this hub."
     );
     expect(html).not.toContain("T3 Code");
-    expect(html).toMatch(/aria-expanded="false"[^>]*>Change</u);
     expect(html).not.toContain("aria-pressed");
-    expect(html).not.toContain("Untick all");
+    expect(html).not.toContain("Take all out");
   });
 
   test("never asks for a password", () => {
@@ -510,13 +511,25 @@ describe("the install step", () => {
 
 let root: Root | null = null;
 
-const press = async (name: string) => {
-  const button = [...document.querySelectorAll("button")].find(
-    ({ textContent }) => textContent?.startsWith(name)
+const press = async (name: string, isFocused = false) => {
+  const target = [...document.querySelectorAll("button")].find((each) =>
+    (each.getAttribute("aria-label") ?? each.textContent).startsWith(name)
   );
 
   await step(() => {
-    button?.click();
+    if (isFocused) {
+      target?.focus();
+    }
+
+    target?.click();
+  });
+};
+
+const show = async (machines: readonly Machine[]) => {
+  await step(() => {
+    root?.render(
+      <AddMachineSheet enroll={false} hubKey={KEY} machines={machines} />
+    );
   });
 };
 
@@ -525,12 +538,7 @@ const mount = async (machines: readonly Machine[]) => {
 
   document.body.append(host);
   root = createRoot(host);
-
-  await step(() => {
-    root?.render(
-      <AddMachineSheet enroll={false} hubKey={KEY} machines={machines} />
-    );
-  });
+  await show(machines);
 };
 
 const line = () =>
@@ -538,15 +546,51 @@ const line = () =>
 
 const command = () => document.querySelector("code")?.textContent ?? "";
 
-const untick = () =>
+const button = (name: string) =>
   [...document.querySelectorAll("button")].find(
-    ({ textContent }) => textContent === "Untick all"
+    (each) => (each.getAttribute("aria-label") ?? each.textContent) === name
+  );
+
+const tick = async (name: string) => {
+  await step(() => {
+    [...document.querySelectorAll<HTMLElement>("dialog label")]
+      .find(({ textContent }) => textContent.startsWith(name))
+      ?.querySelector("input")
+      ?.click();
+  });
+};
+
+const add = async (name: string) => {
+  await press("Add");
+  await settle();
+  await tick(name);
+  await press("Add 1");
+};
+
+const chips = () =>
+  [...document.querySelectorAll("dd li")].map(({ textContent }) =>
+    textContent.trim()
   );
 
 describe("what the machine gets", () => {
   beforeAll(() => {
-    GlobalRegistrator.register({ url: "https://hub.example.com/" });
+    GlobalRegistrator.register({
+      settings: {
+        fetch: {
+          interceptor: {
+            beforeAsyncRequest: async ({ window }) =>
+              await Promise.resolve(new window.Response(null, { status: 503 })),
+          },
+        },
+      },
+      url: "https://hub.example.com/",
+    });
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  });
+
+  beforeAll(async () => {
+    await getsPart.ask();
+    await addPart().ask();
   });
 
   afterEach(async () => {
@@ -561,46 +605,47 @@ describe("what the machine gets", () => {
     await GlobalRegistrator.unregister();
   });
 
-  test("Change opens every agent, app and tool in place, none pressed, and a tick changes the line and the command", async () => {
+  test("Add changes the line, the chips and the command, and one press takes a thing out again", async () => {
     await mount([waiting]);
-    await press("Change");
 
-    expect(document.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
-    expect(document.querySelectorAll('[aria-pressed="false"]')).toHaveLength(
-      24
-    );
     expect(command()).toContain(" --apps none ");
-    expect(document.body.textContent).toContain(
-      "No machine has chosen a skill yet."
-    );
-    expect(untick()?.getAttribute("aria-disabled")).toBe("true");
+    expect(chips()).toEqual([]);
+    expect(button("Take all out")).toBeUndefined();
 
-    await press("Node.js");
+    await add("Node.js");
 
+    expect(document.querySelector("dialog[open]")).toBeNull();
     expect(line()).toBe("Node.js");
+    expect(chips()).toEqual(["Node.js"]);
     expect(command()).toContain("--tools node ");
-    expect(untick()?.getAttribute("aria-disabled")).toBe("false");
 
-    await press("T3 Code");
+    await add("T3 Code");
 
     expect(document.body.textContent).toContain(
-      "T3 Code needs a coding agent, and none is ticked."
+      "T3 Code needs a coding agent, and none is chosen."
     );
 
-    await press("Codex");
+    await press("Add");
+    await settle();
+    await tick("Codex");
+    await tick("Zig");
+    await press("Add 2");
 
-    expect(document.body.textContent).not.toContain("none is ticked");
+    expect(document.body.textContent).not.toContain("none is chosen");
+    expect(chips()).toEqual(["Codex", "T3 Code", "Node.js", "Zig"]);
 
-    untick()?.focus();
-    await press("Untick all");
+    await press("Take Node.js out", true);
 
-    expect(document.activeElement).toBe(untick() ?? null);
+    expect(chips()).toEqual(["Codex", "T3 Code", "Zig"]);
+    expect(command()).toContain("--agents codex --apps t3 --tools zig ");
+    expect(document.activeElement).toBe(button("Take Zig out") ?? null);
+
+    await press("Take all out", true);
+
+    expect(document.activeElement).toBe(button("Add") ?? null);
     expect(line()).toBe("devbox alone");
     expect(command()).toContain("--agents none --apps none --tools none");
-
-    await press("Done");
-
-    expect(document.querySelector('[aria-pressed="true"]')).toBeNull();
+    expect(chips()).toEqual([]);
   });
 
   test("a failed try in one way leaves the other way's fields unmarked", async () => {
@@ -615,7 +660,7 @@ describe("what the machine gets", () => {
     expect(document.body.textContent).not.toContain("A host is a name");
   });
 
-  test("offers the skills the fleet chose, with none ticked", async () => {
+  test("offers the skills your machines have, with none ticked", async () => {
     await mount([
       waiting,
       {
@@ -628,19 +673,69 @@ describe("what the machine gets", () => {
         },
       },
     ]);
-    await press("Change");
+    await press("Add");
+    await settle();
 
-    const skills = [...document.querySelectorAll("fieldset")].find(
-      (group) => group.querySelector("legend")?.textContent === "Skills"
+    const rows = [...document.querySelectorAll("dialog label")].map(
+      ({ textContent }) => textContent.replaceAll(/\s+/gu, " ").trim()
     );
 
-    const rows = [...(skills?.querySelectorAll("li") ?? [])].map(
-      ({ textContent }) => textContent ?? ""
-    );
+    expect(rows).toContain("turborepo vercel/turborepo on edge-1");
+    expect(rows).toContain("skills acme/skills, every skill on edge-1");
+    expect(document.querySelectorAll("dialog :checked")).toHaveLength(0);
+  });
 
-    expect(rows.some((row) => row.startsWith("vercel/turborepo"))).toBe(true);
-    expect(rows.some((row) => row.startsWith("acme/skills"))).toBe(true);
-    expect(skills?.querySelectorAll('[aria-pressed="false"]')).toHaveLength(2);
-    expect(skills?.querySelector('[aria-pressed="true"]')).toBeNull();
+  test("a skill is a chip too, and the last of its kind to go out leaves the keyboard on Add", async () => {
+    await mount([
+      waiting,
+      {
+        ...installer,
+        chosen: {
+          agents: [],
+          apps: [],
+          tools: ["node"],
+          skills: refsOf(["acme/skills@knots"]),
+        },
+      },
+    ]);
+    await add("knots");
+    await add("Node.js");
+
+    expect(chips()).toEqual(["Node.js", "knots"]);
+    expect(command()).toContain("--skills acme/skills@knots");
+
+    await press("Take knots from acme/skills out", true);
+
+    expect(chips()).toEqual(["Node.js"]);
+    expect(command()).toContain("--skills none");
+    expect(document.activeElement).toBe(button("Add") ?? null);
+  });
+
+  test("Add stands beside the form, and does not offer what the machine gets already", async () => {
+    await mount([waiting]);
+    await add("Node.js");
+    await press("Add");
+    await settle();
+
+    expect(document.querySelector("form dialog")).toBeNull();
+    expect(document.querySelector("dialog")?.textContent).not.toContain(
+      "Node.js"
+    );
+  });
+
+  test("Add shuts once the machine is there, since nothing can go in its command any more", async () => {
+    await mount([waiting]);
+    await press("Copy");
+    await settle();
+    await press("Add");
+    await settle();
+
+    expect(document.querySelector("dialog[open]")).not.toBeNull();
+
+    await show([{ ...installer, name: "edge-7" }]);
+    await settle();
+
+    expect(document.body.textContent).toContain("edge-7 is connected");
+    expect(document.querySelector("dialog[open]")).toBeNull();
   });
 });

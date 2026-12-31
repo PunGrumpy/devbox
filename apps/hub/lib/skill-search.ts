@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { refWords, skillRefOf } from "@/lib/skills";
+import { skillRefOf } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 
 /** A skill skills.sh found, as the hub passes it on. */
@@ -80,17 +80,6 @@ export const installsWords = (installs: number) =>
 
 /** The ref typed text names, so it can be added without a search, or null. */
 export const typedRef = (text: string) => skillRefOf(text.trim());
-
-/** What the row that adds a typed ref says: `Add turborepo from vercel/turborepo`. */
-export const addWords = (ref: SkillRef) => `Add ${refWords(ref)}`;
-
-/** What the field says once a ref is added. */
-export const addedWords = (ref: SkillRef) => `Added ${refWords(ref)}`;
-
-export const SEARCHING = "Searching skills.sh…";
-
-export const NOT_ANSWERING =
-  "skills.sh is not answering. Name a skill as owner/repo or owner/repo@skill.";
 
 /** What the field says when skills.sh finds nothing for `text`. */
 export const noMatchWords = (text: string) =>

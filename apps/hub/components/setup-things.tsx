@@ -1,8 +1,8 @@
 "use client";
 
 import { Logo } from "@/components/logo";
+import { OwnerPicture } from "@/components/owner-picture";
 import { Clipped } from "@/components/popover";
-import { OwnerPicture } from "@/components/skills";
 import { appOf } from "@/lib/agents";
 import { calledOf, repoWords } from "@/lib/setups-view";
 

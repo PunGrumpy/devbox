@@ -9,7 +9,6 @@ import {
   repoOf,
   sameRef,
   sameRefs,
-  skillGroups,
   skillOf,
   skillRefOf,
   toggledRef,
@@ -116,38 +115,5 @@ describe("a list of refs", () => {
     expect(covers(whole, refOf("a/b@y"))).toBe(true);
     expect(toggledRef(whole, refOf("a/b@y"))).toEqual(whole);
     expect(toggledRef(whole, refOf("a/b"))).toEqual(refsOf(["c/d"]));
-  });
-});
-
-describe("the Skills section's rows", () => {
-  test("go by repo, each repo where it first appears: the fleet's refs, then those found", () => {
-    const groups = skillGroups(
-      [
-        refOf("vercel/turborepo@turborepo"),
-        refOf("acme/skills@one"),
-        refOf("Vercel/Turborepo@turborepo"),
-        refOf("vercel/turborepo"),
-        refOf("acme/skills@one"),
-      ],
-      refsOf(["zed/tools@lint", "acme/skills@two"])
-    );
-
-    expect(groups).toEqual([
-      {
-        owner: "vercel",
-        repo: "vercel/turborepo",
-        refs: [refOf("vercel/turborepo"), refOf("vercel/turborepo@turborepo")],
-      },
-      {
-        owner: "acme",
-        repo: "acme/skills",
-        refs: refsOf(["acme/skills@one", "acme/skills@two"]),
-      },
-      { owner: "zed", repo: "zed/tools", refs: refsOf(["zed/tools@lint"]) },
-    ]);
-  });
-
-  test("are none with no ref anywhere", () => {
-    expect(skillGroups([], [])).toEqual([]);
   });
 });

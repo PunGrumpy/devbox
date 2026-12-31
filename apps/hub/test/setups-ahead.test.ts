@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
+import { fleetOf, holdsOf } from "@/lib/add-fleet";
+import { offersOf } from "@/lib/add-offers";
 import type { Machine } from "@/lib/machines";
-import { offeredOf } from "@/lib/setups-add";
+import { foundIn } from "@/lib/setups-add";
 import { linkedOf, makingOf } from "@/lib/setups-form";
 import { answered, linkingOf } from "@/lib/setups-link";
 import { joinedIn, joiningAll } from "@/lib/setups-second";
 import { adding, tell, withThings } from "@/lib/setups-takers";
-import { viewOf } from "@/lib/setups-view";
+import { thingsIn, viewOf } from "@/lib/setups-view";
 
 import { seeded } from "../../../packages/cli/test/search/search";
 import type { Random } from "../../../packages/cli/test/search/search";
@@ -81,10 +83,25 @@ describe("what the page says before a press is what the hub says after it", () =
   test.each(SEEDS)("of what a person adds, with seed %d", async (seed) => {
     const random = seeded(seed);
     const { hub, machines, setup } = await linkedBy(random);
-    const view = viewOf(setup, machines);
 
-    const things = THING_KINDS.flatMap((kind) =>
-      offeredOf(setup, view, kind).filter(() => random.int(3) === 0)
+    const { groups } = offersOf({
+      fleet: fleetOf(machines, new Map(), foundIn(viewOf(setup, machines))),
+      found: [],
+      isAll: true,
+      opened: new Set(THING_KINDS),
+      picked: [],
+      place: {
+        holds: holdsOf(thingsIn(setup)),
+        kinds: THING_KINDS,
+        name: setup.name,
+      },
+      query: "",
+    });
+
+    const things = groups.flatMap(({ rows }) =>
+      rows.flatMap((row) =>
+        row.kind === "offer" && random.int(3) === 0 ? [row.thing] : []
+      )
     );
 
     const next = withThings(setup, things);

@@ -1,18 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  accountThing,
-  accountWhyNot,
-  bringsSkill,
-  flipped,
-  offeredOf,
-  reposOf,
-  searched,
-  skillThing,
-} from "@/lib/setups-add";
+import { fleetOf, holdsIt, holdsOf, keysOf, skillThing } from "@/lib/add-fleet";
+import { offersOf } from "@/lib/add-offers";
+import { pickedWith } from "@/lib/add-picks";
+import { accountThing, accountWhyNot, foundIn } from "@/lib/setups-add";
 import { asksFor } from "@/lib/setups-give";
-import { viewOf } from "@/lib/setups-view";
-import { refsOf } from "@/lib/skills";
+import { thingsIn, viewOf } from "@/lib/setups-view";
 
 import {
   item,
@@ -22,6 +15,7 @@ import {
 import { accountOf } from "../../../packages/machine/src/setup";
 import type { SetupItem, Thing } from "../../../packages/machine/src/setup";
 import { account, setUp } from "./support/copying";
+import { refOf } from "./support/skills";
 
 const WORK = {
   ...item("account", "claudeAgent:claudeAgent_work"),
@@ -54,53 +48,66 @@ describe("what a person can add", () => {
     setUp("laptop", { tools: ["uv"] }),
   ];
 
-  const offered = (kind: Thing["kind"]) =>
-    idsOf(offeredOf(setup, viewOf(setup, machines), kind));
+  const offered = (kind: Thing["kind"], query = "") => {
+    const { groups } = offersOf({
+      query,
+      fleet: fleetOf(machines, new Map(), foundIn(viewOf(setup, machines))),
+      found: [],
+      isAll: true,
+      opened: new Set(),
+      picked: [],
+      place: {
+        holds: holdsOf(thingsIn(setup)),
+        kinds: [kind],
+        name: setup.name,
+      },
+    });
+
+    return groups.flatMap(({ rows }) =>
+      rows.flatMap((row) => (row.kind === "offer" ? [row.thing] : []))
+    );
+  };
 
   test("starts with what a machine has, each once, and goes on with what devbox installs", () => {
-    const tools = offered("tool");
+    const tools = idsOf(offered("tool"));
 
     expect(tools[0]).toBe("uv");
     expect(new Set(tools).size).toBe(tools.length);
     expect(tools).toContain("node");
     expect(tools).not.toContain("go");
-    expect(offered("agent")[0]).toBe("codex");
+    expect(idsOf(offered("agent"))[0]).toBe("codex");
   });
 
   test("is what the machines have of accounts and skills, by name", () => {
-    expect(offered("account")).toEqual([
+    expect(idsOf(offered("account"))).toEqual([
       "claudeAgent:claudeAgent_a",
       "claudeAgent:claudeAgent_b",
     ]);
-    expect(offered("skill")).toEqual(["acme/skills@review"]);
+    expect(idsOf(offered("skill"))).toEqual(["acme/skills@review"]);
   });
 
   test("is fewer once somebody types", () => {
-    const tools = offeredOf(setup, viewOf(setup, machines), "tool");
-
-    expect(idsOf(searched(tools, " NODE "))).toEqual(["node"]);
-    expect(searched(tools, " ")).toBe(tools);
+    expect(idsOf(offered("tool", " NODE "))).toContain("node");
+    expect(idsOf(offered("tool", " NODE "))).not.toContain("uv");
+    expect(idsOf(offered("tool", " "))).toContain("uv");
   });
 });
 
 test("a skill is there already where its whole repo is", () => {
-  const [one = expect.unreachable()] = refsOf(["acme/skills@review"]);
-  const [all = expect.unreachable()] = refsOf(["acme/skills"]);
+  const one = skillThing(refOf("acme/skills@review"));
+  const all = skillThing(refOf("acme/skills"));
 
-  expect(bringsSkill([skillThing(all)], one)).toBe(true);
-  expect(bringsSkill([skillThing(one)], all)).toBe(false);
-  expect(bringsSkill([thing("tool", "go")], one)).toBe(false);
-  expect(
-    reposOf([skillThing(all), skillThing(one), thing("tool", "go")])
-  ).toEqual(["acme/skills"]);
+  expect(holdsIt(keysOf([all]), one)).toBe(true);
+  expect(holdsIt(keysOf([one]), all)).toBe(false);
+  expect(holdsIt(keysOf([thing("tool", "go")]), one)).toBe(false);
 });
 
 test("a press picks a thing, and another lets go of it", () => {
   const go = thing("tool", "go");
   const uv = thing("tool", "uv");
 
-  expect(flipped([uv], go)).toEqual([uv, go]);
-  expect(flipped([uv, go], { ...go, id: "GO" })).toEqual([uv]);
+  expect(pickedWith([uv], go)).toEqual([uv, go]);
+  expect(pickedWith([uv, go], { ...go, id: "GO" })).toEqual([uv]);
 });
 
 describe("a new account", () => {

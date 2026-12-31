@@ -459,8 +459,11 @@ describe("Add", () => {
 
     await openShared([whole(desk), whole(laptop)]);
     await page.press("Add to Skills");
-    await page.type("Find a skill, or name owner/repo", "studio-kit/skills");
-    await page.tick("skillsstudio-kit/skills");
+    await page.type(
+      "Find a skill, an agent, an app, a tool or an account",
+      "studio-kit/skills"
+    );
+    await page.tick("skills studio-kit/skills");
 
     expect(dialog()).toContain(
       "Your agents do what a skill says. This one is from studio-kit/skills."
