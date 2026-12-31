@@ -26,7 +26,8 @@ export const hop = (time: number, every: number) => {
     : 0;
 };
 
-const sizeOf = ({ folk }: Actor) => LARGE * (folk.isHelper ? HELPER : 1);
+const sizeOf = ({ asks, folk }: Actor) =>
+  LARGE * (folk.isHelper && asks === 0 ? HELPER : 1);
 
 /** The letter work of a project is marked with. */
 export const letterOf = (project: string) =>

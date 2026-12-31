@@ -11,6 +11,13 @@ import { STAFF } from "@/world/hq/choices";
 import { buildOf, staffGeometry } from "@/world/hq/figures";
 import { LOOKS } from "@/world/hq/looks";
 import type { Look } from "@/world/hq/looks";
+import { createPortAtlas } from "@/world/launch/atlas";
+import { CREW as PORT_CREW } from "@/world/launch/choices";
+import {
+  buildOf as portBuildOf,
+  crewGeometry as portGeometry,
+} from "@/world/launch/figures";
+import { LOOKS as SUITS } from "@/world/launch/looks";
 import { LENS } from "@/world/town/lens";
 
 import { graphicsCard } from "./support/graphics-card";
@@ -46,7 +53,15 @@ const CREW_BODIES = CREW.flatMap(({ id }) =>
   }))
 );
 
-const EVERYBODY = [...STAFF_BODIES, ...CREW_BODIES].map(
+const PORT_BODIES = PORT_CREW.flatMap(({ id }) =>
+  SUITS[id].map((look, at) => ({
+    build: portBuildOf(look),
+    geometry: () => portGeometry(id, look, createPortAtlas(), true),
+    name: `${id} ${at + 1} at the launch site`,
+  }))
+);
+
+const EVERYBODY = [...STAFF_BODIES, ...CREW_BODIES, ...PORT_BODIES].map(
   (body) => [body.name, body] as const
 );
 

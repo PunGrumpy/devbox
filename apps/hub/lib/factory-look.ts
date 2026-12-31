@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** The worlds a person can have the Factory drawn as. The first is what a new person sees. */
-export const WORLDS = ["hq", "market", "factory"] as const;
+export const WORLDS = ["hq", "market", "factory", "launch"] as const;
 
 export type WorldId = (typeof WORLDS)[number];
 
@@ -70,7 +70,7 @@ const own = choicesSchema.optional().catch(OWN_CHOICES);
 
 const lookSchema = z.object({
   light: z.enum(LIGHTS).catch("page"),
-  of: z.object({ factory: own, hq: own, market: own }).catch({}),
+  of: z.object({ factory: own, hq: own, launch: own, market: own }).catch({}),
   pace: z.enum(PACES).catch("lively"),
   v: z.literal(1).catch(1),
   world: z.enum(WORLDS).catch(WORLDS[0]),
@@ -100,6 +100,12 @@ export const PRESETS = [
     look: { light: "page", of: {}, pace: "lively", v: 1, world: "factory" },
     name: "Factory line",
     says: "Each machine is a cell at one long belt, and merged work leaves by train.",
+  },
+  {
+    id: "launch-site",
+    look: { light: "page", of: {}, pace: "lively", v: 1, world: "launch" },
+    name: "Launch site",
+    says: "Each machine is a bay, and merged work goes up on a rocket.",
   },
 ] as const satisfies readonly {
   readonly id: string;

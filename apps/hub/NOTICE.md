@@ -45,7 +45,7 @@ The Factory's worlds write their signs in six fonts, in `world`. Each file is cu
 | `market/fonts/hand.woff2` | [Mali](https://github.com/cadsondemak/Mali) Bold, Copyright 2018 The Mali Project Authors | OFL-1.1, in [`licenses/OFL-1.1-mali.txt`](licenses/OFL-1.1-mali.txt) |
 | `hq/fonts/sign.woff2`, `hq/fonts/sign-thai.woff2` | [Prompt](https://github.com/cadsondemak/prompt) SemiBold, Copyright (c) 2015, Cadson Demak (info@cadsondemak.com) | OFL-1.1, in [`licenses/OFL-1.1-prompt.txt`](licenses/OFL-1.1-prompt.txt) |
 | `factory/fonts/sign.woff2` | [Saira Stencil One](https://github.com/Omnibus-Type/Saira) Regular, Copyright 2019 The Saira Stencil Project Authors | OFL-1.1, in [`licenses/OFL-1.1-saira.txt`](licenses/OFL-1.1-saira.txt) |
-| `factory/fonts/plate.woff2`, `factory/fonts/plate-thai.woff2` | [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) Bold, Copyright 2018 The Chakra Petch Project Authors | OFL-1.1, in [`licenses/OFL-1.1-chakra.txt`](licenses/OFL-1.1-chakra.txt) |
+| `factory/fonts/plate.woff2`, `factory/fonts/plate-thai.woff2`, `launch/fonts/chakra.woff2`, `launch/fonts/chakra-thai.woff2` | [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) Bold, Copyright 2018 The Chakra Petch Project Authors | OFL-1.1, in [`licenses/OFL-1.1-chakra.txt`](licenses/OFL-1.1-chakra.txt) |
 
 The worlds are drawn with [three.js](https://github.com/mrdoob/three.js) 0.188.0, under the MIT licence below. Their models are written in code, in `world`, and come from nobody else.
 
