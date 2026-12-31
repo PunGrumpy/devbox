@@ -3,10 +3,12 @@ import path from "node:path";
 
 import { absolutePath } from "@devbox/machine/paths.ts";
 import {
+  covers,
   normalizeRefs,
   refsOfWord,
   refText,
 } from "@devbox/machine/skill-refs.ts";
+import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
 import {
   currentSkills,
   recordChosenSkills,
@@ -16,7 +18,7 @@ import {
 import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { Effect, Result, Schema } from "effect";
 
-import { itself, orNull } from "../../src/clean/folder.ts";
+import { isFolder, itself, orNull } from "../../src/clean/folder.ts";
 import {
   installAddedSkills,
   withoutTaken,
@@ -28,6 +30,12 @@ import {
 import { write } from "../support/files.ts";
 import { makeMachine, skillText } from "../support/host.ts";
 import { readJson } from "../support/json.ts";
+import {
+  clearedByOldDevbox,
+  sourcesOf,
+  standingIn,
+  wordsOfOldDevbox,
+} from "../support/old-removal.ts";
 import { runWith } from "../support/run.ts";
 import { withClaudeHomes } from "../support/skill-homes.ts";
 import { treeOf } from "../support/skills-aside.ts";
@@ -36,7 +44,7 @@ import type { Random, Search } from "./search.ts";
 
 const ACME = "acme/skills";
 const NAMES = ["one", "two", "three"] as const;
-const DIRS = [".claude", ".agents", ".claude-work"] as const;
+const DIRS = [".claude", ".agents", ".claude-work", ".continue"] as const;
 
 const LOCK = ".agents/.skill-lock.json";
 
@@ -47,6 +55,8 @@ const CHOICES: readonly [readonly string[], ...(readonly string[])[]] = [
   [ACME],
   [ACME],
   [ACME, "other/skills@four"],
+  [],
+  [],
 ];
 
 const AGENTS: readonly [readonly string[], ...(readonly string[])[]] = [
@@ -77,10 +87,11 @@ type Step =
       readonly trouble: "offline" | "killed" | null;
     }
   | ({ readonly do: "put"; readonly what: (typeof PUTS)[number] } & At)
+  | ({ readonly do: "change"; readonly file: string } & At)
   | ({ readonly do: "delete" } & At)
   | ({ readonly do: "rename"; readonly to: At["name"] } & At)
   | { readonly do: "npx"; readonly name: At["name"] }
-  | { readonly do: "lock"; readonly how: "gone" | "broken" }
+  | { readonly do: "lock"; readonly how: "gone" | "broken" | "no hash" }
   | { readonly do: "holds"; readonly names: readonly string[] };
 
 const at = (random: Random) =>
@@ -103,11 +114,16 @@ const STEPS: readonly [
   upStep,
   (random) => ({ ...at(random), do: "put", what: random.pick(PUTS) }),
   (random) => ({ ...at(random), do: "put", what: random.pick(PUTS) }),
+  (random) => ({
+    ...at(random),
+    do: "change",
+    file: random.pick(["SKILL.md", "SKILL.md", "notes.md", ".git/HEAD"]),
+  }),
   (random) => ({ ...at(random), do: "delete" }),
   (random) => ({ ...at(random), do: "delete" }),
   (random) => ({ ...at(random), do: "rename", to: random.pick(NAMES) }),
   (random) => ({ do: "npx", name: random.pick(NAMES) }),
-  (random) => ({ do: "lock", how: random.pick(["gone", "broken"]) }),
+  (random) => ({ do: "lock", how: random.pick(["gone", "broken", "no hash"]) }),
   (random) => ({ do: "holds", names: random.pick(HOLDS) }),
 ];
 
@@ -162,6 +178,8 @@ class World {
         ([file, says]) =>
           says.startsWith("file ") &&
           says !== "file " &&
+          says !==
+            `file ${skillText(ACME, path.basename(path.dirname(file)))}` &&
           [...this.byHand].some((own) => isIn(file, own))
       )
     );
@@ -193,6 +211,26 @@ class World {
       write(path.join(folder, "SKILL.md"), texts[what]);
     }
 
+    this.byHand.add(folder);
+  }
+
+  aside() {
+    return new Map([
+      ...treeOf(path.join(this.m.home, ".config/devbox/skills-aside")),
+    ]);
+  }
+
+  changes({ file, ...place }: Extract<Step, { readonly do: "change" }>) {
+    const folder = this.at(place);
+
+    if (itself(folder)?.isDirectory() !== true) {
+      return;
+    }
+
+    this.edits += 1;
+    const at = path.join(folder, file);
+    const text = orNull(() => readFileSync(at, "utf-8")) ?? "";
+    write(at, `${text}Changed, ${this.edits}.\n`);
     this.byHand.add(folder);
   }
 
@@ -239,9 +277,20 @@ class World {
     );
   }
 
-  lockIs(how: "gone" | "broken") {
-    this.isLockLost = true;
+  lockIs(how: Extract<Step, { readonly do: "lock" }>["how"]) {
     const file = path.join(this.m.home, LOCK);
+
+    if (how === "no hash") {
+      const text = orNull(() => readFileSync(file, "utf-8"));
+
+      if (text !== null) {
+        write(file, text.replaceAll(/"skillFolderHash":"[0-9a-f]*",?/gu, ""));
+      }
+
+      return;
+    }
+
+    this.isLockLost = true;
 
     if (how === "gone") {
       rmSync(file, { force: true });
@@ -285,6 +334,10 @@ const isTroubled = (
   const { m } = world;
 
   m.respond = (argv) => {
+    if (trouble === "offline" && argv.includes("devbox-forget")) {
+      return { code: 1, stderr: "offline", stdout: "" };
+    }
+
     if (argv[0] !== "npx" || argv[3] !== "add" || trouble === null) {
       return;
     }
@@ -311,6 +364,38 @@ const isTroubled = (
   };
 };
 
+const lookedBefore = (world: World, chosen: SkillRefs) => {
+  const { m } = world;
+  const before = standingIn(m);
+  const cleared = clearedByOldDevbox(m, chosen);
+  const sources = sourcesOf(m);
+
+  const owed = wordsOfOldDevbox(m, chosen).flatMap(({ repo, words }) =>
+    words.flatMap((name) =>
+      sources?.get(name) === repo && !covers(chosen, { repo, skill: name })
+        ? ([".claude", ".agents"] as const)
+            .map((dir) => path.join(m.home, dir, "skills", name))
+            .filter(isFolder)
+            .map((file) => ({ file, name, repo }))
+        : []
+    )
+  );
+
+  return (trouble: Extract<Step, { readonly do: "up" }>["trouble"]) => {
+    if (before.some((file) => itself(file) === null && !cleared.has(file))) {
+      return "devbox took off what an older devbox left";
+    }
+
+    return trouble === null &&
+      owed.some(
+        ({ file, name, repo }) =>
+          itself(file) !== null && sourcesOf(m)?.get(name) === repo
+      )
+      ? "a dropped skill of devbox's is still there"
+      : null;
+  };
+};
+
 const sets = async (
   world: World,
   { agents, skills, trouble }: Extract<Step, { readonly do: "up" }>
@@ -321,6 +406,7 @@ const sets = async (
   const config = { baseDir: absolutePath(path.join(home, ".t3")), data };
   const wanted = refsOf(skills ?? world.chosen);
   const from = m.calls.length;
+  let wrong: string | null = null;
   isTroubled(world, trouble);
 
   write(
@@ -347,6 +433,7 @@ const sets = async (
       yield* recordChosenSkills(home, { before, chosen: refs });
       yield* writeWhole(skillsFile(home), skillsJson({ dropped: [], refs }));
       world.chosen = refs.map(refText);
+      const looked = lookedBefore(world, refs);
       yield* removeDroppedSkills(
         all,
         home,
@@ -355,6 +442,7 @@ const sets = async (
         false
       );
 
+      wrong = looked(trouble);
       yield* installAddedSkills(all, home, agents, refs, false);
 
       yield* linkAddedSkills(all, home, agents.includes("claude-code"), false);
@@ -379,9 +467,7 @@ const sets = async (
   return {
     adds: npx.filter(([verb]) => verb === "add").length,
     err: ran?.err ?? "",
-    removed: new Set(
-      npx.flatMap(([verb, ...rest]) => (verb === "remove" ? rest : []))
-    ),
+    wrong,
   };
 };
 
@@ -425,16 +511,30 @@ const wronglyLeftOut = (
       ![...standing].some((folder) => path.basename(folder) === name)
   );
 
-const changed = (
+const unfilled = (world: World) =>
+  [...world.byHand].filter(
+    (folder) =>
+      isFolder(folder) &&
+      !orNull(() => readFileSync(path.join(folder, "SKILL.md"), "utf-8"))
+  );
+
+const isLost = (
   before: ReadonlyMap<string, string>,
-  after: ReadonlyMap<string, string>,
-  removed: ReadonlySet<string>
-) =>
-  [...before].some(
+  empty: readonly string[],
+  world: World
+) => {
+  const after = world.texts();
+  const aside = new Set(world.aside().values());
+
+  return [...before].some(
     ([file, says]) =>
       after.get(file) !== says &&
-      ![...removed].some((name) => file.includes(`/skills/${name}`))
+      !aside.has(says) &&
+      says !== `file ${skillText("other/skills", "two")}` &&
+      !empty.some((folder) => isIn(file, folder) && isSkill(folder)) &&
+      ![...world.halves].some((name) => file.includes(`/${name}/.git/`))
   );
+};
 
 const setsUp = async (
   world: World,
@@ -442,10 +542,15 @@ const setsUp = async (
 ) => {
   const standing = new Set(world.byHand);
   const before = world.texts();
-  const { err, removed } = await sets(world, step);
+  const empty = unfilled(world);
+  const { err, wrong } = await sets(world, step);
 
-  if (changed(before, world.texts(), removed)) {
-    return "devbox changed a skill a person made";
+  if (isLost(before, empty, world)) {
+    return "a text a person made is gone, and stands nowhere aside";
+  }
+
+  if (wrong !== null) {
+    return wrong;
   }
 
   world.forget();
@@ -464,10 +569,10 @@ const setsUp = async (
     }
   }
 
-  const tree = world.tree();
+  const tree = new Map([...world.tree(), ...world.aside()]);
   const again = await sets(world, { ...step, skills: null });
 
-  if (!isSame(tree, world.tree())) {
+  if (!isSame(tree, new Map([...world.tree(), ...world.aside()]))) {
     return "a second run changed a skill";
   }
 
@@ -485,6 +590,8 @@ const byHand = (world: World, step: Exclude<Step, { readonly do: "up" }>) => {
     world.adds(step.name);
   } else if (step.do === "put") {
     world.puts(step);
+  } else if (step.do === "change") {
+    world.changes(step);
   } else if (step.do === "delete") {
     world.deletes(world.at(step));
   } else {
@@ -513,8 +620,10 @@ const play = async (steps: readonly Step[]) => {
  * chosen skill that can be fetched is in the folder of each agent, or the run says what has its name. No
  * run changes what a person made, and a second run adds nothing. A name is left out only while something
  * a person made has it, unless the lock went at some point: then nothing tells a skill of a repo that is
- * chosen no more from a person's. What a run takes off is not looked at:
- * `npx skills remove` goes by name, whoever made the skill.
+ * chosen no more from a person's. What a run takes off is among what a devbox took off that went by the name
+ * alone, no text of a person's goes with it that does not stand aside, and what the lock says is of the
+ * repo that was dropped is off. A folder with no `SKILL.md`, or an empty one, may be filled again, and
+ * what stood beside it is not looked for then, nor is a `.git` in a skill that a killed run left.
  */
 export const skillFolders: Search<Step> = {
   steps: (random) => [

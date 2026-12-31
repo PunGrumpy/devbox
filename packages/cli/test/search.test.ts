@@ -283,7 +283,10 @@ describe("whatever happens in between", () => {
 
   test("a chosen skill is in the folder after devbox up, and no skill a person made is written over", async () => {
     expect(
-      await foundBy(skillFolders, [2, 3, 8, 21, 42, 49, 51, 130, 244])
+      await foundBy(
+        skillFolders,
+        [2, 3, 8, 20, 21, 42, 49, 51, 130, 239, 244, 7348, 9192]
+      )
     ).toEqual([]);
   });
 
