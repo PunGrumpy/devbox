@@ -66,6 +66,9 @@ const coveredIn = (holder: HTMLElement) => {
  * What the page lays over the foot and the right edge of `holder` it says as the `scroll-padding` of it,
  * and a place seen from near keeps clear of that.
  *
+ * `holder` has `data-whole` while the whole of the world is seen, which is not before the camera is back
+ * from what it went to, and `data-cut` where the camera was there at once.
+ *
  * `step` goes on by so many seconds and says whether anything moves that an eye follows. `draw` puts
  * the shapes and the names where they are by then. `rename` is for names that may be another size.
  */
@@ -272,6 +275,11 @@ export const createRun = <Own extends Layout>(
       stage.light(smooth(0, 1, night));
       point();
       stage.draw(now);
+      holder.toggleAttribute("data-cut", isCut || cutsAll());
+      holder.toggleAttribute(
+        "data-whole",
+        target === null && eye.left() < ARRIVED
+      );
 
       if (!isNamed && now.settled === 1 && eye.left() < ARRIVED) {
         name(laid);

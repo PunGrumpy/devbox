@@ -719,15 +719,28 @@
       scroll-padding: 0;
     }
 
-    /* What reaches past the floor is gone long before the panel, so that no edge shows. */
-    [data-beside] & > canvas {
+    /* From near the world reaches past the floor, and is gone long before the panel, so that no edge
+       shows. The mask is wider than the canvas by its fade, which lies outside of it in the whole view. */
+    [data-beside] &:not([data-full]) > canvas {
       mask: linear-gradient(
-        to left,
-        transparent 1rem,
-        rgb(0 0 0 / 20%) 3rem,
-        rgb(0 0 0 / 80%) 8rem,
-        #000 10rem
-      );
+          to left,
+          transparent 1rem,
+          rgb(0 0 0 / 20%) 3rem,
+          rgb(0 0 0 / 80%) 8rem,
+          #000 10rem
+        )
+        100% 0 / calc(100% + 10rem) 100% no-repeat;
+      transition:
+        opacity var(--speed-enter) var(--ease-out),
+        mask-position var(--speed-enter) var(--ease-out);
+    }
+
+    [data-beside] &[data-whole] > canvas {
+      mask-position: 0 0;
+    }
+
+    [data-beside] &[data-cut] > canvas {
+      transition-property: opacity;
     }
 
     > canvas:active {

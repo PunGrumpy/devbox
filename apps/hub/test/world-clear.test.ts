@@ -88,7 +88,7 @@ const openIn = (own: Skin, { fade, high, wide }: View) => {
 
   run.resize(wide, high);
 
-  return { run, places: () => places };
+  return { holder, run, places: () => places };
 };
 
 const isUnder = (
@@ -219,4 +219,67 @@ describe.each(SKINS)("from near in %s", (_, skin) => {
       expect(VIEWS.flatMap((view) => coveredIn(skin, scene, view))).toEqual([]);
     }
   );
+});
+
+describe.each(SKINS)("the whole of a floor in %s", (_, skin) => {
+  const openWith = () => {
+    const { holder, places, run } = openIn(skin, VIEWS[0]);
+
+    run.light({ ...LIT, isStill: false });
+    run.open(sceneOf(factsOf(crowdOn(2, 16))), OWN_CHOICES);
+    run.draw(0);
+
+    const [place] = places();
+
+    return {
+      run,
+      isCut: () => holder.dataset.cut !== undefined,
+      isWhole: () => holder.dataset.whole !== undefined,
+      target: { id: place?.id ?? "", kind: "place" } as const,
+    };
+  };
+
+  const goOn = ({ run }: ReturnType<typeof openWith>, steps: number) => {
+    for (const _step of Array.from({ length: steps })) {
+      run.step(1 / 30);
+      run.draw(1 / 30);
+    }
+  };
+
+  test("is said as long as it is seen, and not on the way there", () => {
+    const opened = openWith();
+    const { isWhole, run, target } = opened;
+
+    expect(isWhole()).toBe(true);
+
+    run.look(target);
+    goOn(opened, 1);
+    expect(isWhole()).toBe(false);
+
+    goOn(opened, 120);
+    run.look(null);
+    goOn(opened, 1);
+    expect(isWhole()).toBe(false);
+
+    goOn(opened, 120);
+    expect(isWhole()).toBe(true);
+
+    run.close();
+  });
+
+  test("is there at once where the camera is", () => {
+    const opened = openWith();
+    const { isCut, isWhole, run, target } = opened;
+
+    run.look(target);
+    goOn(opened, 120);
+    expect(isCut()).toBe(false);
+
+    run.look(null);
+    run.cut();
+    run.draw(0);
+    expect([isCut(), isWhole()]).toEqual([true, true]);
+
+    run.close();
+  });
 });
