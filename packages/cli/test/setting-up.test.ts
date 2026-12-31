@@ -11,11 +11,8 @@ import { normalizeTools } from "@devbox/machine/tools.ts";
 import { Effect, Option, Schema } from "effect";
 import { constVoid } from "effect/Function";
 
-import {
-  installSkills,
-  installTools,
-  removeDroppedTools,
-} from "../src/machine/setup.ts";
+import { installSkills } from "../src/machine/install-skills.ts";
+import { installTools, removeDroppedTools } from "../src/machine/setup.ts";
 import { launch } from "./search/process.ts";
 import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine, SELF } from "./support/host.ts";

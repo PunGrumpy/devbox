@@ -16,8 +16,8 @@ import { Effect, Option, Result } from "effect";
 import { constVoid } from "effect/Function";
 
 import { itself, orNull } from "../../src/clean/folder.ts";
+import { installAddedSkills } from "../../src/machine/install-skills.ts";
 import {
-  installAddedSkills,
   linkAddedSkills,
   postStart,
   removeDroppedSkills,

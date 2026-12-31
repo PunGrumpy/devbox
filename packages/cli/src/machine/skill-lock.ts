@@ -75,3 +75,19 @@ export const namesFrom = (
   [...locked].flatMap(([name, source]) =>
     source === repo.toLowerCase() ? [name] : []
   );
+
+/**
+ * `lockedHere` by the name of a skill and by that of its folder. A name that is missing is one the lock
+ * says nothing of, and null is one it says came from no repo.
+ */
+export const sourcesHere = (home: string) => {
+  const locked = lockedHere(home);
+
+  return locked === null
+    ? null
+    : new Map(
+        [...locked].flatMap(([name, source]) =>
+          [name, folderOf(name)].map((each) => [each, source] as const)
+        )
+      );
+};

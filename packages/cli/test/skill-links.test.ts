@@ -17,7 +17,7 @@ import { skillLinksFile } from "@devbox/machine/skills.ts";
 import { Effect, Option } from "effect";
 
 import { postStart } from "../src/machine/setup.ts";
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, skillText } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { devbox, runWith } from "./support/run.ts";
 import { linkTo, writeSkill } from "./support/skill-homes.ts";
@@ -126,7 +126,7 @@ describe("the skills devbox added reach every Claude home", () => {
         expect(readlinkSync(skill(home, name))).toBe(skill(".claude", name));
         expect(
           readFileSync(path.join(skill(home, name), "SKILL.md"), "utf-8")
-        ).toBe(`# ${name}\n`);
+        ).toBe(skillText("acme/skills", name));
       }
 
       expect(existsSync(skill(home, "three"))).toBe(false);
@@ -231,6 +231,13 @@ describe("the skills devbox added reach every Claude home", () => {
   test("taking back a link to a skill that is chosen leaves devbox's own link", async () => {
     const { m, run, skill } = machine([]);
     writeSkill(path.join(m.home, ".agents", "skills"), "one");
+    writeFileSync(
+      path.join(m.home, ".agents", ".skill-lock.json"),
+      JSON.stringify({
+        skills: { one: { source: "acme/skills", sourceType: "github" } },
+        version: 3,
+      })
+    );
     mkdirSync(path.join(m.home, ".claude-pun"));
     await press(m, "link", { accounts: ["claudeAgent_pun"], skills: ["one"] });
     chooseSkills(m, ACME);

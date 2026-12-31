@@ -22,7 +22,8 @@ import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
 import { skillsAddArgs } from "@devbox/machine/skills.ts";
 import { Effect, Option, Schema } from "effect";
 
-import { postStart, installSkills } from "../src/machine/setup.ts";
+import { installSkills } from "../src/machine/install-skills.ts";
+import { postStart } from "../src/machine/setup.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, runWith, withT3 } from "./support/run.ts";
@@ -543,27 +544,25 @@ describe("skills follow the choice", () => {
     ).toEqual(["--agent", "claude-code", "devin"]);
   });
 
-  test("choosing a new agent installs the skills again for it, and only then", async () => {
+  test("a new agent gets the skills for itself alone, and one that reads the same folder has them", async () => {
     const m = makeMachine();
     const npx = () => m.calls.filter((c) => c[0] === "npx");
 
-    await runWith(m, installSkills(m.home, m.home, {}, BOTH, TWO_SKILLS));
+    const install = async (agents: readonly string[]) =>
+      await runWith(m, installSkills(m.home, m.home, {}, agents, TWO_SKILLS));
+
+    await install(["claude-code"]);
     expect(npx()).toHaveLength(2);
 
-    await runWith(m, installSkills(m.home, m.home, {}, BOTH, TWO_SKILLS));
+    await install(["claude-code"]);
     expect(npx()).toHaveLength(2);
 
-    await runWith(
-      m,
-      installSkills(m.home, m.home, {}, [...BOTH, "devin"], TWO_SKILLS)
-    );
+    await install(BOTH);
     expect(npx()).toHaveLength(4);
-    expect(npx().at(-1)?.slice(-4)).toEqual([
-      "--agent",
-      "claude-code",
-      "codex",
-      "devin",
-    ]);
+    expect(npx().at(-1)?.slice(-2)).toEqual(["--agent", "codex"]);
+
+    await install([...BOTH, "devin"]);
+    expect(npx()).toHaveLength(4);
   });
 });
 

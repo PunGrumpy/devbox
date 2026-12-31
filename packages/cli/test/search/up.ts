@@ -1004,7 +1004,7 @@ const mayDiffer = (at: string, flags: Flags) =>
   ].some(Boolean);
 
 const LISTS_IN_DATA =
-  /^\/home\/\.config\/devbox\/(?:(?:installed-|own-)?(?:agents|apps|tools|skills)\.json|skills-added|board-skill|agent-browser-skill)$/u;
+  /^\/home\/\.config\/devbox\/(?:(?:installed-|own-)?(?:agents|apps|tools|skills)\.json|skills-(?:added|left-out\.json)|board-skill|agent-browser-skill)$/u;
 
 const staysBehind = (at: string, flags: Flags, returns: boolean) =>
   [
@@ -1015,8 +1015,9 @@ const staysBehind = (at: string, flags: Flags, returns: boolean) =>
     /^\/home\/(?:\.t3|\.claude|\.config\/mise)\//u.test(at) && flags.moved,
     at.includes("/.t3/") && flags.baseDir === "own",
     at === "/home/.agents" && !flags.moved && returns,
-    /\/(?:mise\/installs|\.claude\/skills|\.agents\.devbox-\d+)\//u.test(at) &&
-      returns,
+    /\/(?:mise\/installs|\.(?:agents|claude)\/skills|\.agents\.devbox-\d+)\//u.test(
+      at
+    ) && returns,
   ].some(Boolean);
 
 const nodeMayStay = (flags: Flags) =>

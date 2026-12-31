@@ -207,8 +207,11 @@ export interface FakeMachine {
   /** What `mise registry --json` prints: the tools mise knows, each name of one in a row of its own. */
   miseRegistry: string;
   /**
-   * The skills `npx skills` put on the agents, by name. For Claude Code it copies each one into
-   * `$CLAUDE_CONFIG_DIR/skills`, as the real one does, and `remove` takes that copy away.
+   * The skills `npx skills` put on the agents, by name. As the real one does, it copies each one into
+   * `$CLAUDE_CONFIG_DIR/skills` for Claude Code and into `~/.agents/skills` for every other agent,
+   * over whatever stands there, and leaves out a name the repo does not hold as long as it holds
+   * another that was named. `remove` takes the copies away. With `--project` it writes to the folder
+   * it runs in, and nowhere else.
    */
   skills: Set<string>;
   /** The repo each skill came from, as `npx skills` records it in its lock: `owner/name`. */
@@ -313,7 +316,8 @@ type Tool = (
   args: readonly string[],
   stdin: string | undefined,
   env: Readonly<Record<string, string>>,
-  command: string
+  command: string,
+  cwd: string | undefined
 ) => Ran | undefined;
 
 const REX_SCRIPT = "#!/bin/sh\n# installs Rex from pkgs.superlogical.com\n";
@@ -1465,15 +1469,26 @@ const mise: Tool = (m, args, _, env) => {
 const claudeSkills = (m: Machine, env: Readonly<Record<string, string>>) =>
   path.join(env.CLAUDE_CONFIG_DIR ?? path.join(m.home, ".claude"), "skills");
 
+const sharedSkills = (m: Machine) => path.join(m.home, ".agents", "skills");
+
 const LockFile = Schema.fromJsonString(
   Schema.Struct({ skills: Schema.Record(Schema.String, Schema.Json) })
 );
+
+const lockFile = (m: Machine) =>
+  path.join(m.home, ".agents", ".skill-lock.json");
+
+const isLockWhole = (m: Machine) =>
+  !existsSync(lockFile(m)) ||
+  Option.isSome(
+    Schema.decodeUnknownOption(LockFile)(readFileSync(lockFile(m), "utf-8"))
+  );
 
 const withLock = (
   m: Machine,
   change: (skills: Map<string, typeof Schema.Json.Type>) => void
 ) => {
-  const file = path.join(m.home, ".agents", ".skill-lock.json");
+  const file = lockFile(m);
 
   const skills = new Map(
     existsSync(file)
@@ -1492,10 +1507,31 @@ const withLock = (
   );
 };
 
+/** What a skill holds that a repo on GitHub has. */
+export const skillText = (repo: string, skill: string) =>
+  `---\nname: ${skill}\ndescription: From ${repo}.\n---\n`;
+
+const putSkill = (dir: string, repo: string, skill: string) => {
+  const folder = path.join(dir, skill);
+  rmSync(folder, { force: true, recursive: true });
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(path.join(folder, "SKILL.md"), skillText(repo, skill));
+};
+
+const valuesOf = (rest: readonly string[], flag: string) => {
+  const after = rest.slice(rest.indexOf(flag) + 1);
+  const end = after.findIndex((arg) => arg.startsWith("--"));
+
+  return rest.includes(flag)
+    ? after.slice(0, end === -1 ? after.length : end)
+    : null;
+};
+
 const skillsAdd = (
   m: Machine,
   rest: readonly string[],
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  cwd: string | undefined
 ) => {
   const source = (rest[0] ?? "")
     .replace(/^https:\/\/github\.com\//u, "")
@@ -1505,31 +1541,59 @@ const skillsAdd = (
     source.split("/").at(-1) ?? "",
   ];
 
-  const after = rest.slice(rest.indexOf("--skill") + 1);
-  const end = after.findIndex((arg) => arg.startsWith("--"));
+  const asked = valuesOf(rest, "--skill");
 
-  const named = rest.includes("--skill")
-    ? after.slice(0, end === -1 ? after.length : end)
-    : held;
+  const named =
+    asked === null ? held : asked.filter((skill) => held.includes(skill));
 
-  const unknown = named.filter((skill) => !held.includes(skill));
-
-  if (unknown.length > 0) {
+  if (named.length === 0) {
     return fail(
       1,
-      `fake npx skills: ${source} has no skill ${unknown.join(", ")}`
+      `fake npx skills: ${source} has no skill ${(asked ?? []).join(", ")}`
     );
   }
+
+  if (rest.includes("--project")) {
+    if (cwd === undefined) {
+      return fail(1, "fake npx skills: a project needs a folder");
+    }
+
+    for (const skill of named) {
+      putSkill(path.join(cwd, ".agents", "skills"), source, skill);
+    }
+
+    writeFileSync(
+      path.join(cwd, "skills-lock.json"),
+      JSON.stringify({
+        version: 1,
+        skills: Object.fromEntries(
+          named.map((skill) => [skill, { source, sourceType: "github" }])
+        ),
+      })
+    );
+
+    return ok();
+  }
+
+  if (!isLockWhole(m)) {
+    return fail(1, "fake npx skills: SKILLS_INVALID_GLOBAL_LOCK");
+  }
+
+  const agents = valuesOf(rest, "--agent") ?? [];
+
+  const dirs = [
+    ...(agents.includes("claude-code") ? [claudeSkills(m, env)] : []),
+    ...(agents.some((agent) => agent !== "claude-code")
+      ? [sharedSkills(m)]
+      : []),
+  ];
 
   for (const skill of named) {
     m.skills.add(skill);
     m.skillLock.set(skill, source);
 
-    if (rest.includes("claude-code")) {
-      const dir = path.join(claudeSkills(m, env), skill);
-      rmSync(dir, { force: true, recursive: true });
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(path.join(dir, "SKILL.md"), `# ${skill}\n`);
+    for (const dir of dirs) {
+      putSkill(dir, source, skill);
     }
   }
 
@@ -1557,10 +1621,10 @@ const skillsRemove = (
     for (const skill of gone) {
       m.skills.delete(skill);
       m.skillLock.delete(skill);
-      rmSync(path.join(claudeSkills(m, env), skill), {
-        recursive: true,
-        force: true,
-      });
+
+      for (const dir of [claudeSkills(m, env), sharedSkills(m)]) {
+        rmSync(path.join(dir, skill), { force: true, recursive: true });
+      }
     }
 
     if (gone.length > 0) {
@@ -1591,7 +1655,7 @@ const npxForgets = (m: Machine, [box = "", name = ""]: readonly string[]) => {
   return ok();
 };
 
-const npx: Tool = (m, args, _stdin, env) => {
+const npx: Tool = (m, args, _stdin, env, _command, cwd) => {
   if (args.includes("devbox-forget")) {
     return npxForgets(m, args.slice(args.indexOf("devbox-forget") + 1));
   }
@@ -1603,7 +1667,7 @@ const npx: Tool = (m, args, _stdin, env) => {
   const rest = args.slice(3);
 
   if (args[2] === "add") {
-    return skillsAdd(m, rest, env);
+    return skillsAdd(m, rest, env, cwd);
   }
 
   if (args[2] === "remove") {
@@ -1802,8 +1866,9 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
   const run: (
     argv: readonly string[],
     stdin?: string,
-    env?: Readonly<Record<string, string>>
-  ) => Ran = (argv, stdin, own = {}) => {
+    env?: Readonly<Record<string, string>>,
+    cwd?: string
+  ) => Ran = (argv, stdin, own, cwd) => {
     const env = { ...machine.env, ...own };
     const custom = machine.respond(argv, env);
 
@@ -1821,7 +1886,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
     }
 
     if (bin === "setsid") {
-      return run(args, stdin, env);
+      return run(args, stdin, env, cwd);
     }
 
     return (
@@ -1830,7 +1895,8 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
         args,
         stdin,
         env,
-        (sudo ? rest[1] : cmd) ?? ""
+        (sudo ? rest[1] : cmd) ?? "",
+        cwd
       ) ?? fail(127, `fake host: no ${argv.join(" ")}`)
     );
   };
@@ -1879,7 +1945,7 @@ export const makeMachine = (overrides: Partial<FakeMachine> = {}) => {
           return later;
         }
 
-        const ran = run(argv, options.stdin, options.env);
+        const ran = run(argv, options.stdin, options.env, options.cwd);
 
         return Effect.succeed(
           options.limitBytes === undefined
