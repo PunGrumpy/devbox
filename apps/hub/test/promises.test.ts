@@ -5,6 +5,7 @@ import { addMachine } from "./search/add-machine";
 import { command } from "./search/command";
 import { log } from "./search/log";
 import { setup } from "./search/setup";
+import { setupFolders } from "./search/setup-folders";
 import { sidebar } from "./search/sidebar";
 import { store } from "./search/store";
 import { views } from "./search/views";
@@ -22,6 +23,10 @@ describe("whatever order things happen in", () => {
 
   test("Setup keeps what the person ticked and lets go of each run it sent", async () => {
     expect(await foundBy(setup, seedsFrom(30))).toEqual([]);
+  });
+
+  test("a machine has all of a setup only while its folder holds every skill of it", async () => {
+    expect(await foundBy(setupFolders, seedsFrom(150))).toEqual([]);
   });
 
   test("a run's log shows each line once, in order", async () => {
