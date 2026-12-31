@@ -104,19 +104,6 @@ const PICTURES = {
       ]);
     }
   },
-  stripes: (pen, wide, high) => {
-    paper(pen, wide, high, "#ffc81c");
-    pen.fillStyle = INK;
-
-    for (let at = -1; at < wide / high + 1; at += 1) {
-      pen.beginPath();
-      pen.moveTo(at * high, high + 2);
-      pen.lineTo(at * high + high / 2, high + 2);
-      pen.lineTo(at * high + high * 1.5, -2);
-      pen.lineTo(at * high + high, -2);
-      pen.fill();
-    }
-  },
   tick: (pen, wide, high) => {
     dot(pen, [wide / 2, high / 2, wide / 2 - 2, high / 2 - 2], "#1d7f55");
     pen.strokeStyle = "#fff";
@@ -137,7 +124,6 @@ export type PictureId = keyof typeof PICTURES;
 const SIZES = {
   ask: [112, 164],
   broke: [150, 110],
-  stripes: [256, 48],
   tick: [96, 96],
 } satisfies Record<PictureId, readonly [number, number]>;
 
