@@ -90,7 +90,7 @@ export const machine = (
     apps: apps.flatMap((id) =>
       id === "t3" ? [] : [{ id, running: true, version: null }]
     ),
-    chosen: { agents, apps, skillRefs, tools },
+    chosen: { anyTool: true, agents, apps, skillRefs, tools },
     copying: { off: [], signsIn: true, unlisted: 0 },
     devbox: { commit: null, version: "0.3.0" },
     here: false,
@@ -144,11 +144,15 @@ const oneOfEach = () => [
   waits("codex_night", "Night shift", { driver: "codex" }),
 ];
 
+/** Tools by the names a machine sends them with. */
+export const toolsOf = (...words: readonly string[]) =>
+  words.flatMap((word) => toolIdOf(word) ?? []);
+
 const FULL = {
   agents: ["claude", "codex", "opencode"],
   apps: ["t3", "rex", "herdr", "board"],
   skillRefs: SKILLS,
-  tools: ["node", "python", "go", "rust"],
+  tools: toolsOf("node", "python", "go", "rust", "ripgrep"),
 } satisfies Lists;
 
 const FIRST = {
@@ -159,6 +163,13 @@ const FIRST = {
 } satisfies Lists;
 
 const DEFAULT_ACCOUNT = madeByT3("claudeAgent", "Claude");
+
+/** `newer` with a devbox from before the tools outside its own list. */
+export const behind = (newer: FakeMachine) =>
+  ({
+    ...newer,
+    chosen: newer.chosen === null ? null : { ...newer.chosen, anyTool: false },
+  }) satisfies FakeMachine;
 
 const WAITS = [
   "accounts: 2 to add",
@@ -241,7 +252,7 @@ export const copyFleet = () => {
     }),
     lacking(machine("mac-1", FIRST, { kind: "mac" }), "os"),
     machine("busy-1", FIRST, { runs: [runOf("update", "running")] }),
-    lacking(machine("old-1", FIRST), "copying"),
+    behind(lacking(machine("old-1", FIRST), "copying")),
     machine("elder-1", FULL, {
       accounts: accounts.map((account) => ({ ...account, signedIn: false })),
       copying: { off: [], unlisted: 0 },
