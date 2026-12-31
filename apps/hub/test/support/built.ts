@@ -9,6 +9,9 @@ import { WORDS as WORKS } from "@/world/factory/words";
 import { headquarters } from "@/world/hq";
 import { houseTrade } from "@/world/hq/trade";
 import { WORDS as HOUSE } from "@/world/hq/words";
+import { restaurant } from "@/world/kitchen";
+import { kitchenTrade } from "@/world/kitchen/trade";
+import { WORDS as KITCHEN } from "@/world/kitchen/words";
 import { nightMarket } from "@/world/market";
 import { marketTrade } from "@/world/market/trade";
 import { WORDS as MARKET } from "@/world/market/words";
@@ -70,5 +73,12 @@ export const BUILT = [
     choices: CHOICES.factory,
     name: "the factory line",
     review: WORKS.review,
+  },
+  {
+    board: KITCHEN.board,
+    builder: builder(restaurant, kitchenTrade),
+    choices: CHOICES.restaurant,
+    name: "the restaurant",
+    review: KITCHEN.review,
   },
 ] as const;

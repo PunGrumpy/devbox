@@ -1,7 +1,7 @@
 import type { Choices } from "@/lib/factory-look";
 import { pickedOf } from "@/world/choices";
 import { crewActs } from "@/world/kitchen/acts";
-import type { HouseAtlas } from "@/world/kitchen/atlas";
+import { createHouseAtlas } from "@/world/kitchen/atlas";
 import { motorbike } from "@/world/kitchen/bike";
 import { piecesOf } from "@/world/kitchen/build";
 import { CREW, crewOf, PETS } from "@/world/kitchen/choices";
@@ -33,7 +33,9 @@ import type { Piece } from "@/world/town/kit";
 import type { Character, Dress, Trade } from "@/world/town/trade";
 
 /** All that the restaurant brings to a town. */
-export const houseTrade = (atlas: HouseAtlas) => {
+export const kitchenTrade = () => {
+  const atlas = createHouseAtlas();
+
   const outfitted = (piece: Piece<HouseKit>) =>
     ({
       ...piece,

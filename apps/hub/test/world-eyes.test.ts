@@ -11,6 +11,14 @@ import { STAFF } from "@/world/hq/choices";
 import { buildOf, staffGeometry } from "@/world/hq/figures";
 import { LOOKS } from "@/world/hq/looks";
 import type { Look } from "@/world/hq/looks";
+import { createHouseAtlas as createKitchenAtlas } from "@/world/kitchen/atlas";
+import { CREW as COOKS } from "@/world/kitchen/choices";
+import {
+  buildOf as cookBuildOf,
+  crewGeometry as cookGeometry,
+} from "@/world/kitchen/figures";
+import { LOOKS as APRONS } from "@/world/kitchen/looks";
+import type { Look as Apron } from "@/world/kitchen/looks";
 import { LENS } from "@/world/town/lens";
 
 import { graphicsCard } from "./support/graphics-card";
@@ -46,7 +54,15 @@ const CREW_BODIES = CREW.flatMap(({ id }) =>
   }))
 );
 
-const EVERYBODY = [...STAFF_BODIES, ...CREW_BODIES].map(
+const COOK_BODIES = COOKS.flatMap(({ id }) =>
+  APRONS[id].map((look: Apron, at) => ({
+    build: cookBuildOf(id, look),
+    geometry: () => cookGeometry(id, look, createKitchenAtlas(), true),
+    name: `${id} ${at + 1} in the restaurant`,
+  }))
+);
+
+const EVERYBODY = [...STAFF_BODIES, ...CREW_BODIES, ...COOK_BODIES].map(
   (body) => [body.name, body] as const
 );
 

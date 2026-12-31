@@ -14,6 +14,7 @@ const partsOf = () => {
     hq: createPart<World>(async () => await import("@/world/hq")),
     market: createPart<World>(async () => await import("@/world/market")),
     factory: createPart<World>(async () => await import("@/world/factory")),
+    restaurant: createPart<World>(async () => await import("@/world/kitchen")),
   };
 };
 

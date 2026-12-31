@@ -358,6 +358,7 @@ const PAGES: readonly Page[] = [
       "headquarters",
       "night market",
       "factory line",
+      "thai restaurant",
     ],
     title: "Factory",
     to: { kind: "agents", machine: null },
