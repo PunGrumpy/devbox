@@ -553,6 +553,35 @@
         background: color-mix(in srgb, var(--fg) 4%, transparent);
       }
     }
+
+    @media (pointer: coarse) {
+      &:active {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+      }
+    }
+  }
+
+  /* With text at twice its size on a phone the state and the place have a line each, and a chip has the
+     whole of the row, so that none lies on the next and none leaves the page. */
+  @container (width < 16rem) {
+    .factory-hit {
+      grid-template-areas:
+        "tile title since"
+        "tile state state"
+        "tile where where"
+        "request request request";
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .factory-state {
+      white-space: normal;
+    }
+
+    .factory-request {
+      flex-wrap: wrap;
+      min-width: 0;
+    }
   }
 
   /* On a wide list every part of a row has a column of its own. */
