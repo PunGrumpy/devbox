@@ -648,7 +648,9 @@ describe("devbox up --skills", () => {
     };
 
     await up(m, ["--skills", "acme/skills"]);
+
     m.respond = () => {};
+
     await up(m, []);
     byHand(m, "acme/skills", ["four"]);
 

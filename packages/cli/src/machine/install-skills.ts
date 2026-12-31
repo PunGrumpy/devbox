@@ -189,8 +189,7 @@ const sorted = <A extends Skill>(
 
 type Sorted = ReturnType<typeof sorted<Skill>>;
 
-/** Says of a skill that devbox left out what has its place. */
-export const sayTaken = (
+const sayTaken = (
   what: string,
   { files, from }: Extract<Room, { readonly _tag: "Taken" }>
 ) =>
@@ -447,10 +446,10 @@ const lookAt = (machine: Machine, group: RepoRefs) =>
  *
  * Each repo is a run of its own, so one that fails leaves the rest added, and the next start tries it
  * again. A chosen ref that is written down stays so while it is chosen, since the links in the other
- * Claude homes go by it. While another process sets the machine up it adds nothing, so two `npx skills add` never write
- * the agents' skills at once. A ref no longer chosen leaves the file even then. For a whole repo it
- * writes down which skills it put there, so that a later removal leaves what a person added from the
- * same repo. Returns how many repos it added from.
+ * Claude homes go by it. While another process sets the machine up it adds nothing, so two
+ * `npx skills add` never write the agents' skills at once. A ref no longer chosen leaves the file even
+ * then. For a whole repo it writes down which skills it put there, so that a later removal leaves what a
+ * person added from the same repo. Returns how many repos it added from.
  */
 export const installSkills = (
   data: string,
