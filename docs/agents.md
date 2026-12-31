@@ -154,6 +154,10 @@ A skill is a folder on GitHub of instructions that an agent reads and follows. N
 
 devbox installs them for every chosen agent that takes skills, and in every Claude home on the machine. A folder of your own in a home stays. A private repo needs a `gh` login on the machine.
 
+Each run of `devbox up` looks in the skills folders, `~/.claude/skills` and `~/.agents/skills`, and adds what is missing. A skill you deleted by hand comes back, so take it out of `--skills`, or [take it off on the hub](manage-machines.md#change-what-a-machine-has), when you want it gone.
+
+devbox adds a skill only where its name is free. What you wrote yourself, or added from another repo, stays as it is, and the run says which skill it left out and what has its name. Of a whole repo the rest goes on. Once you rename or delete yours, the next run adds the one it left out. A machine whose `~/.agents/.skill-lock.json` is gone cannot say where its skills are from, and devbox then counts those that it wrote down it added. When that file is there and cannot be read, `npx skills` adds nothing until you fix or delete it.
+
 These ids still work in `--skills`, each for the skills it stands for:
 
 | Id | Repo | Skills it stands for |
