@@ -13,6 +13,7 @@ import type { Challenges } from "@devbox/machine/signed.ts";
 import type { Run } from "@devbox/machine/vitals.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Result, Schema } from "effect";
+import { constVoid } from "effect/Function";
 
 import { dotfilesIn, NOT_SEALED } from "../../src/hub/dotfiles-store.ts";
 import { peopleIn } from "../../src/hub/people.ts";
@@ -50,14 +51,18 @@ const callerOf = (id: Owner, role: Role) => ({
   user: { ...SIGNED_IN.user, id, login: `user-${id}` },
 });
 
-/** A copy a machine was sent and could verify. */
-export interface Copy {
-  readonly at: number;
+/** A copy as the hub signs it for a machine. */
+export interface Signed {
   readonly machine: string;
   readonly things: readonly ThingId[];
   readonly restart: boolean;
-  readonly body: string;
   readonly signature: string;
+}
+
+/** A copy a machine was sent and could verify. */
+interface Copy extends Signed {
+  readonly at: number;
+  readonly body: string;
 }
 
 type Doing = "answers" | "holds" | "hides its answer" | "refuses";
@@ -136,6 +141,8 @@ const namedIn = (body: string) => {
   };
 };
 
+const SILENT_MS = 3 * MINUTE;
+
 const breath = async () => {
   await Bun.sleep(0);
   await Bun.sleep(0);
@@ -144,7 +151,7 @@ const breath = async () => {
 /**
  * A hub with one setup and machines that share it, over the socket each holds to the hub. A machine
  * checks each signed request as its spoke does and works on one at a time until `finish`. The hub knows
- * of a machine what it said in its last `report`. `restart` starts the hub again on what it stored,
+ * of a machine what it said in its last `report`, and that it is off a few minutes after that. `restart` starts the hub again on what it stored,
  * with whatever was on its way lost. `pass` moves the clock and ends what waits that long for an answer,
  * and `take` lets a machine that holds what it is sent work on the first of it. After `finish` a machine
  * has what it `gets`, which is all its run was for unless a test says less. `stored` is every row of
@@ -153,13 +160,22 @@ const breath = async () => {
 export const givingHub = (
   machines: readonly string[],
   things: readonly ThingId[],
-  { t3 = [], at = 0 }: { readonly t3?: readonly string[]; at?: number } = {}
+  {
+    t3 = [],
+    onSigned = constVoid,
+  }: {
+    readonly t3?: readonly string[];
+    readonly onSigned?: (signed: Signed) => void;
+  } = {}
 ) => {
-  let now = Date.parse("2026-12-01T08:00:00.000Z") + at;
+  let now = Date.parse("2026-12-01T08:00:00.000Z");
   let started = 0;
   const sql = memorySql();
   const copies: Copy[] = [];
-  const said = new Map<string, Taker>();
+  const said = new Map<
+    string,
+    { readonly at: number; readonly tells: Taker }
+  >();
   let challenges: Challenges = newChallenges();
   let looking: Promise<unknown>[] = [];
 
@@ -319,6 +335,14 @@ export const givingHub = (
           const down = Schema.decodeUnknownSync(Down)(frame);
           box.heard += 1;
 
+          if (down.ask === "do") {
+            onSigned({
+              ...namedIn(down.body),
+              machine: name,
+              signature: down.signature ?? "",
+            });
+          }
+
           if (box.does === "holds") {
             box.held.push(down);
           } else {
@@ -339,19 +363,18 @@ export const givingHub = (
     throw new Error("no machine to begin with");
   }
 
+  const offline = (name: string) =>
+    ({
+      ...base,
+      name,
+      state: "offline",
+      spoke: null,
+      chosen: null,
+    }) satisfies Taker;
+
   const tellsOf = (name: string) => {
     const box = boxOf(name);
     const { has } = box;
-
-    if (!box.isOn) {
-      return {
-        ...base,
-        name,
-        state: "offline",
-        spoke: null,
-        chosen: null,
-      } satisfies Taker;
-    }
 
     return {
       ...base,
@@ -400,7 +423,14 @@ export const givingHub = (
     hub.people.add({ id, login: `user-${id}`, role: "owner" }, now);
   }
 
-  const known = () => machines.map((name) => said.get(name) ?? tellsOf(name));
+  const known = () =>
+    machines.map((name) => {
+      const last = said.get(name);
+
+      return last === undefined || now - last.at > SILENT_MS
+        ? offline(name)
+        : last.tells;
+    });
 
   const setups = () => hub.dotfiles.setups;
 
@@ -422,7 +452,7 @@ export const givingHub = (
   };
 
   const report = async (name: string) => {
-    said.set(name, tellsOf(name));
+    said.set(name, { at: now, tells: tellsOf(name) });
 
     const looked = Effect.runPromise(
       hub.give.look({ name, machines: known }).pipe(Effect.option)
@@ -479,8 +509,16 @@ export const givingHub = (
     edit: (edit: NamedEdit) => {
       setups().edit(SETUP, edit, { at: now, by: "user-4242" });
     },
-    role: (id: Owner, role: Role) => {
-      hub.people.change(id, role);
+    role: (id: Owner, role: Role) =>
+      Result.isSuccess(hub.people.change(id, role)),
+    setup: () => {
+      const [setup] = setups().all();
+
+      if (setup === undefined) {
+        throw new Error("the setup is gone");
+      }
+
+      return setup;
     },
     rows: () => machines.flatMap((name) => setups().waits.forMachine(name)),
     pass: async (ms: number) => {
@@ -508,7 +546,7 @@ export const givingHub = (
       const box = boxOf(name);
       box.isOn = false;
       box.held.length = 0;
-      said.set(name, tellsOf(name));
+      said.delete(name);
       hub.calls.drop(box.line);
     },
     turnOn: (name: string) => {
