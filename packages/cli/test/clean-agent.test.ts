@@ -73,7 +73,9 @@ const holdNpm = ({ of }: CleanMachine, go: string) => {
 };
 
 const theirsIn = ({ of }: CleanMachine) =>
-  filesIn(of).filter((line) => !line.includes("/var/log/devbox"));
+  filesIn(of).filter(
+    (line) => !/\/var\/log\/devbox|\/run\/devboxd/u.test(line)
+  );
 
 const refusal = (status: number, error: string) => ({
   status,
@@ -106,8 +108,12 @@ const busyMachine = () => {
   return { base, goes, home, machine, repo, stays };
 };
 
-const lookedAt = async ({ ask, pass }: Playing) => {
-  expect(await ask(LOOK)).toEqual({ status: 202, body: '{"looking":true}' });
+const lookedAt = async ({ ask, looked, pass }: Playing) => {
+  expect(await looked(async () => await ask(LOOK))).toEqual({
+    status: 202,
+    body: '{"looking":true}',
+  });
+
   await pass(MINUTE_MS);
   const { lines, list } = pageIn(await ask(LIST));
 
