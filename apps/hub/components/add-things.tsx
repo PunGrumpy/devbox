@@ -8,6 +8,7 @@ import {
   AfterWords,
   Already,
   BeforeWords,
+  NoneElsewhere,
   Picked,
 } from "@/components/add-words";
 import { DotDialog } from "@/components/dotfiles-dialog";
@@ -329,6 +330,7 @@ export const AddThings = ({
   const { onMore, opened, shut } = useOpened(box);
   const shown = offers(opened);
   const { already, groups } = shown;
+  const isTyped = query.trim() !== "";
   const noteKeys = usePlaceForKeys(body, input);
 
   const stops = groups.flatMap(({ rows }) =>
@@ -391,6 +393,13 @@ export const AddThings = ({
           {...still}
         >
           <Already name={name} things={already} />
+          {machines.length === 0 || state.told.isComing ? null : (
+            <NoneElsewhere
+              isOwn={place.machine !== null}
+              isTyped={isTyped}
+              shown={shown}
+            />
+          )}
           {groups.map((group) => (
             <AddGroup
               group={group}
@@ -405,21 +414,15 @@ export const AddThings = ({
             />
           ))}
           <output className="block">
-            {query.trim() === "" ? (
-              <BeforeWords
-                hasOthers={machines.length > 0}
-                hasSkills={hasSkills}
-                place={place}
-                shown={shown}
-                {...state}
-              />
-            ) : (
+            {isTyped ? (
               <AfterWords
                 name={name}
                 phase={state.phase}
                 query={query}
                 shown={shown}
               />
+            ) : (
+              <BeforeWords hasSkills={hasSkills} place={place} {...state} />
             )}
           </output>
         </div>

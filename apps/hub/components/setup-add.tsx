@@ -309,7 +309,7 @@ export const SetupAdd = ({ kind, machines, onClose, setup }: SetupAddProps) => {
       foot={foot}
       isHeld={isSending}
       isWhole={PARTS.has(kind)}
-      label={`On your machines, not in ${setup.name}`}
+      label="On your machines"
       machines={machines}
       make={
         isMaking ? (

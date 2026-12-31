@@ -175,7 +175,7 @@ const Harness = ({ machines, place }: HarnessProps) => {
     >
       <AddThings
         foot={footFor}
-        label="On your other machines, not on desk"
+        label="On your other machines"
         machines={machines}
         onClose={doNothing}
         onPick={setPicked}
@@ -323,6 +323,22 @@ describe("the dialog as it opens", () => {
     expect(rows().length).toBeGreaterThan(20);
     expect(rows().join(" ")).toContain("Grok Build");
     expect(rows().filter((row) => row.startsWith("Codex "))).toHaveLength(1);
+  });
+
+  test("says first that the others have nothing more, then shows all there is", async () => {
+    lists = Promise.resolve(answered({ ...LISTS, others: [] }));
+    await show([{ ...LAPTOP, installed: { agents: [], tools: ["go"] } }]);
+
+    const list = document.querySelector("dialog[open] section")?.parentElement;
+
+    expect(list?.firstElementChild?.textContent).toBe(
+      "Your other machines have nothing more."
+    );
+    expect(rows().join(" ")).toContain("Grok Build");
+
+    await type("grok");
+
+    expect(said()).not.toContain("have nothing more");
   });
 
   test("says that it reads the lists, and moves nothing that stood there when they come", async () => {

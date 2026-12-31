@@ -54,27 +54,37 @@ export const Already = ({ name, things }: AlreadyProps) =>
     <p className={`${LINE} border-line border-b`}>{hasWords(name, things)}</p>
   );
 
+interface NoneProps {
+  isOwn: boolean;
+  isTyped: boolean;
+  shown: Shown;
+}
+
+/** Says at the top of the list that your machines have nothing the place lacks. */
+export const NoneElsewhere = ({ isOwn, isTyped, shown }: NoneProps) =>
+  isTyped || shown.groups[0]?.key === "fleet" ? null : (
+    <p className={`${LINE} border-line border-b`}>
+      {`Your ${isOwn ? "other " : ""}machines have nothing more.`}
+    </p>
+  );
+
 interface BeforeProps {
-  hasOthers: boolean;
   hasSkills: boolean;
   isAll: boolean;
   /** Whether the place did not say which skills are on it. */
   isUnsaid: boolean;
   onAll: () => void;
-  place: Pick<Place, "name"> & { readonly machine: string | null };
-  shown: Shown;
+  place: Pick<Place, "name">;
   told: ReturnType<typeof useAddLists>;
 }
 
 /** What there is to know while nothing is typed. */
 export const BeforeWords = ({
-  hasOthers,
   hasSkills,
   isAll,
   isUnsaid,
   onAll,
-  place: { machine, name },
-  shown,
+  place: { name },
   told: { again, isComing, isFailed },
 }: BeforeProps) => (
   <>
@@ -99,11 +109,6 @@ export const BeforeWords = ({
     {isUnsaid ? (
       <p className={LINE}>
         {`${name} did not say which skills are on it, so it may have one of these already.`}
-      </p>
-    ) : null}
-    {hasOthers && !isComing && shown.groups[0]?.key !== "fleet" ? (
-      <p className={LINE}>
-        {`Your ${machine === null ? "" : "other "}machines have nothing more.`}
       </p>
     ) : null}
     <p className={LINE}>

@@ -565,7 +565,9 @@ const add = async (name: string) => {
 };
 
 const chips = () =>
-  [...document.querySelectorAll("dd li")].map(({ textContent }) => textContent);
+  [...document.querySelectorAll("dd li")].map(({ textContent }) =>
+    textContent.trim()
+  );
 
 describe("what the machine gets", () => {
   beforeAll(() => {

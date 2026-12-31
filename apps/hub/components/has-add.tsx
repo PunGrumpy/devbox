@@ -108,7 +108,7 @@ export const AddToMachine = ({
 
   return (
     <AddThings
-      label={`On your other machines, not on ${name}`}
+      label="On your other machines"
       machines={others}
       place={place}
       title={`Add to ${name}`}
