@@ -1,25 +1,31 @@
 import type { PerspectiveCamera } from "three";
 
+import { cornersOf } from "@/world/engine/eye";
 import { createLabels, labelsIn } from "@/world/engine/labels";
-import type { Tag, Weight } from "@/world/engine/labels";
+import type { Area, Tag, Weight } from "@/world/engine/labels";
 import type { Sight, Target } from "@/world/engine/sight";
-import type { Actor, Body, Box, Place, Pose } from "@/world/engine/types";
+import type { Actor, Body, Box, Place, Pose, Vec3 } from "@/world/engine/types";
 
 const HEAD = { h: 36, w: 260 };
 const MANY = 9;
 const NARROW = 500;
 const EDGE = 8;
 const LEAST = 6;
-const WEIGHS = { asks: 40, elsewhere: 0.12, head: 6, sign: 1.1, somebody: 0.5 };
+const WEIGHS = { asks: 80, elsewhere: 0.12, head: 6, sign: 1.1, somebody: 1.5 };
 
 const turnOf = ({ isCalling, isSpare }: Tag) =>
   Number(isSpare) - Number(isCalling);
+
+const groundOf = ({ max: [right, , front], min }: Box) =>
+  ({ max: [right, min[1], front], min }) satisfies Box;
 
 /** All that a label may have to keep clear of. */
 export interface Around {
   readonly actors: readonly Actor[];
   readonly body: (actor: Actor) => Body;
   readonly homeOf: (key: string) => Pose | null;
+  /** The corners of the world. */
+  readonly hull: readonly Vec3[];
   readonly places: readonly Place[];
   readonly signs: readonly Box[];
   readonly target: Target | null;
@@ -29,6 +35,8 @@ export interface Around {
 export const createNames = (holder: HTMLElement, sight: Sight) => {
   const labels = createLabels(holder);
   let heads: readonly HTMLElement[] = [];
+  let ring: Element | null = null;
+  let tools: readonly Area[] = [];
 
   const perchesOf = ({ anchors }: Place, camera: PerspectiveCamera) =>
     anchors.map(({ at, isFoot = false }) => ({
@@ -74,15 +82,39 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
     ];
   };
 
+  const ringOf = (
+    places: readonly Place[],
+    id: string | null,
+    camera: PerspectiveCamera
+  ) => {
+    const box = places.find((place) => place.id === id)?.box;
+
+    return box === undefined
+      ? ""
+      : sight
+          .outlineOf(cornersOf(groundOf(box)), camera)
+          .map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`)
+          .join(" ");
+  };
+
   return {
     move: (
-      { actors, body, places }: Pick<Around, "actors" | "body" | "places">,
+      {
+        actors,
+        body,
+        outlined,
+        places,
+      }: Pick<Around, "actors" | "body" | "places"> & {
+        readonly outlined: string | null;
+      },
       camera: PerspectiveCamera,
       dt: number
     ) => {
       for (const place of places) {
         labels.move(place.id, perchesOf(place, camera), dt);
       }
+
+      ring?.setAttribute("points", ringOf(places, outlined, camera));
 
       for (const head of heads) {
         const actor = actors.find(({ key }) => key === head.dataset.head);
@@ -99,11 +131,20 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
     },
     read: () => {
       labels.read();
+      ring = holder.querySelector("polygon");
       heads = [...holder.querySelectorAll<HTMLElement>("[data-head]")];
+      tools = [...holder.querySelectorAll<HTMLElement>("[data-tools]")].map(
+        (each) => ({
+          h: each.offsetHeight,
+          w: each.offsetWidth,
+          x: each.offsetLeft,
+          y: each.offsetTop,
+        })
+      );
     },
     show: labels.show,
     solve: (around: Around, camera: PerspectiveCamera) => {
-      const { actors, places, signs, target } = around;
+      const { actors, hull, places, signs, target } = around;
       const { high, wide } = sight.size();
       const isBusy = target !== null || places.length > MANY || wide < NARROW;
 
@@ -114,13 +155,14 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
       }));
 
       const outlines = places.map(({ box, id }) => ({
-        outline: sight.outlineOf(box, camera),
+        outline: sight.outlineOf(cornersOf(box), camera),
         place: id,
       }));
 
       const tags = places.flatMap((place) => {
         const own = labels.sizeOf(place.id);
-        const isSpare = isBusy && own?.isSpare === true;
+        const isOff = target?.kind === "place" && own?.isCalling !== true;
+        const isSpare = isBusy && (isOff || own?.isSpare === true);
 
         return own === null
           ? []
@@ -136,7 +178,7 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
                 h: own.h,
                 had: own.had,
                 id: place.id,
-                isCalling: own.isCalling,
+                isCalling: own.isCalling && target?.kind !== "place",
                 perches: perchesOf(place, camera),
                 w: own.w,
               } satisfies Tag,
@@ -149,18 +191,31 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
           ...sight.areaOf(sign, camera),
           weight: WEIGHS.sign,
         })),
+        ...tools.map((area) => ({ ...area, weight: WEIGHS.asks })),
       ] satisfies readonly Weight[];
+
+      const side = tools[0]?.x ?? EDGE;
+
+      const near = outlines.find(
+        ({ place }) => target?.kind === "place" && target.id === place
+      );
 
       labels.place(
         labelsIn(
           tags.toSorted((one, other) => turnOf(one) - turnOf(other)),
           {
-            h: high - EDGE * 2,
-            w: wide - EDGE * 2,
-            x: EDGE,
-            y: EDGE,
-          },
-          weights
+            weights,
+            outline:
+              wide < NARROW && places.length > MANY
+                ? null
+                : (near?.outline ?? sight.outlineOf(hull, camera)),
+            room: {
+              h: high - EDGE * 2,
+              w: wide - side * 2,
+              x: side,
+              y: EDGE,
+            },
+          }
         )
       );
     },

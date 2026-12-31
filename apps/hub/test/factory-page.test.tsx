@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Factory } from "@/components/factory";
+import { AllSaid } from "@/components/factory-bar";
 import { factoryPart } from "@/components/factory-part";
 import { Nav } from "@/components/sidebar";
 import type { AgentStatus } from "@/lib/agents";
@@ -10,6 +11,7 @@ import type { Machine } from "@/lib/machines";
 import type { Station } from "@/lib/stations";
 
 import { namedAccounts, otherAccounts, otherThreads } from "../dev/t3-work";
+import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { machine } from "./support/machine";
 import { elementsOf, textOf } from "./support/markup";
 import { atWork, other, READ_AT, thread } from "./support/work";
@@ -94,14 +96,14 @@ describe("the card on the Factory page", () => {
     expect(textOf(card)).toContain("Waiting for you");
     expect(textOf(card)).toContain("Pick a name");
     expect(textOf(card)).toContain(
-      "What it asks stays on edge-1, so you read it there."
+      "What it asks stays on its machine, so you read it there."
     );
     expect(elementsOf(card, "a")).toHaveLength(1);
     expect(card).toContain('href="https://app.t3.codes/threads/env-edge-1/1"');
     expect(textOf(card)).toContain("Answer in T3 Code");
   });
 
-  test("says where an agent in herdr is, and draws no button for it", () => {
+  test("says where an agent in herdr is, and leads to its machine", () => {
     const card = cardOf(
       page([atWork("edge-1", [], [other("a", { status: "waiting" })])])
     );
@@ -109,7 +111,12 @@ describe("the card on the Factory page", () => {
     expect(textOf(card)).toContain(
       "Answer it in herdr on edge-1, workspace Checkout."
     );
-    expect(elementsOf(card, "a, button")).toEqual([]);
+    expect(
+      elementsOf(card, "a, button").map(({ attributes, text }) => [
+        text,
+        attributes.get("href"),
+      ])
+    ).toEqual([["See the machine", "#/machines/edge-1"]]);
   });
 
   test("says that nothing needs a person, and how many agents work", () => {
@@ -121,10 +128,12 @@ describe("the card on the Factory page", () => {
     expect(cardOf(page(quiet))).toBe("");
   });
 
-  test("stays the same whatever part of the work the address shows", () => {
-    const [plain, filtered] = [page(TEAM), page(TEAM, { machine: "edge-2" })];
+  test("stays the same whatever status the address shows, and is not there at a place", () => {
+    const card = cardOf(page(TEAM));
 
-    expect(cardOf(filtered)).toBe(cardOf(plain));
+    expect(cardOf(page(TEAM, { status: "idle" }))).toBe(card);
+    expect(cardOf(page(TEAM, { machine: "edge-2" }))).toBe("");
+    expect(cardOf(page(TEAM, { at: "merged" }))).toBe("");
   });
 });
 
@@ -202,7 +211,7 @@ describe("the list on the Factory page", () => {
       "Read the notes",
     ]);
     expect(
-      elementsOf(page(TEAM, { machine: "edge-2" }), ".factory-chips a").map(
+      elementsOf(page(TEAM, { status: "idle" }), ".factory-chips a").map(
         ({ attributes }) => attributes.get("href")
       )
     ).toEqual(["#/agents"]);
@@ -264,6 +273,59 @@ describe("the list on the Factory page", () => {
   });
 });
 
+const barOf = (html: string) =>
+  elementsOf(html, ".list-bar").map(({ text }) => text);
+
+const barLinks = (html: string) =>
+  elementsOf(html, ".list-bar a").map(({ attributes }) =>
+    attributes.get("href")
+  );
+
+describe("the bar over the Factory page", () => {
+  test("says how many agents there are and on how many machines", () => {
+    expect(barOf(page(TEAM))[0]).toStartWith("9 agents on 2 machines");
+    expect(barOf(page([atWork("edge-1", [thread("1")])]))[0]).toStartWith(
+      "1 agent on 1 machine"
+    );
+    expect(barOf(page([machine("edge-1")]))[0]).toStartWith("No agents");
+  });
+
+  test("counts the tasks apart from the agents, so that both are what the list counts", () => {
+    const { pieces } = factsOf(crowdOn(2, 6), [
+      taskOn("edge-1", "1"),
+      taskOn("edge-1", "2"),
+    ]);
+
+    expect(pieces).toHaveLength(8);
+    expect(renderToStaticMarkup(<AllSaid pieces={pieces} />)).toContain(
+      "6 agents, 2 tasks<span"
+    );
+    expect(renderToStaticMarkup(<AllSaid pieces={[]} />)).toBe("No agents");
+  });
+
+  test("names a place and what is there, with the way back and the places beside it, round the floor", () => {
+    const html = page(TEAM, { machine: "edge-2" });
+
+    expect(barOf(html)[0]).toStartWith("Floor2 agents, 1 needs you2 / 4");
+    expect(barLinks(html)).toEqual([
+      "#/agents",
+      "#/agents?machine=edge-1",
+      "#/agents?at=pull-request",
+    ]);
+    expect(barLinks(page(TEAM, { at: "merged" })).slice(1)).toEqual([
+      "#/agents?at=pull-request",
+      "#/agents?machine=edge-1",
+    ]);
+  });
+
+  test("counts at a place what the list has there", () => {
+    const html = page(TEAM, { machine: "edge-1" });
+
+    expect(barOf(html)[0]).toStartWith("Floor7 agents, 2 need you1 / 4");
+    expect(titlesOf(html)).toHaveLength(6);
+  });
+});
+
 describe("the accounts on the Factory page", () => {
   const cloud = atWork("cloud-2", [], [], {
     accounts: otherAccounts(NOW),
@@ -272,9 +334,13 @@ describe("the accounts on the Factory page", () => {
 
   const box = machine("box-1", { accounts: namedAccounts(NOW) });
 
-  test("stand below the work, those of the machine the address names", () => {
+  test("stand below the work, those of the machine the address names, and not at a place", () => {
     const html = page([box, cloud]);
-    const one = page([box, cloud], { machine: "cloud-2" });
+    const one = page([box, cloud], { machine: "cloud-2", status: "idle" });
+
+    expect(page([box, cloud], { machine: "cloud-2" })).not.toContain(
+      "Accounts</h2>"
+    );
 
     expect(html.indexOf("Accounts</h2>")).toBeGreaterThan(
       html.lastIndexOf('class="factory-row"')
@@ -284,7 +350,7 @@ describe("the accounts on the Factory page", () => {
   });
 
   test("show one that both machines are signed in to once, with what the newest reading leaves", () => {
-    const one = page([box, cloud], { machine: "cloud-2" });
+    const one = page([box, cloud], { machine: "cloud-2", status: "idle" });
 
     expect(textOf(one)).toContain("On box-1 and cloud-2");
     expect(textOf(one).match(/On cloud-2/gu)).toHaveLength(3);

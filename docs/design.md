@@ -94,6 +94,9 @@ The files of a setup have one, for the same reason: the picture of a shell is da
 A world of the Factory has colours, light and shadows of its own, and so has what shows it under **Look**: the picture of a look, the drawing of a character and the colour of a machine. Nothing around it does, and these hold in every world:
 
 - Red and pink mean that an agent waits or failed, and nothing else. The two have a shape of their own as well.
+- It has no card and no frame. It stands on the page's own ground, over a faint grid that ends before its edges, and has all the room that the panel at its right leaves. The page scrolls and the floor stays.
+- A name stands outside the outline of the world where there is room, with a line to a dot on its place, and never on another name's line. One that finds only a poor place is left out, unless somebody waits there. A name that a person points at draws a line round its place, and a place that is pointed at marks its name.
+- Its tools float over its foot, in one line, and one that cannot work there is not shown. A place seen from near is an address, and the path names it, so its own name on the floor goes and the bar does not say it again.
 - The names over it, and all it knows, are the page's. It shows what the list has, and never a state of its own. Where it cannot be drawn, the list has the whole width and one line says so.
 - It says nothing to a screen reader and takes no focus. The names over it are links, and the list beside it has the rest.
 - It has the shapes, the words and the characters we made for it, and none of a brand but the marks the page draws already.
@@ -143,13 +146,14 @@ Topology is a drawing, so it has rules that no other page needs. `bun run --cwd 
 | The blocks of a page that loads | Nothing for 200 ms, then 100 ms to come |
 | The light that passes over them | 1.5 s a pass, six times, and then it rests |
 | Work that moves on the Factory's floor | As long as a walk there takes |
+| A stop of the tour of the floor | 5.5 s, until the person presses anything |
 | The camera of a world, when a person picks or changes something in it | About a second, and it turns round at once when they pick again |
 
 Things fade. Only what comes from an edge of the window slides, a chevron turns, and the map moves. The sidebar's lists pass by 8 px, since that says which way is in and which is back. The lines of a picked way draw themselves, one step after the other. A press changes a fill and never a size. What a key does is not animated, and nothing moves for a person who asked for less motion.
 
 Work on the Factory's floor is the one thing that takes longer than the sidebar. Its character walks to the new place, so a person sees where it went. Nobody waits for it, since the card and the list have changed before it starts. It does not move when the page opens, after a minute with no report, in a tab in the back, or when more than four pieces change at once.
 
-Around that a world may move a little by itself, such as a flame or a flag. It stands still for a person who asked for less motion, and draws nothing while nobody sees it.
+Around that a world may move a little by itself, such as a flame or a flag. It stands still for a person who asked for less motion or paused it, and draws nothing while nobody sees it. The pause leaves the camera, since a person asks for each of its moves.
 
 ## Waiting
 

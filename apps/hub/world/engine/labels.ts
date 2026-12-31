@@ -52,28 +52,50 @@ export interface Tag {
   readonly w: number;
 }
 
-const UPS = [14, 24, 36, 52, 74, 100, 130, 165];
+/** What the labels of a world have to stand by. */
+export interface Ground {
+  /**
+   * What they had better stand outside of: the world as it is seen, or what of it a person went to. Null
+   * where there is no room to be choosy, so that each stands as near to its place as it can.
+   */
+  readonly outline: Outline | null;
+  readonly room: Area;
+  readonly weights: readonly Weight[];
+}
+
+const UPS = [14, 24, 36, 52, 74, 100, 130, 165, 205, 250, 300, 360];
 const SIDES = [0, -0.3, 0.3, -0.62, 0.62, -1, 1, -1.5, 1.5];
-const ALONG = [0.1, 0.3, 0.5, 0.7, 0.9];
+const ALONG = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95];
+const TOUCHED = [0, 0.5, 1];
+const CORNER = 4;
+const DOT = 6;
+const NEAR_BY = 52;
 const EDGE = 12;
 const UPRIGHT = 0.5;
 
 const PRICE = {
-  across: 800,
-  before: 250,
+  across: 1100,
+  before: 125,
+  crossed: 300,
   far: 1.1,
+  further: 0.3,
   label: 8,
-  line: 8,
+  line: 16,
+  met: 300,
   out: 2000,
+  over: 240,
   perch: 5,
   side: 34,
   slant: 50,
   stays: 26,
+  through: 0.5,
 };
 
 const SOMEBODY = 2;
-const TOO_MUCH = 4000;
+const TOO_MUCH = 300;
+const YIELDS = 120;
 const SPARE_MOST = 150;
+const POOR = 200;
 
 const mostFor = ({ isCalling, isSpare }: Tag) => {
   if (isCalling) {
@@ -83,25 +105,65 @@ const mostFor = ({ isCalling, isSpare }: Tag) => {
   return isSpare ? SPARE_MOST : TOO_MUCH;
 };
 
-const overlap = (one: Area, other: Area, gap: number) =>
-  Math.max(
-    0,
-    Math.min(one.x + one.w, other.x + other.w) - Math.max(one.x, other.x) + gap
-  ) *
-  Math.max(
-    0,
-    Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y) + gap
-  );
+const overlap = (one: Area, other: Area, gap: number) => {
+  const across =
+    Math.min(one.x + one.w, other.x + other.w) - Math.max(one.x, other.x) + gap;
+
+  if (across <= 0) {
+    return 0;
+  }
+
+  const down =
+    Math.min(one.y + one.h, other.y + other.h) - Math.max(one.y, other.y) + gap;
+
+  return down <= 0 ? 0 : across * down;
+};
 
 const isOver = ({ h, w, x, y }: Area, px: number, py: number) =>
   px > x && px < x + w && py > y && py < y + h;
 
-const isInside = (outline: Outline, x: number, y: number) =>
-  outline.every((one, at) => {
-    const next = outline[at + 1] ?? outline[0] ?? one;
+const isInside = (outline: Outline, x: number, y: number) => {
+  let one = outline.at(-1);
 
-    return (next.x - one.x) * (y - one.y) >= (next.y - one.y) * (x - one.x);
-  });
+  for (const next of outline) {
+    if (
+      one !== undefined &&
+      (next.x - one.x) * (y - one.y) < (next.y - one.y) * (x - one.x)
+    ) {
+      return false;
+    }
+
+    one = next;
+  }
+
+  return true;
+};
+
+const isNear = (one: Area, other: Area) =>
+  one.x <= other.x + other.w &&
+  other.x <= one.x + one.w &&
+  one.y <= other.y + other.h &&
+  other.y <= one.y + one.h;
+
+interface Plot {
+  readonly area: Area;
+  readonly outline: Outline;
+}
+
+const plotOf = (outline: Outline) => {
+  const xs = outline.map(({ x }) => x);
+  const ys = outline.map(({ y }) => y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+
+  return {
+    outline,
+    area: { x, y, h: Math.max(...ys) - y, w: Math.max(...xs) - x },
+  } satisfies Plot;
+};
+
+const isIn = ({ area, outline }: Plot, x: number, y: number) =>
+  isOver(area, x, y) && isInside(outline, x, y);
 
 const outside = (area: Area, room: Area) =>
   Math.max(0, room.x - area.x) +
@@ -117,17 +179,31 @@ const lineFrom = ({ h, w, x, y }: Area, perch: Perch) => ({
 const lineCost = (
   area: Area,
   perch: Perch,
-  across: readonly Outline[],
-  weights: readonly Weight[]
+  across: readonly Plot[],
+  {
+    outline,
+    weights,
+  }: { readonly outline: Plot | null; readonly weights: Ground["weights"] }
 ) => {
   const from = lineFrom(area, perch);
+  const step = Math.hypot(from.x - perch.x, from.y - perch.y) / ALONG.length;
+
+  const round = {
+    h: Math.abs(from.y - perch.y),
+    w: Math.abs(from.x - perch.x),
+    x: Math.min(from.x, perch.x),
+    y: Math.min(from.y, perch.y),
+  } satisfies Area;
+
+  const met = weights.filter((each) => isNear(round, each));
+  const passed = across.filter((each) => isNear(round, each.area));
   let cost = 0;
 
   for (const part of ALONG) {
     const x = mixed(perch.x, from.x, part);
     const y = mixed(perch.y, from.y, part);
 
-    for (const each of weights) {
+    for (const each of met) {
       if (isOver(each, x, y)) {
         cost +=
           each.weight > SOMEBODY
@@ -136,12 +212,26 @@ const lineCost = (
       }
     }
 
-    if (across.some((each) => isInside(each, x, y))) {
+    if (outline !== null && isIn(outline, x, y)) {
+      cost += PRICE.through * step;
+    }
+
+    if (passed.some((each) => isIn(each, x, y))) {
       cost += PRICE.across;
     }
   }
 
   return cost;
+};
+
+const shareIn = ({ h, w, x, y }: Area, outline: Outline) => {
+  const touched = TOUCHED.flatMap((across) =>
+    TOUCHED.filter((down) => isInside(outline, x + across * w, y + down * h))
+  );
+
+  return touched.length === 0
+    ? 0
+    : (touched.length + CORNER) / (TOUCHED.length ** 2 + CORNER);
 };
 
 const areaOf = ({ h, w }: Tag, { x, y }: Perch, { dx, dy }: Stood) =>
@@ -153,13 +243,14 @@ const isSame = (one: Stood | null, other: Stood) =>
   one.dx === other.dx &&
   one.dy === other.dy;
 
-const waysOf = ({ h, perches, w }: Tag) =>
+const waysOf = ({ h, perches, w }: Tag, room: Area) =>
   perches.flatMap((perch, at) =>
-    UPS.flatMap((up) =>
+    (isOver(room, perch.x, perch.y) ? UPS : []).flatMap((up) =>
       SIDES.map((side) => ({
         perch,
         price:
-          up * PRICE.far +
+          Math.min(up, NEAR_BY) * PRICE.far +
+          Math.max(0, up - NEAR_BY) * PRICE.further +
           Math.abs(side) * PRICE.side +
           Math.max(0, Math.abs(side) - UPRIGHT) * PRICE.slant +
           at * PRICE.perch,
@@ -171,76 +262,245 @@ const waysOf = ({ h, perches, w }: Tag) =>
 const kept = ({ w }: Tag, perch: Perch, { x, w: wide }: Area, dx: number) =>
   clamp(dx, x + w / 2 - perch.x, x + wide - w / 2 - perch.x);
 
-const placed = (
-  tag: Tag,
-  room: Area,
-  weights: readonly Weight[],
-  others: readonly Area[]
-) => {
-  let best: { area: Area; cost: number; stood: Stood } | null = null;
+interface Put {
+  readonly area: Area;
+  readonly cost: number;
+  readonly perch: Perch;
+  readonly stood: Stood;
+}
 
-  for (const { perch, price, stood: way } of waysOf(tag)) {
+const isCrossed = (area: Area, from: Point, to: Point) => {
+  const { h, w, x, y } = area;
+
+  if (
+    to.x > x - DOT &&
+    to.x < x + w + DOT &&
+    to.y > y - DOT &&
+    to.y < y + h + DOT
+  ) {
+    return true;
+  }
+
+  const isBeside =
+    Math.max(from.x, to.x) <= x ||
+    Math.min(from.x, to.x) >= x + w ||
+    Math.max(from.y, to.y) <= y ||
+    Math.min(from.y, to.y) >= y + h;
+
+  return (
+    !isBeside &&
+    ALONG.some((part) =>
+      isOver(area, mixed(from.x, to.x, part), mixed(from.y, to.y, part))
+    )
+  );
+};
+
+const turn = (one: Point, two: Point, three: Point) =>
+  Math.sign(
+    (two.x - one.x) * (three.y - one.y) - (two.y - one.y) * (three.x - one.x)
+  );
+
+const doMeet = (from: Point, to: Point, start: Point, end: Point) =>
+  turn(from, to, start) * turn(from, to, end) < 0 &&
+  turn(start, end, from) * turn(start, end, to) < 0;
+
+const crossings = (area: Area, perch: Perch, others: readonly Put[]) => {
+  const own = lineFrom(area, perch);
+  let cost = 0;
+
+  for (const other of others) {
+    const line = lineFrom(other.area, other.perch);
+
+    if (
+      isCrossed(other.area, own, perch) ||
+      isCrossed(area, line, other.perch)
+    ) {
+      cost += PRICE.crossed;
+    } else if (doMeet(own, perch, line, other.perch)) {
+      cost += PRICE.met;
+    }
+  }
+
+  return cost;
+};
+
+interface Way extends Put {
+  readonly under: () => number;
+  readonly line: () => number;
+}
+
+interface Choice {
+  readonly tag: Tag;
+  readonly ways: readonly Way[];
+}
+
+const once = (work: () => number) => {
+  let made: number | null = null;
+
+  return () => {
+    made ??= work();
+
+    return made;
+  };
+};
+
+const choiceOf = (tag: Tag, { outline, room, weights: all }: Ground) => {
+  const across = tag.across.map(plotOf);
+  const weights = [...all, ...tag.clear];
+  const world = outline === null ? null : plotOf(outline);
+
+  const ways = waysOf(tag, room).map(({ perch, price, stood: way }) => {
     const stood = { ...way, dx: kept(tag, perch, room, way.dx) };
     const area = areaOf(tag, perch, stood);
-    let cost = price + outside(area, room) * PRICE.out;
 
-    cost -= isSame(tag.had, stood) ? PRICE.stays : 0;
+    const under = once(() =>
+      weights.reduce(
+        (sum, weight) => sum + overlap(area, weight, 2) * weight.weight,
+        outline === null ? 0 : shareIn(area, outline) * PRICE.over
+      )
+    );
 
+    return {
+      area,
+      perch,
+      stood,
+      under,
+      cost:
+        price +
+        outside(area, room) * PRICE.out -
+        (isSame(tag.had, stood) ? PRICE.stays : 0),
+      line: once(() =>
+        lineCost(area, perch, across, { outline: world, weights })
+      ),
+    } satisfies Way;
+  });
+
+  return {
+    tag,
+    ways: ways.toSorted((one, other) => one.cost - other.cost),
+  } satisfies Choice;
+};
+
+const costIn = (
+  { area, cost: least, line, perch, under }: Way,
+  isChoosy: boolean,
+  others: readonly Put[],
+  most: number
+) => {
+  let cost = least + under();
+
+  if (cost < most) {
     for (const other of others) {
-      cost += overlap(area, other, 6) * PRICE.label;
+      cost += overlap(area, other.area, 6) * PRICE.label;
+    }
+  }
+
+  if (cost < most && isChoosy) {
+    cost += crossings(area, perch, others);
+  }
+
+  return cost < most ? cost + line() : cost;
+};
+
+const placed = (
+  { ways }: Choice,
+  isChoosy: boolean,
+  others: readonly Put[],
+  was: Put | undefined
+) => {
+  const first = ways.filter(({ stood }) => stood === was?.stood);
+  let best: Put | null = null;
+  let most = Number.POSITIVE_INFINITY;
+
+  for (const way of [...first, ...ways]) {
+    if (way.cost >= most) {
+      break;
     }
 
-    for (const weight of weights) {
-      cost += overlap(area, weight, 2) * weight.weight;
-    }
+    const cost = costIn(way, isChoosy, others, most);
 
-    if (best === null || cost < best.cost) {
-      cost += lineCost(area, perch, tag.across, weights);
-    }
-
-    if (best === null || cost < best.cost) {
-      best = { area, cost, stood };
+    if (cost < most) {
+      best = { ...way, cost };
+      most = cost;
     }
   }
 
   return best;
 };
 
-/**
- * Finds a place in `room` for each label, the first of `tags` first, where it covers as little as it
- * can of the others and of `weights`. One that lies well stays where it is, and one with no room at
- * all has none, unless it calls.
- */
-export const labelsIn = (
-  tags: readonly Tag[],
-  room: Area,
-  weights: readonly Weight[]
+const standing = (
+  choices: readonly Choice[],
+  isChoosy: boolean,
+  stood: ReadonlyMap<string, Put>
 ) => {
-  const stood = new Map<string, Stood | null>();
-  const others: Area[] = [];
+  const put = new Map(stood);
 
-  for (const tag of tags) {
-    const isSeen = tag.perches.some(({ x, y }) =>
-      isOver(
-        { h: room.h + 70, w: room.w + 60, x: room.x - 30, y: room.y - 10 },
-        x,
-        y
-      )
-    );
+  for (const choice of choices) {
+    const { tag } = choice;
+    const was = put.get(tag.id);
 
-    const best = isSeen
-      ? placed(tag, room, [...weights, ...tag.clear], others)
-      : null;
+    put.delete(tag.id);
 
-    if (best === null || best.cost > mostFor(tag)) {
-      stood.set(tag.id, null);
-    } else {
-      stood.set(tag.id, best.stood);
-      others.push(best.area);
+    const best = placed(choice, isChoosy, [...put.values()], was);
+
+    if (best !== null && best.cost <= mostFor(tag)) {
+      put.set(tag.id, best);
     }
   }
 
-  return stood;
+  return put;
+};
+
+const costOf = (choices: readonly Choice[], put: ReadonlyMap<string, Put>) =>
+  choices.reduce(
+    (sum, { tag }) => sum + (put.get(tag.id)?.cost ?? TOO_MUCH),
+    0
+  );
+
+const inTurn = (choices: readonly Choice[], isChoosy: boolean) => {
+  const twice = (some: readonly Choice[]) =>
+    standing(some, isChoosy, standing(some, isChoosy, new Map()));
+
+  const put = twice(choices);
+
+  const [worst] = choices.toSorted(
+    (one, other) => costOf([other], put) - costOf([one], put)
+  );
+
+  if (worst === undefined || costOf([worst], put) < POOR) {
+    return put;
+  }
+
+  const other = twice([worst, ...choices.filter((each) => each !== worst)]);
+  const calling = choices.filter(({ tag }) => tag.isCalling);
+
+  return costOf(calling, other) < costOf(calling, put) + YIELDS &&
+    costOf(choices, other) < costOf(choices, put)
+    ? other
+    : put;
+};
+
+/**
+ * Finds a place for each label, the first of `tags` first, where it covers as little as it can of the
+ * others, of their lines and of what has a weight, outside the outline where there is room. Each that is
+ * not spare is looked at once more when the others stand, and when one stands poorly all are tried again
+ * with that one first. One that lies well stays where it is, and one that could only stand poorly has none,
+ * unless it calls.
+ */
+export const labelsIn = (tags: readonly Tag[], ground: Ground) => {
+  const isChoosy = ground.outline !== null;
+  const choices = tags.map((tag) => choiceOf(tag, ground));
+
+  const put = standing(
+    choices.filter(({ tag }) => tag.isSpare),
+    isChoosy,
+    inTurn(
+      choices.filter(({ tag }) => !tag.isSpare),
+      isChoosy
+    )
+  );
+
+  return new Map(tags.map(({ id }) => [id, put.get(id)?.stood ?? null]));
 };
 
 interface Parts {
@@ -273,7 +533,8 @@ const attributes = (
  *
  * `read` looks at which are there now and how large each is, and `place` puts each where `stood` has
  * it. One that has no place is out of sight, but not out of reach. A label with `data-spare` says
- * nothing that the world does not say as well, and one with `data-calls` that somebody waits there.
+ * nothing that the world does not say as well, and one with `data-calls` that somebody waits there. One
+ * with `data-here` is of the place a person is at, which the bar over the world names, so it has none.
  */
 export const createLabels = (holder: HTMLElement) => {
   let tags = new Map<string, Parts>();
@@ -364,7 +625,7 @@ export const createLabels = (holder: HTMLElement) => {
     sizeOf: (id: string) => {
       const tag = tags.get(id);
 
-      return tag === undefined
+      return tag === undefined || tag.label.dataset.here !== undefined
         ? null
         : {
             h: tag.h,

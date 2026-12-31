@@ -44,9 +44,9 @@ CODEX_HOME=~/.agent-accounts/codex_1 codex login --device-auth
 The hub's **Factory** page shows every coding agent on your machines, in whatever app it runs. devbox looks once a minute, and you set up nothing in the agent or the app.
 
 - **Needs you** has one agent at a time that waits for you or has failed. A button opens its thread in T3 Code. An agent in another app has no link, so the card says where to find it. `J` and `K` go to the next one and the one before it.
-- **Floor** draws your agents at work, each on its machine. Tasks on a [Board](apps.md#board), pull requests and merged work have a place of their own beside them. `F` hides it, and the browser remembers that.
-- **Look**, on the floor, changes how that is drawn. You start at **Headquarters**, the top floor of your own company, where each machine has a corner with its name. **Night market** is a street where each is a stall. Then [make it yours](#make-the-factory-yours).
-- **Work** has a row for each agent and each task, with the app it is in and where, such as the herdr workspace. Select a machine or a place on the floor to see only its work.
+- **Floor** draws your agents at work, each on its machine. Tasks on a [Board](apps.md#board), pull requests and merged work have a place of their own beside them. Press one to [see it from near](#look-around-the-floor). `F` hides the floor, and the browser remembers that.
+- **Look**, in the bar over the page, changes how that is drawn. The small pictures beside it go straight to another world. You start at **Headquarters**, the top floor of your own company, where each machine has a corner with its name. **Night market** is a street where each is a stall. Then [make it yours](#make-the-factory-yours).
+- **Work** has a row for each agent and each task, with the app it is in and where, such as the herdr workspace. A place on the floor shows only its own.
 - **Accounts** has what is left of the limits of each account. One that several machines are signed in to shows once, with the machines it is on. The hub knows it is one when Claude Code says so on each of them, or when the agent, the name and the plan are the same and the limits start over at the same time.
 
 | Where it runs | What devbox asks | What the row has |
@@ -67,9 +67,24 @@ Claude Code says its own title and status wherever it runs. Codex does while its
 
 [What of it leaves the machine](manage-machines.md#vitals-updates-and-pairing) says which names and titles the hub gets. A machine with an older devbox shows T3 Code and Rex alone, until you [update it](machine.md#update-a-machine).
 
+### Look around the floor
+
+Press a machine, the Board, **Pull request** or **Merged** on the floor, or its name. The floor goes there, and the list has what is there and nothing else. The path over the page names it. The bar says how much is there and who needs you, with the way back and the place before and after it. The address is of that place, so you can send it to somebody. `Esc` goes back.
+
+The tools at the foot of the floor each have a key:
+
+| Key | What it does |
+| --- | --- |
+| `L` | Hides the names on the floor, and shows them again |
+| `P` | Pauses all that moves by itself |
+| `W` | Fills the screen with the floor, for a screen on a wall. An iPhone cannot do that, so it has no such button |
+| `T` | Goes from place to place and says what is there, until you press anything |
+
+The browser remembers the names and the pause.
+
 ### Make the Factory yours
 
-Press **Look** on the floor. The world stays in view and shows a choice while your mouse is on it. Another kind of world shows once you pick it.
+Press **Look** in the bar. The world stays in view and shows a choice while your mouse is on it. Another kind of world shows once you pick it.
 
 - **Light** follows the page or the clock, or is always day or night.
 - **Sign** is your own words on the large sign, up to 24 characters.
