@@ -837,7 +837,7 @@ const isLate = (key: string, text: string) =>
   !foundFor(text.trim()).some(({ ref }) => key === skillKey(ref));
 
 const isGreyed = (box: HTMLInputElement) =>
-  box.closest("label")?.textContent.includes("needs a newer devbox") === true &&
+  box.closest("label")?.textContent.includes("older devbox") === true &&
   box.getAttribute("aria-disabled") === "true";
 
 const wrongOffer = (world: World) => {

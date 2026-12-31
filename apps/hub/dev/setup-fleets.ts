@@ -253,7 +253,7 @@ const together = () =>
           ...LISTS,
           apps: ["t3", "herdr"],
           skillRefs: without(LISTS.skillRefs, TIDY, MOTION),
-          tools: without(LISTS.tools, "zig"),
+          tools: without(LISTS.tools, "zig", ...toolsOf("ripgrep")),
           agents: ["claude", "codex"],
         },
         {

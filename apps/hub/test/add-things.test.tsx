@@ -675,7 +675,7 @@ describe("the tools mise knows", () => {
 
     expect(chips()).toEqual([]);
     expect(box("ripgrep").getAttribute("aria-disabled")).toBe("true");
-    expect(wordsOf(box("ripgrep"))).toEndWith("needs a newer devbox");
+    expect(wordsOf(box("ripgrep"))).toEndWith("older devbox");
 
     const why = box("ripgrep").getAttribute("aria-describedby") ?? "";
 
@@ -720,7 +720,7 @@ describe("the tools mise knows", () => {
     expect(said()).toContain(
       "has as many tools from mise as one machine takes"
     );
-    expect(wordsOf(box("prettier"))).toEndWith("no room for it");
+    expect(wordsOf(box("prettier"))).toEndWith("no room");
   });
 });
 

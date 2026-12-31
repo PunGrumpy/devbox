@@ -23,8 +23,8 @@ interface Rows {
 }
 
 const OFF_END = {
-  behind: "needs a newer devbox",
-  full: "no room for it",
+  behind: "older devbox",
+  full: "no room",
 } satisfies Record<NonNullable<Offer["off"]>, string>;
 
 const StaysRow = ({ row: { about, name } }: { row: Stays }) => {
@@ -84,7 +84,9 @@ const OfferRow = ({
         )}
       </span>{" "}
       {last === null && !isCovered ? null : (
-        <span className="text-muted max-w-2/5 min-w-0 shrink-0 text-xs tabular-nums max-[22.5rem]:max-w-1/4">
+        <span
+          className={`text-muted min-w-0 shrink-0 text-xs tabular-nums ${off === null ? "max-w-2/5 max-[22.5rem]:max-w-1/4" : ""}`}
+        >
           <Clipped>{isCovered ? "with its whole repo" : last}</Clipped>
         </span>
       )}
