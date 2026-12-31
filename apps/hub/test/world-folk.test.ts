@@ -110,6 +110,14 @@ const poseIn = (things: Things) => {
   return limbs.map((limb) => rounded(limb.premultiply(first).toArray()));
 };
 
+const highOf = (things: Things) => {
+  const limb = new Matrix4();
+
+  things.get("legs")?.getMatrixAt(0, limb);
+
+  return limb.getMaxScaleOnAxis();
+};
+
 const signIn = (things: Things) => {
   const faces = FACES.map((name) => {
     const mesh = things.get(name);
@@ -186,6 +194,14 @@ describe.each(SKINS)("somebody in %s", (_, skin) => {
     );
 
     expect(sameIn(signs)).toEqual([]);
+  });
+
+  test("who holds the sign up is large, whoever sent it to work", () => {
+    const highIn = (status: AgentStatus, isHelper: boolean) =>
+      highOf(openRun(skin, only(status, isHelper)).things());
+
+    expect(highIn("working", true)).toBeLessThan(highIn("working", false));
+    expect(highIn("blocked", true)).toBeCloseTo(highIn("blocked", false), 5);
   });
 
   test.each(NEEDS)(
