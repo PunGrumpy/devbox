@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  coveredBy,
   covers,
   normalizeRefs,
   ownerOf,
@@ -13,6 +14,7 @@ import {
   skillRefOf,
   toggledRef,
 } from "@/lib/skills";
+import type { SkillRef } from "@/lib/skills";
 
 import { refOf } from "./support/skills";
 
@@ -115,5 +117,69 @@ describe("a list of refs", () => {
     expect(covers(whole, refOf("a/b@y"))).toBe(true);
     expect(toggledRef(whole, refOf("a/b@y"))).toEqual(whole);
     expect(toggledRef(whole, refOf("a/b"))).toEqual(refsOf(["c/d"]));
+  });
+});
+
+const REPOS = ["acme/kit", "Acme/Kit", "acme/tools", "other/kit"];
+const NAMES = [null, "one", "two", "kit"];
+
+const everyRef = REPOS.flatMap((repo) =>
+  NAMES.map((name) => refOf(name === null ? repo : `${repo}@${name}`))
+);
+
+const lists = Array.from({ length: 400 }, (_, seed) =>
+  Array.from({ length: seed % 9 }, (_each, i) => {
+    const at = (seed * 7919 + i * 104_729 + seed * i * 31) % everyRef.length;
+
+    return everyRef[at] ?? refOf("acme/kit");
+  })
+);
+
+const isSame = (a: SkillRef, b: SkillRef) =>
+  repoOf(a).toLowerCase() === repoOf(b).toLowerCase() &&
+  skillOf(a) === skillOf(b);
+
+const isOf = (whole: SkillRef, ref: SkillRef) =>
+  skillOf(whole) === null &&
+  repoOf(whole).toLowerCase() === repoOf(ref).toLowerCase();
+
+describe("each ref compared with every other", () => {
+  test("says the same of what a list covers", () => {
+    for (const list of lists) {
+      const isCovered = coveredBy(list);
+
+      for (const ref of everyRef) {
+        const is = list.some((other) => isSame(other, ref) || isOf(other, ref));
+
+        expect([list, ref, isCovered(ref)]).toEqual([list, ref, is]);
+        expect(covers(list, ref)).toBe(is);
+      }
+    }
+  });
+
+  test("leaves the same refs, in the same order and spelling", () => {
+    for (const list of lists) {
+      const left = list.filter(
+        (ref, i) =>
+          list.findIndex((other) => isSame(other, ref)) === i &&
+          (skillOf(ref) === null || !list.some((other) => isOf(other, ref)))
+      );
+
+      expect([list, normalizeRefs(list)]).toEqual([list, left]);
+    }
+  });
+
+  test("finds the same two lists alike", () => {
+    for (const [i, a] of lists.entries()) {
+      for (const b of [a.toReversed(), lists[(i + 9) % lists.length] ?? []]) {
+        const [left, right] = [normalizeRefs(a), normalizeRefs(b)];
+
+        const isAlike =
+          left.length === right.length &&
+          left.every((ref) => right.some((other) => isSame(other, ref)));
+
+        expect([a, b, sameRefs(a, b)]).toEqual([a, b, isAlike]);
+      }
+    }
   });
 });

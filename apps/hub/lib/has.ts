@@ -29,7 +29,7 @@ import {
   isUnsent,
   specBefore,
 } from "@/lib/setup-change";
-import { covers, refWords } from "@/lib/skills";
+import { coveredBy, covers, refWords } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 
 export type ThingKind = Exclude<Tick["kind"], "skills">;
@@ -273,10 +273,11 @@ export const thingsHere = (machine: Machine, state: SetupState) => {
 const skillsHeld = (machine: Machine, state: SetupState) => {
   const chosen = chosenSpec(machine)?.skills ?? [];
   const before = specBefore(state)?.skills ?? [];
+  const isChosen = coveredBy(chosen);
 
   return isWorking(state)
     ? before
-    : [...chosen, ...before.filter((ref) => !covers(chosen, ref))];
+    : [...chosen, ...before.filter((ref) => !isChosen(ref))];
 };
 
 /** The skills chosen for a machine, which are the ones the hub can name. */
@@ -421,7 +422,7 @@ export const changeWords = (machine: Machine, state: SetupState) => {
   }
 
   const here = thingsHere(machine, state);
-  const held = skillsHeld(machine, state);
+  const isHeld = coveredBy(skillsHeld(machine, state));
   const going = goingOf(machine, state);
 
   const goingAs = (note: string) =>
@@ -429,7 +430,7 @@ export const changeWords = (machine: Machine, state: SetupState) => {
 
   const isHere = ({ id, kind }: Tick) =>
     kind === "skills"
-      ? covers(held, id)
+      ? isHeld(id)
       : here[kind].some((thing) => thing.id === id);
 
   const asked = askedSpec(state);

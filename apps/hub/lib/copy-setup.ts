@@ -23,7 +23,7 @@ import {
 } from "@/lib/recipe";
 import type { AgentId, AppId, Spec, Tick, ToolId } from "@/lib/recipe";
 import { may } from "@/lib/roles";
-import { covers, repoOf, skillOf } from "@/lib/skills";
+import { coveredBy, repoOf, skillOf } from "@/lib/skills";
 
 /** The groups a copy is shown in, in the order `devbox up` and then T3 Code take them. */
 export const COPY_KINDS = [
@@ -297,10 +297,11 @@ const lastRunFailed = (machine: Machine) => {
 
 const skillRows = ({ from, leftOut, to }: Between) => {
   const isUnsure = lastRunFailed(to);
+  const isInTo = coveredBy(to.chosen?.skills ?? []);
 
   return (from.chosen?.skills ?? []).map((ref) => {
     const key = `skills/${ref}`;
-    const isChosen = covers(to.chosen?.skills ?? [], ref);
+    const isChosen = isInTo(ref);
 
     return {
       kind: "skills",
@@ -587,9 +588,9 @@ const staysOf = ({ from, to }: Between) => {
     ...(hasT3(from) ? ["t3"] : []),
   ]);
 
-  const skills = (chosen.skills ?? []).filter(
-    (ref) => !covers(from.chosen?.skills ?? [], ref)
-  ).length;
+  const isInFrom = coveredBy(from.chosen?.skills ?? []);
+
+  const skills = (chosen.skills ?? []).filter((ref) => !isInFrom(ref)).length;
 
   const accounts = (to.accounts ?? []).filter(
     ({ id }) =>
