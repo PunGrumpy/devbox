@@ -103,7 +103,7 @@ export const FloorTools = memo(
 
     return (
       <div className="factory-tools" data-tools="">
-        <div aria-label="Floor" className="factory-tool-row" role="toolbar">
+        <fieldset aria-label="Floor" className="factory-tool-row">
           <Tool
             glyph="labels"
             isOn={hasLabels}
@@ -139,7 +139,7 @@ export const FloorTools = memo(
               />
             </span>
           )}
-        </div>
+        </fieldset>
         <output className="text-muted text-xs">
           {isPaused && !isStill ? "Paused" : null}
         </output>

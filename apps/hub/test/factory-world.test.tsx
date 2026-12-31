@@ -302,6 +302,8 @@ describe("the floor's own tools", () => {
       ["Full screen", "W"],
       ["Take a tour", "T"],
     ]);
+    expect(find('fieldset[aria-label="Floor"]')).not.toBeNull();
+    expect(find('[role="toolbar"]')).toBeNull();
     canFillScreen(false);
     await leave();
     await showOpen([atWork("edge-1", [thread("1")])]);
