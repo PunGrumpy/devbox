@@ -3,6 +3,9 @@ import type { Choices } from "@/lib/factory-look";
 import { clamp } from "@/world/engine/motion";
 import type { Box, Scene, Skin } from "@/world/engine/types";
 import { CHOICES } from "@/world/every";
+import { factoryLine } from "@/world/factory";
+import { worksTrade } from "@/world/factory/trade";
+import { WORDS as WORKS } from "@/world/factory/words";
 import { headquarters } from "@/world/hq";
 import { houseTrade } from "@/world/hq/trade";
 import { WORDS as HOUSE } from "@/world/hq/words";
@@ -60,5 +63,12 @@ export const BUILT = [
     choices: CHOICES.hq,
     name: "the headquarters",
     review: HOUSE.review,
+  },
+  {
+    board: WORKS.board,
+    builder: builder(factoryLine, worksTrade),
+    choices: CHOICES.factory,
+    name: "the factory line",
+    review: WORKS.review,
   },
 ] as const;

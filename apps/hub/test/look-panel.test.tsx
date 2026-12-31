@@ -446,10 +446,20 @@ describe("the Look of the Factory", () => {
   test("names the preset that a person changed as it says there: Yours", async () => {
     await openLook();
 
-    expect(presetNames()).toEqual(["Headquarters", "Night market"]);
+    expect(presetNames()).toEqual([
+      "Headquarters",
+      "Night market",
+      "Factory line",
+    ]);
     await pick("Pet", "hen");
-    expect(presetNames()).toEqual(["Headquarters", "Night market, yours"]);
-    expect(said(".look-presets")).toBe("HeadquartersNight marketYours");
+    expect(presetNames()).toEqual([
+      "Headquarters",
+      "Night market, yours",
+      "Factory line",
+    ]);
+    expect(said(".look-presets")).toBe(
+      "HeadquartersNight marketYoursFactory line"
+    );
   });
 
   test("takes what is pressed in the world for what to change, and stays at its address", async () => {
