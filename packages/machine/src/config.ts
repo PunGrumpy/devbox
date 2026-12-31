@@ -313,7 +313,7 @@ export const upFlags = {
   ),
   tools: parsedFlag(
     "tools",
-    `languages and tools mise installs: pick, none, or a comma list of ${TOOL_IDS.join(", ")}. Saved in <data>, so later runs ask nothing (default none)`,
+    `languages and tools mise installs: pick, none, or a comma list of ${TOOL_IDS.join(", ")} and any other name mise's registry has, such as ripgrep. Saved in <data>, so later runs ask nothing (default none)`,
     parseToolsFlag
   ),
   skills: parsedFlag(

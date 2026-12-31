@@ -33,7 +33,7 @@ What the machine gets:
 | --- | --- | --- |
 | `--agents` | ask once | The [agent CLIs](agents.md#agent-clis): `pick`, `none`, or a list like `claude,codex`. Without a terminal, none |
 | `--apps` | none | The [apps](apps.md): `pick`, `none`, or a list of `t3`, `rex`, `herdr`, `orca`, `agent-browser`, `board`, `capy` |
-| `--tools` | none | The [languages and tools](agents.md#tools): `pick`, `none`, or a list of `node`, `python`, `uv`, `go`, `rust`, `deno`, `pnpm`, `java`, `zig`, `terraform`, `kubectl` |
+| `--tools` | none | The [languages and tools](agents.md#tools): `pick`, `none`, or a list of `node`, `python`, `uv`, `go`, `rust`, `deno`, `pnpm`, `java`, `zig`, `terraform`, `kubectl` and any other name [mise](https://mise.jdx.dev/registry.html) has |
 | `--skills` | none | The [skills](agents.md#skills): `pick`, `none`, or a list of `owner/repo` and `owner/repo@skill` |
 | `--name` | the hostname | The name T3 Code shows |
 | `--data` | `$HOME` | The directory that survives a rebuild. T3 Code, mise, Rust, Claude Code and agent skills keep their data here |
@@ -162,6 +162,8 @@ Run it when no agent is working. It restarts T3 Code when there is a new version
 2. Updates mise.
 3. Runs `mise upgrade`, which leaves a tool pinned to an exact version where it is.
 4. Runs `devbox up` with the recorded flags, which installs the newest T3 Code.
+
+An older devbox knows only the tools with a name [of devbox's own](agents.md#tools). When you go back to one, `devbox up` says which of the others it leaves out. They stay installed and on the saved list, so the next newer devbox has them again. Change the tools there meanwhile, and they are off the list and yours to take off.
 
 It does not upgrade the operating system's packages. When devbox cannot start after an update, run the [install command](#install) again. **Update** on the [hub](manage-machines.md#vitals-updates-and-pairing) runs the same command.
 
