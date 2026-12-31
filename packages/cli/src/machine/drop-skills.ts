@@ -226,6 +226,7 @@ const failed = (message: string, hint?: string) =>
  * lock names, or, where the lock says nothing of a skill chosen by its name, one that devbox wrote down
  * it added. One that still has the text that was added is deleted, and one with another text is moved
  * aside as a press on the hub does it. All else stays, and so does what `chosen` names.
+ * A name such as `..` gives no folder, so it is never taken for a path.
  *
  * `npx skills` only forgets them after. Its own `remove` would delete what has their names in the
  * folders of every agent it knows, whoever made it.
@@ -250,7 +251,6 @@ export const dropSkills = (
     const names = Option.getOrNull(yield* repoNames(data, repo));
     const added = yield* readAddedSkills(data);
 
-    // A name such as `..` gives no folder, and must never be taken for a path.
     const byFolder = new Map(
       namesOf(lock, group, names).flatMap((name) => {
         const folder = folderOf(name);
