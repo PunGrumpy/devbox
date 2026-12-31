@@ -16,7 +16,7 @@ import type { AgentId } from "@devbox/machine/agent-list.ts";
 import { agentBin } from "@devbox/machine/agents.ts";
 import { pathsOf } from "@devbox/machine/config.ts";
 import { setupMarker } from "@devbox/machine/setting-up.ts";
-import type { ToolId } from "@devbox/machine/tool-list.ts";
+import type { ToolId } from "@devbox/machine/tool-read.ts";
 import { miseName } from "@devbox/machine/tools.ts";
 import { constUndefined } from "effect/Function";
 

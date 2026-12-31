@@ -20,7 +20,8 @@ import type {
   Trouble,
 } from "@devbox/machine/dotfiles.ts";
 import { skillRefOf } from "@devbox/machine/fields.ts";
-import { isListedTool, readTool } from "@devbox/machine/tool-list.ts";
+import { isListedTool } from "@devbox/machine/tool-list.ts";
+import { readTool } from "@devbox/machine/tool-read.ts";
 import { Effect, Option, Result } from "effect";
 
 import {

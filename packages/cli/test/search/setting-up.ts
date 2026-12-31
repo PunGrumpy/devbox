@@ -13,7 +13,7 @@ import {
   skillsFile,
   skillsJson,
 } from "@devbox/machine/skills.ts";
-import type { ToolId } from "@devbox/machine/tool-list.ts";
+import type { ToolId } from "@devbox/machine/tool-read.ts";
 import {
   normalizeTools,
   TOOL_REGISTRY,

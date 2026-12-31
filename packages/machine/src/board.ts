@@ -18,7 +18,7 @@ import {
 } from "./settings.ts";
 import { skillsAddArgs, skillsRemoveArgs } from "./skills.ts";
 import { runSystemctl, Started, watchStarted } from "./systemd.ts";
-import type { ToolId } from "./tool-list.ts";
+import type { ToolId } from "./tool-read.ts";
 import { normalizeTools } from "./tools.ts";
 
 export const BOARD_PACKAGE = "@vercel/board";

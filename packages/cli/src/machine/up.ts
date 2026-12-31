@@ -68,8 +68,8 @@ import { refText } from "@devbox/machine/skill-refs.ts";
 import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
 import { recordChosenSkills, skillsAddedFile } from "@devbox/machine/skills.ts";
 import type { SkillChoice } from "@devbox/machine/skills.ts";
-import { toolName } from "@devbox/machine/tool-list.ts";
-import type { ToolId } from "@devbox/machine/tool-list.ts";
+import { toolName } from "@devbox/machine/tool-read.ts";
+import type { ToolId } from "@devbox/machine/tool-read.ts";
 import {
   miseGlobalConfig,
   TOOL_REGISTRY,

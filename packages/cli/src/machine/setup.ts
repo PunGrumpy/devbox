@@ -42,8 +42,9 @@ import {
   writeRepoNames,
 } from "@devbox/machine/skills.ts";
 import type { RepoNames } from "@devbox/machine/skills.ts";
-import { isListedTool, toolName, toolSpec } from "@devbox/machine/tool-list.ts";
-import type { ToolId } from "@devbox/machine/tool-list.ts";
+import { isListedTool } from "@devbox/machine/tool-list.ts";
+import { toolName, toolSpec } from "@devbox/machine/tool-read.ts";
+import type { ToolId } from "@devbox/machine/tool-read.ts";
 import {
   miseGlobalConfig,
   miseName,
