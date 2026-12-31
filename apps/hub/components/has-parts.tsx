@@ -112,9 +112,7 @@ export const Opens = ({
           id={id}
           inert={!isOpen}
         >
-          <div className="min-h-0 overflow-hidden">
-            {children(head, isOpen)}
-          </div>
+          <div className="min-h-0 overflow-clip">{children(head, isOpen)}</div>
         </div>
       ) : null}
     </li>

@@ -217,7 +217,7 @@ const Back = ({ asides, label, nearOf, row, stop }: BackProps) => {
       }}
       type="button"
     >
-      <BusyLabel busy={isBusy} idle={label} working="Putting it back…" />
+      <BusyLabel busy={isBusy} idle={label} working="Putting back…" />
       <span className="sr-only">{` ${titleOf(name)}`}</span>
     </button>
   );
@@ -358,18 +358,20 @@ export const TakenOff = ({ asides, list, now }: TakenOffProps) => {
         {words}
       </span>
       {count === 0 ? null : (
-        <button
-          aria-controls={isOpen ? id : undefined}
-          aria-expanded={isOpen}
-          className={SHOW_THEM}
-          data-stop={TOGGLE}
-          onClick={() => {
-            setIsOpen(!isOpen);
-          }}
-          type="button"
-        >
-          {`${isOpen ? "Hide" : "Show"} ${count === 1 ? "it" : "them"}`}
-        </button>
+        <span className="flex shrink-0">
+          <button
+            aria-controls={isOpen ? id : undefined}
+            aria-expanded={isOpen}
+            className={SHOW_THEM}
+            data-stop={TOGGLE}
+            onClick={() => {
+              setIsOpen(!isOpen);
+            }}
+            type="button"
+          >
+            {`${isOpen ? "Hide" : "Show"} ${count === 1 ? "it" : "them"}`}
+          </button>
+        </span>
       )}
       {isOpen && count > 0 ? (
         <AsideRows asides={asides} id={id} list={list} now={now} />

@@ -819,7 +819,10 @@ const Look = ({ box, link, links, list, look, now, ...acts }: LookProps) => {
       tabIndex={-1}
       {...kept}
     >
-      <AsideAnswer asides={acts.asides} className="px-4 py-2 text-sm" />
+      <AsideAnswer
+        asides={acts.asides}
+        className="bg-surface border-line sticky top-(--stuck) z-10 -mb-px min-h-11 border-b px-4 py-2 text-sm"
+      />
       <Facts
         asides={acts.asides}
         filter={filter}

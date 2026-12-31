@@ -453,7 +453,7 @@ export const HasPanel = ({
   now,
   setup,
 }: HasProps) => {
-  const { CARD, EmptyCard, Frame, FocusNext } = hub();
+  const { CARD, EmptyCard, Frame, FocusNext, PANEL } = hub();
   const { apply, dispatch, state } = setup;
   const add = useRef<HTMLButtonElement>(null);
   const ticks = ticksOf(state, chosenSpec(machine));
@@ -559,7 +559,7 @@ export const HasPanel = ({
       title={`What ${name} has`}
     >
       <FocusNext away={hasActs} next={add} />
-      <div className={CARD}>
+      <div className={`${PANEL} overflow-clip`}>
         <Rows
           machine={machine}
           machines={machines}
