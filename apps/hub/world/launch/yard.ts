@@ -165,7 +165,8 @@ export const restsFor = (
 ) => {
   const x = beach.x + LEAD + (pair + 0.5) * beach.step;
   const turned = seedOf(name) * 0.84 - 0.44;
-  const z = main.d + SAND.first + 0.36 + (pair % beach.rows) * SAND.d;
+  const row = beach.rows - 1 - (pair % beach.rows);
+  const z = main.d + SAND.first + 0.36 + row * SAND.d;
 
   const on = (side: number) =>
     ({
