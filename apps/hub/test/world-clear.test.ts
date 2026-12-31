@@ -29,6 +29,24 @@ const VIEWS = [
 
 const FLEETS = [1, 2, 4, 12];
 
+const PHONES = [320, 390];
+
+const QUIET = [
+  [1, 8],
+  [2, 16],
+  [2, 36],
+  [3, 18],
+] as const;
+
+const FULL = [
+  [4, 40],
+  [6, 36],
+] as const;
+
+const MOST = 2;
+const LABEL = { high: 28, wide: 116 };
+const APART = 4;
+
 type View = (typeof VIEWS)[number];
 
 type Skin = (typeof SKINS)[number][1];
@@ -103,6 +121,94 @@ const coveredIn = (skin: Skin, scene: Scene, view: View) => {
 
   return covered.map(({ id }) => `${id} at ${view.wide}`);
 };
+
+const labelsFor = ({ folks, rooms }: Scene) => {
+  const calls = new Set(
+    folks
+      .filter(({ status }) => status === "blocked" || status === "failed")
+      .map(({ machine }) => `machine:${machine}`)
+  );
+
+  return [
+    ...rooms.map(({ name }) => `machine:${name}`),
+    "pull-request",
+    "merged",
+  ].map((id) => {
+    const label = document.createElement("a");
+
+    label.dataset.place = id;
+    label.toggleAttribute("data-calls", calls.has(id));
+    Object.defineProperties(label, {
+      offsetHeight: { value: LABEL.high },
+      offsetWidth: { value: LABEL.wide },
+    });
+
+    return label;
+  });
+};
+
+const stepsOver = (size: number) =>
+  Array.from({ length: size / APART }, (_, at) => (at + 0.5) * APART);
+
+const hiddenIn = (skin: Skin, scene: Scene, wide: number) => {
+  const holder = document.createElement("div");
+
+  holder.append(...labelsFor(scene));
+  document.body.append(holder);
+
+  const run = createRun(
+    skin,
+    holder,
+    { choices: OWN_CHOICES, lit: LIT },
+    nobody
+  );
+
+  run.resize(wide, wide * 1.2);
+  run.open(scene, OWN_CHOICES);
+  run.draw(0);
+
+  const hidden = [
+    ...holder.querySelectorAll<HTMLElement>("a:not([data-off])"),
+  ].flatMap(({ dataset, style }) => {
+    const [x = 0, y = 0] = style.translate.split(" ").map(Number.parseFloat);
+
+    const under = stepsOver(LABEL.wide).flatMap((across) =>
+      stepsOver(LABEL.high).flatMap((down) => {
+        const target = run.under(x + across, y + down);
+
+        return target?.kind === "folk" ? [target.key] : [];
+      })
+    );
+
+    return [...new Set(under)].map((key) => `${key} by ${dataset.place}`);
+  });
+
+  run.close();
+
+  return hidden;
+};
+
+describe.each(SKINS)("on a phone in %s", (_, skin) => {
+  test.each(QUIET)(
+    "no name lies over anybody of %i machines with %i agents",
+    (machines, agents) => {
+      const scene = sceneOf(factsOf(crowdOn(machines, agents)));
+
+      expect(PHONES.flatMap((wide) => hiddenIn(skin, scene, wide))).toEqual([]);
+    }
+  );
+
+  test.each(FULL)(
+    "the names lie over two at most of %i machines with %i agents",
+    (machines, agents) => {
+      const scene = sceneOf(factsOf(crowdOn(machines, agents)));
+
+      for (const wide of PHONES) {
+        expect(hiddenIn(skin, scene, wide).length).toBeLessThanOrEqual(MOST);
+      }
+    }
+  );
+});
 
 describe.each(SKINS)("from near in %s", (_, skin) => {
   test.each(FLEETS)(
