@@ -1,4 +1,4 @@
-import type { AgentStatus } from "@/lib/agents";
+import { fewOf, kindOf, placesFor, PLACES } from "@/world/engine/few";
 import type { Folk, Layout, Pose, SeatKind, Seats } from "@/world/engine/types";
 
 /** Where somebody belongs: the place `at` in the row of its kind on its machine. */
@@ -8,82 +8,65 @@ export interface Post {
   readonly machine: string;
 }
 
-const KIND = {
-  blocked: "front",
-  done: "bench",
-  failed: "front",
-  idle: "rest",
-  unknown: "bench",
-  working: "bench",
-} satisfies Record<AgentStatus, SeatKind>;
-
-/** The kind of place that somebody in `status` belongs at. */
-export const kindOf = (status: AgentStatus) => KIND[status];
-
-type Taken = ReadonlySet<string>;
-
 const nameOf = ({ at, kind, machine }: Post) =>
   [machine, kind, String(at)].join("\n");
 
-const isOwn = (seats: Seats | undefined, { host }: Folk, post: Post) => {
-  const seat = seats?.[post.kind][post.at];
-
-  return seat !== undefined && (seat.host === null || seat.host === host);
-};
-
-const firstFree = (seats: Seats | undefined, folk: Folk, taken: Taken) => {
-  const kind = kindOf(folk.status);
-  const { machine } = folk;
-  let free: Post | null = null;
-
-  for (const at of (seats?.[kind] ?? []).keys()) {
-    const post = { at, kind, machine };
-
-    if (!taken.has(nameOf(post))) {
-      if (isOwn(seats, folk, post)) {
-        return post;
-      }
-
-      free ??= post;
-    }
-  }
-
-  return free ?? { at: 0, kind, machine };
-};
+const stays = ({ machine, status }: Folk, post: Post | undefined) =>
+  post !== undefined &&
+  post.machine === machine &&
+  post.kind === kindOf(status) &&
+  placesFor(status).includes(post.at);
 
 /**
- * A place for each of `folks`. Who needs the same kind of place as before keeps the one it `had`, so
- * nobody gets up without a reason.
+ * A place for each of `folks` that is drawn, and none for the others. Whoever is `wanted` is drawn
+ * before anybody else, and who needs the same kind of place as before keeps the one it `had`, so nobody
+ * gets up without a reason.
  */
 export const seated = (
   folks: readonly Folk[],
   { seats }: Pick<Layout, "seats">,
-  had: ReadonlyMap<string, Post>
+  had: ReadonlyMap<string, Post>,
+  wanted: ReadonlySet<string> = new Set()
 ) => {
   const taken = new Set<string>();
   const posts = new Map<string, Post>();
 
+  const few = fewOf(
+    folks,
+    (folk) =>
+      Number(!wanted.has(folk.key)) * 2 +
+      Number(!stays(folk, had.get(folk.key)))
+  );
+
   const sit = (key: string, post: Post) => {
+    const { at, kind, machine } = post;
+
+    if (
+      seats.get(machine)?.[kind][at] === undefined ||
+      taken.has(nameOf(post))
+    ) {
+      return false;
+    }
+
     taken.add(nameOf(post));
     posts.set(key, post);
+
+    return true;
   };
 
-  const stays = (folk: Folk, post: Post) =>
-    post.machine === folk.machine &&
-    post.kind === kindOf(folk.status) &&
-    isOwn(seats.get(folk.machine), folk, post);
-
-  for (const folk of folks) {
+  for (const folk of few) {
     const post = had.get(folk.key);
 
-    if (post !== undefined && stays(folk, post) && !taken.has(nameOf(post))) {
+    if (post !== undefined && stays(folk, post)) {
       sit(folk.key, post);
     }
   }
 
-  for (const folk of folks) {
-    if (!posts.has(folk.key)) {
-      sit(folk.key, firstFree(seats.get(folk.machine), folk, taken));
+  for (const { key, machine, status } of few) {
+    if (!posts.has(key)) {
+      const kind = kindOf(status);
+
+      placesFor(status).some((at) => sit(key, { at, kind, machine }));
     }
   }
 
@@ -94,38 +77,9 @@ export const seated = (
 export const poseAt = ({ door, seats }: Layout, post: Post) =>
   (seats.get(post.machine)?.[post.kind][post.at] ?? door) satisfies Pose;
 
-/** Whether `seats` has a place of the right kind for each of `folks`, at the bench of its own app. */
-export const holds = (seats: Seats | undefined, folks: readonly Folk[]) => {
-  if (folks.length === 0) {
-    return true;
-  }
+const KINDS = ["bench", "front", "rest"] as const satisfies readonly SeatKind[];
 
-  if (seats === undefined) {
-    return false;
-  }
-
-  const spare = new Map<string, number>();
-
-  const add = (name: string, by: number) => {
-    const left = (spare.get(name) ?? 0) + by;
-
-    spare.set(name, left);
-
-    return left >= 0;
-  };
-
-  for (const { host } of seats.bench) {
-    add(`bench ${host ?? ""}`, 1);
-  }
-
-  add("front", seats.front.length);
-  add("rest", seats.rest.length);
-
-  return folks.every(({ host, status }) => {
-    const kind = kindOf(status);
-
-    return kind === "bench"
-      ? add(`bench ${host}`, -1) || add("bench ", -1)
-      : add(kind, -1);
-  });
-};
+/** Whether `seats` has a place for each of `folks` that is drawn. */
+export const holds = (seats: Seats | undefined, folks: readonly Folk[]) =>
+  folks.length === 0 ||
+  KINDS.every((kind) => (seats?.[kind].length ?? 0) >= PLACES[kind]);

@@ -1,14 +1,17 @@
 import {
   AdditiveBlending,
   Color,
+  CustomBlending,
   DataTexture,
   MeshDepthMaterial,
   MeshLambertMaterial,
   MultiplyBlending,
+  OneFactor,
   RGBADepthPacking,
   ShaderMaterial,
   ShadowMaterial,
   Vector2,
+  ZeroFactor,
 } from "three";
 import type { Texture, WebGLProgramParametersWithUniforms } from "three";
 
@@ -160,11 +163,12 @@ const darkOf = () => {
  * materials share their `uniforms`, so night falls on everything at once, and near a lamp a colour stays
  * that colour and does not burn to white.
  *
- * `half` is half the size of the town, for the dark on the page under it, and `warm` the light that falls
- * on the page round it. `crowd` is for people and what they carry: each has a tint and may be faint, and
- * the samples of a pixel take that share, so nothing has to be sorted. One that is more than 2 there is a grey ghost.
- * `cut` is the same with a picture cut out of the signs, and `print` is one that lies on the ground. `glass`
- * is what one sees through, and shines where it is seen from the side.
+ * `half` is half the size of the town, for the dark on the page under it. `crowd` is for people and what
+ * they carry: each has a tint and may be faint, and the samples of a pixel take that share, so nothing has
+ * to be sorted. One that is more than 2 there is a grey ghost. Neither makes what is behind it any clearer,
+ * or the page would shine through at each edge. `cut` is the same with a picture cut out of the signs, and
+ * `print` is one that lies on the ground. `glass` is what one sees through, and shines where it is seen
+ * from the side.
  */
 export const createMaterials = (map: Texture) => {
   const none: Texture = darkOf();
@@ -180,7 +184,6 @@ export const createMaterials = (map: Texture) => {
   };
 
   const half = new Vector2(1, 1);
-  const warm = new Color(1, 1, 1);
 
   const made: { readonly dispose: () => void }[] = [none];
 
@@ -206,6 +209,15 @@ export const createMaterials = (map: Texture) => {
     material.alphaTest = kind === "cut" && !isPrint ? 0.5 : 0;
     material.transparent = isPrint || kind === "glass";
     material.depthWrite = !material.transparent;
+
+    if (material.alphaToCoverage) {
+      material.blending = CustomBlending;
+      material.blendSrc = OneFactor;
+      material.blendDst = ZeroFactor;
+      material.blendSrcAlpha = OneFactor;
+      material.blendDstAlpha = OneFactor;
+    }
+
     material.onBeforeCompile = (shader) => {
       written(shader, kind, { ...uniforms, ...more });
     };
@@ -236,7 +248,6 @@ export const createMaterials = (map: Texture) => {
     depth,
     half,
     uniforms,
-    warm,
     blob: keep(
       new ShaderMaterial({
         blending: MultiplyBlending,
@@ -321,7 +332,7 @@ export const createMaterials = (map: Texture) => {
     spill: keep(
       new ShaderMaterial({
         depthWrite: false,
-        fragmentShader: `uniform float uNight; uniform vec2 uHalf; uniform vec3 uWarm; varying vec2 vAt; varying vec3 vSeen;
+        fragmentShader: `uniform float uNight; uniform vec2 uHalf; varying vec2 vAt;
           float past(vec2 at, vec2 wide, float soft) {
             vec2 off = max(abs(at) - wide, 0.0) / soft;
             float near = clamp(1.0 - length(off), 0.0, 1.0);
@@ -329,25 +340,19 @@ export const createMaterials = (map: Texture) => {
           }
           void main() {
             float dark = past(vAt - vec2(0.3, 0.3), uHalf - 0.9, 2.4) * mix(0.62, 0.9, uNight);
-            vec2 rim = smoothstep(vec2(1.0), vec2(0.7), abs(vSeen.xy / vSeen.z));
-            float warm = past(vAt - vec2(0.0, 0.8), uHalf - 0.4, 4.6) * 0.15 * uNight * rim.x * rim.y;
-            vec3 ink = mix(vec3(0.376, 0.29, 0.227), vec3(0.016, 0.012, 0.031), uNight);
-            float all = dark + warm * (1.0 - dark);
-            if (all < 0.004) discard;
-            gl_FragColor = vec4((ink * dark + uWarm * warm * (1.0 - dark)) / all, all);
+            if (dark < 0.004) discard;
+            gl_FragColor = vec4(mix(vec3(0.3, 0.28, 0.27), vec3(0.012), uNight), dark);
           }`,
         transparent: true,
         uniforms: {
           uHalf: { value: half },
           uNight: uniforms.uNight,
-          uWarm: { value: warm },
         },
-        vertexShader: `varying vec2 vAt; varying vec3 vSeen;
+        vertexShader: `varying vec2 vAt;
           void main() {
             vec4 stands = modelMatrix * vec4(position, 1.0);
             vAt = stands.xz - modelMatrix[3].xz;
             gl_Position = projectionMatrix * viewMatrix * stands;
-            vSeen = gl_Position.xyw;
           }`,
       })
     ),

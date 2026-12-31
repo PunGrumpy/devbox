@@ -107,19 +107,6 @@ const glasses: Draw = (pen, wide, high) => {
   ]);
 };
 
-const shades: Draw = (pen, wide, high) => {
-  const y = high * 0.4;
-
-  pen.fillStyle = INK;
-  pen.fillRect(0, y - 20, wide, 10);
-
-  for (const x of [wide * 0.27, wide * 0.73]) {
-    pen.beginPath();
-    pen.roundRect(x - 37, y - 24, 74, 54, 18);
-    pen.fill();
-  }
-};
-
 /** What of a face stays the same whatever it does: the snout, and what is before the eyes. */
 export const MASKS = {
   ...SNOUTS,
@@ -130,10 +117,6 @@ export const MASKS = {
   foxGlasses: (...on) => {
     SNOUTS.fox(...on);
     glasses(...on);
-  },
-  foxShades: (...on) => {
-    SNOUTS.fox(...on);
-    shades(...on);
   },
 } satisfies Record<string, Draw>;
 

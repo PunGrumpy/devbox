@@ -13,7 +13,7 @@ const eyes = ({ m }: HouseKit, [x, y, z]: Vec3, apart: number) => {
   }
 };
 
-/** Who lives in the lift. */
+/** Who lives at the headquarters. */
 export const buildPet = {
   cat: (kit, [x, y, z]) => {
     const { m } = kit;
@@ -114,7 +114,7 @@ export const buildPet = {
         });
       }
 
-      m.cyl(0.175, 0.04, HOUSE.teal, {
+      m.cyl(0.175, 0.04, HOUSE.aqua, {
         at: [0, 0.27, 0.16],
         sides: 10,
         turn: [0.5, 0, 0],
@@ -143,8 +143,8 @@ export const buildPet = {
       });
       m.bar([0, 0.13, 0.24], [0, 0.2, 0.36], 0.075, skin, { sides: 7 });
       eyes(kit, [0, 0.26, 0.44], 0.06);
-      m.bar([0, 0.12, -0.28], [0.12, 0.05, -0.48], 0.07, skin, { end: 0.05 });
-      m.bar([0.12, 0.05, -0.48], [0.38, 0.03, -0.42], 0.05, skin, {
+      m.bar([0, 0.12, -0.24], [-0.05, 0.06, -0.5], 0.075, skin, { end: 0.05 });
+      m.bar([-0.05, 0.06, -0.48], [-0.34, 0.04, -0.62], 0.05, skin, {
         end: 0.012,
       });
       m.bar([0, 0.19, 0.54], [0.03, 0.18, 0.66], 0.01, 0x54_58_8c, {

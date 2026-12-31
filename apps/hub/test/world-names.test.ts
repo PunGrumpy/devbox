@@ -262,3 +262,43 @@ describe.each(SKINS)("the line of a station in %s", (_, skin) => {
     }
   );
 });
+
+describe.each(SKINS)("the name of a machine in %s", (_, skin) => {
+  const signedAt = (wide: number) => {
+    const scene = sceneOf(factsOf(crowdOn(2, 12)));
+    const ids = [...scene.rooms.map(({ name }) => `machine:${name}`), "merged"];
+    const holder = holderFor(ids);
+
+    const run = createRun(
+      skin,
+      holder,
+      { choices: OWN_CHOICES, lit: LIT },
+      nobody
+    );
+
+    run.resize(wide, wide * 0.7);
+    run.open(scene, OWN_CHOICES);
+    run.draw(0);
+    run.close();
+
+    const marked = (mark: string, of: string) =>
+      ids.filter(
+        (id) =>
+          holder.querySelector(
+            `[data-${of}="${CSS.escape(id)}"][data-${mark}]`
+          ) !== null
+      );
+
+    return { bare: marked("off", "line"), signed: marked("signed", "place") };
+  };
+
+  test("is left to its sign where that can be read, with no line to it", () => {
+    const machines = ["machine:edge-1", "machine:edge-2"];
+
+    expect(signedAt(1400)).toEqual({ bare: machines, signed: machines });
+  });
+
+  test("is on its label where its sign is too small, as on a phone", () => {
+    expect(signedAt(342).signed).toEqual([]);
+  });
+});

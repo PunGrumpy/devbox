@@ -67,13 +67,8 @@ export interface Pose {
 /** What a place of a machine is for: at work, up where a person sees it, or at rest. */
 export type SeatKind = "bench" | "front" | "rest";
 
-export interface Seat extends Pose {
-  /** The app whose bench it is at, where that matters. */
-  readonly host: string | null;
-}
-
 /** The free and the taken places of one machine, each kind in the order they fill up. */
-export type Seats = Readonly<Record<SeatKind, readonly Seat[]>>;
+export type Seats = Readonly<Record<SeatKind, readonly Pose[]>>;
 
 export interface Box {
   readonly max: Vec3;
@@ -86,12 +81,22 @@ export interface Anchor {
   readonly isFoot?: boolean;
 }
 
+/** The name of a place as the world itself has it: the middle of that sign, and how high its letters are. */
+export interface Sign {
+  readonly at: Vec3;
+  readonly high: number;
+  readonly wide: number;
+}
+
 /** What a person can point at and go to: a machine by its name, or a station. */
 export interface Place {
   /** Where its label may stand, the best first. */
   readonly anchors: readonly Anchor[];
+  /** All of it that one has to see from near by, which is also whoever waits for a person there. */
   readonly box: Box;
   readonly id: string;
+  /** Not there where the world does not have its name. */
+  readonly sign?: Sign;
 }
 
 /** What the camera can go to without anybody pointing at it, such as the sign of a world. */
@@ -132,6 +137,11 @@ export type Act = "act" | "stand" | "walk";
 /** Somebody in the world, as it is at this moment. */
 export interface Actor {
   act: Act;
+  /**
+   * How many of its machine wait for a person or failed, for the one of them who holds up the sign, and
+   * 0 for everybody else.
+   */
+  asks: number;
   /** The work in its hands. */
   carry: Parcel | null;
   /** When it took up what it does now, by the clock of the world. */

@@ -1,44 +1,12 @@
 import { smooth } from "@/world/engine/motion";
-import { deskAt, restAt } from "@/world/hq/floor";
-import type { Floor, RestId } from "@/world/hq/floor";
+import { DESK } from "@/world/hq/floor";
 import { HOUSE } from "@/world/hq/palette";
 import { beside, hands, wave } from "@/world/town/poses";
 import type { Acts, Moment } from "@/world/town/poses";
 
-const REACH = 0.6;
-const BAGS = [HOUSE.teal, HOUSE.marigold, HOUSE.oakPale] as const;
-const FLOATS = [HOUSE.marigold, HOUSE.cream, HOUSE.leafPale] as const;
-const SMOKE = 0x8c_90_a4;
-
-const smokes = (
-  { actor, crowd, own }: Moment,
-  [x, y, z]: readonly [number, number, number],
-  {
-    count,
-    every,
-    high,
-    size,
-  }: Record<"count" | "every" | "high" | "size", number>
-) => {
-  for (let index = 0; index < count; index += 1) {
-    const part = (own / every + index / count) % 1;
-    const large = smooth(0, 0.3, part) * (1 - smooth(0.62, 1, part));
-
-    crowd.prop(
-      "puff",
-      {
-        at: [
-          x + Math.sin(own * 0.9 + index * 2.1) * 0.09 * part * 2,
-          y + part * high,
-          z,
-        ],
-        size: Math.max(0.01, large * size * (0.6 + part * 0.9) * actor.here),
-        turn: [0, index * 2 + own * 0.3, part],
-      },
-      SMOKE
-    );
-  }
-};
+const REACH = 0.8;
+const RAINS = 6;
+const OVER = 0.7;
 
 const before = (
   { actor: { x, yaw, z } }: Moment,
@@ -62,15 +30,10 @@ const typesOn = (moment: Moment, y: number) => {
   figure.roll = 0.03 * wave(own, 2.9);
   crowd.prop(
     "laptop",
-    { at: [x, y, z], size: 0.96, turn: [0, actor.yaw, 0] },
+    { at: [x, y, z], size: 1.42, turn: [0, actor.yaw, 0] },
     undefined,
     actor.here
   );
-  crowd.halos.add([x, y + 0.24, z], {
-    hex: 0x9c_dc_ff,
-    power: 0.34 * actor.here,
-    size: 0.95,
-  });
 };
 
 const drawsOn = (moment: Moment, y: number) => {
@@ -87,59 +50,19 @@ const drawsOn = (moment: Moment, y: number) => {
   figure.yaw += across * 0.3;
   crowd.prop(
     "draft",
-    { at: [x, y, z], size: 1.02, turn: [0, actor.yaw + 0.08, 0] },
+    { at: [x, y, z], size: 1.3, turn: [0, actor.yaw + 0.08, 0] },
     undefined,
     actor.here
   );
   crowd.prop(
     "pencil",
-    { at: [penX, y + 0.02, penZ], size: 1.15, turn: [0, actor.yaw, 0] },
+    { at: [penX, y + 0.02, penZ], size: 1.6, turn: [0, actor.yaw, 0] },
     undefined,
     actor.here
   );
 };
 
-const solders = (moment: Moment, y: number) => {
-  const { actor, crowd, figure, own } = moment;
-  const every = 3.2;
-  const part = (own % every) / every;
-  const touch = smooth(0.12, 0.2, part) * (1 - smooth(0.62, 0.7, part));
-  const [x, z] = before(moment, 0, REACH);
-  const [toolX, toolZ] = before(moment, 0.06, REACH - 0.02);
-  const up = y + 0.12 + 0.12 * (1 - touch);
-
-  hands(figure, -1.12, -0.26);
-  figure.armRight = -1.16 - 0.18 * (1 - touch);
-  figure.lean = 0.16 + 0.06 * touch;
-  crowd.prop(
-    "board",
-    { at: [x, y, z], size: 1.2, turn: [0, actor.yaw + 0.2, 0] },
-    undefined,
-    actor.here
-  );
-  crowd.prop(
-    "iron",
-    { at: [toolX, up, toolZ], size: 1.25, turn: [0, actor.yaw, 0] },
-    undefined,
-    actor.here
-  );
-
-  if (touch > 0.4) {
-    crowd.halos.add([toolX, up - 0.05, toolZ], {
-      hex: 0xff_e0_90,
-      power: (0.7 + 0.3 * Math.sin(own * 41)) * touch * actor.here,
-      size: 0.62 + 0.14 * Math.sin(own * 29),
-    });
-    smokes(moment, [toolX, up + 0.06, toolZ], {
-      count: 2,
-      every: 1.6,
-      high: 0.42,
-      size: 0.32,
-    });
-  }
-};
-
-const WORK = [typesOn, drawsOn, typesOn, solders] as const;
+const WORK = [typesOn, typesOn, drawsOn] as const;
 
 const works = (moment: Moment) => {
   const { actor, figure, isBlinking, own } = moment;
@@ -150,12 +73,9 @@ const works = (moment: Moment) => {
   figure.lean = 0.12;
   figure.legLeft = -1.35;
   figure.legRight = -1.35;
-  figure.y += actor.folk.isHelper ? 0.2 : 0.06;
+  figure.y += actor.folk.isHelper ? 0.34 : 0.1;
 
-  WORK[Math.floor(actor.seed * 97) % WORK.length]?.(
-    moment,
-    actor.y + deskAt(actor.y)
-  );
+  WORK[Math.floor(actor.seed * 97) % WORK.length]?.(moment, DESK);
 
   if (up > 0) {
     figure.armLeft -= 1.7 * up;
@@ -167,32 +87,31 @@ const works = (moment: Moment) => {
   }
 };
 
-const RAINS = 7;
-
 const fails = (moment: Moment) => {
   const { actor, crowd, figure, now, own, size } = moment;
   const breath = wave(own, 3.4);
   const here = Math.max(0.01, actor.here);
   const drift = 0.05 * wave(own, 5.2);
-  const over = actor.y + 0.98 * size + 0.03 * wave(own, 3.1);
+  const large = 0.72 * size * here;
+  const over = actor.y + OVER * size + 0.03 * wave(own, 3.1);
 
   crowd.broke({
-    at: [actor.x + drift, over, actor.z - 0.02],
-    size: 1.08 * size * here,
+    at: [actor.x + drift, over, actor.z],
+    size: large,
     turn: [0, now.yaw, 0],
   });
 
   for (let index = 0; index < RAINS; index += 1) {
-    const part = (own * 1.5 + index * 0.37) % 1;
+    const part = (own * 1.4 + index * 0.37) % 1;
     const round = index * 2.4;
 
     crowd.prop(
       "drop",
       {
         at: [
-          actor.x + drift + Math.sin(round) * 0.36 * size,
-          over + 1.05 * size - part * 1.9 * size,
-          actor.z + Math.cos(round) * 0.26 * size,
+          actor.x + drift + Math.sin(round) * 0.4 * size,
+          over + 0.9 * large - part * 1.4 * size,
+          actor.z + Math.cos(round) * 0.3 * size,
         ],
         size: here * size,
         turn: [0, 0, 0],
@@ -201,23 +120,12 @@ const fails = (moment: Moment) => {
     );
   }
 
-  crowd.prop(
-    "puddle",
-    {
-      at: [actor.x, actor.y, actor.z + 0.1],
-      size: size * here,
-      turn: [0, 0, 0],
-    },
-    undefined,
-    actor.here
-  );
-
-  const [tornX, tornZ] = beside(moment, 0.52, 0.3);
+  const [tornX, tornZ] = beside(moment, -0.5, 0.3);
 
   crowd.tear({
     at: [tornX, actor.y, tornZ],
-    size: 1.05 * size * here,
-    turn: [0, now.yaw - 0.2, 0],
+    size: size * here,
+    turn: [0, now.yaw + 0.2, 0],
   });
 
   hands(figure, -1.2, -0.5);
@@ -231,147 +139,33 @@ const fails = (moment: Moment) => {
   figure.yaw = now.yaw * 0.8;
 };
 
-const sleeps = ({ figure, isBlinking, own }: Moment, isAwake: boolean) => {
+const rests = ({ actor, figure, isBlinking, own, size }: Moment) => {
   const breath = wave(own, 4.6);
-
+  const isAwake = (own + actor.seed * 19) % 23 < 13;
   const open = isBlinking ? "blink" : "calm";
 
+  hands(figure, -0.6, 0.1);
   figure.face = isAwake ? open : "asleep";
+  figure.lean = isAwake ? -0.03 : 0.12 + breath * 0.02;
+  figure.legLeft = -1.35 + 0.1 * wave(own, 2.6);
+  figure.legRight = -1.3 - 0.1 * wave(own, 2.6);
+  figure.roll = 0.05 * wave(own, 6);
   figure.squash = 0.98 + breath * 0.015;
-
-  return breath;
+  figure.y -= 0.12 * size;
 };
-
-const lies = (moment: Moment, lean: number, up: number) => {
-  const { figure } = moment;
-  const [x, z] = before(moment, 0, 0.44);
-  const breath = sleeps(moment, false);
-
-  hands(figure, -2.75, 0.62);
-  figure.lean = lean + breath * 0.015;
-  figure.legLeft = -0.12;
-  figure.legRight = 0.1;
-  figure.x = x;
-  figure.y += up;
-  figure.z = z;
-};
-
-const sips = (moment: Moment) => {
-  const { actor, crowd, figure, own, size } = moment;
-  const cycle = own % 7;
-  const up = smooth(3.4, 4, cycle) * (1 - smooth(5.4, 6, cycle));
-
-  figure.armRight = -1.1 - 0.75 * up;
-  figure.outRight = -0.28 - 0.1 * up;
-
-  const [x, z] = beside(moment, 0.14, 0.34 - 0.04 * up);
-
-  crowd.prop(
-    "cup",
-    {
-      size,
-      at: [x, figure.y + (0.4 + 0.2 * up) * size, z],
-      turn: [-0.5 * up, figure.yaw, 0],
-    },
-    undefined,
-    actor.here
-  );
-};
-
-const RESTS = {
-  bag: (moment) => {
-    const { actor, crowd, figure, size } = moment;
-
-    crowd.prop(
-      "bag",
-      {
-        at: [actor.x, actor.y, actor.z],
-        size: 0.94 * size,
-        turn: [0, actor.yaw, 0],
-      },
-      BAGS[Math.floor(actor.seed * 53) % BAGS.length],
-      actor.here
-    );
-    sleeps(moment, true);
-    hands(figure, -0.75, 0.05);
-    figure.lean = -0.3;
-    figure.legLeft = -1.15;
-    figure.legRight = -1.05;
-    figure.y += 0.06;
-    sips(moment);
-  },
-  hammock: (moment) => {
-    lies(moment, -1.3, 0.12);
-    moment.figure.roll = 0.05 * wave(moment.own, 4);
-  },
-  lounger: (moment) => {
-    lies(moment, -1.12, 0.24);
-  },
-  mat: (moment) => {
-    const { figure, own } = moment;
-
-    sleeps(moment, own % 19 < 16);
-    hands(figure, -0.9, 0.3);
-    figure.lean = -0.06;
-    figure.legLeft = -1.5;
-    figure.legRight = -1.4;
-    figure.roll = 0.04 * wave(own, 5);
-    figure.y -= 0.16;
-    sips(moment);
-  },
-  nap: (moment) => {
-    lies(moment, -1.42, 0.2);
-  },
-  ring: (moment) => {
-    const { actor, crowd, figure, own } = moment;
-    const bob = 0.02 * wave(own, 3.3);
-    const x = actor.x + 0.04 * wave(own, 9);
-    const z = actor.z + 0.04 * wave(own, 7, 0.3);
-    const y = actor.y + 0.27 + bob;
-
-    crowd.prop(
-      "float",
-      { at: [x, y, z], size: 1, turn: [0.03 * wave(own, 4), actor.yaw, 0] },
-      FLOATS[Math.floor(actor.seed * 41) % FLOATS.length],
-      actor.here
-    );
-    sleeps(moment, false);
-    hands(figure, -0.5, 1.05);
-    figure.lean = -0.38;
-    figure.legLeft = -1.5;
-    figure.legRight = -1.4;
-    figure.x = x;
-    figure.y = y - 0.24;
-    figure.z = z;
-  },
-  step: (moment) => {
-    const { figure, own } = moment;
-
-    sleeps(moment, own % 23 < 15);
-    hands(figure, -0.55, 0.12);
-    figure.lean = 0.02;
-    figure.legLeft = -1.35 + 0.12 * wave(own, 2.6);
-    figure.legRight = -1.3 - 0.12 * wave(own, 2.6);
-    figure.roll = 0.06 * wave(own, 6);
-  },
-} satisfies Record<RestId, (moment: Moment) => void>;
 
 /** How the staff of the headquarters does what the people of other towns do in their own way. */
-export const houseActs = (floor: Floor) =>
+export const houseActs = () =>
   ({
     failed: fails,
-    idle: (moment) => {
-      const { x, z } = moment.actor;
-
-      RESTS[restAt(floor, [x, z])](moment);
-    },
+    idle: rests,
     unknown: ({ actor, figure }) => {
       figure.face = "blank";
       figure.here = 2 + actor.here;
       figure.lean = 0.05;
       figure.legLeft = -1.35;
       figure.legRight = -1.35;
-      figure.y += 0.06;
+      figure.y += 0.1;
     },
     working: works,
   }) satisfies Acts;

@@ -6,9 +6,9 @@ import { createHouseAtlas } from "@/world/hq/atlas";
 import { STAFF } from "@/world/hq/choices";
 import type { Staff } from "@/world/hq/choices";
 import { buildOf, staffGeometry } from "@/world/hq/figures";
-import { LENS } from "@/world/hq/floor";
 import { LOOKS } from "@/world/hq/looks";
 import type { Look } from "@/world/hq/looks";
+import { LENS } from "@/world/town/lens";
 
 import { graphicsCard } from "./support/graphics-card";
 

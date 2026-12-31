@@ -881,7 +881,8 @@
     padding-inline: 0.5rem;
     color: var(--fg);
     white-space: nowrap;
-    background: var(--surface);
+    /* The wash of the focus takes the place of a colour, and would let the floor through. */
+    background: linear-gradient(var(--surface) 0 0);
     border: 1px solid var(--line);
     border-radius: var(--radius-row);
 
@@ -906,12 +907,20 @@
     }
   }
 
+  /* The sign in the world has the name, and is read there: only a screen reader still needs it here. */
+  .factory-name[data-signed] > .truncate {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
   :is(.factory-name, .factory-strings :is(line, circle)) {
     transition: opacity var(--speed-turn) var(--ease-out);
   }
 
   /* A name with no place is out of sight and not out of reach: it shows itself to the keyboard. */
-  .factory-world :is([data-off], [data-off] *),
+  .factory-world :is([data-off], [data-off]:not(:focus-visible) *),
   .factory-world[data-away] :is(.factory-name, .factory-strings) {
     pointer-events: none;
 

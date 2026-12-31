@@ -3,17 +3,17 @@ import { pickedOf } from "@/world/choices";
 import { createMarketAtlas } from "@/world/market/atlas";
 import { piecesOf } from "@/world/market/build";
 import { fruitOf, FRUITS, PETS } from "@/world/market/choices";
-import type { Fruit } from "@/world/market/choices";
 import { SLIP } from "@/world/market/commons";
 import {
   armGeometry,
-  BUILDS,
+  buildOf,
   fruitGeometry,
   legGeometry,
 } from "@/world/market/figures";
 import { pavingOf, roadOf } from "@/world/market/ground";
 import { createMarketKit } from "@/world/market/kit";
 import type { MarketKit } from "@/world/market/kit";
+import { LOOKS } from "@/world/market/looks";
 import { LIGHT, MARKET, SUN } from "@/world/market/palette";
 import {
   askGeometry,
@@ -32,14 +32,6 @@ const DISH = 1.66;
 export const marketTrade = () => {
   const atlas = createMarketAtlas();
 
-  const characterOf = (fruit: Fruit) =>
-    ({
-      build: BUILDS[fruit],
-      geometry: (isFine) => fruitGeometry(fruit, atlas, isFine),
-      id: fruit,
-      isPale: fruit === "mangosteen",
-    }) satisfies Character;
-
   const outfitted = ({ build, ...piece }: Piece<MarketKit>) =>
     ({
       ...piece,
@@ -50,7 +42,19 @@ export const marketTrade = () => {
 
   const dress = ({ cast, paint, pet, sign }: Choices) =>
     ({
-      castOf: (app) => characterOf(pickedOf(FRUITS, cast[app], fruitOf(app))),
+      castOf: (app, seed) => {
+        const fruit = pickedOf(FRUITS, cast[app], fruitOf(app));
+        const looks = LOOKS[fruit];
+        const at = Math.floor(seed * looks.length * 0.999);
+        const look = looks[at] ?? looks[0];
+
+        return {
+          build: buildOf(fruit, look),
+          geometry: (isFine) => fruitGeometry(fruit, look, atlas, isFine),
+          id: `${fruit}:${at}`,
+          isPale: fruit === "mangosteen",
+        } satisfies Character;
+      },
       grounds: [pavingOf(MARKET.pavers), roadOf(MARKET.road)],
       light: LIGHT,
       piecesOf: (town, rooms) =>

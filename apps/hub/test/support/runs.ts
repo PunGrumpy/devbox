@@ -88,7 +88,8 @@ export const placesOf = (
   });
 };
 
-const isGeometry = (each: unknown): each is BufferGeometry =>
+/** Whether `each` is a solid, by its corners. */
+export const isGeometry = (each: unknown): each is BufferGeometry =>
   each instanceof BufferGeometry;
 
 const inksOf = (each: Object3D, name: string) => {

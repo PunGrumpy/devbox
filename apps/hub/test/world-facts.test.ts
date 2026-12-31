@@ -11,6 +11,7 @@ import { linesOf } from "@/world/town/pen";
 import { seeded } from "../../../packages/cli/test/search/search";
 import { otherAccounts } from "../dev/t3-work";
 import { crowdOn, factsOf, taskOn } from "./support/facts";
+import { wrongAmong } from "./support/few";
 import { atWork, fleetAtWork, other, READ_AT, thread } from "./support/work";
 import { SKINS } from "./support/worlds";
 
@@ -56,23 +57,24 @@ const missingIn = (skin: Skin, facts: Facts) => {
   const isTold = (piece: Piece) => {
     const actor = actors.get(piece.key);
 
-    if (piece.at !== "agent" && work.get(piece.key) !== piece.at) {
-      return false;
-    }
-
     return (
-      piece.kind === "task" ||
-      (actor?.folk.status === piece.status &&
-        actor.folk.machine === piece.machine &&
+      (piece.at === "agent" || work.get(piece.key) === piece.at) &&
+      (actor === undefined ||
         nearestOf(world, [actor.x, actor.z]) === piece.machine)
     );
   };
 
-  return facts.pieces.filter((piece) => !isTold(piece));
+  return [
+    ...facts.pieces.filter((piece) => !isTold(piece)),
+    ...wrongAmong(
+      world.scene.folks,
+      world.cast.actors().map(({ folk }) => folk)
+    ),
+  ];
 };
 
 describe.each(SKINS)("what %s tells", (_, skin) => {
-  test("is every piece of the list, on the same machine or at the same station and in the same state", () => {
+  test("is all the work of the list at its station, and a few of each machine there in the state they are in", () => {
     let shown = 0;
 
     for (const seed of SEEDS) {
@@ -90,14 +92,12 @@ describe.each(SKINS)("what %s tells", (_, skin) => {
     expect(shown).toBeGreaterThan(500);
   });
 
-  test("is every agent the page knows, however many they are", () => {
-    const facts = factsOf(crowdOn(3, 200));
+  test("is no more of them than one can tell apart, however many they are", () => {
+    const facts = factsOf(crowdOn(5, 200));
     const { cast } = worldOf(skin, facts);
 
-    expect(cast.actors()).toHaveLength(200);
-    expect(new Set(cast.actors().map(({ key }) => key))).toEqual(
-      new Set(facts.pieces.map(({ key }) => key))
-    );
+    expect(missingIn(skin, facts)).toEqual([]);
+    expect(cast.actors()).toHaveLength(45);
   });
 });
 
@@ -239,6 +239,18 @@ describe("a page that watches its own frames", () => {
 });
 
 describe("a name on the sign of a stall", () => {
+  test("keeps both ends where no sign has room for all of it", () => {
+    const name = `runner-${"x".repeat(60)}-01.corp`;
+    const [first = "", last = "", ...more] = linesOf(name);
+
+    expect(more).toEqual([]);
+    expect(first).toStartWith("runner-x");
+    expect(first).toEndWith("…");
+    expect(last).toEndWith("x-01.corp");
+    expect(first.length).toBeLessThan(21);
+    expect(last.length).toBeLessThan(21);
+  });
+
   test("is in one line, or in two that lose no letter where it is long", () => {
     const names = [
       "edge-1",

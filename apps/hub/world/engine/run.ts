@@ -154,6 +154,13 @@ export const createRun = <Own extends Layout>(
     return actor === undefined ? null : boxRound(actor);
   };
 
+  const want = () => {
+    cast.want(
+      target?.kind === "folk" ? new Set([...marked, target.key]) : marked,
+      lit.isStill
+    );
+  };
+
   const unname = () => {
     isNamed = false;
     names.show(false);
@@ -328,12 +335,14 @@ export const createRun = <Own extends Layout>(
     look: (next: Target | null) => {
       if (!isSameTarget(next, target)) {
         target = next;
+        want();
         unname();
         aim();
       }
     },
     mark: (keys: ReadonlySet<string>) => {
       marked = keys;
+      want();
     },
     open: (scene: Scene, choices: Choices) => {
       stage = skin.open(choices, scene.folks.length);

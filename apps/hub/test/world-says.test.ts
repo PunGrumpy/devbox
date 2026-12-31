@@ -21,6 +21,7 @@ const OFF = "edge-2";
 const NAMES = ["edge-1", OFF, "edge-3", "edge-4", "edge-5"];
 const OWN_SIGN = "Som Tam Labs";
 const VIEW = [762, 764] as const;
+const MACHINES = 5;
 const DROPS = [0.6, 0.3, 0, -0.3, -0.6];
 
 const FLEET = NAMES.map((name) =>
@@ -141,20 +142,23 @@ describe.each(SKINS)("in %s", (_, skin) => {
   test.each([
     ["broken", "failed"],
     ["asks", "blocked"],
-  ])("there is one of %s over each who is %s", (name, status) => {
-    const facts = factsOf(crowdOn(3, 18));
-    const { folks } = sceneOf(facts);
-    const statusOf = new Map(folks.map((each) => [each.key, each.status]));
-    const run = runOf(skin, facts, { isStill: true, view: VIEW });
+  ])(
+    "there is one of %s on each machine, over somebody who is %s",
+    (name, status) => {
+      const facts = factsOf(crowdOn(MACHINES, 60));
+      const { folks } = sceneOf(facts);
+      const statusOf = new Map(folks.map((each) => [each.key, each.status]));
+      const run = runOf(skin, facts, { isStill: true, view: VIEW });
 
-    const seen = placesOf(run, name).map((point) =>
-      under(run, point, statusOf)
-    );
+      const seen = placesOf(run, name).map((point) =>
+        under(run, point, statusOf)
+      );
 
-    run.close();
+      run.close();
 
-    expect(seen).toEqual([[status], [status]]);
-  });
+      expect(seen).toEqual(Array.from({ length: MACHINES }, () => [status]));
+    }
+  );
 });
 
 test("one sees through the glass of the headquarters", () => {

@@ -46,19 +46,28 @@ const opened = (
 ) => {
   const holder = document.createElement("div");
   const start = { choices: OWN_CHOICES, lit: LIT };
-  const scene = sceneOf(factsOf(fleetOf(count), TASKS));
+  let sights: readonly Sight[] = [];
 
   document.body.append(holder);
 
   const { camera, draw, open, resize, root } = createRun(
-    skin,
+    {
+      ...skin,
+      plan: (scene, ratio, before) => {
+        const town = skin.plan(scene, ratio, before);
+
+        ({ sights } = town);
+
+        return town;
+      },
+    },
     holder,
     start,
     nobody
   );
 
   resize(wide, high);
-  open(scene, OWN_CHOICES);
+  open(sceneOf(factsOf(fleetOf(count), TASKS)), OWN_CHOICES);
   draw(0);
   root.updateMatrixWorld(true);
   root.traverse((each) => {
@@ -67,7 +76,7 @@ const opened = (
     }
   });
 
-  return { camera, root, scene };
+  return { camera, root, sights };
 };
 
 const petIn = (sights: readonly Sight[]) => {
@@ -85,8 +94,8 @@ const petIn = (sights: readonly Sight[]) => {
 describe.each(SKINS)("the pet of %s", (_, skin) => {
   test.each(FLEETS)("is in view among %i machines", (count) => {
     for (const view of VIEWS) {
-      const { camera, root, scene } = opened(skin, count, view);
-      const pet = petIn(skin.plan(scene, view[0] / view[1], null).sights);
+      const { camera, root, sights } = opened(skin, count, view);
+      const pet = petIn(sights);
       const way = pet.clone().sub(camera.position).normalize();
 
       const [first] = new Raycaster(camera.position, way).intersectObject(root);
