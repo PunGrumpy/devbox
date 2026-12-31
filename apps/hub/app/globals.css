@@ -165,6 +165,21 @@
   corner-shape: squircle;
 }
 
+/* A button as tall as its line has it, and taller where its words take a second one. */
+@utility control {
+  padding-block: calc((var(--control) - 1lh) / 2);
+}
+
+/* A row of small controls. What takes its line's height is 28 px on it, as `SMALL_ACTION` is anywhere. */
+@utility dense {
+  --control: 1.75rem;
+}
+
+/* One of the choices in a track that is itself as tall as the line has it, 4 px in from its edge. */
+@utility control-part {
+  height: calc(var(--control) - 0.5rem);
+}
+
 /* The corner of every bordered surface: a card, a field, a log. */
 @utility rounded-panel {
   border-radius: var(--radius-panel);
@@ -280,7 +295,7 @@
   );
 
   &:has(.row-menu) {
-    --pinned: calc(1.8rem + 0.75rem + var(--page-x));
+    --pinned: calc(1.75rem + 0.75rem + var(--page-x));
   }
 }
 
@@ -340,6 +355,13 @@
     --bar: 3.5rem;
     --list-bar: 3rem;
     --bars: var(--bar);
+
+    /* How tall every control on a line is. A denser line sets its own, so nothing on it stands out. */
+    --control: 2rem;
+
+    @media (pointer: coarse) {
+      --control: 2.25rem;
+    }
 
     /* How much they take, so that focus never lands under them. */
     scroll-padding-top: var(--bars);
@@ -476,12 +498,6 @@
   height: calc(var(--list-bar) - 1px);
 }
 
-@media (width >= 60rem) {
-  .list-bar .tab-pill {
-    height: 1.75rem;
-  }
-}
-
 /* A phone has no room for the place of a mark that a row does not have. */
 @container (width < 44rem) {
   .line-words .no-mark {
@@ -554,10 +570,6 @@
     }
   }
 
-  & :is(.tool-field, .tool-button) {
-    height: 1.75rem;
-  }
-
   & .tool-button {
     width: 1.75rem;
     padding: 0;
@@ -577,8 +589,7 @@
     gap: 0.5rem;
 
     & :is(.tool-field, .tool-button) {
-      height: 2.25rem;
-      min-width: 2.25rem;
+      min-width: var(--control);
     }
   }
 }
@@ -1139,11 +1150,12 @@
     --row: max(44px, 2.75rem);
     --line-end: 6rem;
     --line-menu: 0px;
+    --control: 1.75rem;
 
     padding-inline: calc(var(--page-x) - 0.75rem);
 
     &:has(.line-menu) {
-      --line-menu: 1.8rem;
+      --line-menu: var(--control);
     }
 
     &:first-child {

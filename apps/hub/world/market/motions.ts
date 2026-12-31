@@ -1,24 +1,11 @@
 import type { Motion } from "@/world/town/kit";
 
-const GONE = 1e-4;
-
-/** The blades of a fan that looks to `turn`. */
-export const spins = (turn: number) =>
-  (({ idle }) => ({ turn: [0, turn, idle * 17] })) satisfies Motion;
-
 /** Somebody asleep, whose side goes up and down. */
 export const breathes = (turn: number) =>
   (({ idle }) => ({
     size: [1, 1 + Math.sin(idle * 1.8) * 0.035, 1],
     turn: [0, turn, 0],
   })) satisfies Motion;
-
-/** What is there by day alone. */
-export const isByDay: Motion = ({ night }) => {
-  const by = Math.max(GONE, 1 - night);
-
-  return { size: [by, by, by], turn: [0, 0, 0] };
-};
 
 /** What turns round and round to keep the flies away. */
 export const chases: Motion = ({ idle }) => ({ turn: [0, idle * 5.2, 0] });

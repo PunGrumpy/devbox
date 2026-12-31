@@ -27,6 +27,9 @@ export const OPEN_LOT = {
   w: PLACES.front * SEAT + PLACES.rest * REST + MAT_EDGE + EDGE * 2,
 };
 
+/** A lot that is open and that nobody is on: one place at the bench, and little floor before it. */
+export const IDLE_LOT = { d: 2.1, w: 4.2 };
+
 /** What stands on the lot of a machine. An agent on it is proof enough that it is open. */
 export const standingOf = ({ kind }: Room, folks: readonly Folk[]) =>
   folks.length > 0 ? "open" : kind;

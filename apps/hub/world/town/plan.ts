@@ -149,14 +149,17 @@ const NO_SEATS: Seats = { bench: [], front: [], rest: [] };
 const between = (count: number, step: number) =>
   Array.from({ length: count }, (_, index) => (index - (count - 1) / 2) * step);
 
-const seatsIn = ({ w }: Sized, floor: number, [x, z]: Vec2) =>
+const benchAt = ({ machine, w }: Sized, x: number) =>
+  x + w / 2 - (machine.isIdle ? 0 : SEAT / 2);
+
+const seatsIn = (lot: Sized, floor: number, [x, z]: Vec2) =>
   ({
     bench: between(PLACES.bench, SEAT).map((off) =>
-      seat(x + w / 2 + off, z + 0.5, floor)
+      seat(benchAt(lot, x) + off, z + 0.5, floor)
     ),
     front: Array.from({ length: PLACES.front }, (_, index) =>
       seat(
-        x + w - EDGE - (((index + 1) % PLACES.front) + 0.5) * SEAT,
+        x + lot.w - EDGE - (((index + 1) % PLACES.front) + 0.5) * SEAT,
         z + FRONT_AT,
         floor
       )
@@ -170,13 +173,9 @@ const seatsIn = ({ w }: Sized, floor: number, [x, z]: Vec2) =>
     ),
   }) satisfies Seats;
 
-const lotAt = (
-  { d, machine, w }: Sized,
-  x: number,
-  z: number,
-  counter: number
-) => {
-  const { at, room, standing } = machine;
+const lotAt = (lot: Sized, x: number, z: number, counter: number) => {
+  const { d, machine, w } = lot;
+  const { at, isIdle, room, standing } = machine;
   const from = z + counter;
   const isOpen = standing === "open";
   const wide = PLACES.rest * REST + 0.2;
@@ -194,15 +193,16 @@ const lotAt = (
       ? [
           {
             host: null,
-            w: PLACES.bench * SEAT - 0.1,
-            x: x + w / 2,
+            w: (isIdle ? 1 : PLACES.bench) * SEAT - 0.1,
+            x: benchAt(lot, x),
             z: from + 1.08,
           },
         ]
       : [],
-    mat: isOpen
-      ? { d: 1.3, w: wide, x: x + EDGE + wide / 2, z: from + FRONT_AT - 0.1 }
-      : null,
+    mat:
+      isOpen && !isIdle
+        ? { d: 1.3, w: wide, x: x + EDGE + wide / 2, z: from + FRONT_AT - 0.1 }
+        : null,
   } satisfies Lot;
 };
 
@@ -221,7 +221,9 @@ const put = (laid: Laid, lot: Sized, counter: number, x: number, z: number) => {
   laid.lots.push(lotAt(lot, x, z, counter));
   laid.seats.set(
     machine.room.name,
-    isOpen ? seatsIn(lot, laid.floor, [x, z + counter]) : NO_SEATS
+    isOpen && !machine.isIdle
+      ? seatsIn(lot, laid.floor, [x, z + counter])
+      : NO_SEATS
   );
 
   if (isOpen) {
@@ -244,7 +246,9 @@ const layRows = (
     let x = row.length > 1 ? MARGIN : MARGIN + spare / 2;
 
     for (const lot of row) {
-      put(laid, lot, counter, x, z + deep - lot.d);
+      const isBack = lot.machine.standing === "open";
+
+      put(laid, lot, counter, x, isBack ? z : z + deep - lot.d);
       x += lot.w + gap;
       passes.push(x - gap / 2);
     }
@@ -405,6 +409,7 @@ export const machinesOf = ({ folks, rooms }: Scene) => {
     return {
       at,
       room,
+      isIdle: own.length === 0,
       standing: standingOf(room, own),
     } satisfies Machine;
   });

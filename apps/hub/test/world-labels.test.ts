@@ -200,6 +200,39 @@ test("the lines of two labels do not meet", () => {
   expect(met).toEqual([]);
 });
 
+test("a name that could only stand poorly has none, unless somebody waits there", () => {
+  const crowd = Array.from({ length: 24 }, (_, step) => ({
+    h: 60,
+    w: 60,
+    weight: 0.4,
+    x: (step % 6) * 60,
+    y: Math.floor(step / 6) * 100,
+  }));
+
+  const isNamed = (isCalling: boolean) =>
+    labelsIn([{ ...tagAt("board", { x: 160, y: 200 }), isCalling }], {
+      ...NARROW,
+      weights: crowd,
+    }).get("board") !== null;
+
+  expect(isNamed(false)).toBe(false);
+  expect(isNamed(true)).toBe(true);
+});
+
+test("a name has its line to a point of its place that is in view, and none when none is", () => {
+  const away = { isFoot: false, x: 700, y: 150 };
+  const seen = { isFoot: false, x: 160, y: 300 };
+
+  const nameOf = (perches: Tag["perches"]) =>
+    labelsIn(
+      [{ ...tagAt("board", seen), perches, isCalling: true }],
+      NARROW
+    ).get("board");
+
+  expect(nameOf([away, seen])?.at).toBe(1);
+  expect(nameOf([away])).toBeNull();
+});
+
 const svg = (name: string) =>
   document.createElementNS("http://www.w3.org/2000/svg", name);
 

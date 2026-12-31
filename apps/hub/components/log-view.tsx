@@ -140,7 +140,7 @@ export const LogView = ({
               autoCapitalize="none"
               autoComplete="off"
               autoCorrect="off"
-              className="edge text-fg placeholder:text-muted h-8 w-44 min-w-0 rounded-full px-3 [--fill:var(--surface)]"
+              className="edge text-fg placeholder:text-muted h-(--control) w-44 min-w-0 rounded-full px-3 [--fill:var(--surface)]"
               id={findId}
               onChange={(event) => {
                 setFind(event.target.value);
@@ -153,7 +153,7 @@ export const LogView = ({
             <button
               aria-disabled={all.length === 0}
               aria-label={copied ? "Copied" : "Copy every line"}
-              className="text-muted hover:text-fg grid size-8 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              className="text-muted hover:text-fg grid size-(--control) shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color,opacity] duration-(--speed-quick) aria-disabled:pointer-events-none aria-disabled:opacity-50"
               onClick={() => {
                 if (all.length > 0) {
                   void copy();

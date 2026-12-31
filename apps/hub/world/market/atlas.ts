@@ -102,15 +102,10 @@ export const createMarketAtlas = () => {
       cell("ask", 260, 224, (own, wide, high) => {
         own.fillStyle = "#ff1f57";
         own.fillRect(0, 0, wide, high);
-        write(own, "?", [wide / 2, high * 0.36], {
+        write(own, "?", [wide / 2, high * 0.53], {
           font: FONTS.sign,
           ink: "#fff",
-          size: 148,
-        });
-        write(own, WORDS.ask, [wide / 2, high * 0.84], {
-          font: FONTS.sign,
-          ink: "#ffe9b0",
-          size: 46,
+          size: 200,
         });
       }),
     broke: () =>
