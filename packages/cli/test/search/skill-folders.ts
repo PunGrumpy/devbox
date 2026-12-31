@@ -515,7 +515,7 @@ const unfilled = (world: World) =>
   [...world.byHand].filter(
     (folder) =>
       isFolder(folder) &&
-      !orNull(() => readFileSync(path.join(folder, "SKILL.md"), "utf-8"))
+      (itself(path.join(folder, "SKILL.md"))?.size ?? 0) === 0
   );
 
 const isLost = (
@@ -526,14 +526,17 @@ const isLost = (
   const after = world.texts();
   const aside = new Set(world.aside().values());
 
-  return [...before].some(
+  const isFilled = (file: string) =>
+    empty.some((folder) => isIn(file, folder) && isSkill(folder)) ||
+    [...world.halves].some((name) => file.includes(`/${name}/.git/`));
+
+  const gone = [...before].filter(
     ([file, says]) =>
       after.get(file) !== says &&
-      !aside.has(says) &&
-      says !== `file ${skillText("other/skills", "two")}` &&
-      !empty.some((folder) => isIn(file, folder) && isSkill(folder)) &&
-      ![...world.halves].some((name) => file.includes(`/${name}/.git/`))
+      says !== `file ${skillText("other/skills", "two")}`
   );
+
+  return gone.some(([file, says]) => !aside.has(says) && !isFilled(file));
 };
 
 const setsUp = async (

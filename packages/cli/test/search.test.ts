@@ -285,7 +285,10 @@ describe("whatever happens in between", () => {
     expect(
       await foundBy(
         skillFolders,
-        [2, 3, 8, 20, 21, 42, 49, 51, 130, 239, 244, 7348, 9192]
+        [
+          2, 3, 8, 10, 20, 21, 42, 49, 51, 117, 130, 218, 239, 244, 324, 7348,
+          9192,
+        ]
       )
     ).toEqual([]);
   });
