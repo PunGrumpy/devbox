@@ -46,7 +46,8 @@ import type { Pressed } from "./pressed-links.ts";
 import { entriesIn, heldIn } from "./skill-folders.ts";
 import type { Held } from "./skill-folders.ts";
 import { skillsDir } from "./skill-links.ts";
-import { folderOf, lockedHere } from "./skill-lock.ts";
+import { sourcesHere } from "./skill-lock.ts";
+import { sharedDir } from "./skill-room.ts";
 import { saidIn } from "./skill-says.ts";
 import type { Said } from "./skill-says.ts";
 import {
@@ -59,26 +60,10 @@ import {
 } from "./take-aside.ts";
 import type { AsideHere } from "./take-aside.ts";
 
-const sourcesHere = (home: string) => {
-  const locked = lockedHere(home);
-
-  return locked === null
-    ? null
-    : new Map(
-        [...locked].flatMap(([name, source]) =>
-          source === null
-            ? []
-            : [name, folderOf(name)].map((each) => [each, source] as const)
-        )
-      );
-};
-
 interface Folder {
   readonly dir: string;
   readonly accounts: readonly string[];
 }
-
-const sharedDir = (home: string) => path.join(home, ".agents", "skills");
 
 const foldersOf = (home: string, homes: readonly Home[]) => {
   const byFolder = Map.groupBy(homes, ({ dir }) => skillsDir(dir));

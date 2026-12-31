@@ -24,8 +24,8 @@ import {
 import { writeWhole } from "@devbox/machine/write-whole.ts";
 import { Effect, Layer, Option } from "effect";
 
+import { installAddedSkills } from "../../src/machine/install-skills.ts";
 import {
-  installAddedSkills,
   installAddedTools,
   postStart,
   removeDroppedSkills,

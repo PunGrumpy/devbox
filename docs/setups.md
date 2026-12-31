@@ -44,12 +44,13 @@ Each machine has one line and at most one button.
 | 3 things behind | **Update** gives it what it lacks |
 | Lacks 2 skills of acme-tools/kit that others have | That repo is in the setup as a whole, and another machine has more of it. See [below](#how-the-page-tells-which-skills-a-machine-has) |
 | Has another review | A skill named `review` is there from another repo, or without a source. An update would write over it, so it sends none. **Leave it out**, in the menu of the row, settles it, or take that skill off the machine first |
-| The update ended, and review did not come by it | devbox added that skill there once, and it is not in the folder any more. Take it out in **Users** on the machine's page, and add it again |
+| The update ended, and review did not come by it | The machine could not get it. The log of that update says why: the repo is private or gone, the repo holds that skill no more, or [something else has its name](agents.md#skills). Put that right, and press **Try again** |
 | 2 accounts to sign in | **Sign in** goes through them, one after the other |
 | Has another Work | That account is not the one the other machines have. **See** gives the command that signs it out |
 | Has not said all of what it has | T3 Code there has not named its accounts. It does so once it runs |
 | The hub is reading its skills | Wait a minute. The hub asks for the list when the skills changed |
 | Its devbox is too old to say its skills | **Update devbox** there |
+| Its devboxd does not let the hub read its skills | [Allow `workspace`](daemon.md#root-ops-a-hub-can-ask-for) in `--ops` there. devboxd 0.2.0 and older ask for that before the hub may read the list, and a newer one does not |
 | Offline | Turn it on. The page then says what it lacks. Until then the line says what the last list of its skills lacks, and how old that list is |
 | Takes nothing from this hub | **See how** gives the command that lets the hub in |
 | Needs a newer devbox | Update devbox there |
@@ -57,10 +58,10 @@ Each machine has one line and at most one button.
 
 ### How the page tells which skills a machine has
 
-The page goes by the skills folder and not by what was chosen. A skill you put there with `npx skills` counts like one that devbox added, and one that you deleted counts as missing.
+The page goes by the skills folder and not by what was chosen. A skill you put there with `npx skills` counts like one that devbox added, and one that you deleted counts as missing. The machine goes by the same folder, so an update brings back what you deleted.
 
 - **One skill**, such as `acme-tools/kit@review`, is there when the folder has a skill of that name from that repo.
-- **A whole repo**, such as `acme-tools/kit`, is there when the folder has a skill from it. Nobody asks GitHub what the repo holds today, so a skill that is new there shows on no machine. When one of your machines has more skills of the repo than another, the line of the other one says how many it lacks. **Update** cannot bring those, because devbox added the repo there already.
+- **A whole repo**, such as `acme-tools/kit`, is there when the folder has a skill from it. Nobody asks GitHub what the repo holds today, so a skill that is new there shows on no machine. When one of your machines has more skills of the repo than another, the line of the other one says how many it lacks. **Update** does not bring those: of a repo that was added before, the machine puts back what is missing and does not ask what is new. To get them, take the repo out in **Users** on the machine's page, and add it again.
 - **Another text** under one name is no trouble. The hub knows that two texts differ, and not which one is newer. With three machines or more, the one that differs is named. With two, both are.
 - **Not known** is never "Has it all". The line says why: the hub reads the list just now or could not, the devbox there is too old, some folders cannot be read, or the machine cannot say where its skills are from.
 

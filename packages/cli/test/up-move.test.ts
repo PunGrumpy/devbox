@@ -418,7 +418,9 @@ test("a skill dropped in the new --data and chosen again back in the old one is 
   expect([...m.skills]).toEqual([]);
 
   await run(one, "acme/skills@one");
-  expect([...m.skills]).toEqual(["one"]);
+  expect(
+    existsSync(path.join(one, ".claude", "skills", "one", "SKILL.md"))
+  ).toBe(true);
 });
 
 test("a move that T3 Code's own service stops is not recorded, and the next run ends it", async () => {

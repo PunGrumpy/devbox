@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   closeSync,
+  lstatSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -224,6 +225,52 @@ export const heldIn = (folder: string, before: Held | undefined) =>
           said: saidBy(head),
         } satisfies Held);
   });
+
+const isGoneAt = (file: string) =>
+  Result.match(
+    attempt(() => statSync(file)),
+    { onFailure: (why) => why === "gone", onSuccess: () => false }
+  );
+
+/**
+ * What is at `file`, a place where a skill goes, by the rules that `heldIn` reads one by. `empty` is a
+ * folder with no `SKILL.md`, or with nothing in it, or a link to a folder that is gone. `unread` is a
+ * `SKILL.md` that no agent can read, though somebody may have written it. `other` is what no skill
+ * is, or what devbox may not look at.
+ */
+export const standingAt = (file: string) => {
+  const found = attempt(() => lstatSync(file));
+
+  if (Result.isFailure(found)) {
+    return found.failure === "gone" ? "nothing" : "other";
+  }
+
+  if (found.success.isSymbolicLink() && isGoneAt(file)) {
+    return "empty";
+  }
+
+  if (Result.isFailure(attempt(() => readdirSync(file)))) {
+    return "other";
+  }
+
+  return Result.match(
+    attempt(() => statSync(path.join(file, SKILL_FILE))),
+    {
+      onFailure: (why) => (why === "gone" ? "empty" : "other"),
+      onSuccess: (text) => {
+        if (!text.isFile()) {
+          return "other";
+        }
+
+        if (text.size === 0) {
+          return "empty";
+        }
+
+        return headOf(file) === null ? "unread" : "skill";
+      },
+    }
+  );
+};
 
 /** A name in a folder of skills, and the folder it ends at, or why there is none. */
 export interface Entry {

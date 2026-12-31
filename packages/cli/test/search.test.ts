@@ -29,6 +29,7 @@ import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
 import { settingUp } from "./search/setting-up.ts";
 import { signed } from "./search/signed.ts";
+import { skillFolders } from "./search/skill-folders.ts";
 import { skillLists } from "./search/skill-lists.ts";
 import { storage } from "./search/storage.ts";
 import { tools } from "./search/tools.ts";
@@ -278,6 +279,12 @@ describe("whatever happens in between", () => {
 
   test("dotfiles stay in home, and no text a person wrote there is lost", async () => {
     expect(await foundBy(dotfiles, seedsFrom(20))).toEqual([]);
+  });
+
+  test("a chosen skill is in the folder after devbox up, and no skill a person made is written over", async () => {
+    expect(
+      await foundBy(skillFolders, [2, 3, 8, 21, 42, 49, 51, 130, 244])
+    ).toEqual([]);
   });
 
   test("the hub holds exactly the skills of a machine, or says that it does not know", async () => {

@@ -23,7 +23,7 @@ import { Effect, Option, Schema } from "effect";
 
 import { postStart } from "../src/machine/setup.ts";
 import { recordedUp } from "./support/files.ts";
-import { makeMachine } from "./support/host.ts";
+import { makeMachine, skillText } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { devbox, runWith, withT3 } from "./support/run.ts";
@@ -86,8 +86,8 @@ const AGENTS = "--global --yes --copy --agent claude-code codex";
 const added = (repo: string, skills: readonly string[]) =>
   `npx -y skills add https://github.com/${repo}.git --skill ${skills.join(" ")} ${AGENTS}`;
 
-const addedWhole = (repo: string) =>
-  `npx -y skills add https://github.com/${repo}.git ${AGENTS}`;
+const lookedAt = (repo: string) =>
+  `npx -y skills add https://github.com/${repo}.git --project --yes --copy --agent codex`;
 
 const removed = (words: readonly string[]) =>
   `npx -y skills remove ${words.join(" ")} --global --yes`;
@@ -97,6 +97,36 @@ const withAcme = (m: FakeMachine) => {
 
   return m;
 };
+
+const AGENT_DIRS = [".claude", ".agents"];
+
+const skillAt = (m: FakeMachine, agent: string, skill: string) =>
+  path.join(m.home, agent, "skills", skill, "SKILL.md");
+
+const put = (m: FakeMachine, agent: string, skill: string, text: string) => {
+  const file = skillAt(m, agent, skill);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+
+const textAt = (m: FakeMachine, agent: string, skill: string) => {
+  const file = skillAt(m, agent, skill);
+
+  return existsSync(file) ? readFileSync(file, "utf-8") : null;
+};
+
+const takeOff = (m: FakeMachine, skill: string) => {
+  for (const agent of AGENT_DIRS) {
+    rmSync(path.dirname(skillAt(m, agent, skill)), {
+      force: true,
+      recursive: true,
+    });
+  }
+};
+
+const MINE = "---\nname: mine\ndescription: Written by hand.\n---\n";
+
+const ACME_LOCK = ".agents/.skill-lock.json";
 
 const byHand = (m: FakeMachine, repo: string, skills: readonly string[]) => {
   const file = path.join(m.home, ".agents", ".skill-lock.json");
@@ -108,6 +138,10 @@ const byHand = (m: FakeMachine, repo: string, skills: readonly string[]) => {
   for (const skill of skills) {
     m.skills.add(skill);
     m.skillLock.set(skill, repo);
+
+    for (const agent of AGENT_DIRS) {
+      put(m, agent, skill, skillText(repo, skill));
+    }
   }
 
   mkdirSync(path.dirname(file), { recursive: true });
@@ -137,6 +171,197 @@ const setUpByOldDevbox = async () => {
 
   return m;
 };
+
+describe("a chosen skill is there only while the skills folder has it", () => {
+  test("one that somebody deleted comes back with the next run, and the run after adds nothing", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills@one,acme/skills@two"]);
+    takeOff(m, "one");
+    const before = m.calls.length;
+
+    const r = await up(m, []);
+    expect(r.err).toContain("skills: added acme/skills@one for");
+    expect(skillCalls(m, "add", before)).toEqual([
+      added("acme/skills", ["one"]),
+    ]);
+    expect(textAt(m, ".claude", "one")).toBe(skillText("acme/skills", "one"));
+    expect(textAt(m, ".agents", "one")).toBe(skillText("acme/skills", "one"));
+
+    const after = m.calls.length;
+    const again = await up(m, []);
+    expect(again.err).toContain("No changes.");
+    expect(skillCalls(m, "add", after)).toEqual([]);
+  });
+
+  test("one of a whole repo that somebody deleted comes back alone, for the agent that lacks it", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills"]);
+    rmSync(path.dirname(skillAt(m, ".agents", "two")), { recursive: true });
+    const before = m.calls.length;
+
+    const r = await up(m, []);
+    expect(r.err).toContain("skills: added two of acme/skills for");
+    expect(skillCalls(m, "add", before)).toEqual([
+      lookedAt("acme/skills"),
+      "npx -y skills add https://github.com/acme/skills.git --skill two --global --yes --copy --agent codex",
+    ]);
+    expect(textAt(m, ".agents", "two")).toBe(skillText("acme/skills", "two"));
+  });
+
+  test("a folder that is left empty is filled again", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills@one"]);
+    rmSync(skillAt(m, ".claude", "one"));
+
+    await up(m, []);
+    expect(textAt(m, ".claude", "one")).toBe(skillText("acme/skills", "one"));
+  });
+
+  test("one the repo holds no more is looked for once, and the rest of the repo stays", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills"]);
+    m.repos.set("acme/skills", ["one", "three"]);
+    takeOff(m, "two");
+
+    await up(m, []);
+    const before = m.calls.length;
+    const again = await up(m, []);
+    expect(skillCalls(m, "add", before)).toEqual([]);
+    expect(again.err).toContain("No changes.");
+    expect(textAt(m, ".claude", "one")).not.toBeNull();
+  });
+
+  test.each([
+    ["is gone", null],
+    ["cannot be read", "{"],
+  ])(
+    "a machine whose lock %s keeps to what devbox wrote down that it added",
+    async (_, lock) => {
+      const m = withAcme(makeMachine({ userBus: true }));
+      await up(m, ["--skills", "grilling,acme/skills"]);
+      rmSync(path.join(m.home, ACME_LOCK));
+
+      if (lock !== null) {
+        writeFileSync(path.join(m.home, ACME_LOCK), lock);
+      }
+
+      const before = m.calls.length;
+      const r = await up(m, []);
+      expect(r.err).toContain("No changes.");
+      expect(skillCalls(m, "add", before)).toEqual([]);
+    }
+  );
+});
+
+describe("devbox up writes over no skill of a person's", () => {
+  test("a whole repo leaves out the names that are taken and says so, on each run, until they are free", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    put(m, ".claude", "one", MINE);
+
+    const r = await up(m, ["--skills", "acme/skills"]);
+    const said = `skills: left out one of acme/skills, since ${path.dirname(skillAt(m, ".claude", "one"))} is there already and nothing says that devbox may write over it`;
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(said);
+    expect(textAt(m, ".claude", "one")).toBe(MINE);
+    expect(textAt(m, ".agents", "one")).toBeNull();
+    expect(textAt(m, ".claude", "two")).toBe(skillText("acme/skills", "two"));
+
+    const before = m.calls.length;
+    const again = await up(m, []);
+    expect(again.err).toContain(said);
+    expect(again.err).toContain("No changes.");
+    expect(skillCalls(m, "add", before)).toEqual([]);
+
+    takeOff(m, "one");
+    await up(m, []);
+    expect(textAt(m, ".claude", "one")).toBe(skillText("acme/skills", "one"));
+    expect(existsSync(configFile(m, "skills-left-out.json"))).toBe(false);
+  });
+
+  test("a skill whose name one from another repo has is refused, and never written down as devbox's", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    byHand(m, "other/skills", ["one"]);
+
+    const r = await up(m, ["--skills", "acme/skills@one,acme/skills@two"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("skills: left out acme/skills@one, since");
+    expect(r.err).toContain("are there already, from other/skills");
+    expect(textAt(m, ".claude", "one")).toBe(skillText("other/skills", "one"));
+    expect(savedSkills(m)).toEqual(["acme/skills@two"]);
+
+    await up(m, ["--skills", "none", "--remove", "acme/skills@two"]);
+    expect(textAt(m, ".claude", "one")).toBe(skillText("other/skills", "one"));
+  });
+
+  test("a name moves from one repo to another in one run, since the old one is devbox's own", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    m.repos.set("other/skills", ["one"]);
+    await up(m, ["--skills", "acme/skills@one"]);
+
+    const r = await up(m, [
+      "--skills",
+      "other/skills@one",
+      "--remove",
+      "acme/skills@one",
+    ]);
+
+    expect(r.err).not.toContain("left out");
+    expect(savedSkills(m)).toEqual(["other/skills@one"]);
+    expect(textAt(m, ".claude", "one")).toBe(skillText("other/skills", "one"));
+    expect(textAt(m, ".agents", "one")).toBe(skillText("other/skills", "one"));
+  });
+
+  test("a skill of a person's in another Claude home keeps its name too", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    mkdirSync(path.join(m.home, ".claude-pun"));
+    writeFileSync(path.join(m.home, ".claude-pun", ".claude.json"), "{}");
+    put(m, ".claude-pun", "one", MINE);
+
+    const r = await up(m, ["--skills", "acme/skills@one"]);
+    expect(r.err).toContain("skills: left out acme/skills@one, since");
+    expect(textAt(m, ".claude", "one")).toBeNull();
+    expect(textAt(m, ".claude-pun", "one")).toBe(MINE);
+  });
+
+  test("a chosen skill that a person put their own in place of stays theirs", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills"]);
+    rmSync(path.join(m.home, ACME_LOCK));
+    byHand(m, "other/skills", ["one"]);
+    put(m, ".claude", "one", MINE);
+    rmSync(path.dirname(skillAt(m, ".agents", "one")), { recursive: true });
+    takeOff(m, "two");
+
+    await up(m, []);
+    expect(textAt(m, ".claude", "one")).toBe(MINE);
+    expect(textAt(m, ".agents", "one")).toBeNull();
+    expect(textAt(m, ".claude", "two")).toBe(skillText("acme/skills", "two"));
+  });
+
+  test("a SKILL.md that no agent can read is somebody's work, so it stays and the run says so", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    await up(m, ["--skills", "acme/skills@one"]);
+    put(m, ".claude", "one", "Notes for later\n");
+
+    const r = await up(m, []);
+    expect(r.err).toContain("skills: left out acme/skills@one, since");
+    expect(textAt(m, ".claude", "one")).toBe("Notes for later\n");
+  });
+
+  test("the skills of agent-browser and Board leave a person's alone", async () => {
+    const m = makeMachine({ userBus: true });
+    put(m, ".claude", "agent-browser", MINE);
+    put(m, ".agents", "board", MINE);
+
+    const r = await up(m, ["--apps", "agent-browser,board"]);
+    expect(r.err).toContain(
+      "skills: left out vercel-labs/agent-browser@agent-browser, since"
+    );
+    expect(r.err).toContain("skills: left out vercel/board@board, since");
+    expect(textAt(m, ".claude", "agent-browser")).toBe(MINE);
+    expect(textAt(m, ".agents", "board")).toBe(MINE);
+  });
+});
 
 describe("devbox up --skills", () => {
   test("with no flag and nothing saved it adds no skill and saves nothing", async () => {
@@ -200,7 +425,10 @@ describe("devbox up --skills", () => {
 
     expect(r.code).toBe(0);
     expect(savedSkills(m)).toEqual(["acme/skills"]);
-    expect(skillCalls(m, "add")).toEqual([addedWhole("acme/skills")]);
+    expect(skillCalls(m, "add")).toEqual([
+      lookedAt("acme/skills"),
+      added("acme/skills", ["one", "three", "two"]),
+    ]);
     expect([...m.skills].toSorted()).toEqual(["one", "three", "two"]);
   });
 
@@ -298,7 +526,7 @@ describe("devbox up --skills", () => {
     expect(r.code).toBe(0);
     expect(r.err).toContain("removed acme/skills from your agents");
     expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["one", "two", "three"]),
+      removed(["one", "three", "two"]),
     ]);
     expect([...m.skills]).toEqual(["grilling"]);
   });
@@ -369,7 +597,7 @@ describe("devbox up --skills", () => {
     await up(m, ["--skills", "none", "--remove", "acme/skills"]);
 
     expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["two", "three"]),
+      removed(["three", "two"]),
     ]);
     expect([...m.skills]).toEqual(["one"]);
   });
@@ -393,7 +621,7 @@ describe("devbox up --skills", () => {
     let isKilled = false;
 
     m.respond = (argv) => {
-      if (argv[0] === "npx" && argv[3] === "add") {
+      if (argv[0] === "npx" && argv.includes("--skill")) {
         isKilled = true;
         byHand(m, "acme/skills", ["one"]);
 
@@ -407,6 +635,27 @@ describe("devbox up --skills", () => {
 
     await up(m, ["--skills", "none", "--remove", "acme/skills"]);
     expect([...m.skills]).toEqual(["two"]);
+  });
+
+  test("a whole repo that is all there after a failed install is done with it, so what a person adds from it later stays", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    m.respond = (argv) => {
+      if (argv[0] === "npx" && argv.includes("--skill")) {
+        byHand(m, "acme/skills", ["one", "two", "three"]);
+
+        return { code: 1, stderr: "", stdout: "" };
+      }
+    };
+
+    await up(m, ["--skills", "acme/skills"]);
+
+    m.respond = () => {};
+
+    await up(m, []);
+    byHand(m, "acme/skills", ["four"]);
+
+    await up(m, ["--skills", "none", "--remove", "acme/skills"]);
+    expect([...m.skills]).toEqual(["four"]);
   });
 
   test("a whole repo from a list that has no names comes off by its source, as an older devbox takes it off", async () => {
@@ -438,7 +687,7 @@ describe("devbox up --skills", () => {
 
     expect(r.code).toBe(0);
     expect(skillCalls(m, "remove", before)).toEqual([
-      removed(["one", "two", "three"]),
+      removed(["one", "three", "two"]),
     ]);
     expect(skillCalls(m, "add", before)).toEqual([
       added("acme/skills", ["two"]),
@@ -509,7 +758,10 @@ describe("devbox up --skills", () => {
 
     const r = await up(m, ["--skills", "acme/skills"]);
     expect(r.code).toBe(0);
-    expect(skillCalls(m, "add", before)).toEqual([addedWhole("acme/skills")]);
+    expect(skillCalls(m, "add", before)).toEqual([
+      lookedAt("acme/skills"),
+      added("acme/skills", ["one", "three"]),
+    ]);
     expect(skillCalls(m, "remove", before)).toEqual([]);
     expect([...m.skills].toSorted()).toEqual(["one", "three", "two"]);
   });

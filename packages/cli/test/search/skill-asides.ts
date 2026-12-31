@@ -12,6 +12,7 @@ import { readPressed } from "../../src/machine/pressed-links.ts";
 import { newSkillsReader } from "../../src/machine/skills-here.ts";
 import { clockAt } from "../support/clock.ts";
 import { dyingDisk, fullDisk } from "../support/dying-disk.ts";
+import { skillText } from "../support/host.ts";
 import { readJson } from "../support/json.ts";
 import { runWith } from "../support/run.ts";
 import {
@@ -220,7 +221,8 @@ const isDevboxs = (file: string, text: string) =>
   CHOSEN.some(
     (name) =>
       path.basename(path.dirname(file)) === name &&
-      (text === `file # ${name}\n` || text.includes("Boil water."))
+      (text === `file ${skillText("acme/skills", name)}` ||
+        text.includes("Boil water."))
   );
 
 const skillsMade = ({ world }: Machine) => {
@@ -234,8 +236,7 @@ const skillsMade = ({ world }: Machine) => {
 
   const aside = kept.flatMap(([file, says]) =>
     path.basename(file) === "SKILL.md" &&
-    !CHOSEN.some((name) => says.includes(`name: ${name}\n`)) &&
-    !says.startsWith("file # ")
+    !CHOSEN.some((name) => says.includes(`name: ${name}\n`))
       ? [says]
       : []
   );

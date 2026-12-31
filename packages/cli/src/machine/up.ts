@@ -121,6 +121,7 @@ import {
 } from "./ensure-apps.ts";
 import { linksToPlace, placeLink } from "./home-links.ts";
 import type { HomeLink } from "./home-links.ts";
+import { installAddedSkills, withoutTaken } from "./install-skills.ts";
 import { isHubsRun, namedAsBefore, sinceLastRun } from "./last-flags.ts";
 import type { AskedFlags } from "./last-flags.ts";
 import { checkNewTools } from "./new-tools.ts";
@@ -147,7 +148,6 @@ import {
 import { answering } from "./serve.ts";
 import {
   ensureMise,
-  installAddedSkills,
   installAddedTools,
   linkAddedSkills,
   postStart,
@@ -1188,7 +1188,9 @@ const noteKeptSkills = (skills: SkillChoice) =>
       : Effect.void
   );
 
-type Lists = Effect.Success<ReturnType<typeof chooseLists>>;
+type Picked = Effect.Success<ReturnType<typeof chooseLists>>;
+
+type Lists = Omit<Picked, "skills"> & { readonly skills: SkillChoice };
 
 const installs = (changes: readonly Change[], id: AgentId) =>
   changes.some(
@@ -1602,13 +1604,22 @@ export const up = Command.make("up", upFlags, (given) =>
 
     yield* settleAside(home, listsIn, true);
 
-    const lists = yield* pickingOnlyWhenTyped(
+    const picked = yield* pickingOnlyWhenTyped(
       chooseLists(flags, given.remove, { home, data: listsIn }),
       setUpBefore
     );
 
-    const { agents, agentsDropped, apps, had, savedApps, skills, tools } =
-      lists;
+    const { agents, agentsDropped, apps, had, savedApps, tools } = picked;
+
+    const skills = yield* withoutTaken(
+      served,
+      home,
+      skillsAgentsOf(agents.ids),
+      picked.skills,
+      had.skills
+    );
+
+    const lists = { ...picked, skills };
 
     const asked = yield* machineConfig(
       flags,
@@ -1866,14 +1877,6 @@ export const up = Command.make("up", upFlags, (given) =>
       started
     );
 
-    const skillChanges = yield* installAddedSkills(
-      config,
-      home,
-      skillsAgentsOf(agents.ids),
-      skills.refs,
-      setUpThisRun
-    );
-
     const skillRemovals = yield* removeDroppedSkills(
       config,
       home,
@@ -1883,6 +1886,14 @@ export const up = Command.make("up", upFlags, (given) =>
         before: had.skills,
       },
       started
+    );
+
+    const skillChanges = yield* installAddedSkills(
+      config,
+      home,
+      skillsAgentsOf(agents.ids),
+      skills.refs,
+      setUpThisRun
     );
 
     const skillLinks = yield* linkAddedSkills(
