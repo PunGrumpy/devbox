@@ -215,9 +215,7 @@ class World {
   }
 
   aside() {
-    return new Map([
-      ...treeOf(path.join(this.m.home, ".config/devbox/skills-aside")),
-    ]);
+    return treeOf(path.join(this.m.home, ".config/devbox/skills-aside"));
   }
 
   changes({ file, ...place }: Extract<Step, { readonly do: "change" }>) {
@@ -228,9 +226,9 @@ class World {
     }
 
     this.edits += 1;
-    const at = path.join(folder, file);
-    const text = orNull(() => readFileSync(at, "utf-8")) ?? "";
-    write(at, `${text}Changed, ${this.edits}.\n`);
+    const changed = path.join(folder, file);
+    const text = orNull(() => readFileSync(changed, "utf-8")) ?? "";
+    write(changed, `${text}Changed, ${this.edits}.\n`);
     this.byHand.add(folder);
   }
 
@@ -373,10 +371,11 @@ const lookedBefore = (world: World, chosen: SkillRefs) => {
   const owed = wordsOfOldDevbox(m, chosen).flatMap(({ repo, words }) =>
     words.flatMap((name) =>
       sources?.get(name) === repo && !covers(chosen, { repo, skill: name })
-        ? ([".claude", ".agents"] as const)
-            .map((dir) => path.join(m.home, dir, "skills", name))
-            .filter(isFolder)
-            .map((file) => ({ file, name, repo }))
+        ? [".claude", ".agents"].flatMap((dir) => {
+            const file = path.join(m.home, dir, "skills", name);
+
+            return isFolder(file) ? [{ file, name, repo }] : [];
+          })
         : []
     )
   );
