@@ -101,13 +101,31 @@ export const createHouseKit = (kit: Kit, atlas: HouseAtlas) => {
 
 export type HouseKit = ReturnType<typeof createHouseKit>;
 
-/** Builds something round its own middle, which stands at `at`. */
+/** Builds something round its own middle, which stands at `at`, `size` times as large as it is made. */
 export const shifted = (
   kit: HouseKit,
   at: Vec3,
-  make: (own: HouseKit) => void
+  make: (own: HouseKit) => void,
+  size = 1
 ) => {
-  kit.m.group({ at }, () => {
-    make(createHouseKit(movedBy(kit, at), kit.atlas));
+  const [x, y, z] = at;
+
+  const own = {
+    ...movedBy(kit, at),
+    mover: (motion, [right, up, front], build) => {
+      const pivot = [
+        x + right * size,
+        y + up * size,
+        z + front * size,
+      ] satisfies Vec3;
+
+      kit.mover(motion, pivot, () => {
+        kit.m.group({ at: [-x / size, -y / size, -z / size] }, build);
+      });
+    },
+  } satisfies Kit;
+
+  kit.m.group({ at, size }, () => {
+    make(createHouseKit(own, kit.atlas));
   });
 };

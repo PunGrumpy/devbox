@@ -43,14 +43,22 @@ const FAR = 13.5;
 const TIERS = 4;
 const TIER = 0.44;
 const BITS = 6;
-const LEAST = 6.4;
+const LEAST = 6.5;
 const EMPTIER = 0.55;
+const MOST_APART = 4.6;
+const AWAY = 2.5;
+
+const FIRST = [
+  [-1, 0],
+  [1, 0.5],
+  [1, 3.5],
+] as const;
 
 /** The board with the name of the house, on the wall at the back. */
 export const SIGN = { high: 1.2, wide: 5.6, y: 3.62 } as const;
 
 /** The large bowl of noodles on the wall: how wide it is, how far from its right end, and how high it goes. */
-export const BOWL = { high: 2.75, r: 1.6, x: 2.2 } as const;
+export const BOWL = { high: 2.5, r: 1.6, x: 2.2 } as const;
 
 /** Where the middle of that board is. */
 export const signIn = ({ main: { w } }: Site) =>
@@ -83,18 +91,39 @@ const filled = (sizes: readonly number[], first: number, most: number) => {
   return rows;
 };
 
-const spreadIn = (sizes: readonly number[], from: number, until: number) => {
-  const small = sizes.filter((wide) => wide !== REST.w).length;
-  const start = from + small * LOTS.off.w;
-  const count = sizes.length - small;
-  const step = Math.min(REST.w + 1.4, (until - start) / Math.max(1, count));
-  const lead = (until - start - step * count) / 2;
+const inRow = (count: number, [from, until]: Vec2) => {
+  const step = Math.min(MOST_APART, (until - from) / count);
+  const lead = (until - from - step * count) / 2;
 
-  return sizes.map((_, at) =>
-    at < small
-      ? from + (at + 0.5) * LOTS.off.w
-      : start + lead + (at - small + 0.5) * step
+  return Array.from(
+    { length: count },
+    (_, at) => from + lead + (at + 0.5) * step
   );
+};
+
+const restsFor = (count: number, clear: number, until: number) => {
+  const from = SIDE.pet + 0.2;
+  const roomFrom = (x: number) => Math.floor((until - x) / REST.w);
+  const first = Math.min(count, Math.max(0, roomFrom(Math.max(from, clear))));
+  const across = Math.max(1, roomFrom(from));
+  const rows = Math.ceil((count - first) / across);
+  const last = STREET.first + rows * STREET.row;
+
+  return {
+    rests: [
+      ...inRow(first, [Math.max(from, clear), until]).map((x) => ({
+        x,
+        z: STREET.first,
+      })),
+      ...Array.from({ length: rows }, (_, row) =>
+        inRow(Math.min(across, count - first - row * across), [
+          from,
+          until,
+        ]).map((x) => ({ x, z: STREET.first + (row + 1) * STREET.row }))
+      ).flat(),
+    ],
+    street: { d: last + STREET.ride + STREET.end, ride: last + STREET.ride },
+  };
 };
 
 const siteFor = (
@@ -105,21 +134,18 @@ const siteFor = (
   const large = kinds.filter(isLarge).length;
   const small = kinds.length - large;
   const rows = Math.ceil(large / across);
+  const isBare = large === 0;
 
   const until =
     SIDE.till +
-    (large > 0 ? across * LOTS.open.w : Math.max(2, across) * LOTS.off.w);
+    (isBare ? Math.max(2, across) * LOTS.off.w : across * LOTS.open.w);
 
   const w = until + SIDE.table;
-  const isBare = large === 0;
   const front = ROWS.back + (rows - 1) * ROWS.pitch + FRONT[0].z;
   const from = isBare ? SIDE.till : SIDE.pet;
 
   const low = filled(
-    [
-      ...Array.from({ length: small }, () => LOTS.off.w),
-      ...Array.from({ length: Math.max(1, large) }, () => REST.w),
-    ],
+    Array.from({ length: small }, () => LOTS.off.w),
     until - from,
     until - SIDE.pet
   );
@@ -128,23 +154,31 @@ const siteFor = (
     (isBare ? ROWS.back + LOTS.off.d / 2 : front + ROWS.rest) + row * ROWS.low;
 
   const spots = low.flatMap((sizes, row) =>
-    spreadIn(sizes, row === 0 ? from : SIDE.pet, until).map((x) => ({
-      x,
-      z: lowAt(row),
+    sizes.map((wide, at) => ({
+      x: (row === 0 ? from : SIDE.pet) + (at + 0.5) * wide,
+      z: lowAt(row) - LOTS.off.d / 2,
     }))
   );
 
-  const d = Math.max(LEAST, lowAt(low.length - 1) + ROWS.edge);
+  const last = low.length === 0 ? front : lowAt(low.length - 1);
+  const edge = low.length === 0 ? ROWS.bare : ROWS.edge;
+  const d = Math.max(LEAST, last + edge);
   const end = d - TABLE.off - 0.2;
   const needs = Math.ceil(pieces / (TABLE.columns * TIERS)) * TABLE.step;
+  const long = Math.min(end - 0.7, Math.max(TABLE.least, needs + 1.3));
 
-  const long = Math.min(end - 1.7, Math.max(TABLE.least, needs + 0.9));
+  const { rests, street } = restsFor(
+    Math.max(1, large),
+    isBare ? 0 : SIDE.pet + (low.at(-1)?.length ?? 0) * LOTS.off.w,
+    until + TABLE.off - AWAY
+  );
 
   return {
     site: {
+      street,
       main: { d, w },
-      path: Math.max(0.6, lowAt(low.length - 1) - ROWS.edge),
-      rests: spots.slice(small),
+      path: d - 1.45,
+      rests: rests.map(({ x, z }) => ({ x, z: d + z })),
       table: { d: long, x: until + TABLE.off, z: end - long / 2 },
     } satisfies Site,
     stoves: [
@@ -152,10 +186,7 @@ const siteFor = (
         x: SIDE.till + (columnOf(at, across) + 0.5) * LOTS.open.w,
         z: ROWS.back + Math.floor(at / across) * ROWS.pitch,
       })),
-      ...spots.slice(0, small).map(({ x, z }) => ({
-        x,
-        z: z - LOTS.off.d / 2,
-      })),
+      ...spots,
     ],
   };
 };
@@ -169,12 +200,12 @@ const hullOf = (site: Site) => {
     [w, top, 0],
     [w - BOWL.x - BOWL.r, WALL.high + BOWL.high, 0.2],
     [w - BOWL.x + BOWL.r, WALL.high + BOWL.high, 0.2],
-    [POLE.x, POLE.high, POLE.z],
+    [POLE.x - 0.8, POLE.high, POLE.z],
     [-WALL.d, WALL.low, d - 2],
     [-WALL.d, DEEP, d],
-    [0, DEEP, d + STREET.d],
+    [0, DEEP, d + site.street.d],
     [w, 0, 0],
-    [w, DEEP, d + STREET.d],
+    [w, DEEP, d + site.street.d],
   ] satisfies readonly Vec3[];
 };
 
@@ -288,14 +319,12 @@ const placeOf = (stove: Stove) => {
   const { d, w } = LOTS[stove.kind];
 
   return {
-    anchors: [
-      { at: [x, y + 0.38, z] },
-      { at: [x - 1, y + 0.38, z] },
-      { at: [x + 1, y + 0.38, z] },
-      ...(isLarge(stove.kind)
-        ? []
-        : [{ at: [x + 0.4, 0.3, stove.z + 1.7], isFoot: true } as const]),
-    ],
+    anchors: isLarge(stove.kind)
+      ? [0, -1, 1].map((off) => ({ at: [x + off, y + 0.38, z] as const }))
+      : [0.3, -0.7, 1].map((off) => ({
+          at: [x + off, 0.12, z + 0.3] as const,
+          isFoot: true,
+        })),
     box: boxAt({ d, w: w - 0.3, x: stove.x, z: stove.z + d / 2 }, 2.2),
     id: `machine:${stove.name}`,
     sign: {
@@ -393,20 +422,26 @@ const onTill = (count: number) => {
 };
 
 const onTable = ({ table: { d, x, z } }: Site, count: number) => {
-  const { columns, high, step } = TABLE;
-  const along = Math.max(3, Math.floor((d - 0.7) / step));
-  const front = z + ((along - 1) / 2) * step;
-  const order = Array.from({ length: along }, (_, row) => row);
+  const { high, step } = TABLE;
+  const along = Math.max(4, Math.floor((d - 1.25) / step));
+  const back = z - d / 2 + 1.05;
+
+  const cellAt = (side: number, row: number) => ({
+    x: x + side * 0.33,
+    z: back + row * step,
+  });
 
   const cells = [
-    ...order.filter((row) => row % 2 === 0),
-    ...order.filter((row) => row % 2 === 1),
-  ].flatMap((row) =>
-    Array.from({ length: columns }, (_, column) => ({
-      x: x + 0.05 - (column - (columns - 1) / 2) * 0.62,
-      z: front - row * step,
-    }))
-  );
+    ...FIRST.map(([side, row]) => cellAt(side, row)),
+    ...Array.from({ length: along * 2 }, (_, at) => {
+      const side = at % 2 === 0 ? -1 : 1;
+      const row = at / 2;
+
+      return FIRST.some((first) => first[0] === side && first[1] === row)
+        ? []
+        : [cellAt(side, row)];
+    }).flat(),
+  ];
 
   return Array.from({ length: Math.max(cells.length, count + 2) }, (_, at) => {
     const cell = cells[at % cells.length] ?? { x, z };
@@ -414,7 +449,7 @@ const onTable = ({ table: { d, x, z } }: Site, count: number) => {
     return {
       ...cell,
       y: high + Math.floor(at / cells.length) * TIER,
-      yaw: (at % 3) * 0.12 - 0.12,
+      yaw: (at % 3) * 0.1 - 0.1,
     } satisfies Pose;
   });
 };
@@ -446,7 +481,7 @@ const seatsAt = (site: Site, { x, z }: Stove, at: number) => {
   return {
     bench: WORK.map(here),
     front: FRONT.map(here),
-    rest: restsAt(site.rests[at] ?? { x, z: z + FRONT[0].z + ROWS.rest }),
+    rest: restsAt(site.rests[at] ?? { x, z: site.main.d + STREET.first }),
   } satisfies Seats;
 };
 
@@ -546,7 +581,6 @@ const freshFor = (scene: Scene, ratio: number, before: House | null) => {
         z: (main.d + site.path) / 2,
       },
     ],
-    ground: () => 0,
     hull: hullOf(site),
     lanes: [],
     lots: stoves.flatMap((stove, at) => {
@@ -555,7 +589,7 @@ const freshFor = (scene: Scene, ratio: number, before: House | null) => {
       return own === undefined ? [] : [lotOf(own.machine, stove)];
     }),
     places: [...named.map(placeOf), ...stationsOf(site, scene.hasBoard)],
-    road: { d: 0, w: main.w, x: main.w / 2, z: main.d + STREET.d },
+    road: { d: 0, w: main.w, x: main.w / 2, z: main.d + site.street.d },
     rows: 1,
     scale: { d: table.d, w: TABLE.w, x: table.x, z: table.z },
     seats: new Map(
@@ -595,7 +629,7 @@ const freshFor = (scene: Scene, ratio: number, before: House | null) => {
       },
     },
     w: main.w,
-    way: waysIn({ site, stoves }),
+    ...waysIn({ site, stoves }),
   } satisfies House;
 };
 

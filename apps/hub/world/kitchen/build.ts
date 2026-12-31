@@ -10,7 +10,7 @@ import { buildPet } from "@/world/kitchen/pets";
 import type { PetId } from "@/world/kitchen/pets";
 import { restPieces } from "@/world/kitchen/rests";
 import { roomPieces } from "@/world/kitchen/room";
-import { stovePiece } from "@/world/kitchen/stove";
+import { dishPieces, stovePiece } from "@/world/kitchen/stove";
 import { streetPieces } from "@/world/kitchen/street";
 import { tablePieces } from "@/world/kitchen/table";
 import { thingPieces } from "@/world/kitchen/things";
@@ -45,18 +45,17 @@ export const piecesOf = (
     ...tablePieces(house),
     ...restPieces(house),
     ...thingPieces(house),
-    ...house.stoves.map((stove) =>
-      stovePiece(stove, PLATES[colours.get(stove.name) ?? "turmeric"])
-    ),
+    ...house.stoves.flatMap((stove) => [
+      stovePiece(stove, PLATES[colours.get(stove.name) ?? "turmeric"]),
+      ...dishPieces(stove),
+    ]),
     ...(pet === "none"
       ? []
       : [
           {
             build: (kit) => {
               kit.blot([x, z], [1.3, 1], 0.4);
-              kit.m.group({ at: [x, 0, z], size: PET }, () => {
-                shifted(kit, [0, 0, 0], buildPet[pet]);
-              });
+              shifted(kit, [x, 0, z], buildPet[pet], PET);
             },
             d: 1,
             key: `pet:${pet}`,

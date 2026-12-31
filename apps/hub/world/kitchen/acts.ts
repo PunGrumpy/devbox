@@ -283,7 +283,7 @@ const fails = (moment: Moment) => {
     turn: [0, figure.yaw + 0.24, 0],
   });
   crowd.broke({
-    at: [lidX, actor.y - 0.1 * size, lidZ],
+    at: [lidX, actor.y + 0.32 * size, lidZ],
     size: 0.92 * size * here,
     turn: [0, figure.yaw, -0.06 - peeks],
   });

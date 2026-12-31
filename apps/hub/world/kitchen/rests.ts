@@ -1,4 +1,4 @@
-import { REST } from "@/world/kitchen/floor";
+import { DEEP, REST } from "@/world/kitchen/floor";
 import type { House } from "@/world/kitchen/floor";
 import { shifted } from "@/world/kitchen/kit";
 import type { HouseKit } from "@/world/kitchen/kit";
@@ -55,8 +55,8 @@ export const restPieces = ({ seats, site }: House) => {
     return [
       {
         build: (kit) => {
-          kit.blot([x, z], [3, 1.5], 0.36);
-          shifted(kit, [x, 0, z], (own) => {
+          kit.blot([x, z], [3, 1.5], 0.36, DEEP);
+          shifted(kit, [x, DEEP, z], (own) => {
             table(own);
 
             for (const side of [-1, 1]) {

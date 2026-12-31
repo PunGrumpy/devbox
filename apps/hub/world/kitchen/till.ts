@@ -78,7 +78,7 @@ const wire = ({ m, mover }: HouseKit) => {
   }
 };
 
-const counter = ({ blot, m, picture, written }: HouseKit) => {
+const counter = ({ blot, m, written }: HouseKit) => {
   const { d, high, w } = TILL;
 
   blot([0, 0.05], [w + 0.9, d + 0.9], 0.44);
@@ -109,46 +109,39 @@ const counter = ({ blot, m, picture, written }: HouseKit) => {
     ink: HOUSE.lit,
     most: 1.3,
   });
-  picture("calendar", [0.56, 0.8], {
-    at: [-TILL.x + 0.02, 2.2, -0.62],
-    glow: 0.3,
-    turn: [0, PI / 2, 0],
-  });
 };
 
 const clock = ({ m }: HouseKit) => {
-  m.group({ turn: [0, PI / 2, 0] }, () => {
-    m.cyl(0.42, 0.12, HOUSE.teakDark, {
-      at: [0, 0, 0.06],
-      sides: 20,
-      turn: [PI / 2, 0, 0],
-    });
-    m.cyl(0.35, 0.02, HOUSE.glaze, {
-      at: [0, 0, 0.13],
-      glow: 0.4,
-      sides: 20,
-      turn: [PI / 2, 0, 0],
-    });
-
-    for (let hour = 0; hour < 12; hour += 3) {
-      const turn = (hour / 12) * PI * 2;
-
-      m.box([0.04, 0.09, 0.01], HOUSE.char, {
-        at: [Math.sin(turn) * 0.28, Math.cos(turn) * 0.28, 0.145],
-        turn: [0, 0, -turn],
-      });
-    }
-
-    for (const [turn, long, wide] of [
-      [0.04, 0.17, 0.05],
-      [0.52, 0.27, 0.035],
-    ] as const) {
-      m.box([wide, long, 0.012], HOUSE.char, {
-        at: [(Math.sin(turn) * long) / 2, (Math.cos(turn) * long) / 2, 0.15],
-        turn: [0, 0, -turn],
-      });
-    }
+  m.cyl(0.42, 0.12, HOUSE.teakDark, {
+    at: [0, 0, 0.06],
+    sides: 20,
+    turn: [PI / 2, 0, 0],
   });
+  m.cyl(0.35, 0.02, HOUSE.glaze, {
+    at: [0, 0, 0.13],
+    glow: 0.4,
+    sides: 20,
+    turn: [PI / 2, 0, 0],
+  });
+
+  for (let hour = 0; hour < 12; hour += 3) {
+    const turn = (hour / 12) * PI * 2;
+
+    m.box([0.04, 0.09, 0.01], HOUSE.char, {
+      at: [Math.sin(turn) * 0.28, Math.cos(turn) * 0.28, 0.145],
+      turn: [0, 0, -turn],
+    });
+  }
+
+  for (const [turn, long, wide] of [
+    [0.04, 0.17, 0.05],
+    [0.52, 0.27, 0.035],
+  ] as const) {
+    m.box([wide, long, 0.012], HOUSE.char, {
+      at: [(Math.sin(turn) * long) / 2, (Math.cos(turn) * long) / 2, 0.15],
+      turn: [0, 0, -turn],
+    });
+  }
 };
 
 const dishes = ({ halo, m, picture }: HouseKit) => {
@@ -162,7 +155,7 @@ export const tillPieces = ({ board }: House) => [
   {
     build: (kit) => {
       shifted(kit, [SIDE.till / 2 + 0.1, 3.5, WALL.d], dishes);
-      shifted(kit, [0, 2.4, 2], clock);
+      shifted(kit, [SIDE.till, 3.95, WALL.d], clock);
     },
     d: 2,
     key: "menu",

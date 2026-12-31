@@ -71,10 +71,17 @@ const tiled = (columns: number, rows: number, own: Draw) =>
     }
   }) satisfies Draw;
 
-const plain: Draw = (pen, wide, high) => {
+const plain = ((pen, wide, high) => {
   pen.fillStyle = "#f3f1e8";
   pen.fillRect(1.5, 1.5, wide - 3, high - 3);
-};
+}) satisfies Draw;
+
+const glazed = ((pen, wide, high) => {
+  pen.fillStyle = "#3a7490";
+  pen.fillRect(1.5, 1.5, wide - 3, high - 3);
+  pen.fillStyle = "#4a88a4";
+  pen.fillRect(4, 4, wide - 8, high * 0.2);
+}) satisfies Draw;
 
 const flower: Draw = (pen, wide, high) => {
   plain(pen, wide, high);
@@ -206,7 +213,7 @@ const PICTURES = {
       [wide * 0.76, high * 0.32],
     ]);
   },
-  tiles: tiled(16, 2, plain),
+  tiles: tiled(16, 2, glazed),
 } satisfies Record<string, Draw>;
 
 const SIZES = {

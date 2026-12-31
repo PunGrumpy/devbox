@@ -29,13 +29,17 @@ export const COUNTER = { d: 1.1, high: 0.76, w: 5, z: 2.4 } as const;
 /** How high the boards are that people stand on behind it. */
 export const STEP = 0.14;
 
-/** Where rows of machines begin, how far one is from the next, and how far behind who waits people rest. */
+/**
+ * Where rows of machines begin, how far one is from the next, how far carts stand before who waits, and how far
+ * the pavement goes from there, or from who waits where there is no cart.
+ */
 export const ROWS = {
   back: 0.5,
+  bare: 2.1,
   edge: 1.15,
-  low: 2.6,
+  low: 2.4,
   pitch: 7.1,
-  rest: 3.1,
+  rest: 2.05,
 } as const;
 
 /** What stands to the left and to the right of the machines, and the room of the pet at the front. */
@@ -56,19 +60,28 @@ export const TILL = {
 export const TABLE = {
   columns: 2,
   high: 0.76,
-  least: 3.7,
+  least: 4.3,
   off: 1.3,
-  step: 0.66,
-  w: 1.3,
+  step: 0.75,
+  w: 1.36,
 } as const;
 
-/** The street before the house, and the lane on it that the motorbike stands in. */
-export const STREET = { d: 2.3, lane: 1.28 } as const;
+/**
+ * The street before the house. The motorbike stands on it `lane` from the curb and rides `ride` from the last
+ * table, and each row of tables on it has `row`, from `first` on.
+ */
+export const STREET = {
+  end: 1.35,
+  first: 0.86,
+  lane: 1.05,
+  ride: 1.5,
+  row: 1.75,
+} as const;
 
 /** The pole of the wires, behind the corner on the left, where nothing is behind it. */
 export const POLE = { high: 6.3, x: -0.9, z: 1 } as const;
 
-/** Where two people rest: the marble table between two stools. */
+/** Where two people rest: the marble table between two stools, down on the street. */
 export const REST = { high: 0.4, side: 0.88, w: 2.8 } as const;
 
 interface Spot {
@@ -80,6 +93,8 @@ interface Spot {
 export interface Site {
   /** The marble tables, by their middle: one for each machine that people work at. */
   readonly rests: readonly Spot[];
+  /** How far the street goes from the curb, and how far from it the motorbike comes back. */
+  readonly street: { readonly d: number; readonly ride: number };
   readonly main: { readonly d: number; readonly w: number };
   /** Where the tiles end and the pavement begins. */
   readonly path: number;
@@ -116,7 +131,7 @@ export const FRONT = [
 ] as const satisfies readonly Pose[];
 
 /** Where the pet is, at the front on the left, with nobody behind it. */
-export const petIn = ({ main }: Site) => [0.95, main.d - 0.8] satisfies Vec2;
+export const petIn = ({ main }: Site) => [1.05, main.d - 0.68] satisfies Vec2;
 
 /** Where the motorbike waits: at the end of the long table, down on the street. */
 export const bikeIn = ({ main, table }: Site) =>
@@ -128,7 +143,7 @@ export const restsAt = ({ x, z }: Spot) =>
     (side) =>
       ({
         x: x + side * REST.side,
-        y: REST.high,
+        y: DEEP + REST.high,
         yaw: side * -0.34,
         z: z - 0.08,
       }) satisfies Pose

@@ -1,4 +1,5 @@
-import { COUNTER, LOTS, TABLE, TILL, WALL } from "@/world/kitchen/floor";
+import { smooth } from "@/world/engine/motion";
+import { COUNTER, DEEP, LOTS, TABLE, TILL, WALL } from "@/world/kitchen/floor";
 import type { House } from "@/world/kitchen/floor";
 import { pathsOver } from "@/world/town/paths";
 import type { Patch } from "@/world/town/plan";
@@ -17,16 +18,20 @@ const thingsOf = ({
     { d: TILL.d + 0.2, w: TILL.w, x: TILL.x, z: TILL.z },
     { d: table.d + 0.2, w: TABLE.w + 0.2, x: table.x, z: table.z },
     ...stoves.map(benchOf),
-    ...rests.map(({ x, z }) => ({ d: 0.9, w: 0.9, x, z })),
+    ...rests.map(({ x, z }) => ({ x, z, d: 0.9, w: 0.9 })),
   ] satisfies readonly Patch[];
 
-/** The ways through the restaurant, round all that stands in it. */
+/** The ways through the restaurant and over the street before it, round all that stands there. */
 export const waysIn = (house: Pick<House, "site" | "stoves">) => {
-  const { d, w } = house.site.main;
+  const { main, street } = house.site;
+  const all = main.d + street.d;
 
-  return pathsOver({
-    floors: [{ d, w: w - 0.3, x: w / 2, z: d / 2 }],
-    size: { d, w },
-    things: thingsOf(house),
-  });
+  return {
+    ground: (_: number, z: number) => DEEP * smooth(-0.05, 0.3, z - main.d),
+    way: pathsOver({
+      floors: [{ d: all, w: main.w - 0.3, x: main.w / 2, z: all / 2 }],
+      size: { d: all, w: main.w },
+      things: thingsOf(house),
+    }),
+  };
 };

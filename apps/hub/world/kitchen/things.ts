@@ -1,5 +1,5 @@
 import type { Vec3 } from "@/world/engine/types";
-import { DEEP, SIDE, TILL } from "@/world/kitchen/floor";
+import { DEEP, STREET, TILL } from "@/world/kitchen/floor";
 import type { House } from "@/world/kitchen/floor";
 import { shifted } from "@/world/kitchen/kit";
 import type { HouseKit } from "@/world/kitchen/kit";
@@ -8,17 +8,19 @@ import type { Motion, Piece } from "@/world/town/kit";
 
 const { PI } = Math;
 
-const turns = (({ idle }) => ({
-  turn: [0, 0.55 * Math.sin(idle * 0.7), 0],
-})) satisfies Motion;
+const swayAt = (idle: number) => 0.3 + 0.5 * Math.sin(idle * 0.7);
 
-const spins = (({ idle }) => ({ turn: [0, 0, idle * 15] })) satisfies Motion;
+const sways = (({ idle }) => ({ turn: [0, swayAt(idle), 0] })) satisfies Motion;
+
+const spins = (({ idle }) => ({
+  turn: [0, swayAt(idle), idle * 15],
+})) satisfies Motion;
 
 const fan = ({ blot, m, mover }: HouseKit) => {
   blot([0, 0], [1, 1], 0.42);
   m.cyl(0.36, 0.09, HOUSE.blueDeep, { at: [0, 0.05, 0], end: 0.28, sides: 16 });
   m.cyl(0.045, 1.5, HOUSE.steel, { at: [0, 0.8, 0], sides: 7 });
-  mover(turns, [0, 1.62, 0], () => {
+  mover(sways, [0, 1.62, 0], () => {
     m.cyl(0.13, 0.32, HOUSE.blueDeep, {
       at: [0, 0, -0.1],
       sides: 10,
@@ -53,20 +55,19 @@ const fan = ({ blot, m, mover }: HouseKit) => {
         { sides: 4 }
       );
     }
-
-    mover(spins, [0, 0, 0.1], () => {
-      for (let blade = 0; blade < 3; blade += 1) {
-        m.group({ turn: [0, 0, (blade / 3) * PI * 2] }, () => {
-          m.box([0.24, 0.4, 0.02], HOUSE.bluePale, {
-            at: [0.05, 0.25, 0],
-            bevel: 0.01,
-            turn: [0, 0.4, 0],
-          });
+  });
+  mover(spins, [0, 1.62, 0], () => {
+    for (let blade = 0; blade < 3; blade += 1) {
+      m.group({ turn: [0, 0, (blade / 3) * PI * 2] }, () => {
+        m.box([0.24, 0.4, 0.02], HOUSE.bluePale, {
+          at: [0.05, 0.25, 0.1],
+          bevel: 0.01,
+          turn: [0, 0.4, 0],
         });
-      }
+      });
+    }
 
-      m.ball(0.09, HOUSE.amber, { at: [0, 0, 0.06], rings: 5, sides: 9 });
-    });
+    m.ball(0.09, HOUSE.amber, { at: [0, 0, 0.16], rings: 5, sides: 9 });
   });
 };
 
@@ -162,10 +163,10 @@ interface Thing {
 }
 
 const thingsIn = ({ site }: House) => {
-  const { main, table } = site;
+  const { main } = site;
 
   return [
-    { at: [0.6, 0, main.d - 2.7], build: fan, d: 0.8, id: "fan", w: 0.8 },
+    { at: [0.4, 0, main.d - 1.95], build: fan, d: 0.8, id: "fan", w: 0.8 },
     {
       at: [TILL.x + 0.5, 0, 4.3],
       build: ice,
@@ -180,28 +181,36 @@ const thingsIn = ({ site }: House) => {
       id: "plant",
       w: 0.6,
     },
-    {
-      at: [Math.max(SIDE.till, table.x - 4.6), DEEP, main.d + 0.42],
-      build: saved,
-      d: 0.6,
-      id: "saved",
-      w: 0.6,
-    },
   ] satisfies readonly Thing[];
 };
 
-/** What else stands about in the house, each a thing one finds in every house like it. */
-export const thingPieces = (house: House) =>
-  thingsIn(house).map(
-    ({ at, build, d, id, w }) =>
-      ({
-        d,
-        w,
-        build: (kit) => {
-          shifted(kit, at, build);
-        },
-        key: `thing:${id}`,
-        x: at[0] - w / 2,
-        z: at[2] - d / 2,
-      }) satisfies Piece<HouseKit>
-  );
+/** What else stands about in the house, and what keeps the place of the motorbike free. */
+export const thingPieces = (house: House) => {
+  const { d, w, x, z } = house.bay;
+
+  return [
+    ...thingsIn(house).map(
+      ({ at, build, d: deep, id, w: wide }) =>
+        ({
+          build: (kit) => {
+            shifted(kit, at, build);
+          },
+          d: deep,
+          key: `thing:${id}`,
+          w: wide,
+          x: at[0] - wide / 2,
+          z: at[2] - deep / 2,
+        }) satisfies Piece<HouseKit>
+    ),
+    {
+      d,
+      w,
+      build: (kit) => {
+        shifted(kit, [x - 2.05, DEEP, z - STREET.lane + 0.42], saved);
+      },
+      key: "bay",
+      x: x - w / 2,
+      z: z - d / 2,
+    },
+  ] satisfies readonly Piece<HouseKit>[];
+};

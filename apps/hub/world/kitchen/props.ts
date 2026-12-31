@@ -98,16 +98,16 @@ export const brokeGeometry = (atlas: HouseAtlas) =>
       ],
       24,
       HOUSE.steel,
-      { at: [0, 0.46, 0], turn: FACING }
+      { turn: FACING }
     );
     m.cyl(0.37, 0.03, HOUSE.white, {
-      at: [0, 0.46, 0.085],
+      at: [0, 0, 0.085],
       shine: 0.5,
       sides: 22,
       turn: FACING,
     });
     m.sign(0.46, 0.46, atlas.picture("broke"), {
-      at: [0, 0.46, 0.104],
+      at: [0, 0, 0.104],
       shine: 0.85,
     });
   });

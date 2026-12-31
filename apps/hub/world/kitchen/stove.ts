@@ -1,3 +1,4 @@
+import type { Vec3 } from "@/world/engine/types";
 import { DISHES } from "@/world/kitchen/dishes";
 import { COUNTER, LOTS, STEP } from "@/world/kitchen/floor";
 import type { Stove, StoveKind } from "@/world/kitchen/floor";
@@ -98,14 +99,14 @@ const hood = ({ halo, m }: HouseKit) => {
 const counter = ({ m, picture }: HouseKit) => {
   const { d, high, w, z } = COUNTER;
 
-  m.box([w - 0.1, high - 0.1, d - 0.1], HOUSE.bone, {
+  m.box([w - 0.1, high - 0.1, d - 0.1], HOUSE.blueDeep, {
     at: [0, (high - 0.1) / 2, z],
   });
   m.box([w - 0.06, 0.1, d - 0.06], HOUSE.blueDeep, { at: [0, 0.06, z] });
   m.box([w, 0.1, d], HOUSE.steel, {
     at: [0, high - 0.05, z],
     bevel: 0.025,
-    top: shade(HOUSE.steel, 1.1),
+    top: shade(HOUSE.steel, 0.92),
   });
   picture("tiles", [w - 0.1, high - 0.22], {
     at: [0, high / 2, z + d / 2 - 0.045],
@@ -180,7 +181,7 @@ const gas = ({ blot, m }: HouseKit, isOn: boolean) => {
   m.cyl(0.05, 0.12, HOUSE.brass, { at: [0, 0.84, 0], sides: 6 });
 };
 
-const cooks = (kit: HouseKit, { dish, kind, name }: Stove, ink: number) => {
+const cooks = (kit: HouseKit, { kind, name }: Stove, ink: number) => {
   const { high, z } = COUNTER;
 
   kit.blot([0, z + 0.1], [6, 2.2], 0.46);
@@ -190,12 +191,6 @@ const cooks = (kit: HouseKit, { dish, kind, name }: Stove, ink: number) => {
   shifted(kit, [2.76, 0, 1.5], (own) => {
     gas(own, kind === "open");
   });
-
-  if (kind === "open") {
-    shifted(kit, [0, high, z - 0.06], (own) => {
-      DISHES[dish](own, true);
-    });
-  }
 
   shifted(kit, [-1.86, high, z - 0.12], board);
   shifted(kit, [1.4, high, z - 0.2], jars);
@@ -233,15 +228,10 @@ const cart = ({ m, stool }: HouseKit, isOn: boolean) => {
   }
 };
 
-const quiet = (kit: HouseKit, { dish, kind, name }: Stove, ink: number) => {
+const quiet = (kit: HouseKit, { kind, name }: Stove, ink: number) => {
   kit.blot([0, CART.z], [3, 1.7], 0.42);
   cart(kit, true);
   plate(kit, name, { ink, kind, isLit: true });
-  kit.m.group({ at: [0, CART.high + 0.08, CART.z + 0.04], size: 0.78 }, () => {
-    shifted(kit, [0, 0, 0], (own) => {
-      DISHES[dish](own, false);
-    });
-  });
   kit.pool([0, 1.5], 2.1, 0.5);
 };
 
@@ -298,7 +288,7 @@ export const stovePiece = (stove: Stove, ink: number) => {
         if (kind !== "off") {
           layRug(own, kind === "quiet" ? CART_MAT : MAT, {
             rim: ink,
-            top: mix(HOUSE.floor, ink, 0.24),
+            top: mix(shade(HOUSE.floor, 0.8), ink, 0.3),
           });
         }
 
@@ -314,4 +304,40 @@ export const stovePiece = (stove: Stove, ink: number) => {
     key: `stove:${name}:${kind}`,
     x: x - w / 2,
   } satisfies Piece<HouseKit>;
+};
+
+/** What is made at `stove`. It is a piece of its own, since another dish can come to a machine that stays. */
+export const dishPieces = ({ dish, kind, name, x, z }: Stove) => {
+  if (kind === "free" || kind === "off") {
+    return [];
+  }
+
+  const isOn = kind === "open";
+  const [d, w] = isOn ? [COUNTER.d, 2.4] : [CART.d, CART.w];
+
+  const at = [
+    x,
+    isOn ? COUNTER.high : CART.high + 0.08,
+    z + (isOn ? COUNTER.z - 0.06 : CART.z + 0.04),
+  ] satisfies Vec3;
+
+  return [
+    {
+      d,
+      w,
+      build: (kit) => {
+        shifted(
+          kit,
+          at,
+          (own) => {
+            DISHES[dish](own, isOn);
+          },
+          isOn ? 1 : 0.78
+        );
+      },
+      key: `dish:${name}:${kind}:${dish}`,
+      x: x - w / 2,
+      z: at[2] - d / 2,
+    } satisfies Piece<HouseKit>,
+  ];
 };
