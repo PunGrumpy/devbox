@@ -143,6 +143,7 @@ export const SetupJoin = ({
           </button>
         )
       }
+      isByAddress
       isHeld={isSending}
       onClose={onClose}
       title={`Add a machine to ${setup.name}`}

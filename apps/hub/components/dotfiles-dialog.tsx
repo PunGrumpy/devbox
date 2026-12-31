@@ -1,12 +1,12 @@
 "use client";
 
 import "./dotfiles.css";
-import { useId, useLayoutEffect, useRef } from "react";
+import { useEffectEvent, useId, useLayoutEffect, useRef } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { CloseIcon } from "@/components/icons";
 import { Clipped } from "@/components/popover";
-import { isByKey } from "@/lib/by-key";
+import { hasPressedHere, isByKey } from "@/lib/by-key";
 import { settled, usePressBeside } from "@/lib/dialog";
 import { focusPage, isFocusLost } from "@/lib/page-focus";
 
@@ -14,6 +14,11 @@ interface DotDialogProps extends PropsWithChildren {
   /** What stands beside the title, such as a mark that says the text changed. */
   beside?: ReactNode;
   foot: ReactNode;
+  /**
+   * Set for one that an address opens. It may come long after that, with an answer, and then closes
+   * unseen where a person has pressed something meanwhile, so it takes the focus from nobody.
+   */
+  isByAddress?: boolean;
   /** Whether it stays open now, since the hub was asked for something. */
   isHeld?: boolean;
   /** Set for one that a page of text stands in. */
@@ -37,6 +42,7 @@ export const DotDialog = ({
   beside,
   children,
   foot,
+  isByAddress = false,
   isHeld = false,
   isPath = false,
   isWhole = false,
@@ -50,10 +56,24 @@ export const DotDialog = ({
   const isLeaving = useRef(false);
   const before = useRef<Element | null>(null);
 
+  const isTooLate = useEffectEvent(() => {
+    if (!isByAddress || !hasPressedHere()) {
+      return false;
+    }
+
+    onClose();
+
+    return true;
+  });
+
   useLayoutEffect(() => {
     const panel = dialog.current;
 
     if (panel?.open === false) {
+      if (isTooLate()) {
+        return () => null;
+      }
+
       before.current = document.activeElement;
       panel.toggleAttribute("data-still", isByKey());
       panel.showModal();

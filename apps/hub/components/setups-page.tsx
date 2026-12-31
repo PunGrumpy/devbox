@@ -13,6 +13,7 @@ import { SetupPage } from "@/components/setup-page";
 import { SetupWalk } from "@/components/setup-walk";
 import { SETUP_COLUMN } from "@/components/setups-frame";
 import { DevboxFiles, SetupsList } from "@/components/setups-list";
+import { hasPressedHere } from "@/lib/by-key";
 import { NEW_SET } from "@/lib/dotfiles-kept";
 import { setNames } from "@/lib/dotfiles-names";
 import type { Machine } from "@/lib/machines";
@@ -154,7 +155,12 @@ export const SetupsPage = ({
 
   useEffect(() => {
     if (lead !== null) {
-      router.navigate(lead, { replace: true });
+      router.navigate(
+        lead.kind === "setup" && hasPressedHere()
+          ? { id: lead.id, kind: "setup" }
+          : lead,
+        { replace: true }
+      );
     }
   }, [lead]);
 
