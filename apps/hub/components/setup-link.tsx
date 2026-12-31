@@ -37,6 +37,7 @@ import type { Linked, LinkGroup } from "@/lib/setups-form";
 import { handOut } from "@/lib/setups-giving";
 import { answered } from "@/lib/setups-link";
 import type { Answers, Linking } from "@/lib/setups-link";
+import { areComing } from "@/lib/setups-lists";
 import type { SetupMachine } from "@/lib/setups-lists";
 import { freeName, nameToAsk, nameWhyNot } from "@/lib/setups-name";
 import { setupsStore } from "@/lib/setups-store";
@@ -405,7 +406,7 @@ export const SetupLink = ({
 
   const [first] = picked;
 
-  if (machines.some(({ notTold }) => notTold === "coming")) {
+  if (areComing(machines)) {
     return <Coming what="which skills your machines have" />;
   }
 

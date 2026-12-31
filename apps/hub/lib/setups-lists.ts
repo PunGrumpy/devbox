@@ -219,6 +219,10 @@ export const withFolders = (
   );
 };
 
+/** Whether the hub has yet to give its first answer about some skills folder of `machines`. */
+export const areComing = (machines: readonly Pick<SetupMachine, "notTold">[]) =>
+  machines.some(({ notTold }) => notTold === "coming");
+
 const SOON_MS = 3000;
 const LATER_MS = 60_000;
 

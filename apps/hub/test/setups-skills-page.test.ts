@@ -109,6 +109,24 @@ describe("the page of a setup judges the skills by the folder", () => {
     expect(page.said()).not.toContain("The hub is away.");
   });
 
+  test("and holds its place while the first lists are on their way", async () => {
+    const { desk, laptop } = fresh();
+    const lists = Promise.withResolvers<null>();
+
+    page.instead(async ({ path }) =>
+      path.endsWith("/skills") ? await lists.promise : null
+    );
+    await openShared([has(desk, ALL), has(laptop, ALL)]);
+
+    expect(page.said()).toContain("Asking the hub for which skills");
+    expect(page.said()).not.toContain("Checking its skills");
+
+    await settledStep(() => {
+      lists.resolve(null);
+    });
+    expect(page.said()).toContain(`${desk}Has it all`);
+  });
+
   test("and asks again only once a machine says another rev", async () => {
     const { desk, laptop } = fresh();
     const id = await openShared([has(desk, ALL), has(laptop, ALL)]);

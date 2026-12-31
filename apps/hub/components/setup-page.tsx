@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { Coming } from "@/components/bones";
 import { Later } from "@/components/later";
 import { PageTabs, TabPanel } from "@/components/page-tabs";
 import { SaidContext } from "@/components/setup-acts";
@@ -19,6 +20,7 @@ import { useSettledSignIns, useSigningIns } from "@/components/sign-in";
 import { useMay } from "@/lib/my-role";
 import { router } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { areComing } from "@/lib/setups-lists";
 import type { SetupMachine } from "@/lib/setups-lists";
 import { ALL } from "@/lib/setups-picking";
 import { SETUP_TAB_LABEL } from "@/lib/setups-tabs";
@@ -78,6 +80,7 @@ const tabsOf = ({ files, id }: Setup) => [
 ];
 
 interface OverviewProps {
+  isOpen: boolean;
   machines: readonly SetupMachine[];
   now: number;
   onAdd: (kind: ThingKind) => void;
@@ -87,6 +90,7 @@ interface OverviewProps {
 }
 
 const Overview = ({
+  isOpen,
   machines,
   now,
   onAdd,
@@ -106,6 +110,10 @@ const Overview = ({
       ),
     [machines, setup, signingIns]
   );
+
+  if (isOpen && areComing(machines)) {
+    return <Coming what="which skills your machines have" />;
+  }
 
   return (
     <div className={SETUP_GRID}>
@@ -183,6 +191,7 @@ export const SetupPage = ({
       <TabPanel base={base} current={tab} tab="overview">
         {isShared ? (
           <Overview
+            isOpen={tab === "overview"}
             machines={machines}
             now={now}
             onAdd={setAdding}

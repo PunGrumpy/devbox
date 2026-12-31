@@ -111,7 +111,7 @@ const signInAnswer = (act: string) => {
 
 type AskedAt = Asked & { readonly path: string };
 
-type Instead = (asked: AskedAt) => Reply | null;
+type Instead = (asked: AskedAt) => Promise<Reply | null> | Reply | null;
 
 const answersNone: Instead = () => null;
 
@@ -247,7 +247,7 @@ export const setupsPage = (width = 1440, height = 900) => {
   const { leave, show } = livePage(width, height, async (path, sent) => {
     asked.push({ ...sent, path });
 
-    return instead({ ...sent, path }) ?? (await answered(path, sent));
+    return (await instead({ ...sent, path })) ?? (await answered(path, sent));
   });
 
   const open = async (
