@@ -75,7 +75,7 @@ const OfferRow = ({
         )}
       </span>{" "}
       {last === null ? null : (
-        <span className="text-muted max-w-2/5 min-w-0 shrink-0 text-xs tabular-nums">
+        <span className="text-muted max-w-2/5 min-w-0 shrink-0 text-xs tabular-nums max-[22.5rem]:max-w-1/4">
           <Clipped>{last}</Clipped>
         </span>
       )}
@@ -121,13 +121,17 @@ interface AddGroupProps extends Rows {
 
 /** The rows of one group under its name, which stays in view while they scroll. */
 export const AddGroup = ({
-  group: { count, rows },
+  group: { count, key, rows },
   label,
   ...rest
 }: AddGroupProps) => (
   <section aria-label={label}>
     <h3 className="bg-surface text-muted border-line sticky top-0 z-1 flex min-h-8 flex-wrap items-center gap-x-3 border-b px-3 py-2 text-xs">
-      <span className="mr-auto">{label}</span>{" "}
+      <span
+        className={`mr-auto ${key === "fleet" ? "max-[40rem]:basis-full" : ""}`}
+      >
+        {label}
+      </span>{" "}
       <span className="tabular-nums">{count}</span>
     </h3>
     <ul className="border-line border-b">
