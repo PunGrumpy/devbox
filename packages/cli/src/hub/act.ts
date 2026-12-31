@@ -144,6 +144,16 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { Do, Fields } from "@devbox/machine/signed.ts";
 import {
+  ASIDE_ACTS,
+  ASIDE_FAILED,
+  ASIDE_HALFWAY,
+  ASIDE_REFUSED,
+  ASIDE_TAKEN,
+  asideAskOf,
+  asideFields,
+  AsideTold,
+} from "@devbox/machine/skill-aside.ts";
+import {
   LINK_ACTS,
   LINK_REFUSED,
   linkAskOf,
@@ -199,6 +209,7 @@ const PATHS: MethodsByPath = {
   "sign-in": { POST: "sign-in" },
   clean: { POST: "clean" },
   link: { POST: "link" },
+  aside: { POST: "aside" },
   connections: { GET: "connections" },
 };
 
@@ -209,7 +220,7 @@ const SERVES_PATH =
   /^\/api\/machines\/(?<name>[^/]+)\/(?<last>project|deploy|project-secret|backup-project|database|backup-database)$/u;
 
 const ACT_PATH =
-  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|backup-memory|copy|sign-in|clean|link)$/u;
+  /^\/api\/machines\/(?<name>[^/]+)\/(?<last>update|pair|tunnel|apply|install|leave|restart-unit|reboot|updates|backup-memory|copy|sign-in|clean|link|aside)$/u;
 
 const PATTERNS = [READ_PATH, SERVES_PATH, ACT_PATH];
 
@@ -367,6 +378,7 @@ export const WITH_BODY: ReadonlySet<Action> = new Set([
   "sign-in",
   "clean",
   "link",
+  "aside",
 ]);
 
 const Applying = Schema.fromJsonString(
@@ -973,6 +985,35 @@ const linkFieldsIn = (body: string) => {
   );
 };
 
+const Moving = Schema.fromJsonString(
+  Schema.Struct({
+    act: Schema.Literals(ASIDE_ACTS),
+    list: Schema.String,
+    at: Schema.Int,
+  })
+);
+
+const asideFieldsIn = (body: string) => {
+  const sent = Option.map(
+    Schema.decodeUnknownOption(Moving)(body, STRICT),
+    ({ list, ...asked }) => asideFields({ ...asked, rev: list })
+  );
+
+  return Option.match(
+    Option.filter(sent, (fields) => Result.isSuccess(asideAskOf(fields))),
+    {
+      onNone: () =>
+        Result.fail(
+          refuse(
+            400,
+            'Send {"act": "off" or "back", "list": "<the rev of the list>", "at": 12}, where at is one place in that list.'
+          )
+        ),
+      onSome: (fields) => Result.succeed<Fields>(fields),
+    }
+  );
+};
+
 /**
  * What the spoke is sent for an action, from the page's request, or the reply that refuses it. An
  * apply's body names agents, apps and tools devbox lists, and maybe skills on GitHub. An install's
@@ -986,7 +1027,8 @@ const linkFieldsIn = (body: string) => {
  * to add by the ids an apply does, and each agent account by `AccountToAdd`, which has no room for a
  * path, a command or a setting. A sign-in names one account by its id, and the code a person pasted
  * goes on in `token`. One to clear names a list and what goes from it, as `cleanAskOf` reads it.
- * One to link skills names places in the list the person saw, as `linkAskOf` reads it.
+ * One to link skills names places in the list the person saw, as `linkAskOf` reads it, and one to take
+ * a skill off or put it back names one place, as `asideAskOf` does.
  * Anything else is refused before anything is signed.
  */
 export const fieldsFor = (
@@ -1053,6 +1095,10 @@ export const fieldsFor = (
 
   if (action === "link") {
     return linkFieldsIn(request.body);
+  }
+
+  if (action === "aside") {
+    return asideFieldsIn(request.body);
   }
 
   return action === "install"
@@ -1375,6 +1421,15 @@ export const SPOKE_ACTIONS: Readonly<Record<SpokeAction, SpokeRule>> = {
       ),
     failed: (name) => `${name} gave no answer this hub can read.`,
   },
+  aside: {
+    timeoutMs: 8000,
+    took: (body) =>
+      Option.map(
+        Schema.decodeUnknownOption(Schema.fromJsonString(AsideTold))(body),
+        (told) => json(200, told)
+      ),
+    failed: (name) => `${name} gave no answer this hub can read.`,
+  },
   "remove-database": {
     timeoutMs: 70_000,
     took: (body) =>
@@ -1432,6 +1487,7 @@ const MAY_HAVE: Partial<Record<Do, string>> = {
   clean:
     "it may have started to clear. Storage shows within a minute whether it did.",
   link: "it may have done it. The list of its skills shows whether it did.",
+  aside: "it may have done it. The list of its skills shows whether it did.",
   "remove-database":
     "it may have removed the database. It leaves the machine's report once it is gone.",
 };
@@ -1508,6 +1564,7 @@ const isFromAnOlderDevboxd =
 
 const DOING = {
   apply: "changing what it has",
+  aside: "taking skills off",
   "backup-database": "backing a database up or restoring one",
   "backup-memory": "backing up what agents remember",
   "backup-project": "backing a project up",
@@ -1649,6 +1706,34 @@ export const KNOWN_REFUSALS: readonly KnownRefusal[] = [
     reply: BAD_GATEWAY,
     say: (name) =>
       `${name} could not write down which skills are linked from here, so it changed nothing. Its disk may be full.`,
+  },
+  {
+    status: BAD_REQUEST,
+    is: saying(ASIDE_REFUSED),
+    reply: CONFLICT,
+    say: (name) =>
+      `${name} runs another devbox than this hub and did nothing. Update it, then try again.`,
+  },
+  {
+    status: CONFLICT,
+    is: saying(ASIDE_TAKEN),
+    reply: CONFLICT,
+    say: (name) =>
+      `Something else on ${name} has that name now, so nothing was put back. It stays among the ones taken off. Take the other one off first, or rename it on ${name}.`,
+  },
+  {
+    status: SERVER_ERROR,
+    is: saying(ASIDE_FAILED),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `${name} could not move the skill, so everything is as it was. Its disk may be full, or the folder is not its own to move.`,
+  },
+  {
+    status: SERVER_ERROR,
+    is: saying(ASIDE_HALFWAY),
+    reply: BAD_GATEWAY,
+    say: (name) =>
+      `The disk of ${name} stopped it halfway. Nothing is lost: it puts that right by itself, and tries each minute.`,
   },
   {
     status: CONFLICT,

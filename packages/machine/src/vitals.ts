@@ -590,6 +590,8 @@ export const SkillsHere = Schema.Struct({
   unseen: Schema.Record(Schema.String, NonNegative),
   /** How many more accounts miss some than `unseen` had room for. */
   unlisted: NonNegative,
+  /** How many were taken off and can be put back. Left out for none. */
+  aside: Schema.optionalKey(NonNegative),
   /** When the folders were read, as an ISO time. */
   readAt: Schema.String,
 });

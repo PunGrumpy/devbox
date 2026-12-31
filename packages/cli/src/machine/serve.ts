@@ -19,6 +19,7 @@ import { settleDotfiles } from "./dotfiles-settle.ts";
 import { browserSandboxEnv } from "./plan.ts";
 import { freePort, proxy } from "./proxy.ts";
 import { postStart } from "./setup.ts";
+import { settleAside } from "./take-aside.ts";
 
 export class T3Missing extends Schema.TaggedError<T3Missing>()("T3Missing", {
   path: Schema.String,
@@ -64,6 +65,7 @@ export const serve = Command.make("serve", serveFlags, (flags) =>
     }
 
     yield* settleDotfiles(home, config.data);
+    yield* settleAside(home, config.data, true);
 
     const sandbox = (yield* host.run(["unshare", "-Ur", "true"])).code === 0;
 

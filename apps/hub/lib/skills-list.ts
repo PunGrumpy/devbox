@@ -24,6 +24,16 @@ const stateSchema = z.enum([
 
 const listSchema = z.object({
   accounts: z.array(z.string()),
+  aside: z
+    .array(
+      z.object({
+        goes: z.string(),
+        name: z.string(),
+        source: z.string().nullable(),
+      })
+    )
+    .optional(),
+  asideLeft: z.number().int().nonnegative().optional(),
   knowsSources: z.boolean(),
   left: z.number().int().nonnegative(),
   readAt: z.string(),
@@ -32,6 +42,9 @@ const listSchema = z.object({
     skillSchema.extend({
       description: z.string().nullable(),
       isCut: z.boolean(),
+      isLink: z.boolean().optional(),
+      keptBy: z.array(z.number()).optional(),
+      ownOf: z.number().optional(),
     })
   ),
 });

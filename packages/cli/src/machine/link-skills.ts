@@ -3,6 +3,7 @@ import path from "node:path";
 
 import type { ServeConfig } from "@devbox/machine/config.ts";
 import { Output, plural } from "@devbox/machine/output.ts";
+import type { SkillRefs } from "@devbox/machine/skill-refs.ts";
 import { readAddedSkills, skillLinksFile } from "@devbox/machine/skills.ts";
 import { Effect, FileSystem, Result } from "effect";
 
@@ -44,16 +45,15 @@ const heldSkills = (dir: string) =>
     );
   });
 
+/** The names of the skills of `refs` that stand in the default Claude home. */
+export const namesAdded = (data: string, refs: SkillRefs) =>
+  Effect.map(heldSkills(skillsDir(defaultClaudeHome(data))), (held) =>
+    addedSkillNames(refs, held)
+  );
+
 /** The names of the skills that were chosen through devbox and stand in the default Claude home. */
 export const chosenSkills = (data: string) =>
-  Effect.gen(function* () {
-    const { refs } = yield* readAddedSkills(data);
-
-    return addedSkillNames(
-      refs,
-      yield* heldSkills(skillsDir(defaultClaudeHome(data)))
-    );
-  });
+  Effect.flatMap(readAddedSkills(data), ({ refs }) => namesAdded(data, refs));
 
 /** The Claude homes that get the skills chosen through devbox, but for the default one, which has them. */
 export const homesForChosen = (
@@ -74,7 +74,8 @@ export const homesForChosen = (
     );
   });
 
-const ownLinksIn = (into: string, dir: string) =>
+/** The names of the links in `into` that say what devbox writes for a skill in `dir`. */
+export const ownLinksIn = (into: string, dir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 

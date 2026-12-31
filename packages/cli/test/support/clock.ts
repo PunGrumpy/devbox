@@ -16,7 +16,8 @@ const TRIES = 5000;
  * was due by then, and `pass` waits after that until the program sleeps again, for some seconds at most.
  * `asleepFor` waits, for two seconds at most, until something sleeps for exactly `ms` from now: how
  * long a program takes to get there depends on this computer, and a clock that moves before that wakes
- * nobody. `setTo` sets the time a person reads, as a person does, and no wait gets longer or shorter.
+ * nobody. `setTo` sets the time a person reads, as a person does, and no wait gets longer or shorter. `steady` gives
+ * the time that one does not change.
  */
 export const clockAt = (from: number) => {
   let now = from;
@@ -73,6 +74,7 @@ export const clockAt = (from: number) => {
     clock,
     skip,
     now: () => now + ahead,
+    steady: () => now,
     setTo: (wall: number) => {
       ahead = wall - now;
     },

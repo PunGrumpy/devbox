@@ -51,7 +51,8 @@ export const titleOf = (name: string) => {
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//u;
 
-const repoFrom = (source: string | null) => {
+/** The repo of a skill as a page shows it, on one line, or null where it has none. */
+export const repoFrom = (source: string | null) => {
   const repo = plainLine(source ?? "").replace(SCHEME, "");
 
   return repo === "" ? null : repo;
@@ -364,7 +365,8 @@ export const offWords = (ref: SkillRef | null) =>
 
 const NAMED = 3;
 
-const namedOf = (names: readonly string[], more: string) =>
+/** Some names as running words, and how many more there are. */
+export const namedOf = (names: readonly string[], more: string) =>
   names.length > NAMED + 1
     ? listed([
         ...names.slice(0, NAMED),

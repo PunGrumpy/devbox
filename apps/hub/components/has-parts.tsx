@@ -112,9 +112,7 @@ export const Opens = ({
           id={id}
           inert={!isOpen}
         >
-          <div className="min-h-0 overflow-hidden">
-            {children(head, isOpen)}
-          </div>
+          <div className="min-h-0 overflow-clip">{children(head, isOpen)}</div>
         </div>
       ) : null}
     </li>
@@ -181,7 +179,8 @@ export const Face = ({ repo }: { repo: string | null }) => {
   );
 };
 
-type OffPhase = "asking" | "sent" | null;
+/** How far the question before a thing comes off is. */
+export type OffPhase = "asking" | "sent" | null;
 
 interface OffAskProps {
   anchor: HTMLButtonElement | null;
@@ -317,6 +316,14 @@ const List = <Row,>({ children, label, rows }: ListProps<Row>) => {
     </>
   );
 };
+
+/** A line of what stands out about a list, with its buttons at the end. */
+export const LINE_OF_FACT =
+  "flex min-h-11 flex-wrap items-center justify-end gap-x-4 px-4 py-2 text-sm";
+
+/** The button at the end of such a line that shows what it is about. */
+export const SHOW_THEM =
+  "text-muted hover:text-fg relative h-7 shrink-0 cursor-pointer rounded-full px-2 text-sm transition-[color] duration-(--speed-quick) last:-mr-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2";
 
 /** One thing of a list in a `GRID`. */
 export const Cell = ({

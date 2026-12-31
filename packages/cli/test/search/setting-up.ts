@@ -107,10 +107,11 @@ const upNow = (
       false
     );
 
-    yield* installAddedSkills(config, ["claude-code"], refs, false);
+    yield* installAddedSkills(config, home, ["claude-code"], refs, false);
 
     yield* removeDroppedSkills(
       config,
+      home,
       ["claude-code"],
       { chosen: refs, before: skillsHad },
       false

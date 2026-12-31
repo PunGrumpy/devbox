@@ -141,6 +141,10 @@ const WHAT = new Map<string, (about: About) => string>([
   ["add-setup", (about) => `Make ${setupIn(about)}`],
   ["add-person", (about) => `Let ${personIn(about)} in as ${roleIn(about)}`],
   ["apply", () => "Change agents, apps, tools and skills"],
+  [
+    "aside",
+    ({ act }) => (act === "back" ? "Put a skill back" : "Take a skill off"),
+  ],
   ["ask-to-join", () => "Ask to join"],
   ["backup-database", onDatabase],
   [

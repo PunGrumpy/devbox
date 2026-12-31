@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
+import { KEPT_DAYS } from "@/lib/aside-words";
+import type { AsideRow } from "@/lib/aside-words";
 import type { SkillsHere } from "@/lib/machines";
 import type { SkillsAnswer, SkillsList } from "@/lib/skills-list";
 
@@ -326,20 +328,29 @@ const unreadable = (name: string, broken: string) =>
 
 const listOf = (skills: readonly Skill[], over: Partial<SkillsList> = {}) => {
   const sorted = skills.toSorted((a, b) => (a.name < b.name ? -1 : 1));
+  const { aside = [] } = over;
 
   return {
+    aside,
     accounts: CLAUDES,
     knowsSources: true,
     left: 0,
     readAt: new Date(Date.now()).toISOString(),
-    rev: digest(JSON.stringify(sorted), 12),
+    rev: digest(JSON.stringify([sorted, aside]), 12),
     skills: sorted,
     ...over,
   } satisfies SkillsList;
 };
 
 /** What a machine reports of the skills in `list`, as devbox counts them. */
-export const summaryOf = ({ accounts, left, rev, skills }: SkillsList) => {
+export const summaryOf = ({
+  accounts,
+  aside = [],
+  asideLeft = 0,
+  left,
+  rev,
+  skills,
+}: SkillsList) => {
   const good = skills.filter(({ broken }) => broken === null);
   const sources = good.flatMap(({ source }) => source ?? []);
 
@@ -349,7 +360,9 @@ export const summaryOf = ({ accounts, left, rev, skills }: SkillsList) => {
     return count === 0 ? [] : [[account, count] as const];
   });
 
-  return {
+  const off = aside.length + asideLeft;
+
+  const summary = {
     rev,
     broken: skills.length - good.length,
     count: good.length + left,
@@ -359,6 +372,10 @@ export const summaryOf = ({ accounts, left, rev, skills }: SkillsList) => {
     unseen: Object.fromEntries(unseen),
     unsourced: good.length - sources.length,
   } satisfies SkillsHere;
+
+  return (
+    off === 0 ? summary : { ...summary, aside: off }
+  ) satisfies SkillsHere;
 };
 
 const MISSED = 41;
@@ -374,12 +391,17 @@ const blindAt = (at: number) => {
 
 const OWN = new Set(["garden", "printer"]);
 
+const ODD = new Map<string, Partial<Skill>>([
+  ["contrast", { isLink: true }],
+  ["type-tidy", { keptBy: [FOURTH] }],
+]);
+
 /** The 124 skills of the demo's first machine, and two folders that hold none. */
 export const EDGE_SKILLS = listOf([
   ...LISTED.map((told, at) =>
     OWN.has(told.name)
-      ? { ...readable(told), canLink: false, seenBy: [NINTH] }
-      : readable(told, blindAt(at))
+      ? { ...readable(told), canLink: false, ownOf: NINTH, seenBy: [NINTH] }
+      : { ...readable(told, blindAt(at)), ...ODD.get(told.name) }
   ),
   unreadable("old-notes", "no-file"),
   unreadable("tide-chart", "gone"),
@@ -484,11 +506,27 @@ const worstSkill = (at: number) => {
 
 const LEFT = 11_968;
 
+const ASIDE_LEFT = 2100;
+
+const worstAside = (at: number) => {
+  const { name, source } = worstSkill(at);
+
+  return {
+    goes: new Date(
+      Date.UTC(2026, 11, 28) + (KEPT_DAYS - at) * DAY_MS
+    ).toISOString(),
+    name: `${name.slice(0, LONG_NAME - 4)}-off`,
+    source,
+  } satisfies AsideRow;
+};
+
 /** As many skills as a list holds, with more left out, long names, and descriptions that mean harm. */
 export const WORST_SKILLS = listOf(
   Array.from({ length: MANY }, (_, at) => worstSkill(at)),
   {
     accounts: CROWD,
+    aside: Array.from({ length: 40 }, (_, at) => worstAside(at)),
+    asideLeft: ASIDE_LEFT,
     left: LEFT,
   }
 );
@@ -665,6 +703,18 @@ const linkedAs = (
   } satisfies Skill;
 };
 
+const keptFrom = ({
+  accounts,
+  aside = [],
+  asideLeft = 0,
+  left,
+}: SkillsList) => ({
+  accounts,
+  aside,
+  asideLeft,
+  left,
+});
+
 const linkIn = (list: SkillsList, { accounts, act, skills }: Linking) => {
   const counts = new Map<number, number>();
   const left = new Map<string, number>();
@@ -700,7 +750,7 @@ const linkIn = (list: SkillsList, { accounts, act, skills }: Linking) => {
   });
 
   return {
-    list: listOf(next, { accounts: list.accounts, left: list.left }),
+    list: listOf(next, keptFrom(list)),
     told: {
       act,
       accounts: [...counts].map(([at, count]) => ({ at, count })),
@@ -743,4 +793,123 @@ export const linkOp = async (request: Request, machine: FakeMachine) => {
   pressed.set(`${name} ${skills.rev}`, next);
 
   return Response.json(told);
+};
+
+const asideSchema = z.strictObject({
+  act: z.enum(["off", "back"]),
+  at: z.number().int().nonnegative(),
+  list: z.string().regex(/^[0-9a-f]{12}$/u),
+});
+
+type Asiding = z.infer<typeof asideSchema>;
+
+const ASIDE = /(?:^|;\s*)devbox-aside=(?<end>[a-z-]+)/u;
+
+const ASIDE_REFUSALS = new Map([
+  [
+    "busy",
+    {
+      status: HTTP_CONFLICT,
+      why: "is taking skills off already. Try again when it is done.",
+    },
+  ],
+  ...["changed", "no-answer"].flatMap((end) => {
+    const refusal = REFUSALS.get(end);
+
+    return refusal === undefined ? [] : [[end, refusal] as const];
+  }),
+  [
+    "not-allowed",
+    {
+      status: HTTP_FORBIDDEN,
+      why: "does not allow taking skills off, so nothing was done.",
+    },
+  ],
+]);
+
+const takenOff = new Map<string, Skill>();
+
+const asideIn = (list: SkillsList, { act, at }: Asiding) => {
+  const { aside = [], skills } = list;
+  const kept = keptFrom(list);
+
+  if (act === "off") {
+    const skill = skills[at];
+
+    if (skill === undefined) {
+      return null;
+    }
+
+    const { name, source } = skill;
+    const goes = new Date(Date.now() + KEPT_DAYS * DAY_MS).toISOString();
+
+    takenOff.set(`${name} ${goes}`, skill);
+
+    return listOf(
+      skills.filter((each) => each !== skill),
+      { ...kept, aside: [{ goes, name, source }, ...aside] }
+    );
+  }
+
+  const row = aside[at];
+
+  return row === undefined
+    ? null
+    : listOf(
+        [
+          ...skills,
+          takenOff.get(`${row.name} ${row.goes}`) ??
+            readable({ ...row, description: null }, [], "a", list.accounts),
+        ],
+        { ...kept, aside: aside.filter((each) => each !== row) }
+      );
+};
+
+/**
+ * Takes a skill off `machine`, or puts one back, in the list this hub shows and nowhere else. Set
+ * `devbox-aside=changed` as a cookie to have it refuse for that, or `busy`, `no-answer` or
+ * `not-allowed`. A name that is there again is refused as a real machine refuses it.
+ */
+export const asideOp = async (request: Request, machine: FakeMachine) => {
+  const asked = asideSchema.safeParse(await request.json().catch(() => null));
+  const { name, skills } = machine;
+  const list = keptOf(machine);
+
+  if (!asked.success || skills === undefined || list === null) {
+    return refuse(
+      HTTP_BAD_REQUEST,
+      "Send act off or back, a list, and one place in it."
+    );
+  }
+
+  const end =
+    ASIDE.exec(request.headers.get("cookie") ?? "")?.groups?.end ?? "";
+
+  const refusal =
+    ASIDE_REFUSALS.get(end) ??
+    (asked.data.list === list.rev ? undefined : ASIDE_REFUSALS.get("changed"));
+
+  if (refusal !== undefined) {
+    return refuse(refusal.status, `${name} ${refusal.why}`);
+  }
+
+  const { act, at } = asked.data;
+  const back = act === "back" ? list.aside?.[at]?.name : undefined;
+
+  if (back !== undefined && list.skills.some((each) => each.name === back)) {
+    return refuse(
+      HTTP_CONFLICT,
+      `Something else on ${name} has that name now, so nothing was put back. It stays among the ones taken off. Take the other one off first, or rename it on ${name}.`
+    );
+  }
+
+  const next = asideIn(list, asked.data);
+
+  if (next === null) {
+    return refuse(HTTP_CONFLICT, `${name} has no such skill.`);
+  }
+
+  pressed.set(`${name} ${skills.rev}`, next);
+
+  return Response.json({ act, left: 0, links: 0 });
 };

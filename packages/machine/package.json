@@ -58,6 +58,7 @@
     "./settings.ts": "./src/settings.ts",
     "./sign-in.ts": "./src/sign-in.ts",
     "./signed.ts": "./src/signed.ts",
+    "./skill-aside.ts": "./src/skill-aside.ts",
     "./skill-link.ts": "./src/skill-link.ts",
     "./skill-refs.ts": "./src/skill-refs.ts",
     "./skills.ts": "./src/skills.ts",
