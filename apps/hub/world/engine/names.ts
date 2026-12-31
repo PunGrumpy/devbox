@@ -208,7 +208,7 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
                 h: own.h,
                 had: own.had,
                 id: place.id,
-                isCalling: own.isCalling,
+                isCalling: own.isCalling && target?.kind !== "place",
                 isSigned: own.isSigned,
                 perches: perchesOf(place, camera),
                 w: own.w,
