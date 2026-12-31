@@ -45,9 +45,18 @@ export const spotIn = (box: HTMLElement | null, near: readonly string[]) => {
   return kept === undefined ? box : (spots.get(kept) ?? box);
 };
 
-/** Has the first of `near` take the focus, unless it is somewhere a person put it, or in a dialog. */
+/**
+ * Has the first of `near` take the focus and come into the window, unless the focus is somewhere a
+ * person put it, or in a dialog.
+ */
 export const focusNear = (box: HTMLElement | null, near: readonly string[]) => {
   if (isFocusFree() && document.querySelector("dialog[open]") === null) {
-    spotIn(box, near)?.focus({ preventScroll: true });
+    const spot = spotIn(box, near);
+
+    spot?.focus({ preventScroll: true });
+
+    if (spot !== box) {
+      spot?.scrollIntoView({ behavior: "instant", block: "nearest" });
+    }
   }
 };

@@ -6,7 +6,7 @@ import { hub } from "@/components/has-hub";
 import { LINE_OF_FACT, OffAsk, SHOW_THEM } from "@/components/has-parts";
 import type { Head, OffPhase, TakeOff } from "@/components/has-parts";
 import type { Asides } from "@/components/use-asides";
-import { asideFact, goesWords } from "@/lib/aside-words";
+import { asideFact, leftFor } from "@/lib/aside-words";
 import type { AsideRow } from "@/lib/aside-words";
 import { countText } from "@/lib/count";
 import type { HereSkill } from "@/lib/has";
@@ -299,15 +299,19 @@ const AsideRows = ({ asides, id, list, now }: AsideRowsProps) => {
             className="flex min-h-9 flex-wrap items-center justify-end gap-x-4 py-1"
             key={stopOf(row)}
           >
-            <span className="flex min-w-0 flex-[1_1_10rem] flex-col">
+            <span className="flex min-w-0 flex-[1_1_6rem] flex-col">
               <bdi className="min-w-0">
                 <Clipped>{titleOf(row.name)}</Clipped>
               </bdi>{" "}
-              <Clipped className="text-muted text-xs">
-                {[repoFrom(row.source), goesWords(row, now)]
-                  .filter((words) => words !== null)
-                  .join(" · ")}
-              </Clipped>
+              <span className="text-muted flex min-w-0 gap-1 text-xs">
+                <span className="shrink-0">{leftFor(row, now)}</span>
+                {repoFrom(row.source) === null ? null : (
+                  <>
+                    {" · "}
+                    <Clipped>{repoFrom(row.source)}</Clipped>
+                  </>
+                )}
+              </span>
             </span>{" "}
             {can === "no" ? null : (
               <Back

@@ -140,6 +140,18 @@ export const askWords = (
     elsewhereWords(told, others, machines, machine),
   ].join(" ");
 
+const LONG_TITLE = 60;
+
+const LETTERS = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+const shortened = (title: string) => {
+  const letters = [...LETTERS.segment(title)].map(({ segment }) => segment);
+
+  return letters.length > LONG_TITLE
+    ? `${letters.slice(0, LONG_TITLE).join("")}…`
+    : title;
+};
+
 /** What the page says once the machine took `title` off or put it back. `source` is the repo it came from. */
 export const movedWords = (
   { act, left }: AsideTold,
@@ -147,11 +159,11 @@ export const movedWords = (
   source: string | null
 ) => {
   if (act === "off") {
-    return `Took ${title} off.`;
+    return `Took ${shortened(title)} off.`;
   }
 
   return joined([
-    `Put ${title} back.`,
+    `Put ${shortened(title)} back.`,
     left === 0
       ? null
       : `${countText(left)} ${left === 1 ? "link" : "links"} to it did not come back, since something else has ${left === 1 ? "its place" : "their places"}.`,
@@ -204,8 +216,22 @@ const whenWords = (days: number) => {
   return `in ${countText(days)} ${days === 1 ? "day" : "days"}`;
 };
 
-/** How long one that was taken off can still be put back. */
-export const goesWords = ({ goes }: AsideRow, now: number) =>
+/** For how long one can still be put back, in a word or three for its row. */
+export const leftFor = ({ goes }: AsideRow, now: number) => {
+  const days = daysTo(goes, now);
+
+  if (Number.isNaN(days)) {
+    return `${KEPT_DAYS} days at most`;
+  }
+
+  if (days <= 0) {
+    return "goes soon";
+  }
+
+  return `${countText(days)} ${days === 1 ? "day" : "days"} left`;
+};
+
+const goesWords = ({ goes }: AsideRow, now: number) =>
   `goes for good ${whenWords(daysTo(goes, now))}`;
 
 /** How many were taken off a machine and until when they can be put back, or null where none was. */

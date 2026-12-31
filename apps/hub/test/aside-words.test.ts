@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   asideFact,
   askWords,
-  goesWords,
   KEPT_DAYS,
+  leftFor,
   movedWords,
   withoutGone,
 } from "@/lib/aside-words";
@@ -125,6 +125,12 @@ describe("what came of it", () => {
     );
   });
 
+  test("cuts a name that would fill a small screen", () => {
+    expect(
+      movedWords({ act: "off", left: 0, links: 0 }, "W".repeat(255), null)
+    ).toBe(`Took ${"W".repeat(60)}… off.`);
+  });
+
   test("says which part did not come back", () => {
     expect(
       movedWords({ act: "back", left: 1, links: 2 }, "knots", "marlowe/kit")
@@ -172,11 +178,10 @@ describe("what was taken off", () => {
     const { goes } = row("knots", KEPT_DAYS);
     const late = { ...row("knots", 0), goes };
 
-    expect(goesWords(late, NOW - HOUR_MS)).toBe("goes for good in 30 days");
-    expect(goesWords(late, NOW + 31 * DAY_MS)).toBe("goes for good soon");
-    expect(goesWords({ ...late, goes: "" }, NOW)).toBe(
-      "goes for good 30 days after"
-    );
+    expect(leftFor(late, NOW - HOUR_MS)).toBe("30 days left");
+    expect(leftFor(late, NOW + 29.5 * DAY_MS)).toBe("1 day left");
+    expect(leftFor(late, NOW + 31 * DAY_MS)).toBe("goes soon");
+    expect(leftFor({ ...late, goes: "" }, NOW)).toBe("30 days at most");
   });
 });
 

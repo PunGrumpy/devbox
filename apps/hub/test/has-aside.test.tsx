@@ -316,7 +316,7 @@ describe("what was taken off", () => {
     await pressAndWait("Show them");
 
     expect(said()).toContain("2 skills were taken off, and ");
-    expect(said()).toContain("marlowe/kit · goes for good in 30 days");
+    expect(said()).toContain("30 days left · marlowe/kit");
 
     await pressAndWait("Put back knots");
 
