@@ -1,5 +1,5 @@
 import { mixed } from "@/world/engine/motion";
-import type { Vec2 } from "@/world/engine/types";
+import type { Vec2, Vec3 } from "@/world/engine/types";
 import type { Block, Built } from "@/world/town/kit";
 import type { Patch } from "@/world/town/plan";
 
@@ -33,6 +33,15 @@ export const placedAt = ({ from, to }: Going, settled: number) =>
     x: mixed(from.x, to.x, settled),
     z: mixed(from.z, to.z, settled),
   }) satisfies Placed;
+
+const NOTHING: Vec3 = [0, 0, 0];
+
+/**
+ * How large a block is now beside how it was built. One with no height is gone, and is nothing in width
+ * either: flat, it would lie there as a line wherever the floor does not hide it.
+ */
+export const stretchOf = ({ block }: Going, { d, high, w }: Placed) =>
+  high === 0 ? NOTHING : ([w / block.w, high, d / block.d] satisfies Vec3);
 
 /** The point of the ground where `x` and `z` of a block as it was built are now. */
 export const pointIn = ({ block }: Going, now: Placed, [x, z]: Vec2) =>
