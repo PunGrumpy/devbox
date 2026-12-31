@@ -26,6 +26,7 @@ const YOU = {
   crowd: ["4242", "made-up-user"],
   demo: ["4242", "made-up-user"],
   dozen: ["4242", "made-up-user"],
+  folders: ["4242", "made-up-user"],
   empty: ["4242", "made-up-user"],
   few: ["4242", "made-up-user"],
   many: ["4242", "made-up-user"],

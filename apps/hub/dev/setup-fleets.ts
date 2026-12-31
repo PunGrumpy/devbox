@@ -434,10 +434,58 @@ const dozen = () =>
     return isOff ? { ...one, ...off(3 + i) } : one;
   }) satisfies readonly FakeMachine[];
 
+const LONG_WHOLE =
+  "a-very-long-organisation-name-here/runbooks-of-every-team-in-it";
+
+const FOLDER_SKILLS = [...MANY_SKILLS.slice(0, 99), LONG_WHOLE];
+
+const LOOSE = Array.from(
+  { length: 600 },
+  (_, i) => `${LONG_OWNER}@${long("loose", i)}`
+);
+
+const RUNNER = "ci-runner-prod-eu-west-1-arm64-graviton4-ultra-large-000123";
+
+const FOLDER_NAMES = [
+  "desk-1",
+  "laptop",
+  RUNNER,
+  "studio",
+  "mini",
+  "attic",
+  "lab",
+  "j",
+];
+
+const folders = () => {
+  const has = { ...FIRST, skillRefs: FOLDER_SKILLS };
+  const accounts = [WORK];
+
+  const shared = FOLDER_NAMES.map((name) =>
+    machine(
+      name,
+      name === "studio" ? { ...has, skillRefs: [] } : has,
+      name === "attic" ? { accounts, ...off(4) } : { accounts }
+    )
+  );
+
+  return [
+    ...shared,
+    machine("spare-1", { ...FIRST, skillRefs: LOOSE }, { accounts }),
+    machine(
+      RUNNER.replace("123", "124"),
+      { ...FIRST, skillRefs: LOOSE },
+      { accounts }
+    ),
+    machine("bare-1", FIRST, { accounts }),
+  ] satisfies readonly FakeMachine[];
+};
+
 const FLEETS = new Map<Dataset, () => readonly FakeMachine[]>([
   ["alone", alone],
   ["apart", apart],
   ["dozen", dozen],
+  ["folders", folders],
   ["odd", odd],
   ["together", together],
 ]);
@@ -497,6 +545,18 @@ const FIRST_SETUPS = new Map<Dataset, readonly FirstSetup[]>([
         machines: MANY_NAMES,
         name: "Aleksandra’s everyday terminal for the shop and docs repos 2",
         things: itemsOf(MANY, MANY_ACCOUNTS),
+      },
+    ],
+  ],
+  [
+    "folders",
+    [
+      {
+        id: "7c25e1f0a946",
+        keeps: [],
+        machines: FOLDER_NAMES,
+        name: "Aleksandra’s everyday terminal for the shop and docs repos 2",
+        things: itemsOf({ ...FIRST, skillRefs: FOLDER_SKILLS }, [WORK]),
       },
     ],
   ],

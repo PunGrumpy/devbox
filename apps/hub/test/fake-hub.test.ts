@@ -394,6 +394,7 @@ describe("the hub the page is made against", () => {
     "busy",
     "crowd",
     "dozen",
+    "folders",
     "many",
     "quiet",
     "together",

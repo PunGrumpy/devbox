@@ -661,6 +661,7 @@ const listIn = (dataset: Dataset) => {
     case "copies":
     case "crowd":
     case "dozen":
+    case "folders":
     case "empty":
     case "few":
     case "odd":

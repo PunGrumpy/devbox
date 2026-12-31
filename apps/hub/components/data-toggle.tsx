@@ -18,6 +18,7 @@ const DATASETS = [
   ["apart", "To link"],
   ["together", "A setup of four"],
   ["dozen", "A setup of twelve"],
+  ["folders", "Setups by folder, worst case"],
   ["odd", "A setup with trouble"],
 ] as const;
 

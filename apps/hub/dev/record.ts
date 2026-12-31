@@ -246,6 +246,7 @@ const HELD = {
   crowd: () => [],
   demo: () => withSetups(changesOf(230)),
   dozen: () => [],
+  folders: () => [],
   empty: () => [],
   few: () => [],
   many: () => changesOf(1000),

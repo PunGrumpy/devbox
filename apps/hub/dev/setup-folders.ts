@@ -2,11 +2,8 @@ import type { Dataset } from "./datasets";
 import type { FakeMachine } from "./fake-hub";
 import { keepList, listOf, readable, summaryOf } from "./skills-lists";
 
-const DAY = 24 * 60 * 60 * 1000;
-
 interface Aside {
   readonly byHand?: readonly string[];
-  readonly daysOld?: number;
   readonly elsewhere?: readonly string[];
   readonly gone?: readonly string[];
   readonly knowsSources?: boolean;
@@ -16,7 +13,13 @@ interface Aside {
 
 const WHOLE = new Map([
   ["northwind/runbooks", ["on-call", "roll-back", "post-mortem", "drill"]],
+  [
+    "a-very-long-organisation-name-here/runbooks-of-every-team-in-it",
+    ["on-call", "roll-back", "post-mortem", "drill"],
+  ],
 ]);
+
+const LONGEST = "review-and-everything-that-goes-with-it-for-the-whole-tea-00";
 
 const OWN = [
   "garden",
@@ -51,12 +54,21 @@ const ASIDES = new Map<string, Aside>([
     "dozen/j",
     { byHand: ["skill-2"], elsewhere: ["example-labs/skills@skill-7"] },
   ],
+  ["folders/desk-1", { byHand: many(1284) }],
+  ["folders/laptop", { retold: ["skill-1", "skill-4"] }],
+  [
+    "folders/ci-runner-prod-eu-west-1-arm64-graviton4-ultra-large-000123",
+    { gone: ["drill", "on-call"] },
+  ],
+  ["folders/mini", { byHand: ["skill-7", LONGEST] }],
+  ["folders/lab", { knowsSources: false }],
+  ["folders/j", { byHand: ["x"], saysNothing: true }],
+  ["folders/spare-1", { byHand: many(131) }],
   ["odd/elder-1", { gone: ["triage", "tidy-css"] }],
   ["odd/old-1", { saysNothing: true }],
   ["odd/silent-1", { saysNothing: true }],
   ["together/desk-1", { byHand: OWN }],
   ["together/laptop", { gone: ["drill"], retold: ["grill-me"] }],
-  ["together/mini", { daysOld: 4 }],
 ]);
 
 const nameOf = (ref: string) => ref.split("@")[1] ?? ref;
@@ -112,12 +124,20 @@ export const withFolderOf = (dataset: Dataset, machine: FakeMachine) => {
     return machine;
   }
 
+  const now = new Date(Date.now()).toISOString();
   const refs = (machine.chosen?.skillRefs ?? []).filter((ref) => ref !== null);
 
-  const list = listOf(skillsFor(refs, aside), {
+  const { knowsSources = true } = aside;
+  const skills = skillsFor(refs, aside);
+
+  const told = knowsSources
+    ? skills
+    : skills.map((skill) => ({ ...skill, source: null }));
+
+  const list = listOf(told, {
+    knowsSources,
     accounts: ["claudeAgent"],
-    knowsSources: aside.knowsSources ?? true,
-    readAt: new Date(Date.now() - (aside.daysOld ?? 0) * DAY).toISOString(),
+    readAt: machine.state === "offline" ? (machine.lastHeard ?? now) : now,
   });
 
   keepList(list);

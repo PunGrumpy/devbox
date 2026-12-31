@@ -110,6 +110,8 @@ export const SETUPS = [
   { at: "setups/4a1f0c9e27b3/sign-in?machine=laptop", data: "together" },
   { at: "copy?from=desk-1&to=lab", data: "together" },
   { at: "setups/9e63a7d0b581", data: "dozen" },
+  { at: "setups/7c25e1f0a946", data: "folders" },
+  { at: "setups/new", data: "folders" },
   { at: "setups/9e63a7d0b581/files", data: "dozen" },
   { at: "setups/9e63a7d0b581/sign-in", data: "dozen" },
   { at: "setups/not-there", data: "together" },
