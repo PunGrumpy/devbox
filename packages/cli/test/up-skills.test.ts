@@ -637,6 +637,25 @@ describe("devbox up --skills", () => {
     expect([...m.skills]).toEqual(["two"]);
   });
 
+  test("a whole repo that is all there after a failed install is done with it, so what a person adds from it later stays", async () => {
+    const m = withAcme(makeMachine({ userBus: true }));
+    m.respond = (argv) => {
+      if (argv[0] === "npx" && argv.includes("--skill")) {
+        byHand(m, "acme/skills", ["one", "two", "three"]);
+
+        return { code: 1, stderr: "", stdout: "" };
+      }
+    };
+
+    await up(m, ["--skills", "acme/skills"]);
+    m.respond = () => {};
+    await up(m, []);
+    byHand(m, "acme/skills", ["four"]);
+
+    await up(m, ["--skills", "none", "--remove", "acme/skills"]);
+    expect([...m.skills]).toEqual(["four"]);
+  });
+
   test("a whole repo from a list that has no names comes off by its source, as an older devbox takes it off", async () => {
     const m = withAcme(makeMachine({ userBus: true }));
     await up(m, ["--skills", "acme/skills"]);

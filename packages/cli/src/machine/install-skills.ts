@@ -98,7 +98,7 @@ const afterAdding = (
 
   return writeRepoNames(data, repo, {
     before,
-    added: [...new Set([...added, ...from])],
+    added: [...new Set([...added, ...from])].toSorted(),
     isAdding: false,
   });
 };
@@ -130,6 +130,8 @@ const putBefore = (
     sameRepo(ref.repo, repo) && ref.skill !== null ? [ref.skill] : []
   ),
 ];
+
+const wasKilled = Option.exists<RepoNames>(({ isAdding }) => isAdding);
 
 const roomsFor = (
   machine: Machine,
@@ -164,7 +166,9 @@ const roomsFor = (
   const isNew = !covers(added, { repo, skill: null });
   const isUnknown = knowsSources && skills.length + gone.length === 0;
 
-  return { mustFetch: isNew || isUnknown, room, skills };
+  const mustFetch = isNew || isUnknown || wasKilled(names);
+
+  return { mustFetch, room, skills };
 };
 
 const sorted = <A extends Skill>(
@@ -253,8 +257,6 @@ const failedAll = ({ refs }: RepoRefs) =>
 const refsAmong = ({ refs }: RepoRefs, some: readonly Skill[]) =>
   refs.filter(({ skill }) => some.some(({ name }) => name === skill));
 
-const wasKilled = Option.exists<RepoNames>(({ isAdding }) => isAdding);
-
 const roomForHeld = (
   { agents }: Machine,
   room: (folder: string) => Room,
@@ -282,7 +284,7 @@ const putAll = (
   free: Sorted["free"]
 ) =>
   Effect.gen(function* () {
-    if (free.length === 0) {
+    if (free.length === 0 && !wasKilled(names)) {
       return true;
     }
 

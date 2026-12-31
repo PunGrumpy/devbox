@@ -1000,6 +1000,8 @@ const mayDiffer = (at: string, flags: Flags) =>
       flags.apps?.includes("capy") === true,
     at.includes("/.claude/skills/") &&
       flags.agents?.includes("claude") !== true,
+    at.includes("/.agents/skills/") &&
+      flags.agents?.some((id) => id !== "claude") !== true,
     /^skill |-skill$/u.test(at) && flags.agents?.length === 0,
   ].some(Boolean);
 
