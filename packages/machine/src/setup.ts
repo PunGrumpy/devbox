@@ -177,6 +177,8 @@ export interface SkillThere {
   readonly source: string | null;
   /** Why no agent there can read it, or null where one can. */
   readonly broken: string | null;
+  /** A hash of each text it has there. */
+  readonly hashes?: readonly string[] | undefined;
 }
 
 /** What the skills folder of a machine holds now. */
@@ -811,6 +813,13 @@ export const missingOn = ({ standings }: MachineStandings) =>
     stand?.answer === "missing" ? [thing] : []
   );
 
+/**
+ * Why a thing stays where it is: `another-account` where two accounts have one id, and `another-skill`
+ * where two repos have a skill of one name, so no machine can have both, and `same-name` where only a
+ * name that T3 Code proposed says that they are one. There a person can say that they are.
+ */
+export type WhyThere = "another-account" | "another-skill" | "same-name";
+
 /** A thing on machines that are to share a setup, and where linking them leaves it. */
 export interface LinkRow {
   readonly thing: Thing;
@@ -818,12 +827,7 @@ export interface LinkRow {
   readonly on: readonly { readonly machine: string; readonly id: string }[];
   /** Whether every machine gets it, or it stays on the ones in `on` alone. */
   readonly to: "all" | "there";
-  /**
-   * Why it stays: `another-account` where two accounts have one id, and `another-skill` where two
-   * repos have a skill of one name, so no machine can have both, and `same-name` where only a name
-   * that T3 Code proposed says that they are one. There a person can say that they are.
-   */
-  readonly why: "another-account" | "another-skill" | "same-name" | null;
+  readonly why: WhyThere | null;
 }
 
 interface Group extends Pick<LinkRow, "on" | "thing"> {

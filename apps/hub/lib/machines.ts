@@ -855,7 +855,10 @@ export const machineCounts = (machines: readonly Machine[]) => {
 };
 
 /** The machine the hub knows by `name`. The hub tells names apart without their case, so this does too. */
-export const machineNamed = (machines: readonly Machine[], name: string) =>
+export const machineNamed = <Named extends Machine>(
+  machines: readonly Named[],
+  name: string
+) =>
   machines.find(
     (machine) => machine.name.toLowerCase() === name.toLowerCase()
   ) ?? null;
