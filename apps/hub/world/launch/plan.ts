@@ -330,7 +330,7 @@ const stationsOf = (site: Site, hasBoard: boolean) => {
       anchors: [
         { at: [x + room.w * 0.16, 0.9, z + 1.7], isFoot: true },
         { at: [x - room.w * 0.3, y, z + 0.5], isFoot: true },
-        { at: [x, ROOM.high, z] },
+        { at: [x, ROOM.sign + 0.26, z] },
       ],
       box: boxAt(
         {
@@ -339,7 +339,7 @@ const stationsOf = (site: Site, hasBoard: boolean) => {
           x: room.x + room.w / 2,
           z: room.z + ROOM.d / 2,
         },
-        ROOM.high
+        ROOM.sign + 0.26
       ),
       id: "pull-request",
     },

@@ -33,7 +33,7 @@ export const LOTS = {
 export const ROWS = {
   back: 0.25,
   front: 0.1,
-  pitch: 8.9,
+  pitch: 9.3,
   short: 6.4,
   room: { first: 7.5, next: 6.8 },
   side: 0.15,
@@ -45,8 +45,14 @@ export const ROAD = { wide: 1.5, z: 7.2 } as const;
 /** How much room the road takes at the right, on its way down to the pad. */
 export const LANE = 1.95;
 
-/** The clean room, by how deep and high it is and how far its back is from that of its row. */
-export const ROOM = { d: 3.9, high: 2.5, off: 0.7, w: 4.5 } as const;
+/** The clean room, by how deep and high it is, how high its sign is and how far its back is from that of its row. */
+export const ROOM = {
+  d: 3.9,
+  high: 2.5,
+  off: 0.7,
+  sign: 2.78,
+  w: 4.5,
+} as const;
 
 /** The bench in the clean room: how high it is, and the room that a case takes on it. */
 export const BENCH = { columns: 5, high: 0.86, step: 0.78 } as const;

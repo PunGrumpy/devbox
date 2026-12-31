@@ -103,16 +103,16 @@ export const cleanPiece = ({ site }: Yard) => {
         });
         bench(own, w - 0.7, 0);
         vault(own, w);
-        m.box([2.5, 0.44, 0.1], PORT.navy, {
-          at: [1.5 - w / 2, WALL / 2 + 0.02, ROOM.d / 2 - 0.01],
-          bevel: 0.02,
+        m.box([2.7, 0.52, 0.12], PORT.navy, {
+          at: [0, ROOM.sign, 0],
+          bevel: 0.03,
         });
         written(WORDS.review, {
-          at: [1.5 - w / 2, WALL / 2 + 0.03, ROOM.d / 2 + 0.05],
+          at: [0, ROOM.sign + 0.01, 0.07],
           glow: 0.9,
-          high: 0.42,
+          high: 0.5,
           ink: PORT.white,
-          most: 2.2,
+          most: 2.4,
         });
       });
     },
