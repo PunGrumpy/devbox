@@ -76,6 +76,68 @@ describe("the clock of the launch site", () => {
   });
 });
 
+const fleetOf = (count: number, busy: readonly number[], asleep = 0) =>
+  sceneOf(
+    factsOf(
+      Array.from({ length: count }, (_, index) => index + 1).map((at) =>
+        atWork(`edge-${at}`, busy.includes(at) ? [thread(`t${at}`)] : [], [], {
+          state: at === asleep ? "offline" : "online",
+        })
+      )
+    )
+  );
+
+const middlesIn = ({ lots }: ReturnType<typeof port.plan>) =>
+  new Map(lots.map(({ room, w, x, z }) => [room.name, [x + w / 2, z]]));
+
+const ACROSS = 13;
+
+describe("a bay of the launch site with people in it", () => {
+  test.each([
+    ["wakes", 0.5, [fleetOf(3, [1, 2]), fleetOf(3, [1, 2, 3])]],
+    [
+      "wakes between two others",
+      1.3,
+      [fleetOf(4, [1, 3]), fleetOf(4, [1, 2, 3])],
+    ],
+    [
+      "goes to sleep",
+      1.3,
+      [
+        fleetOf(4, [3]),
+        fleetOf(4, [1, 3]),
+        fleetOf(4, [1, 2, 3]),
+        fleetOf(4, [1, 2, 3], 3),
+      ],
+    ],
+  ] as const)(
+    "does not cross the yard when another machine %s",
+    (_, ratio, scenes) => {
+      let yard: ReturnType<typeof port.plan> | null = null;
+      const moves: number[] = [];
+
+      for (const scene of scenes) {
+        const next = port.plan(scene, ratio, yard);
+        const [had, has] = [yard && middlesIn(yard), middlesIn(next)];
+
+        for (const name of yard?.seats.keys() ?? []) {
+          const [[x = 0, z = 0] = [], [toX = 0, toZ = 0] = []] = [
+            had?.get(name),
+            has.get(name),
+          ];
+
+          moves.push(next.seats.has(name) ? Math.hypot(toX - x, toZ - z) : 0);
+        }
+
+        yard = next;
+      }
+
+      expect(moves.length).toBeGreaterThan(0);
+      expect(Math.max(...moves)).toBeLessThan(ACROSS);
+    }
+  );
+});
+
 const TOPS = [0.2, 1, 1.8, 2.6];
 const SIDES = [-0.45, 0, 0.45];
 

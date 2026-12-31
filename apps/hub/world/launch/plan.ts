@@ -44,6 +44,9 @@ const TIERS = 4;
 const CASE = 0.36;
 const GAP = 0.2;
 const BARE = 0.45;
+const FAR = 11;
+const STEADY = 0.75;
+const MIXED = 0.9;
 const BEACH_FROM = 4.2;
 const SHORE = 1.1;
 
@@ -235,18 +238,74 @@ const sizeIn = (site: Site, ratio: number) => {
   return Math.min(ratio / (across ?? 1), 1 / (up ?? 1));
 };
 
-const laidOut = (kinds: readonly BayKind[], columns: number, ratio: number) => {
-  let best = siteFor(kinds, { columns, back: kinds.length, isOne: true });
-  let most = 0;
+type Machine = ReturnType<typeof machinesOf>[number];
 
-  for (let at = kinds.length; at > 0; at -= 1) {
-    for (const isOne of at === kinds.length ? [true, false] : [false]) {
-      const laid = siteFor(kinds, { columns, isOne, back: at });
-      const size = sizeIn(laid.site, ratio) * (1 - laid.bare * BARE);
+interface Kept {
+  readonly kind: BayKind;
+  readonly machine: Machine;
+}
 
-      if (size > most) {
-        best = laid;
-        most = size;
+const furthest = (
+  spots: readonly Pick<Bay, "x" | "z">[],
+  order: readonly Kept[],
+  before: Yard | null
+) => {
+  const stood = new Map(
+    before?.bays.flatMap((bay) =>
+      bay.kind === "open" ? [[bay.name, bay] as const] : []
+    )
+  );
+
+  return Math.max(
+    0,
+    ...spots.map(({ x, z }, at) => {
+      const was = stood.get(order[at]?.machine.room.name ?? "") ?? { x, z };
+
+      return Math.hypot(x - was.x, z - was.z);
+    })
+  );
+};
+
+const laidOut = (
+  orders: readonly [readonly Kept[], ...(readonly Kept[])[]],
+  {
+    before,
+    columns,
+    ratio,
+  }: { before: Yard | null; columns: number; ratio: number }
+) => {
+  const [neat] = orders;
+  const count = Math.max(1, neat.length);
+
+  const laidAs = (order: readonly Kept[], back: number, isOne: boolean) => {
+    const kinds =
+      order.length === 0 ? (["free"] as const) : order.map(({ kind }) => kind);
+
+    const { bare, site, spots } = siteFor(kinds, { back, columns, isOne });
+    const isFar = furthest(spots, order, before) > FAR;
+
+    return {
+      order,
+      site,
+      spots,
+      size:
+        sizeIn(site, ratio) *
+        (1 - bare * BARE) *
+        (isFar ? STEADY : 1) *
+        (order === neat ? 1 : MIXED),
+    };
+  };
+
+  let best = laidAs(neat, count, true);
+
+  for (const order of orders) {
+    for (let back = count; back > 0; back -= 1) {
+      for (const isOne of back === count ? [true, false] : [false]) {
+        const laid = laidAs(order, back, isOne);
+
+        if (laid.size > best.size) {
+          best = laid;
+        }
       }
     }
   }
@@ -433,10 +492,7 @@ const onBench = ([x, y, z]: Vec3, columns: number, count: number) => {
   );
 };
 
-const lotOf = (
-  { at, room, standing }: ReturnType<typeof machinesOf>[number],
-  { kind, x, z }: Bay
-) => {
+const lotOf = ({ at, room, standing }: Machine, { kind, x, z }: Bay) => {
   const { d, w } = LOTS[kind];
 
   return {
@@ -466,13 +522,23 @@ const seatsAt = (site: Site, { name, x, z }: Bay, pair: number) => {
 
 const ORDER = { free: 0, off: 2, open: 0, quiet: 1 } as const;
 
-const kindsOf = (scene: Scene) => {
+const ordersOf = (scene: Scene, before: Yard | null) => {
   const busy = new Set(scene.folks.map(({ machine }) => machine));
+  const stood = before?.bays ?? [];
 
-  const kindOf = ({
-    room: { name },
-    standing,
-  }: ReturnType<typeof machinesOf>[number]) => {
+  const slotOf = ({ machine }: Kept) => {
+    const at = stood.findIndex(({ name }) => name === machine.room.name);
+
+    return at === -1 ? stood.length : at;
+  };
+
+  const turnOf = (own: Kept) => {
+    const at = slotOf(own);
+
+    return stood[at]?.kind === own.kind ? at : stood.length;
+  };
+
+  const kindOf = ({ room: { name }, standing }: Machine) => {
     if (standing === "off") {
       return "off" as const;
     }
@@ -480,14 +546,21 @@ const kindsOf = (scene: Scene) => {
     return busy.has(name) ? ("open" as const) : ("quiet" as const);
   };
 
-  return machinesOf(scene)
-    .map((machine) => ({ kind: kindOf(machine), machine }))
-    .toSorted((one, other) => ORDER[one.kind] - ORDER[other.kind]);
+  const kept = machinesOf(scene).map(
+    (machine) => ({ machine, kind: kindOf(machine) }) satisfies Kept
+  );
+
+  const neat = kept.toSorted(
+    (one, other) =>
+      ORDER[one.kind] - ORDER[other.kind] || turnOf(one) - turnOf(other)
+  );
+
+  const slots = kept.toSorted((one, other) => slotOf(one) - slotOf(other));
+
+  return before === null ? ([neat] as const) : ([neat, slots] as const);
 };
 
-const freshFor = (scene: Scene, ratio: number) => {
-  const machines = kindsOf(scene);
-
+const freshFor = (scene: Scene, ratio: number, before: Yard | null) => {
   const lying = (stop: string) =>
     scene.parcels.filter(({ at }) => at === stop).length;
 
@@ -496,11 +569,11 @@ const freshFor = (scene: Scene, ratio: number) => {
     Math.ceil(lying("pull-request") / (TIERS * 2))
   );
 
-  const { site, spots } = laidOut(
-    machines.length === 0 ? ["free"] : machines.map(({ kind }) => kind),
-    columns,
-    ratio
-  );
+  const {
+    order: machines,
+    site,
+    spots,
+  } = laidOut(ordersOf(scene, before), { before, columns, ratio });
 
   const bays = spots.map(
     (spot, at) =>
@@ -611,7 +684,7 @@ const isTooLarge = (yard: Yard, fresh: Yard) =>
 
 /** Lays out the launch site. It stays as it was `before` while everybody has a place on it. */
 export const planYard = (scene: Scene, ratio: number, before: Yard | null) => {
-  const fresh = freshFor(scene, ratio);
+  const fresh = freshFor(scene, ratio, before);
 
   return before === null ||
     !isRoomFor(scene, before) ||
