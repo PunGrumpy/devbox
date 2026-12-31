@@ -251,6 +251,8 @@ const oddOf = (stand: Stand | null) => {
 const ODD_WORDS = {
   "another-account": (on, called) =>
     `${rowPlaces(on)} ${on.length > 2 ? "have" : "has"} another ${called}`,
+  "another-skill": (on, called) =>
+    `${rowPlaces(on)} ${on.length > 2 ? "have" : "has"} another ${called}`,
   missing: (on) => `missing on ${rowPlaces(on)}`,
   "no-mac-build": (on) => `no Mac build for ${rowPlaces(on)}`,
   "no-t3": (on) => `no T3 Code on ${rowPlaces(on)}`,
@@ -318,6 +320,7 @@ export const cannotWords = (row: ThingRow) => {
 
 const PLACE_WORDS = {
   "another-account": "has another one",
+  "another-skill": "has another one",
   missing: "missing",
   "no-mac-build": "no Mac build",
   "no-t3": "no T3 Code",

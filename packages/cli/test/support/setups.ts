@@ -1,6 +1,7 @@
 import { accountOf } from "@devbox/machine/setup.ts";
 import type {
   AccountHere,
+  FolderHere,
   MachineHere,
   Setup,
   SetupItem,
@@ -35,6 +36,29 @@ export const account = (id: string, sameAs?: number, name = id) =>
     signedIn: true,
   }) satisfies AccountHere;
 
+/** A skills folder that holds one skill for each of `refs`, and what else is said of it. */
+export const folderOf = (
+  refs: readonly string[],
+  rest: Partial<FolderHere> = {}
+) =>
+  ({
+    knowsSources: true,
+    left: 0,
+    skills: refs
+      .map((ref) => {
+        const [source = "", name = "review"] = ref.split("@");
+
+        return { name, broken: null, source: source.toLowerCase() };
+      })
+      .filter(
+        ({ name }, nth, all) =>
+          all.findIndex((other) => other.name === name) === nth
+      )
+      .toSorted((a, b) => (a.name < b.name ? -1 : 1)),
+    unread: 0,
+    ...rest,
+  }) satisfies FolderHere;
+
 type Chosen = NonNullable<MachineHere["chosen"]>;
 
 /** What a machine says of T3 Code's accounts where T3 Code never ran: that it can sign in, and none. */
@@ -50,7 +74,7 @@ export const unsaid = <
   ...machine
 }: Told) => machine;
 
-/** A machine that is on and has all it chose. One without T3 Code never had it. */
+/** A machine that is on and has all it chose, its skills in its folder. One without T3 Code never had it. */
 export const machineHere = (
   name: string,
   {
@@ -67,6 +91,7 @@ export const machineHere = (
     apps: apps.map((id) => ({ id })),
     chosen: { agents, apps, tools, skillRefs, skills: null },
     installed: { agents, tools },
+    folder: folderOf(skillRefs),
     ...NEVER_RAN,
     accounts: [],
     runs: [],
@@ -109,6 +134,23 @@ export const setupOf = (
     machines: machines.map((name) => ({ ...SAID, name })),
   }) satisfies Setup;
 
+const withSkills = (folder: MachineHere["folder"], refs: readonly string[]) => {
+  if (folder === null || folder === undefined) {
+    return folder;
+  }
+
+  const fetched = folderOf(refs).skills;
+  const names = new Set(fetched.map(({ name }) => name));
+
+  return {
+    ...folder,
+    skills: [
+      ...folder.skills.filter(({ name }) => !names.has(name)),
+      ...fetched,
+    ].toSorted((a, b) => (a.name < b.name ? -1 : 1)),
+  } satisfies FolderHere;
+};
+
 /** `machine` once it took `things`, as `copy` adds them: an account signed out, and nothing off. */
 export const given = (machine: MachineHere, things: readonly ThingId[]) => {
   const ids = (kind: ThingKind) =>
@@ -138,6 +180,7 @@ export const given = (machine: MachineHere, things: readonly ThingId[]) => {
       agents: [...(installed?.agents ?? []), ...ids("agent")],
       tools: [...(installed?.tools ?? []), ...ids("tool")],
     },
+    folder: withSkills(machine.folder, ids("skill")),
     runs: [],
     accounts: [...(accounts ?? []), ...added],
   } satisfies MachineHere;
