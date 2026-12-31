@@ -137,3 +137,53 @@ describe("the hub's machines", () => {
     expect(hub.asked()).toBe(5);
   });
 });
+
+const cameBack = () => {
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+describe("the time that ages are counted from", () => {
+  test("moves with an answer, and tells nobody in between", async () => {
+    jest.useFakeTimers();
+
+    const store = createHubStore(hubShowing({}).request);
+    let told = 0;
+
+    const leave = store.subscribe(() => {
+      told += 1;
+    });
+
+    await settled();
+
+    const answered = store.getNow();
+
+    told = 0;
+    await pass(14);
+    expect([store.getNow(), told]).toEqual([answered, 0]);
+
+    await pass(1);
+    expect([store.getNow(), told]).toEqual([answered + 15_000, 1]);
+    leave();
+  });
+
+  test("moves before the hub answers when a person was away for longer than that", async () => {
+    jest.useFakeTimers();
+
+    const store = createHubStore(hubShowing({}).request);
+    const leave = store.subscribe(() => {});
+
+    await settled();
+
+    const answered = store.getNow();
+
+    jest.setSystemTime(answered + 10_000);
+    cameBack();
+    expect(store.getNow()).toBe(answered);
+
+    await settled();
+    jest.setSystemTime(answered + 3_600_000);
+    cameBack();
+    expect(store.getNow()).toBe(answered + 3_600_000);
+    leave();
+  });
+});

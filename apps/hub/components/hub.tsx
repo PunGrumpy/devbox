@@ -149,14 +149,6 @@ const getShortcut = () =>
 
 const getServerShortcut = () => "Ctrl K";
 
-const statusText = (snapshot: Snapshot, status: HubStatus, now: number) => {
-  const checked = ago(snapshot.generatedAt, now);
-
-  return status === "not-answering"
-    ? `Not answering, checked ${checked}`
-    : `Checked ${checked}`;
-};
-
 const dayOf = (snapshot: Snapshot, { name }: Machine, rows: readonly Row[]) => {
   const { history } = snapshot;
   const samples = history.latency[name] ?? [];
@@ -751,7 +743,8 @@ export const HubPage = ({
 
   const nav = {
     projects: projects.projects ?? (projects.phase === "failed" ? [] : null),
-    status: statusText(snapshot, status, now),
+    checkedAt: generatedAt,
+    failing: status === "not-answering",
     looks: looks.length,
     urgent: urgentCount(looks),
     signedInAs: user,
@@ -892,7 +885,11 @@ export const HubPage = ({
         <SideOpener {...nav} />
         <Crumb fleet={fleet} route={route} viewing={scoped} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <TopRefresh onRefresh={onRefresh} status={nav.status} />
+          <TopRefresh
+            checkedAt={nav.checkedAt}
+            failing={nav.failing}
+            onRefresh={onRefresh}
+          />
           {actions}
           <NewMenu
             className={hasActions(route) ? "max-side:hidden" : ""}
@@ -912,9 +909,7 @@ export const HubPage = ({
         <UnwrittenSecrets />
         {strays.length === 0 ? null : <Strays tunnels={strays} />}
         <PlacesContext value={around}>{content}</PlacesContext>
-        {status === "not-answering" ? (
-          <Stale checked={ago(snapshot.generatedAt, now)} />
-        ) : null}
+        {nav.failing ? <Stale checked={ago(generatedAt, now)} /> : null}
       </div>
     </main>
   );
@@ -923,19 +918,8 @@ export const HubPage = ({
     <Shell>
       <SkipLink />
       <SideEdge />
-      <Sidebar
-        {...nav}
-        failing={status === "not-answering"}
-        now={now}
-        onJump={jump}
-        shortcut={shortcut}
-      />
-      <Menu
-        {...nav}
-        failing={status === "not-answering"}
-        now={now}
-        onJump={jump}
-      />
+      <Sidebar {...nav} now={now} onJump={jump} shortcut={shortcut} />
+      <Menu {...nav} now={now} onJump={jump} />
       {route.kind === "machine" ? (
         <OneMachine
           items={items}

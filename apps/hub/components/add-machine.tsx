@@ -545,7 +545,7 @@ const RUNS_AS = {
 } satisfies Record<Way, string>;
 
 const FinePrint = ({ enroll, way }: { enroll: boolean; way: Way }) => (
-  <p className="text-muted border-line flex gap-2 border-t px-4 py-4 text-xs leading-normal">
+  <p className="text-muted border-line flex gap-2 border-t p-4 text-xs leading-normal">
     <Solid className="text-muted mt-px size-3.5 shrink-0" name="info" />
     <span>
       {`Needs Linux or macOS with curl. ${enroll ? RUNS_AS[way] : AS_YOU} Its daemon trusts this hub's key, so the hub can update devbox there, change what it has, and have it install devbox on another machine over ssh. `}
@@ -776,7 +776,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
         handleSubmit();
       }}
     >
-      <div className="bg-page flex flex-col gap-4 px-4 pt-4 pb-4">
+      <div className="bg-page flex flex-col gap-4 p-4">
         <ol className="flex flex-col gap-6">
           {sources.length === 0 ? null : (
             <LikeStep
@@ -872,7 +872,7 @@ export const AddMachineSheet = ({
   }
 
   return (
-    <div className="text-muted bg-page px-4 py-4 text-sm">
+    <div className="text-muted bg-page p-4 text-sm">
       <Help kind={enroll ? "no-hub-key" : "unsaid-hub-key"} />
     </div>
   );
