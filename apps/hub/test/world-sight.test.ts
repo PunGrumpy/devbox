@@ -1,17 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 
-import {
-  BufferGeometry,
-  DoubleSide,
-  Float32BufferAttribute,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  Raycaster,
-  SkinnedMesh,
-  Vector3,
-} from "three";
+import { Raycaster, Vector3 } from "three";
 
 import { OWN_CHOICES } from "@/lib/factory-look";
 import { createRun } from "@/world/engine/run";
@@ -19,12 +8,14 @@ import { sceneOf } from "@/world/scene";
 
 import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
-import { house } from "./support/worlds";
+import { pointsOf, standingIn } from "./support/standing";
+import { house, works } from "./support/worlds";
 
 graphicsCard();
 
 const LIT = { isNight: false, isStill: true, pace: "lively" } as const;
 const NEAR = 0.3;
+const BESIDE = 1.25;
 
 const FLEETS = [
   [1, 36],
@@ -42,64 +33,25 @@ const VIEWS = [
   [1000, 760],
 ] as const;
 
-const CASES = VIEWS.flatMap(([wide, high]) =>
-  FLEETS.map(([machines, agents]) => [agents, machines, wide, high] as const)
+const CASES = [
+  ["the headquarters", house] as const,
+  ["the factory line", works] as const,
+].flatMap(([name, skin]) =>
+  VIEWS.flatMap(([wide, high]) =>
+    FLEETS.map(
+      ([machines, agents]) =>
+        [name, agents, machines, wide, high, skin] as const
+    )
+  )
 );
 
 afterEach(() => {
   document.body.replaceChildren();
 });
 
-const isSolid = (each: unknown): each is SkinnedMesh =>
-  each instanceof SkinnedMesh && each.name !== "glass" && each.visible;
-
-const standingIn = ({ root }: ReturnType<typeof createRun>) => {
-  const corners: number[] = [];
-  const point = new Vector3();
-
-  root.traverse((each) => {
-    if (isSolid(each)) {
-      const { count } = each.geometry.getAttribute("position");
-      const { index } = each.geometry;
-
-      for (let at = 0; at < (index?.count ?? count); at += 1) {
-        each.getVertexPosition(index?.getX(at) ?? at, point);
-        corners.push(point.x, point.y, point.z);
-      }
-    }
-  });
-
-  const geometry = new BufferGeometry().setAttribute(
-    "position",
-    new Float32BufferAttribute(corners, 3)
-  );
-
-  return new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }));
-};
-
-const pointsOf = (
-  { root }: ReturnType<typeof createRun>,
-  names: readonly string[],
-  at: readonly [number, number, number]
-) => {
-  const points: Vector3[] = [];
-  const matrix = new Matrix4();
-
-  root.traverse((each) => {
-    if (each instanceof InstancedMesh && names.includes(each.name)) {
-      for (let index = 0; index < each.count; index += 1) {
-        each.getMatrixAt(index, matrix);
-        points.push(new Vector3(...at).applyMatrix4(matrix));
-      }
-    }
-  });
-
-  return points;
-};
-
 test.each(CASES)(
-  "nothing stands before anybody who waits, with %d agents on %d machines in a view %d wide",
-  (agents, machines, wide, high) => {
+  "in %s nothing stands before anybody who waits, with %d agents on %d machines in a view %d wide",
+  (_, agents, machines, wide, high, skin) => {
     const holder = document.createElement("div");
 
     document.body.append(holder);
@@ -110,7 +62,7 @@ test.each(CASES)(
 
     const start = { choices: OWN_CHOICES, lit: LIT };
 
-    const run = createRun(house, holder, start, () => {
+    const run = createRun(skin, holder, start, () => {
       throw new Error("nobody points at the world");
     });
 
@@ -125,7 +77,9 @@ test.each(CASES)(
 
     const faces = pointsOf(run, ["faces", "flat-faces"], [0, 0.42, 1]).filter(
       (face) =>
-        waiting.some((sign) => Math.hypot(sign.x - face.x, sign.z - face.z) < 1)
+        waiting.some(
+          (sign) => Math.hypot(sign.x - face.x, sign.z - face.z) < BESIDE
+        )
     );
 
     const hidden = [...signs, ...faces].filter((at) => {

@@ -2,9 +2,12 @@ import { expect, test } from "bun:test";
 
 import { Mesh, Raycaster, Vector3 } from "three";
 
+import { createWorksAtlas } from "@/world/factory/atlas";
+import { CREW } from "@/world/factory/choices";
+import { buildOf as crewBuildOf, crewGeometry } from "@/world/factory/figures";
+import { LOOKS as WORN } from "@/world/factory/looks";
 import { createHouseAtlas } from "@/world/hq/atlas";
 import { STAFF } from "@/world/hq/choices";
-import type { Staff } from "@/world/hq/choices";
 import { buildOf, staffGeometry } from "@/world/hq/figures";
 import { LOOKS } from "@/world/hq/looks";
 import type { Look } from "@/world/hq/looks";
@@ -27,16 +30,31 @@ const POINTS = [
 
 const VIEW = new Vector3(0, Math.sin(LENS.pitch), Math.cos(LENS.pitch));
 
-const EVERYBODY = STAFF.flatMap(({ id }) =>
-  LOOKS[id].map(
-    (look: Look, at) =>
-      [`${id} ${at + 1} in ${look.wears.join(" and ")}`, id, look] as const
-  )
+const STAFF_BODIES = STAFF.flatMap(({ id }) =>
+  LOOKS[id].map((look: Look, at) => ({
+    build: buildOf(id, look),
+    geometry: () => staffGeometry(id, look, createHouseAtlas(), true),
+    name: `${id} ${at + 1} in ${look.wears.join(" and ")}`,
+  }))
 );
 
-const hiddenOf = (staff: Staff, look: Look) => {
-  const body = new Mesh(staffGeometry(staff, look, createHouseAtlas(), true));
-  const { middle, reach } = buildOf(staff, look);
+const CREW_BODIES = CREW.flatMap(({ id }) =>
+  WORN[id].map((look, at) => ({
+    build: crewBuildOf(look),
+    geometry: () => crewGeometry(id, look, createWorksAtlas(), true),
+    name: `${id} ${at + 1} at the factory line`,
+  }))
+);
+
+const EVERYBODY = [...STAFF_BODIES, ...CREW_BODIES].map(
+  (body) => [body.name, body] as const
+);
+
+const hiddenOf = ({
+  build: { middle, reach },
+  geometry,
+}: Pick<(typeof EVERYBODY)[number][1], "build" | "geometry">) => {
+  const body = new Mesh(geometry());
 
   return [-1, 1].flatMap((side) =>
     POINTS.filter(([right, over]) => {
@@ -63,7 +81,7 @@ const hiddenOf = (staff: Staff, look: Look) => {
 
 test.each(EVERYBODY)(
   "both eyes of the %s are seen from where one looks",
-  (_, staff, look) => {
-    expect(hiddenOf(staff, look)).toEqual([]);
+  (_, body) => {
+    expect(hiddenOf(body)).toEqual([]);
   }
 );
