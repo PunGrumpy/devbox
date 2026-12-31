@@ -48,7 +48,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(53);
+    expect(RECORDED).toHaveLength(54);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -119,6 +119,8 @@ describe("what a change says it was", () => {
     ],
     ["sign-in", { account: "claudeAgent_2" }, "Sign in to claudeAgent_2"],
     ["clean", { run: "20261229T100000000Z-new000" }, "Clear space"],
+    ["aside", { act: "off" }, "Take a skill off"],
+    ["aside", { act: "back" }, "Put a skill back"],
     ["link", { act: "link" }, "Link skills for more accounts"],
     ["link", { act: "unlink" }, "Take back linked skills"],
     ["add-dotfiles", { dotfiles: "Everyday" }, "Make dotfiles Everyday"],
