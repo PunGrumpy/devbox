@@ -32,21 +32,13 @@ const NO_WORDS: readonly string[] = [];
 
 const isPlugin = (backend: string) => /^(?:asdf|vfox):/u.test(backend);
 
-/**
- * Why the machine does not take a tool mise's registry has these rows for, or none. mise installs a
- * tool with the first of its backends, and a plugin there runs a script of the plugin's author, so
- * a tool whose first is a plugin is not taken. Under a second name mise would install the tool, but
- * the hub, the lists and mise's files would then have two names for one thing.
- */
 const troubleOf = (rows: readonly Row[], id: string) => {
-  const named = rows.filter(({ short }) => short === id);
+  const row = rows.find(({ short }) => short === id);
 
   const main = rows.find(
     ({ aliases = NO_WORDS, short }) =>
       aliases.includes(id) && !aliases.includes(short)
   );
-
-  const [row] = named;
 
   if (main !== undefined && main.short !== id) {
     return Option.some(`mise's name for ${id} is ${main.short}`);
@@ -118,6 +110,10 @@ export const toolsNotTaken = (
  * about when it came, so a registry that drops it later stops no run. mise is installed first where
  * there is none, except with `--no-setup`, which installs nothing: then the run that installs the
  * tools is the one that finds out.
+ *
+ * mise installs a tool with the first of its backends, and a plugin there runs a script of the
+ * plugin's author, so a tool whose first is a plugin is refused. So is a second name: mise would
+ * take it, but the hub, the lists and mise's files would then have two names for one thing.
  */
 export const checkNewTools = (
   { data, setup }: { readonly data: string; readonly setup: boolean },

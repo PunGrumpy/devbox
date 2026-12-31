@@ -8,7 +8,7 @@ import { Option, Schema } from "effect";
 import { listsOn, machineToCopyTo } from "./support/copying.ts";
 import { hubGives, putOn } from "./support/dotfiles-machine.ts";
 import { dotFile, dotSet } from "./support/dotfiles.ts";
-import { KNOWN_MACHINE, SIGNER } from "./support/hubs.ts";
+import { KNOWN_MACHINE, SIGNER, TAKES_ANY } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
 import { oldSet } from "./support/old-sets.ts";
 import { memorySql } from "./support/record.ts";
@@ -291,6 +291,29 @@ describe.each(SETUP_HUBS)("the lists of a set on %s", (_hub, over, sealer) => {
 
     await hub.change(id, { leave: [ON] });
     expect(await given(id, 1)).toMatchObject(NEWEST);
+  });
+
+  test("give an older machine only the tools devbox had then, and the others to one that takes any", async () => {
+    const sql = memorySql();
+    const old = setupHub(over, sealer, { sql, chosen: null });
+    const id = await filesOn(old).add();
+    await old.change(id, { add: [asked("tool", "ripgrep")] });
+
+    const kept = await filesOn(old).given(id, 1);
+    expect(kept.tools).toEqual(["go"]);
+    expect(await hashOfSet(kept)).toBe(kept.hash);
+
+    const now = setupHub(over, sealer, { sql, chosen: TAKES_ANY });
+    const whole = await filesOn(now).given(id, 1);
+    expect(whole.tools).toEqual(["go", "ripgrep"]);
+    expect(await hashOfSet(whole)).toBe(whole.hash);
+
+    const standing = setupHub(over, sealer, {
+      sql,
+      has: hasOf(id, 1, kept.hash),
+    });
+
+    expect(await filesOn(standing).standing()).toEqual([[KNOWN_MACHINE, 0]]);
   });
 
   test("are not changed by a save of files, as an older page sends one", async () => {

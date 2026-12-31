@@ -30,8 +30,8 @@ const readWord = <Id extends string>(registry: Registry<Id>, word: string) => {
   }
 
   return registry.read === undefined || word === ""
-    ? Result.fail<string | null>(null)
-    : Result.mapError(registry.read(word), (why): string | null => why);
+    ? Result.fail(null)
+    : registry.read(word);
 };
 
 /** Each id once: the registry's own in display order, then any others by the alphabet. */
@@ -66,6 +66,7 @@ export const parseIdsFlag = <Id extends string>(
 
   const others =
     registry.read === undefined ? "" : ", or another name mise has";
+
   const expected = `Expected pick, none, or a comma list of ${registry.ids.join(", ")}${others}.`;
   const ids: Id[] = [];
 

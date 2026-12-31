@@ -1295,7 +1295,7 @@ const writeNamed = (
 ) => {
   const lines = [...named].map(
     ([name, version]) =>
-      `${name.includes(".") ? `"${name}"` : name} = "${version}"\n`
+      `${name.includes(".") ? JSON.stringify(name) : name} = "${version}"\n`
   );
 
   mkdirSync(path.dirname(file), { recursive: true });
@@ -1407,7 +1407,7 @@ const registryRow = (
   short: string,
   backend: string,
   aliases: readonly string[] = []
-) => ({ short, backends: [backend], description: short, aliases });
+) => ({ short, aliases, backends: [backend], description: short });
 
 const RIPGREP = "aqua:BurntSushi/ripgrep";
 const NEOVIM = ["vfox:jdx/vfox-neovim", "aqua:neovim/neovim"];

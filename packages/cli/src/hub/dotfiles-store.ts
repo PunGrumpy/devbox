@@ -181,7 +181,7 @@ const MACHINES =
   "SELECT machine, set_id AS 'set', hash, at FROM dotfiles_machine ORDER BY machine";
 
 /** What a hub's snapshot says of a machine and its dotfiles. */
-export type Listed = Pick<Machine, "dotfiles" | "name">;
+export type Listed = Pick<Machine, "chosen" | "dotfiles" | "name">;
 
 const isMachine = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 

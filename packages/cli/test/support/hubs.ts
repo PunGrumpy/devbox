@@ -6,7 +6,7 @@ import {
   newChallenges,
   publicKeyOf,
 } from "@devbox/machine/signed.ts";
-import type { DotfilesHere } from "@devbox/machine/vitals.ts";
+import type { Chosen, DotfilesHere } from "@devbox/machine/vitals.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Schema, Semaphore } from "effect";
@@ -61,11 +61,22 @@ const TAILNET = {
   lastSeen: null,
 };
 
+/** What a machine says that has chosen nothing and whose devbox takes any tool. */
+export const TAKES_ANY = {
+  agents: [],
+  apps: [],
+  tools: [],
+  skills: [],
+  skillRefs: [],
+  anyTool: true,
+} satisfies Chosen;
+
 /** A machine named `name` that reported at `receivedAt` and trusts these hubs. */
 export const reporting = (
   receivedAt: number,
   name = KNOWN_MACHINE,
-  dotfiles?: DotfilesHere | null
+  dotfiles?: DotfilesHere | null,
+  chosen?: Chosen | null
 ) =>
   ({
     name,
@@ -74,6 +85,7 @@ export const reporting = (
       report: {
         name,
         dotfiles,
+        chosen: chosen ?? undefined,
         trusts: [fingerprint(publicKeyOf(keyFrom(7)))],
         kind: "vm",
         vitals: VITALS,
@@ -109,11 +121,11 @@ const MACHINE = {
 } satisfies HubMachine;
 
 /** What `devbox hub` knows at `now`: the one machine. */
-export const snapshotAt = (now: number) =>
+export const snapshotAt = (now: number, chosen: Chosen | null = null) =>
   ({
     generatedAt: new Date(now).toISOString(),
     tailscale: true,
-    machines: [MACHINE],
+    machines: [{ ...MACHINE, chosen }],
     history: {
       sampleSeconds: 60,
       startedAt: new Date(now).toISOString(),
@@ -311,7 +323,7 @@ export const machineHub = (
       noticePlaces: noNoticePlaces(),
       dotfiles: noDotfiles(),
       by: askerOf(request.caller),
-      machines: [{ name: KNOWN_MACHINE }],
+      machines: [{ name: KNOWN_MACHINE, chosen: null }],
       secrets: SIGNER,
       skillLists: memoryKv(),
       listSkills: () => Effect.void,

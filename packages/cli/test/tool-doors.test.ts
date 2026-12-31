@@ -9,7 +9,7 @@ import type { Fields } from "@devbox/machine/signed.ts";
 import { notATool } from "@devbox/machine/tool-id.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { parseToolsFlag } from "@devbox/machine/tools.ts";
-import { Result } from "effect";
+import { Option, Result } from "effect";
 
 import { NOT_NAMES, TAKEN_ELSEWHERE } from "./support/not-tools.ts";
 
@@ -34,37 +34,38 @@ const copied = (fields: Fields) =>
     })
   );
 
-const DOORS: Readonly<
-  Record<string, (tools: string) => Result.Result<unknown, string>>
-> = {
-  "the flag": parseToolsFlag,
-  "devboxd's apply": (tools) => choicesOf({ ...LISTS, tools }),
-  "devboxd's copy": (tools) => copyAskOf({ ...LISTS, tools }),
-  "devbox copy, which reads what the copy wrote": (tools) => copied({ tools }),
-  "devboxd's install": (tools) => installOf({ ...TARGET, tools }),
-};
+const DOORS = {
+  "the flag": (tools) => Result.getFailure(parseToolsFlag(tools)),
+  "devboxd's apply": (tools) =>
+    Result.getFailure(choicesOf({ ...LISTS, tools })),
+  "devboxd's copy": (tools) =>
+    Result.getFailure(copyAskOf({ ...LISTS, tools })),
+  "devbox copy, which reads what the copy wrote": (tools) =>
+    Result.getFailure(copied({ tools })),
+  "devboxd's install": (tools) =>
+    Result.getFailure(installOf({ ...TARGET, tools })),
+} satisfies Readonly<Record<string, (tools: string) => Option.Option<string>>>;
 
 describe.each(Object.entries(DOORS))("%s", (_, door) => {
   test("takes a tool outside devbox's own list", () => {
-    expect(Result.isSuccess(door("ripgrep"))).toBe(true);
-    expect(Result.isSuccess(door("node,llama.cpp,1password"))).toBe(true);
+    expect(Option.isNone(door("ripgrep"))).toBe(true);
+    expect(Option.isNone(door("node,llama.cpp,1password"))).toBe(true);
   });
 
   test.each(NOT_NAMES)("refuses %p, beside a good name too", (word) => {
-    expect(Result.isFailure(door(word))).toBe(true);
-    expect(Result.isFailure(door(`node,${word}`))).toBe(true);
-    expect(Result.isFailure(door(`${word},ripgrep`))).toBe(true);
+    expect(Option.isSome(door(word))).toBe(true);
+    expect(Option.isSome(door(`node,${word}`))).toBe(true);
+    expect(Option.isSome(door(`${word},ripgrep`))).toBe(true);
   });
 
   test.each(TAKEN_ELSEWHERE)("refuses %s and says: %s", (word, says) => {
-    const read = door(`node,${word}`);
-    expect(Result.isFailure(read) ? read.failure : "").toContain(says);
+    expect(Option.getOrThrow(door(`node,${word}`))).toContain(says);
   });
 
   test("refuses a list past its bound", () => {
     const many = Array.from({ length: 200 }, (__, i) => `tool-${1000 + i}`);
-    expect(Result.isFailure(door(many.join(",")))).toBe(true);
-    expect(Result.isSuccess(door(many.slice(0, 100).join(",")))).toBe(true);
+    expect(Option.isSome(door(many.join(",")))).toBe(true);
+    expect(Option.isNone(door(many.slice(0, 100).join(",")))).toBe(true);
   });
 });
 

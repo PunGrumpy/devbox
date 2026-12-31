@@ -2,7 +2,7 @@ import { Http } from "@devbox/machine/http.ts";
 import type { Answer } from "@devbox/machine/http.ts";
 import type { Project, ProjectSpec } from "@devbox/machine/project.ts";
 import { handOut, newChallenges } from "@devbox/machine/signed.ts";
-import type { DotfilesHere } from "@devbox/machine/vitals.ts";
+import type { Chosen, DotfilesHere } from "@devbox/machine/vitals.ts";
 import { Down } from "@devbox/machine/wire.ts";
 import type { Up } from "@devbox/machine/wire.ts";
 import { Effect, Layer, Option, Result, Schema, Semaphore } from "effect";
@@ -178,6 +178,8 @@ interface Playing {
   readonly others?: readonly string[];
   /** What the known machine says of its dotfiles. */
   readonly has?: DotfilesHere | null;
+  /** What the machine says it has chosen, or null where it says nothing. */
+  readonly chosen?: Chosen | null;
   /** Takes what the hub posts anywhere but to a machine. */
   readonly post?: Http["Service"]["post"];
 }
@@ -228,6 +230,7 @@ const requestOf = (
 export const workerOver = ({
   kv = memoryKv(),
   dotfiles = noDotfiles(),
+  chosen = null,
   has,
   noticePlaces = noNoticePlaces(),
   others = [],
@@ -300,7 +303,7 @@ export const workerOver = ({
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
-        attachments: () => [reporting(Date.now(), KNOWN_MACHINE, has)],
+        attachments: () => [reporting(Date.now(), KNOWN_MACHINE, has, chosen)],
         listSkills: () => Effect.void,
         linesOf: (name) => (name === KNOWN_MACHINE ? [line] : []),
         close: constVoid,
@@ -339,6 +342,7 @@ const noStore = Layer.succeed(HubStore, {
 export const machineOver = ({
   kv = memoryKv(),
   dotfiles = noDotfiles(),
+  chosen = null,
   has,
   noticePlaces = noNoticePlaces(),
   others = [],
@@ -376,7 +380,7 @@ export const machineOver = ({
       requestOf(method, url, asking),
       {
         now,
-        snapshot: snapshotAt(now),
+        snapshot: snapshotAt(now, chosen),
         month: emptyMonth(now),
         skillLists: kv,
         settings: NOTHING_SET,
@@ -402,8 +406,8 @@ export const machineOver = ({
             tunnels: Semaphore.makeUnsafe(1),
             by: askerOf(asking?.caller ?? SIGNED_IN),
             machines: [
-              { name: KNOWN_MACHINE, dotfiles: has },
-              ...others.map((name) => ({ name })),
+              { chosen, name: KNOWN_MACHINE, dotfiles: has },
+              ...others.map((name) => ({ name, chosen: null })),
             ],
           }).pipe(
             Effect.provide(Layer.merge(Layer.succeed(Http, http), noStore))

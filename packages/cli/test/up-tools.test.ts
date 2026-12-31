@@ -664,7 +664,7 @@ describe("devbox up --tools with a tool outside devbox's own list", () => {
     const config = miseConfig(m);
     const r = await up(m, ["--tools", `node,jq,${word}`]);
     expect(r.code).not.toBe(0);
-    expect(r.err).toContain(`${says}`);
+    expect(r.err).toContain(says);
     expect(r.err).toContain("Nothing was changed");
     expect(savedTools(m)).toEqual(["node"]);
     expect(miseConfig(m)).toBe(config);

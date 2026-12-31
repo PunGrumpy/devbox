@@ -263,6 +263,7 @@ describe("an apply a trusted hub signed", () => {
         tools: [],
         skills: [],
         skillRefs: [],
+        anyTool: true,
       });
 
       const response = await ask(base, "apply", {
@@ -313,7 +314,31 @@ describe("an apply a trusted hub signed", () => {
         tools: [],
         skills: [],
         skillRefs: [],
+        anyTool: true,
       });
+    } finally {
+      await spoke.stop();
+    }
+  });
+
+  test("an apply of a page that shows no tool outside devbox's own list keeps those the machine has", async () => {
+    const m = await setUp();
+    const file = path.join(m.home, ".config/devbox/tools.json");
+    writeFileSync(file, JSON.stringify({ tools: ["go", "ripgrep"] }));
+    const { spoke, base } = await running(m);
+
+    const toolsOf = async (fields: Fields) => {
+      await ask(base, "apply", { agents: "none", apps: "t3", ...fields });
+      const [flags = []] = startedUps(m).slice(-1);
+
+      return flags[flags.indexOf("--tools") + 1];
+    };
+
+    try {
+      expect(await toolsOf({ tools: "node" })).toBe("node,ripgrep");
+      expect(await toolsOf({ tools: "none" })).toBe("ripgrep");
+      expect(await toolsOf({ tools: "ripgrep" })).toBe("ripgrep");
+      expect(await toolsOf({ tools: "node", anyTool: "yes" })).toBe("node");
     } finally {
       await spoke.stop();
     }
@@ -552,6 +577,7 @@ describe("an apply a trusted hub signed", () => {
         tools: [],
         skills: [],
         skillRefs: [],
+        anyTool: true,
       });
     } finally {
       await spoke.stop();

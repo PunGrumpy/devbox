@@ -6,7 +6,6 @@ export const MAX_OTHER_TOOLS_CHARS = 1024;
 
 const TOOL_WORD = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
 
-/** What mise's registry has too and devbox installs another way: where a person finds each instead. */
 const NOT_A_TOOL: ReadonlyMap<string, string> = new Map([
   ["claude", "is an agent: --agents claude takes it"],
   ["claude-code", "is an agent: --agents claude takes it"],
@@ -34,7 +33,8 @@ const NOT_A_TOOL: ReadonlyMap<string, string> = new Map([
 
 /**
  * Why a word names no tool that `--tools` can take, as the end of a sentence that starts with the
- * word, or undefined when it may name one. Only mise on the machine knows whether it does. Every
+ * word, or undefined when it may name one. What devbox installs another way is none, also where mise's
+ * registry has it. Only mise on the machine knows whether it does. Every
  * place that takes a tool from outside asks this one, so nothing that mise would read as a plugin, a
  * package, a version or a flag gets past any of them.
  */

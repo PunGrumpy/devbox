@@ -32,6 +32,7 @@ import {
 } from "@devbox/machine/signed.ts";
 import type { Do } from "@devbox/machine/signed.ts";
 import type { Storage } from "@devbox/machine/storage.ts";
+import { MAX_OTHER_TOOLS_CHARS } from "@devbox/machine/tool-id.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { Down, HEARD, MAX_FRAME_BYTES, Up } from "@devbox/machine/wire.ts";
 import { Effect, FileSystem, Fiber, Option, Schema } from "effect";
@@ -233,11 +234,19 @@ const signedDown = (id: string, nonce: string, action: Do) => {
   });
 };
 
+const FULL_TOOLS = [
+  ...TOOL_IDS,
+  ...Array.from(
+    { length: Math.floor((MAX_OTHER_TOOLS_CHARS + 1) / 5) },
+    (_, i) => `t${100 + i}`
+  ),
+];
+
 const updates = (m: FakeMachine) =>
   m.calls.filter((argv) => argv[0] === "<detached>");
 
 describe("devbox spoke --hub-url", () => {
-  test("a report with the longest runs a spoke keeps, and every agent, app and tool chosen and installed, is still one frame the hub reads, and keeps the newest run whole", async () => {
+  test("a report with the longest runs a spoke keeps, and every agent and app and as many tools as a list holds chosen and installed, is still one frame the hub reads, and keeps the newest run whole", async () => {
     const m = joinedMachine();
     const data = path.join(m.base, "data");
     const runs = path.join(data, ".devbox-logs", "runs");
@@ -249,7 +258,7 @@ describe("devbox spoke --hub-url", () => {
     for (const [file, key, ids] of [
       ["agents.json", "agents", AGENT_IDS],
       ["apps.json", "apps", APPS.map(({ id }) => id)],
-      ["tools.json", "tools", TOOL_IDS],
+      ["tools.json", "tools", FULL_TOOLS],
     ] as const) {
       writeFileSync(path.join(config, file), JSON.stringify({ [key]: ids }));
     }
@@ -258,7 +267,7 @@ describe("devbox spoke --hub-url", () => {
       writeFileSync(path.join(data, ".local", "bin", bin), "");
     }
 
-    for (const id of TOOL_IDS) {
+    for (const id of FULL_TOOLS) {
       mkdirSync(
         path.join(data, ".local", "share", "mise", "installs", id, "1.0.0"),
         { recursive: true }
@@ -266,7 +275,7 @@ describe("devbox spoke --hub-url", () => {
     }
 
     const miseConfig = path.join(m.home, ".config", "mise", "config.toml");
-    const named = TOOL_IDS.map((id) => `${id} = "latest"\n`);
+    const named = FULL_TOOLS.map((id) => `${id} = "latest"\n`);
     mkdirSync(path.dirname(miseConfig), { recursive: true });
     writeFileSync(miseConfig, `[tools]\n${named.join("")}`);
 
@@ -298,7 +307,7 @@ describe("devbox spoke --hub-url", () => {
       expect(Buffer.byteLength(frame)).toBeLessThanOrEqual(MAX_FRAME_BYTES);
       expect(report?.installed).toEqual({
         agents: AGENT_IDS,
-        tools: TOOL_IDS,
+        tools: FULL_TOOLS,
       });
       expect(report?.chosen?.apps).toHaveLength(APPS.length);
       expect(report?.runs?.map((r) => r.id.at(-1))).toEqual([
@@ -339,6 +348,7 @@ describe("devbox spoke --hub-url", () => {
           apps: [],
           tools: [],
           skills: [],
+          anyTool: true,
           skillRefs: [],
         },
         installed: { agents: [], tools: [] },

@@ -20,7 +20,7 @@ import type {
   Trouble,
 } from "@devbox/machine/dotfiles.ts";
 import { skillRefOf } from "@devbox/machine/fields.ts";
-import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
+import { isListedTool, readTool } from "@devbox/machine/tool-list.ts";
 import { Effect, Option, Result } from "effect";
 
 import {
@@ -291,7 +291,9 @@ const known = (ids: readonly string[], all: readonly string[]) =>
 const listTroubles = ({ agents, skills, tools }: DotSet) => {
   const why = [
     known(agents, AGENT_IDS) ? [] : ["one of its agents is none devbox knows"],
-    known(tools, TOOL_IDS) ? [] : ["one of its tools is none devbox knows"],
+    tools.every((id) => Result.isSuccess(readTool(id)))
+      ? []
+      : ["one of its tools has a name no machine takes"],
     skills.every((ref) => Result.isSuccess(skillRefOf(ref)))
       ? []
       : [NOT_ONE_SKILL],
@@ -639,6 +641,20 @@ const nameOf = (id: string, { dotfiles }: DotfilesAsking) =>
         )
       );
 
+const forMachine = (
+  set: DotSet,
+  name: string | null,
+  { machines }: DotfilesAsking
+) => {
+  const machine = machines().find(
+    (each) => each.name.toLowerCase() === name?.toLowerCase()
+  );
+
+  return machine === undefined || machine.chosen?.anyTool === true
+    ? set
+    : ({ ...set, tools: set.tools.filter(isListedTool) } satisfies DotSet);
+};
+
 const given = (
   { n, set: id }: Coded,
   machine: string | null,
@@ -646,7 +662,8 @@ const given = (
 ) =>
   Effect.gen(function* () {
     const { dotfiles, key, now } = asking;
-    const { name, set } = yield* readVersion(id, n, asking, machine);
+    const { name, set: whole } = yield* readVersion(id, n, asking, machine);
+    const set = forMachine(whole, machine, asking);
 
     const hash = yield* Effect.promise(
       async () => await hashOf(await manifestOf(set))

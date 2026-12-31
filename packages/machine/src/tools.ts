@@ -50,16 +50,26 @@ export const TOO_MANY_TOOLS = `Expected fewer tools: a machine takes up to ${MAX
 export const normalizeTools = (ids: Iterable<ToolId>) =>
   ToolIds(inOrder(TOOL_REGISTRY, ids));
 
+const NO_TOOLS = normalizeTools([]);
+
 /** The tools of a list outside `TOOLS`. */
 export const otherTools = (ids: readonly ToolId[]) =>
   ids.filter((id) => !isListedTool(id));
 
-/** The same list, with the tools outside `TOOLS` left out from the first past their bound. */
-export const withinBound = (ids: ToolIds) => {
-  let chars = 0;
+/**
+ * The same list, with the tools outside `TOOLS` left out from the first past their bound. Those in
+ * `first` are counted before the others.
+ */
+export const withinBound = (ids: ToolIds, first: ToolIds = NO_TOOLS) => {
+  let chars = -1;
 
-  return ToolIds(
-    ids.filter((id) => {
+  const counted = [
+    ...ids.filter((id) => first.includes(id)),
+    ...ids.filter((id) => !first.includes(id)),
+  ];
+
+  return normalizeTools(
+    counted.filter((id) => {
       chars += isListedTool(id) ? 0 : id.length + 1;
 
       return isListedTool(id) || chars <= MAX_OTHER_TOOLS_CHARS;
@@ -128,7 +138,6 @@ export const readSavedTools = (data: string) =>
 /** The name mise knows a tool by, such as `node` for `node@lts`. */
 export const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
 
-/** mise names a tool's directory in kebab case: `llama-cpp` for `llama.cpp`. */
 const installsName = (id: ToolId) => miseName(id).replaceAll(/[._]+/gu, "-");
 
 const NO_NAMES: readonly string[] = [];
@@ -240,7 +249,7 @@ const someVersion = <R>(
 
 /**
  * Whether `<data>` holds a version of a tool, as a directory or a link to one (Rust's points into
- * CARGO_HOME).
+ * CARGO_HOME). mise names a tool's directory in kebab case, `llama-cpp` for `llama.cpp`.
  */
 export const hasVersion = (data: string, id: ToolId) =>
   Effect.gen(function* () {

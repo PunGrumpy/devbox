@@ -166,7 +166,8 @@ import { refsOfWord } from "@devbox/machine/skill-refs.ts";
 import { SKILLS_CHANGED } from "@devbox/machine/skills-list.ts";
 import type { Machine, Snapshot } from "@devbox/machine/snapshot.ts";
 import { CleanPage, CLEARED } from "@devbox/machine/storage.ts";
-import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
+import { MAX_OTHER_TOOLS_CHARS, notATool } from "@devbox/machine/tool-id.ts";
+import { isListedTool } from "@devbox/machine/tool-list.ts";
 import { UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
 import { Option, Result, Schema } from "effect";
 
@@ -385,8 +386,9 @@ const Applying = Schema.fromJsonString(
   Schema.Struct({
     agents: Schema.Array(Schema.Literals(AGENT_IDS)),
     apps: Schema.Array(Schema.Literals(APP_IDS)),
-    tools: Schema.Array(Schema.Literals(TOOL_IDS)),
+    tools: Schema.Array(Schema.String),
     skills: Schema.optionalKey(Schema.Array(Schema.String)),
+    anyTool: Schema.optionalKey(Schema.Boolean),
   })
 );
 
@@ -399,7 +401,7 @@ const Installing = Schema.fromJsonString(
     jump: Schema.NullOr(Schema.String),
     agents: Schema.Array(Schema.Literals(AGENT_IDS)),
     apps: Schema.Array(Schema.Literals(APP_IDS)),
-    tools: Schema.Array(Schema.Literals(TOOL_IDS)),
+    tools: Schema.Array(Schema.String),
     skills: Schema.optionalKey(Schema.Array(Schema.String)),
   })
 );
@@ -439,6 +441,42 @@ const withSkills = (fields: Fields, skills: readonly string[] | undefined) => {
   return Result.succeed<Fields>({ ...fields, skills: list });
 };
 
+/** What a request that may name tools says of the machine it goes to. */
+export type ToolsAt = Pick<Machine, "chosen" | "name">;
+
+const withTools = (
+  fields: Fields,
+  tools: readonly string[],
+  { chosen, name }: ToolsAt
+) => {
+  const others = tools.filter((id) => !isListedTool(id));
+  const bad = others.find((id) => notATool(id) !== undefined);
+
+  if (bad !== undefined) {
+    return Result.fail(
+      refuse(400, `${JSON.stringify(bad)} ${notATool(bad) ?? ""}.`)
+    );
+  }
+
+  if (listed(others).length > MAX_OTHER_TOOLS_CHARS) {
+    return Result.fail(
+      refuse(
+        400,
+        `Name fewer tools in one change. These make a list of ${listed(others).length} characters, and ${MAX_OTHER_TOOLS_CHARS} fit.`
+      )
+    );
+  }
+
+  return others.length > 0 && chosen?.anyTool !== true
+    ? Result.fail(
+        refuse(
+          409,
+          `The devbox on ${name} is too old to take ${listed(others)}, so nothing was done. Update devbox on ${name}, then try again.`
+        )
+      )
+    : Result.succeed<Fields>({ ...fields, tools: listed(tools) });
+};
+
 const TOO_LONG = refuse(413, "The hub does not read that much.", {
   connection: "close",
 });
@@ -448,23 +486,46 @@ const STRICT = { onExcessProperty: "error" } as const;
 const sentence = (why: string) =>
   `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
 
-const applyFields = (body: string) =>
+/**
+ * The most bytes the fields of one copy take as the hub signs them, and of one install with its join
+ * code, so that the signed request fits a spoke's read. A page with more accounts than fit asks for them in turn.
+ */
+export const MAX_COPY_BYTES = 3840;
+
+const LONGEST_JOIN = '"join":"",'.length + 128;
+
+const INSTALL_TOO_LONG = refuse(
+  400,
+  "That is more than one install takes. Choose fewer tools or skills now, and add the others once the machine is there."
+);
+
+const bytesOf = (fields: Fields) =>
+  new TextEncoder().encode(JSON.stringify(fields)).length;
+
+const applyFields = (body: string, machine: ToolsAt) =>
   Option.match(Schema.decodeUnknownOption(Applying)(body, STRICT), {
     onNone: () =>
       Result.fail(
         refuse(
           400,
-          'Send {"agents": [...], "apps": [...], "tools": [...], "skills": [...]}, the first three naming only ids devbox knows. "skills" may be left out.'
+          'Send {"agents": [...], "apps": [...], "tools": [...], "skills": [...]}, the first three naming only ids devbox knows, and for a tool any name mise has. "skills" may be left out.'
         )
       ),
-    onSome: ({ agents, apps, skills, tools }) =>
-      withSkills(
-        { agents: listed(agents), apps: listed(apps), tools: listed(tools) },
-        skills
-      ),
+    onSome: ({ agents, anyTool, apps, skills, tools }) => {
+      const named: Fields = { agents: listed(agents), apps: listed(apps) };
+
+      return Result.flatMap(
+        withTools(
+          anyTool === true ? { ...named, anyTool: "yes" } : named,
+          tools,
+          machine
+        ),
+        (fields) => withSkills(fields, skills)
+      );
+    },
   });
 
-const installFields = (body: string) =>
+const installFields = (body: string, machine: ToolsAt) =>
   Option.match(Schema.decodeUnknownOption(Installing)(body, STRICT), {
     onNone: () =>
       Result.fail(
@@ -481,7 +542,6 @@ const installFields = (body: string) =>
         port: String(port),
         agents: listed(agents),
         apps: listed(apps),
-        tools: listed(tools),
       };
 
       const target =
@@ -489,22 +549,23 @@ const installFields = (body: string) =>
 
       return Result.match(targetOf(target), {
         onFailure: (why) => Result.fail(refuse(400, sentence(why))),
-        onSuccess: () => withSkills(target, skills),
+        onSuccess: () =>
+          Result.filterOrFail(
+            Result.flatMap(withTools(target, tools, machine), (fields) =>
+              withSkills(fields, skills)
+            ),
+            (fields) => bytesOf(fields) + LONGEST_JOIN <= MAX_COPY_BYTES,
+            () => INSTALL_TOO_LONG
+          ),
       });
     },
   });
-
-/**
- * The most bytes one copy's fields take as the hub signs them, so that the signed request fits a
- * spoke's read. A page with more accounts than fit asks for them in turn.
- */
-export const MAX_COPY_BYTES = 3840;
 
 const Copying = Schema.fromJsonString(
   Schema.Struct({
     agents: Schema.Array(Schema.Literals(AGENT_IDS)),
     apps: Schema.Array(Schema.Literals(APP_IDS)),
-    tools: Schema.Array(Schema.Literals(TOOL_IDS)),
+    tools: Schema.Array(Schema.String),
     skills: Schema.Array(Schema.String),
     accounts: Schema.Array(AccountToAdd),
     restart: Schema.optionalKey(Schema.Boolean),
@@ -523,7 +584,7 @@ const COPY_TOO_LONG = refuse(
   "That is more than one copy takes. Copy fewer accounts or skills at once."
 );
 
-const copyFields = (body: string) =>
+const copyFields = (body: string, machine: ToolsAt) =>
   Option.match(Schema.decodeUnknownOption(Copying)(body, STRICT), {
     onNone: () => Result.fail(COPY_REFUSED),
     onSome: ({ accounts, restart, skills, ...ids }) => {
@@ -540,16 +601,15 @@ const copyFields = (body: string) =>
       const named: Fields = {
         agents: listed(ids.agents),
         apps: listed(ids.apps),
-        tools: listed(ids.tools),
         accounts: names,
         restart: restart === true ? "yes" : "no",
       };
 
       return Result.filterOrFail(
-        withSkills(named, skills),
-        (fields) =>
-          new TextEncoder().encode(JSON.stringify(fields)).length <=
-          MAX_COPY_BYTES,
+        Result.flatMap(withTools(named, ids.tools, machine), (fields) =>
+          withSkills(fields, skills)
+        ),
+        (fields) => bytesOf(fields) <= MAX_COPY_BYTES,
         () => COPY_TOO_LONG
       );
     },
@@ -1016,7 +1076,9 @@ const asideFieldsIn = (body: string) => {
 
 /**
  * What the spoke is sent for an action, from the page's request, or the reply that refuses it. An
- * apply's body names agents, apps and tools devbox lists, and maybe skills on GitHub. An install's
+ * apply's body names agents and apps devbox lists, tools, and maybe skills on GitHub. A tool is one
+ * devbox lists, or a name mise may have by `notATool`, which goes only to a `machine` whose devbox
+ * says it takes any: an older one would refuse the whole list, and the page may not know that. An install's
  * names those and where to reach the new machine, each value as narrow as the page allows. Each
  * skill is a ref by `skillRefOf` in fields.ts or an id devbox took before refs, and they go on as
  * sent in one comma list of at most `MAX_SKILLS_CHARS` characters, which the spoke parses again. A
@@ -1033,7 +1095,8 @@ const asideFieldsIn = (body: string) => {
  */
 export const fieldsFor = (
   action: Action,
-  request: Pick<HubRequest, "body" | "caller" | "url">
+  request: Pick<HubRequest, "body" | "caller" | "url">,
+  machine: ToolsAt
 ) => {
   const fromTheAddress = FROM_THE_ADDRESS[action];
 
@@ -1082,7 +1145,7 @@ export const fieldsFor = (
   }
 
   if (action === "copy") {
-    return copyFields(request.body);
+    return copyFields(request.body, machine);
   }
 
   if (action === "sign-in") {
@@ -1102,8 +1165,8 @@ export const fieldsFor = (
   }
 
   return action === "install"
-    ? installFields(request.body)
-    : applyFields(request.body);
+    ? installFields(request.body, machine)
+    : applyFields(request.body, machine);
 };
 
 /** An action a machine's spoke or devboxd answers by itself, with no Cloudflare step around it. */

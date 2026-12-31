@@ -931,9 +931,14 @@ const world = async () => {
     request: Pick<HubRequest, "body" | "caller" | "url">
   ) => {
     const { listed } = press.box;
-    const fields = fieldsFor(press.what, request);
 
-    if (listed === null || Result.isFailure(fields)) {
+    if (listed === null) {
+      throw new Error("the hub on a machine does not list this one");
+    }
+
+    const fields = fieldsFor(press.what, request, listed);
+
+    if (Result.isFailure(fields)) {
       throw new Error("the hub on a machine cannot ask this");
     }
 
@@ -954,7 +959,7 @@ const world = async () => {
           dotfiles: edge.dotfiles,
           agentTokens: edge.tokens,
           by: askerOf(SIGNED_IN),
-          machines: NAMES.map((name) => ({ name })),
+          machines: NAMES.map((name) => ({ name, chosen: null })),
         }
       ).pipe(
         Effect.provide(hiredHttp(press)),

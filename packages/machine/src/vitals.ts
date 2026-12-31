@@ -538,7 +538,9 @@ export type AppStatus = typeof AppStatus.Type;
  * `owner/repo` or `owner/repo@skill`, and absent from a spoke from before refs. `skills` is the
  * same choice as the ids `--skills` took before refs, for a hub or page that reads only those, and
  * null when the choice is not exactly a set of them, or from a spoke too old to say: such a hub
- * leaves a null alone, where it would take an empty list as none.
+ * leaves a null alone, where it would take an empty list as none. `anyTool` is whether the devbox
+ * that sets this machine up takes any tool of mise's registry, and absent from one that takes only
+ * the tools of its own list: it refuses a whole list for one other name, so a hub sends it none.
  */
 export const Chosen = Schema.Struct({
   agents: Schema.Array(Schema.String),
@@ -548,6 +550,7 @@ export const Chosen = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(null))
   ),
   skillRefs: Schema.optionalKey(Schema.Array(Schema.String)),
+  anyTool: Schema.optionalKey(Schema.Boolean),
 });
 
 export type Chosen = typeof Chosen.Type;

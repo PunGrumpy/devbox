@@ -25,6 +25,7 @@ import {
 } from "@devbox/machine/clean-ask.ts";
 import { lastSetUp } from "@devbox/machine/config.ts";
 import { logReadOf } from "@devbox/machine/fields.ts";
+import { currentTools } from "@devbox/machine/had.ts";
 import { Host } from "@devbox/machine/host.ts";
 import { Http } from "@devbox/machine/http.ts";
 import { Output } from "@devbox/machine/output.ts";
@@ -93,7 +94,7 @@ import type {
 } from "@devbox/machine/vitals.ts";
 import { Effect, FileSystem, Option, Result, Schema } from "effect";
 
-import { choicesOf, withChoices } from "./apply.ts";
+import { choicesOf, keepingOthers, withChoices } from "./apply.ts";
 import {
   backupKeyHere,
   backupSetupHere,
@@ -460,12 +461,20 @@ export const actionsHere = ({
         onFailure: (why) => Effect.succeed(refuse(400, why)),
         onSuccess: (choices) =>
           oneRunAtATime(
-            start(
-              "apply",
-              "the hub asked to change what this machine has, running devbox up again",
-              (up) => ["up", ...withChoices(up, choices)],
-              nothingFirst
-            )
+            Effect.gen(function* () {
+              const had = yield* currentTools(home, yield* dataOf(home)).pipe(
+                Effect.provideService(Output, out)
+              );
+
+              const kept = keepingOthers(choices, fields, had);
+
+              return yield* start(
+                "apply",
+                "the hub asked to change what this machine has, running devbox up again",
+                (up) => ["up", ...withChoices(up, kept)],
+                nothingFirst
+              );
+            })
           ),
       });
 

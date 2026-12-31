@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { MAX_OTHER_TOOLS_CHARS } from "@devbox/machine/tool-id.ts";
+
 import { dataOf, recordUp, write } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
@@ -86,6 +88,45 @@ describe("what a spoke reports installed", () => {
     const answer = await answerOf(m);
 
     expect(answer.installed?.tools).toEqual(["uv"]);
+  });
+
+  test("a tool outside devbox's own list counts, also one the person put in mise's files, by a name a hub can send back", async () => {
+    const m = setUp();
+    miseGlobal(m, ["ripgrep", "gh", "starship", '"llama.cpp"', '"npm:cowsay"']);
+    const confD = path.join(m.home, ".config/mise/conf.d/ops.toml");
+    mkdirSync(path.dirname(confD), { recursive: true });
+    writeFileSync(confD, '[tools]\njq = "1.7"\n"aqua:some/tool" = "1"\n');
+
+    for (const name of ["ripgrep", "gh", "starship", "llama-cpp"]) {
+      mkdirSync(path.join(installs(m, name), "1.0.0"), { recursive: true });
+    }
+
+    const answer = await answerOf(m);
+
+    expect(answer.chosen).toMatchObject({ tools: [], anyTool: true });
+    expect(answer.installed?.tools).toEqual(["jq", "llama.cpp", "ripgrep"]);
+  });
+
+  test("where there are more tools than a report has room for, none of the chosen ones is left out", async () => {
+    const m = setUp();
+    const own = Array.from({ length: 300 }, (_, i) => `a-tool-${1000 + i}`);
+    miseGlobal(m, [...own, "ripgrep", "zoxide"]);
+    write(path.join(dataOf(m), ".config/devbox/tools.json"));
+    writeFileSync(
+      path.join(dataOf(m), ".config/devbox/tools.json"),
+      JSON.stringify({ tools: ["ripgrep", "zoxide"] })
+    );
+
+    for (const name of [...own, "ripgrep", "zoxide"]) {
+      mkdirSync(path.join(installs(m, name), "1.0.0"), { recursive: true });
+    }
+
+    const answer = await answerOf(m);
+    const tools = answer.installed?.tools ?? [];
+
+    expect(tools.slice(-2)).toEqual(["ripgrep", "zoxide"]);
+    expect(tools.join(",").length).toBeLessThanOrEqual(MAX_OTHER_TOOLS_CHARS);
+    expect(tools.length).toBeGreaterThan(80);
   });
 
   test("a machine with nothing installed reports empty lists, not nothing", async () => {

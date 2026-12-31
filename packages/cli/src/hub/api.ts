@@ -322,7 +322,7 @@ const acting = (
   }
 
   const { machine } = admitted;
-  const parsed = fieldsFor(action, request);
+  const parsed = fieldsFor(action, request, machine);
 
   if (Result.isFailure(parsed)) {
     return parsed.failure;

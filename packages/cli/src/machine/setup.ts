@@ -114,7 +114,6 @@ const extrasOnDisk = (data: string, home: string) =>
     return missing.length === 0;
   });
 
-/** With these mise never falls back to a plugin, which would run a script of the plugin's author. */
 const NO_PLUGINS = { MISE_DISABLE_BACKENDS: "asdf,vfox" };
 
 /**
@@ -124,6 +123,9 @@ const NO_PLUGINS = { MISE_DISABLE_BACKENDS: "asdf,vfox" };
  * is left out, with one line that says so. While another process sets the machine up, it leaves
  * the tools to that one, so two `mise use` never run at once, and says so. Whether mise installed
  * every tool it was asked for.
+ *
+ * For a tool outside devbox's own list mise may use no plugin, which would run a script of the
+ * plugin's author, also where no other way to install it works on this machine.
  */
 export const installTools = (
   data: string,
@@ -160,7 +162,7 @@ export const installTools = (
         spec: toolSpec(id),
         env: isListedTool(id) ? env : { ...env, ...NO_PLUGINS },
       })),
-      ...extras.map((name) => ({ name, spec: `${name}@latest`, env })),
+      ...extras.map((name) => ({ env, name, spec: `${name}@latest` })),
     ].map((tool) => ({
       ...tool,
       theirs: config.theirs.get(tool.spec.split("@")[0] ?? tool.spec),
@@ -177,7 +179,7 @@ export const installTools = (
       );
     }
 
-    const failed = yield* Effect.filter(ours, ({ name, spec, env: withEnv }) =>
+    const failed = yield* Effect.filter(ours, ({ env: withEnv, name, spec }) =>
       Effect.gen(function* () {
         const use = yield* host.run(
           [mise, "use", "--path", config.file, "--yes", spec],
