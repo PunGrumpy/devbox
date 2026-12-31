@@ -358,6 +358,7 @@ const PAGES: readonly Page[] = [
       "headquarters",
       "night market",
       "factory line",
+      "thai restaurant",
       "launch site",
     ],
     title: "Factory",

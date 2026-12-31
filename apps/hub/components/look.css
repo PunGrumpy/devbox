@@ -128,6 +128,14 @@
     background-image: url("./looks/factory-line-night.webp");
   }
 
+  .look-picture[data-picture="thai-restaurant-day"] {
+    background-image: url("./looks/thai-restaurant-day.webp");
+  }
+
+  .look-picture[data-picture="thai-restaurant-night"] {
+    background-image: url("./looks/thai-restaurant-night.webp");
+  }
+
   .look-picture[data-picture="launch-site-day"] {
     background-image: url("./looks/launch-site-day.webp");
   }
@@ -264,6 +272,14 @@
 
   .look-drawing[data-sheet="factory-pets"] {
     background-image: url("./looks/factory-pets.webp");
+  }
+
+  .look-drawing[data-sheet="restaurant-cast"] {
+    background-image: url("./looks/restaurant-cast.webp");
+  }
+
+  .look-drawing[data-sheet="restaurant-pets"] {
+    background-image: url("./looks/restaurant-pets.webp");
   }
 
   .look-drawing[data-sheet="launch-cast"] {

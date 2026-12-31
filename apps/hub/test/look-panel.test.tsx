@@ -450,6 +450,7 @@ describe("the Look of the Factory", () => {
       "Headquarters",
       "Night market",
       "Factory line",
+      "Thai restaurant",
       "Launch site",
     ]);
     await pick("Pet", "hen");
@@ -457,10 +458,11 @@ describe("the Look of the Factory", () => {
       "Headquarters",
       "Night market, yours",
       "Factory line",
+      "Thai restaurant",
       "Launch site",
     ]);
     expect(said(".look-presets")).toBe(
-      "HeadquartersNight marketYoursFactory lineLaunch site"
+      "HeadquartersNight marketYoursFactory lineThai restaurantLaunch site"
     );
   });
 
