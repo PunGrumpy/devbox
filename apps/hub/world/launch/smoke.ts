@@ -2,6 +2,7 @@ import type { Vec3 } from "@/world/engine/types";
 import { AT, flownAt } from "@/world/launch/rocket";
 import { SEA } from "@/world/launch/yard";
 import { chance } from "@/world/town/kit";
+import { LENS } from "@/world/town/lens";
 
 /** One ball of smoke, by its middle, how large it is, and how much of the fire is on it, from 0 to 1. */
 export interface Puff {
@@ -14,6 +15,8 @@ const CLOUD = { count: 34, lasts: 2.4, lives: 3.2 } as const;
 const COLUMN = { count: 32, lives: 3.6, step: 0.54 } as const;
 const LANDING = { count: 16, lasts: 1.1, lives: 2 } as const;
 const COOLS = 0.75;
+const START = 0.5;
+const EDGE = 2.4;
 
 /** How many balls of smoke there are at the most. */
 export const PUFFS = CLOUD.count + COLUMN.count + LANDING.count;
@@ -30,8 +33,11 @@ const rolls = (
   { lives, reach }: { readonly lives: number; readonly reach: number }
 ) => {
   const turn = -0.35 + chance(index) * 2.15;
-  const out = 0.5 + reach * chance(index + 50) * (1 - Math.exp(-age * 1.3));
-  const size = (0.45 + chance(index + 90) * 0.55) * grownAt(age / lives);
+  const large = 0.45 + chance(index + 90) * 0.55;
+  const across = Math.max(0.1, Math.cos(turn - LENS.yaw));
+  const most = Math.min(reach, (EDGE - large) / across - START);
+  const out = START + most * chance(index + 50) * (1 - Math.exp(-age * 1.3));
+  const size = large * grownAt(age / lives);
 
   return {
     size,
@@ -63,7 +69,8 @@ const timeAt = (y: number, high: number) => {
 
 /**
  * The smoke `gone` seconds after the lift went up, for a rocket at `foot` that goes `high`. It rolls out over the
- * sea, to the right and to the front, where nobody stands, and none of it is left once the rocket is back.
+ * sea, to the front and as far to the right as the picture goes, where nobody stands, and none of it is left
+ * once the rocket is back.
  */
 export const smokeAt = (gone: number, foot: Vec3, high: number) => {
   const puffs: Puff[] = [];
@@ -85,7 +92,7 @@ export const smokeAt = (gone: number, foot: Vec3, high: number) => {
 
       puffs.push({
         at: [
-          foot[0] + Math.cos(turn) * 0.22 + age * 0.3,
+          foot[0] + Math.cos(turn) * 0.22 + age * 0.2,
           foot[1] + y - age * 0.1,
           foot[2] + Math.sin(turn) * 0.22,
         ],

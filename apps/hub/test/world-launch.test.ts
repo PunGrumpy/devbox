@@ -20,7 +20,7 @@ graphicsCard();
 
 const HIGH = 30;
 const OFTEN = 0.1;
-const ROOM = { bottom: 24, left: 24, right: 24, top: 24 };
+const ROOM = { bottom: 18, left: 12, right: 22, top: 20 };
 
 const VIEWS = [
   [1000, 720],
@@ -144,17 +144,25 @@ const SIDES = [-0.45, 0, 0.45];
 const bodyAt = ({ x, y, z }: Pose) =>
   TOPS.flatMap((high) => SIDES.map((off) => new Vector3(x + off, y + high, z)));
 
-const hiddenIn = (count: number, [wide, high]: Vec2) => {
+const seenOn = (count: number, [wide, high]: Vec2) => {
   const scene = sceneOf(factsOf(crowdOn(count, count * 12)));
-  const { bay, seats } = port.plan(scene, wide / high, null);
-  const eye = createEye(port.lens);
+  const { bay, hull, seats } = port.plan(scene, wide / high, null);
+  const { camera, cut, frame, look, resize } = createEye(port.lens);
 
-  eye.resize(wide, high, ROOM);
-  eye.look(null);
-  eye.cut();
+  resize(wide, high, ROOM);
+  frame(hull);
+  look(null);
+  cut();
+  camera.updateMatrixWorld();
 
-  const from = eye.camera.position;
   const foot = [bay.x + ROCKET[0], PAD.y, bay.z + ROCKET[1]] as const;
+
+  return { camera, foot, seats };
+};
+
+const hiddenIn = (count: number, view: Vec2) => {
+  const { camera, foot, seats } = seenOn(count, view);
+  const from = camera.position;
 
   const people = [...seats.values()].flatMap(({ bench, front, rest }) =>
     [...bench, ...front, ...rest].flatMap(bodyAt)
@@ -180,6 +188,19 @@ const hiddenIn = (count: number, [wide, high]: Vec2) => {
   );
 };
 
+const furthestRight = (count: number, view: Vec2) => {
+  const { camera, foot } = seenOn(count, view);
+  const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+
+  const edges = TIMES.flatMap((time) =>
+    smokeAt(time, foot, HIGH).map(({ at, size }) =>
+      new Vector3(...at).addScaledVector(right, size).project(camera)
+    )
+  );
+
+  return Math.max(...edges.map(({ x }) => x));
+};
+
 const factsWith = (state: "merged" | "open") =>
   factsOf([
     atWork("edge-1", [
@@ -191,6 +212,15 @@ describe("the smoke of a launch", () => {
   test.each(FLEETS)("stands before nobody on %i machines", (count) => {
     expect(VIEWS.flatMap((view) => hiddenIn(count, view))).toEqual([]);
   });
+
+  test.each(FLEETS)(
+    "is not cut off by the right edge of the picture on %i machines",
+    (count) => {
+      const edges = VIEWS.map((view) => furthestRight(count, view));
+
+      expect(Math.max(...edges)).toBeLessThan(1);
+    }
+  );
 
   test("comes with the fire, is never more than it has balls for, and is gone in the end", () => {
     const counts = TIMES.map(
