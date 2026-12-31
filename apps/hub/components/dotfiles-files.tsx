@@ -200,7 +200,7 @@ export const Files = ({ editing }: { editing: Editing }) => {
           <Row editing={editing} key={row.file.path} row={row} />
         ))}
         {few < rows.length ? (
-          <li className="px-3 py-3 text-sm">
+          <li className="p-3 text-sm">
             <button
               aria-expanded={isWhole}
               className={TEXT_LINK}

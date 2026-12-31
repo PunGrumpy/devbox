@@ -894,7 +894,7 @@ const Chosen = ({
   const { Clipped, OwnerPicture, PANEL } = hub();
 
   return chosen.length === 0 ? null : (
-    <div className="flex flex-col gap-2 px-3 py-3">
+    <div className="flex flex-col gap-2 p-3">
       <p className="text-muted px-1 text-sm wrap-anywhere">{words}</p>
       <Some keyOf={refOf} of="chosen" rows={chosen} what="skills">
         {(shown) => (

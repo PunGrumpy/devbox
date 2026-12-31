@@ -261,7 +261,7 @@ export const PromptControls = ({
         {file}
       </header>
       {toml === null || toml.trouble !== null ? (
-        <p className="text-muted px-2 py-2">
+        <p className="text-muted p-2">
           {toml === null
             ? "Its settings are in a file these dotfiles do not have. "
             : `Line ${toml.trouble} of its file is not right, so nothing here can change it. `}
