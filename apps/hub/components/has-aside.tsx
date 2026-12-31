@@ -35,12 +35,18 @@ interface AskOffProps {
 
 const AskOff = ({ anchor, asides, isOpen, name, onClose }: AskOffProps) => {
   const { Ask } = hub();
+  const [asked, setAsked] = useState("");
+  const words = isOpen ? asides.wordsFor(name) : asked;
+
+  if (words !== asked) {
+    setAsked(words);
+  }
 
   return (
     <Ask
       anchor={anchor}
       confirmLabel="Take it off"
-      message={isOpen ? asides.wordsFor(name) : ""}
+      message={words}
       onCancel={onClose}
       onConfirm={() => {
         anchor?.focus({ preventScroll: true });
