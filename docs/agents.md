@@ -182,7 +182,7 @@ These ids still work in `--skills`, each for the skills it stands for:
 | --- | --- |
 | The text that was added | It is deleted |
 | Another text, since you changed it or put your own in its place | It moves to `~/.config/devbox/skills-aside`, and the hub can [put it back](manage-machines.md#change-what-a-machine-has) for 30 days. Then the machine deletes it for good |
-| A text nobody can compare, since `~/.agents/.skill-lock.json` has no hash of what was added | The same |
+| A text nobody can compare, since `~/.agents/.skill-lock.json` has no hash of what was added, or the skill has a `metadata.json` in its repo, which `npx skills` counts in the hash and does not copy | The same |
 | A skill from another repo or a folder, a link to a skill you keep elsewhere, or one that nothing says devbox added | It stays, the run says so, and devbox does not try again |
 
 The hash is the one `npx skills` writes when it adds a skill, so this holds for skills added by an older devbox too. A Git folder inside a skill counts as a change. What Python and npm make there does not.

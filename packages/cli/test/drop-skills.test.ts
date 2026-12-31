@@ -135,7 +135,7 @@ describe("a dropped skill that still has the text that was added", () => {
     const r = await drop(m);
     expect(itself(at(m, ".claude"))).toBeNull();
     expect(itself(at(m, ".agents"))).toBeNull();
-    expect(r.err).toContain("its text is not the one that was added");
+    expect(r.err).toContain("skills: moved");
     expect(await asides(m)).toEqual([["one", "acme/skills"]]);
     await move(m, "back", "one");
     expect(itself(at(m, ".claude"))).toBeNull();
@@ -152,7 +152,7 @@ describe("a dropped skill that a person changed", () => {
 
     const r = await drop(m);
     expect(r.err).toContain(
-      `skills: moved ${ONE} to ${path.join(m.home, ".config/devbox/skills-aside")} and did not delete it, since its text is not the one that was added. The hub can put it back for 30 days`
+      `skills: moved ${ONE} to ${path.join(m.home, ".config/devbox/skills-aside")} and did not delete it, since devbox cannot tell that its text is still the one that was added. The hub can put it back for 30 days`
     );
     expect(r.err).toContain(`removed ${ONE} from your agents`);
     expect(DIRS.map((dir) => itself(at(m, dir)))).toEqual([null, null]);
@@ -182,7 +182,21 @@ describe("a dropped skill that a person changed", () => {
     inLock(m, "one", { skillFolderHash: "" });
 
     const r = await drop(m);
-    expect(r.err).toContain("since nothing says what its text was");
+    expect(r.err).toContain("skills: moved");
+    expect(DIRS.map((dir) => itself(at(m, dir)))).toEqual([null, null]);
+    expect(await asides(m)).toEqual([["one", "acme/skills"]]);
+  });
+
+  test("so does one whose repo has a metadata.json, which npx skills counts and does not copy", async () => {
+    const m = await withOne();
+    const whole = path.join(m.base, "whole");
+    write(path.join(whole, "SKILL.md"), skillText("acme/skills", "one"));
+    write(path.join(whole, "metadata.json"), "{}\n");
+    git(whole, "init", "--quiet");
+    git(whole, "add", "--all");
+    inLock(m, "one", { skillFolderHash: git(whole, "write-tree") });
+
+    await drop(m);
     expect(DIRS.map((dir) => itself(at(m, dir)))).toEqual([null, null]);
     expect(await asides(m)).toEqual([["one", "acme/skills"]]);
   });

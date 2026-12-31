@@ -211,13 +211,8 @@ const say = (data: string, done: Done) =>
     if (done.isAside) {
       const store = path.join(data, ".config", "devbox", "skills-aside");
 
-      const why =
-        (done.locked?.text ?? null) === null
-          ? "nothing says what its text was when it was added"
-          : "its text is not the one that was added";
-
       yield* out.note(
-        `skills: moved ${what} to ${store} and did not delete it, since ${why}. The hub can put it back for ${ASIDE_DAYS} days`
+        `skills: moved ${what} to ${store} and did not delete it, since devbox cannot tell that its text is still the one that was added. The hub can put it back for ${ASIDE_DAYS} days`
       );
     }
   });

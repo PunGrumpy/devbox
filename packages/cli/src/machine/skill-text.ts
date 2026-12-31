@@ -103,7 +103,8 @@ const GIT_TREE = /^[0-9a-f]{40}$/u;
  * of a skill: that of the folder's tree in Git, or, where GitHub did not say it, one over the names and
  * contents of its files. What macOS, Python and npm make again beside them does not count. A Git folder
  * does, since it may hold work. A folder with no file has nothing to lose. With another kind of hash, a
- * link inside or a file that cannot be read, the answer is no.
+ * link inside or a file that cannot be read, the answer is no. It is no as well for a skill whose repo
+ * has a `metadata.json` in it: the hash in the lock counts that file, and `npx skills` does not copy it.
  */
 export const isAsAdded = (folder: string, text: string | null) =>
   Effect.gen(function* () {
