@@ -27,7 +27,8 @@ const sized = (pressed: Pressed) =>
     [...links].map((link) => [home, ...link])
   );
 
-const isNamed = (name: string) => (skill: string) =>
+/** Whether a skill has the folder `name`, by what the lock of `npx skills` or a ref calls it. */
+export const isNamed = (name: string) => (skill: string) =>
   skill === name || folderOf(skill) === name;
 
 const alsoPressed = (
@@ -108,8 +109,9 @@ export const forgetChosen = (
   });
 
 const FORGET = [
-  'exec env -i PATH="$PATH" HOME="$1" XDG_STATE_HOME="$1/state" DISABLE_TELEMETRY=1',
-  '"$npm_node_execpath" "$(command -v skills)" remove "$2" --global --yes',
+  'box="$1"; shift;',
+  'exec env -i PATH="$PATH" HOME="$box" XDG_STATE_HOME="$box/state" DISABLE_TELEMETRY=1',
+  '"$npm_node_execpath" "$(command -v skills)" remove "$@" --global --yes',
 ].join(" ");
 
 const TWO_MINUTES = 2 * 60 * 1000;
@@ -120,49 +122,65 @@ const lockNames = (home: string, name: string) =>
   );
 
 /**
+ * Has `npx skills` forget what its lock calls `names`, and gives what it printed where it failed, else
+ * null. It runs with a home of its own that holds nothing but a link to the lock, since
+ * `npx skills remove` also deletes what has those names in the homes of about 25 agents, whoever made it.
+ */
+export const forgetNames = (
+  home: string,
+  data: string,
+  names: readonly string[]
+) =>
+  Effect.gen(function* () {
+    const words = names.filter((name) => /^[\p{L}\p{N}_]/u.test(name));
+
+    if (words.length === 0) {
+      return null;
+    }
+
+    const host = yield* Host;
+    const box = mkdtempSync(path.join(tmpdir(), "devbox-forget-"));
+    mkdirSync(path.join(box, "state"));
+    symlinkSync(lockDir(home), path.join(box, "state", "skills"));
+
+    const { code, stderr } = yield* host
+      .run(
+        [
+          "npx",
+          "-y",
+          "--package",
+          "skills",
+          "--",
+          "sh",
+          "-c",
+          FORGET,
+          "devbox-forget",
+          box,
+          ...words,
+        ],
+        { cwd: box, env: processEnv(data), timeoutMs: TWO_MINUTES }
+      )
+      .pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            rmSync(box, { force: true, recursive: true });
+          })
+        )
+      );
+
+    return code === 0 ? null : stderr.trim() || `npx exited with ${code}`;
+  });
+
+/**
  * Has `npx skills` forget the skill `name`, so that its next update does not bring it back, and says
- * whether it did. It runs with a home of its own that holds nothing but a link to the lock, since
- * `npx skills remove` also deletes what it finds in the homes of agents. A skill of that name that came
- * back since is one its lock is right about.
+ * whether it did. A skill of that name that came back since is one its lock is right about.
  */
 export const forgetLocked = (home: string, data: string, name: string) =>
   Effect.gen(function* () {
-    const host = yield* Host;
     const isBack = itself(path.join(lockDir(home), "skills", name)) !== null;
 
-    const names = isBack
-      ? []
-      : lockNames(home, name).filter((each) => /^[\p{L}\p{N}_]/u.test(each));
-
-    for (const each of names) {
-      const box = mkdtempSync(path.join(tmpdir(), "devbox-forget-"));
-      mkdirSync(path.join(box, "state"));
-      symlinkSync(lockDir(home), path.join(box, "state", "skills"));
-
-      yield* host
-        .run(
-          [
-            "npx",
-            "-y",
-            "--package",
-            "skills",
-            "--",
-            "sh",
-            "-c",
-            FORGET,
-            "devbox-forget",
-            box,
-            each,
-          ],
-          { cwd: box, env: processEnv(data), timeoutMs: TWO_MINUTES }
-        )
-        .pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              rmSync(box, { force: true, recursive: true });
-            })
-          )
-        );
+    if (!isBack) {
+      yield* forgetNames(home, data, lockNames(home, name));
     }
 
     return isBack || lockNames(home, name).length === 0;
