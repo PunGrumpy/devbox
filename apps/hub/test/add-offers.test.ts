@@ -53,6 +53,7 @@ const placeOf = (
     holds: holdsOf(things, list),
     kinds: KINDS,
     name: "desk",
+    others: { behind: null, chosen: things },
   }) satisfies Place;
 
 const from = (
@@ -64,6 +65,7 @@ const from = (
     fleet: fleetOf(machines, lists),
     found: [],
     isAll: false,
+    mise: null,
     opened: new Set(),
     picked: [],
     place: placeOf(),
@@ -405,6 +407,7 @@ describe("an account", () => {
       fleet: fleetOf([], NO_LISTS, [{ machine: "laptop", thing: work }]),
       found: [],
       isAll: false,
+      mise: null,
       opened: new Set(),
       picked: [],
       place: { ...placeOf(), kinds: ["account"] },

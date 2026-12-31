@@ -48,6 +48,10 @@ To work without a real hub, start `bun run fake-hub` in `apps/hub` first. It ser
 
 The page's line icons come from [Hugeicons](https://hugeicons.com) (MIT) and its Linux mark from [Unicons](https://github.com/Iconscout/unicons) (Apache 2.0).
 
+### Write the list of tools again
+
+Add on the hub page finds a tool in [`registry/tools.json`](../apps/hub/registry/tools.json), which is made of what `mise registry --json` prints and names the version of mise it came from. `bun run --cwd apps/hub registry` writes it again with the `mise` on your `PATH`, in a home of its own, so nothing you have set in mise changes it. The same mise gives the same file. It leaves out what devbox installs itself, and a tool that mise installs only with a plugin, since no machine takes one. Nothing writes the list by itself. Do it when a tool is missing, and read what changed before you commit it.
+
 ## Release devboxd
 
 A pull request that changes `packages/daemon` or `packages/machine` adds a changeset with `bun changeset`, which asks what changed. Name `@devbox/daemon` in it, and write it for the person who runs devboxd as root. When nothing in it reaches them, run `bun changeset add --empty`. CI fails a pull request that has neither.

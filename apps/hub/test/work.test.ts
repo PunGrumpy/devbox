@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { AGENT_STATUSES, fleetAgents, threadKey } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
 import type { Machine, Rex } from "@/lib/machines";
+import { titleOf } from "@/lib/work";
+import type { Work } from "@/lib/work";
 import {
   groupsOf,
   NO_PLACES,
@@ -10,12 +12,10 @@ import {
   pullRequestText,
   sinceText,
   stoppedBy,
-  titleOf,
   whereOf,
   withHelpers,
   workFound,
-} from "@/lib/work";
-import type { Work } from "@/lib/work";
+} from "@/lib/work-found";
 
 import { seeded } from "../../../packages/cli/test/search/search";
 import { machine } from "./support/machine";

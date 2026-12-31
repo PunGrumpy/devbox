@@ -40,7 +40,7 @@ import { canCopyFrom } from "@/lib/copy-setup";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
 import { joiningOf, specLike, takesPlaceOf } from "@/lib/like";
-import { machineNamed } from "@/lib/machines";
+import { machineNamed, takesOthers } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { NOTHING } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
@@ -465,13 +465,14 @@ export const ArrivalStep = ({
 };
 
 interface GetsProps {
+  behind: string | null;
   dispatch: Dispatch<SheetEvent>;
   from: Machine | null;
   machines: readonly Machine[];
   sheet: Sheet;
 }
 
-const Gets = ({ dispatch, from, machines, sheet }: GetsProps) => {
+const Gets = ({ behind, dispatch, from, machines, sheet }: GetsProps) => {
   const head = (acts: ReactNode) => (
     <>
       <div className="flex min-h-(--control) flex-wrap items-center justify-end gap-x-3 gap-y-2 text-sm">
@@ -497,6 +498,7 @@ const Gets = ({ dispatch, from, machines, sheet }: GetsProps) => {
         name="What it gets"
         part={getsPart}
         props={{
+          behind,
           head,
           machines,
           isOpen: editable(sheet),
@@ -589,6 +591,20 @@ interface SheetFormProps {
   machines: readonly Machine[];
 }
 
+const behindOf = (
+  sheet: Sheet,
+  machines: readonly Machine[],
+  installers: readonly string[]
+) => {
+  if (wayOf(sheet, installers) !== "install") {
+    return null;
+  }
+
+  const installer = machineNamed(machines, installerOf(sheet, installers));
+
+  return installer === null || takesOthers(installer) ? null : installer.name;
+};
+
 const useWatchCopy = (
   dispatch: Dispatch<SheetEvent>,
   machines: readonly Machine[]
@@ -635,7 +651,8 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
 
   const asks = useRef(0);
   const [triedIn, setTriedIn] = useState<Way | null>(null);
-  const run = runOf(sheet, hubKey, enroll, installers);
+  const behind = behindOf(sheet, machines, installers);
+  const run = runOf(sheet, hubKey, enroll, installers, behind);
   const problems = run.kind === "fix" ? run.problems : {};
   const minted = mintedOf(sheet);
   const way = wayOf(sheet, installers);
@@ -808,6 +825,7 @@ const SheetForm = ({ enroll, hubKey, machines }: SheetFormProps) => {
       </div>
       <fieldset className="min-w-0" disabled={!editable(sheet)}>
         <Gets
+          behind={behind}
           dispatch={dispatch}
           from={from}
           machines={machines}

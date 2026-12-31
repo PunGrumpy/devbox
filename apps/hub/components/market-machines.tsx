@@ -16,7 +16,7 @@ import { Setting, SettingCard } from "@/components/setting";
 import { SignInRow, useSignIns } from "@/components/sign-ins";
 import { addingStore } from "@/lib/adding";
 import { appOf } from "@/lib/agents";
-import type { OneTick } from "@/lib/copy-setup";
+import type { OneTick } from "@/lib/copy-one";
 import {
   applyingStore,
   copyingStore,
@@ -43,7 +43,7 @@ import type { OnMachine } from "@/lib/market-standing";
 import { removalQuestion } from "@/lib/marketplace";
 import { useMay } from "@/lib/my-role";
 import { hrefOf } from "@/lib/route";
-import { isLockedTick } from "@/lib/setup";
+import { isLockedTick } from "@/lib/setup-change";
 import { isTooOldToSignIn, signInDriver } from "@/lib/sign-ins";
 
 const isHeldBack = ({ phase }: Copying) =>

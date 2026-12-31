@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PropsWithChildren } from "react";
 
 import { TabRow } from "@/components/list";
-import { hrefOf, router, tabAfter } from "@/lib/route";
+import { hrefOf, router } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import { tabAfter } from "@/lib/tab-keys";
 import { tabIdsOf } from "@/lib/tabs";
 
 /** One tab of a page, and the address it stands at. */

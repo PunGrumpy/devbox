@@ -18,7 +18,14 @@ interface Rows {
   onMore: (more: More) => void;
   picked: readonly Thing[];
   stopAt: StopAt;
+  /** The id of the sentence that says why a row takes no tick. */
+  why: string;
 }
+
+const OFF_END = {
+  behind: "older devbox",
+  full: "no room",
+} satisfies Record<NonNullable<Offer["off"]>, string>;
 
 const StaysRow = ({ row: { about, name } }: { row: Stays }) => {
   const { Clipped } = hub();
@@ -37,30 +44,32 @@ const StaysRow = ({ row: { about, name } }: { row: Stays }) => {
   );
 };
 
-interface OfferRowProps extends Pick<Rows, "onFlip" | "picked" | "stopAt"> {
+interface OfferRowProps extends Omit<Rows, "onMore"> {
   offer: Offer;
 }
 
 const OfferRow = ({
-  offer: { about, clash, end, key, thing },
+  offer: { about, clash, end, key, off, thing },
   onFlip,
   picked,
   stopAt,
+  why,
 }: OfferRowProps) => {
   const { Clipped } = hub();
   const isOn = holdsIt(keysOf(picked), thing);
   const isCovered = isOn && !picked.some((each) => thingKey(each) === key);
-  const last = isCovered ? "with its whole repo" : end;
+  const last = off === null ? end : OFF_END[off];
 
   return (
     <Ticked
       className="dense min-h-12 w-full gap-3 px-3 py-1"
-      isOff={isCovered}
+      isOff={isCovered || off !== null}
       isOn={isOn}
       onToggle={() => {
         onFlip(thing);
       }}
       stop={stopAt(key)}
+      why={off === null ? undefined : why}
     >
       <span className="flex w-6 shrink-0 justify-center">
         <AddMark size={LOGO} thing={thing} />
@@ -74,9 +83,11 @@ const OfferRow = ({
           <span className="text-xs leading-normal wrap-anywhere">{clash}</span>
         )}
       </span>{" "}
-      {last === null ? null : (
-        <span className="text-muted max-w-2/5 min-w-0 shrink-0 text-xs tabular-nums max-[22.5rem]:max-w-1/4">
-          <Clipped>{last}</Clipped>
+      {last === null && !isCovered ? null : (
+        <span
+          className={`text-muted min-w-0 shrink-0 text-xs tabular-nums ${off === null ? "max-w-2/5 max-[22.5rem]:max-w-1/4" : ""}`}
+        >
+          <Clipped>{isCovered ? "with its whole repo" : last}</Clipped>
         </span>
       )}
     </Ticked>

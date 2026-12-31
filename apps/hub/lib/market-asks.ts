@@ -1,5 +1,6 @@
-import { asksOf, keyOfTick, oneCopy } from "@/lib/copy-setup";
-import type { OneTick } from "@/lib/copy-setup";
+import { keyOfTick, oneCopy } from "@/lib/copy-one";
+import type { OneTick } from "@/lib/copy-one";
+import { asksOf } from "@/lib/copy-setup";
 import { applyingStore, copyingStore } from "@/lib/copying";
 import type { Machine } from "@/lib/machines";
 import { againKeys } from "@/lib/market-standing";

@@ -16,8 +16,8 @@ import { countText } from "@/lib/count";
 import { countWords } from "@/lib/host";
 import { LEVEL_WORD } from "@/lib/machines";
 import type { Cloudflare, Machine } from "@/lib/machines";
-import { FIREWALL_NOTE } from "@/lib/reach";
-import { hrefOf, pickHref } from "@/lib/route";
+import { FIREWALL_NOTE } from "@/lib/reach-words";
+import { hrefOf } from "@/lib/route";
 import { APART } from "@/lib/stage";
 import { getNow } from "@/lib/store";
 import { walk } from "@/lib/topology";
@@ -29,6 +29,7 @@ import type {
   Thing,
   ThingName,
 } from "@/lib/topology";
+import { pickHref } from "@/lib/topology-href";
 import { isOnTailnet, partsOf } from "@/lib/topology-links";
 import type { Link } from "@/lib/topology-links";
 import {

@@ -951,6 +951,10 @@ export const STATE_LABEL = {
   online: "Online",
 } satisfies Record<MachineState, string>;
 
+/** Whether a machine says that it takes a tool outside devbox's own list. */
+export const takesOthers = ({ chosen }: Pick<Machine, "chosen">) =>
+  chosen?.anyTool === true;
+
 const isWithoutT3 = ({ chosen, t3 }: Machine) =>
   chosen !== null && !chosen.apps.includes("t3") && t3 === null;
 

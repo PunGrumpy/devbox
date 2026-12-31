@@ -64,7 +64,7 @@ describe("the requests that bring things", () => {
     expect(
       asksFor(
         [
-          thing("tool", "not-a-tool"),
+          thing("tool", "npm:not-a-tool"),
           thing("skill", "not-a-ref"),
           thing("account", "cursor:cursor_1"),
           thing("account", "claudeAgent:claude"),

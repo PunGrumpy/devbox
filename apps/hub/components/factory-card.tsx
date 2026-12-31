@@ -7,14 +7,14 @@ import { hostName, needsText } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
 import { roomiest, roomLeft, signsInFirst, STATUS_LABEL } from "@/lib/factory";
 import type { Machine } from "@/lib/machines";
+import { titleOf } from "@/lib/work";
 import {
   changedAt,
   pullRequestText,
   sinceText,
   stoppedBy,
-  titleOf,
   wayTo,
-} from "@/lib/work";
+} from "@/lib/work-found";
 
 const OpenThread = ({
   className,

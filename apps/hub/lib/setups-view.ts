@@ -1,4 +1,4 @@
-import { AGENTS, APPS, isListedTool, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import { skillOf, repoOf, skillRefOf } from "@/lib/skills";
 
 import {
@@ -84,10 +84,6 @@ export const repoWords = (thing: ThingId) => {
 /** What names a thing among others, whatever the case of its letters. */
 export const thingKey = ({ id, kind }: ThingId) =>
   `${kind}/${id.toLowerCase()}`;
-
-/** Whether a page can put a thing on another machine. None adds a tool outside devbox's own list yet. */
-export const canShare = ({ id, kind }: ThingId) =>
-  kind !== "tool" || isListedTool(id);
 
 /** `names` as a sentence has them where they may be many: the names of one or two, and else how many. */
 export const placeWords = (names: readonly string[]) =>
@@ -223,7 +219,7 @@ export const viewOf = (
       .toSorted(byKind),
     found: standings.flatMap(({ machine, standings: all }) =>
       all.flatMap(({ stand, thing }) =>
-        stand?.answer === "found" && canShare(thing)
+        stand?.answer === "found"
           ? [
               {
                 machine,
@@ -258,6 +254,7 @@ const ODD_WORDS = {
   missing: (on) => `missing on ${rowPlaces(on)}`,
   "no-mac-build": (on) => `no Mac build for ${rowPlaces(on)}`,
   "no-t3": (on) => `no T3 Code on ${rowPlaces(on)}`,
+  "old-devbox": (on) => `needs a newer devbox on ${rowPlaces(on)}`,
   "not-here": (on) => `not on ${rowPlaces(on)}`,
   "on-its-way": (on) => `on its way to ${rowPlaces(on)}`,
   "only-here": (on) =>
@@ -308,11 +305,13 @@ export const oddWords = (row: ThingRow) => {
 export const cannotWords = (row: ThingRow) => {
   const odd = oddPlaces(row);
 
-  const words = (["no-mac-build", "no-t3"] as const).flatMap((why) => {
-    const on = odd.get(why);
+  const words = (["no-mac-build", "no-t3", "old-devbox"] as const).flatMap(
+    (why) => {
+      const on = odd.get(why);
 
-    return on === undefined ? [] : [ODD_WORDS[why](on)];
-  });
+      return on === undefined ? [] : [ODD_WORDS[why](on)];
+    }
+  );
 
   return words.length === 0 ? null : words.join(", ");
 };
@@ -322,6 +321,7 @@ const PLACE_WORDS = {
   missing: "missing",
   "no-mac-build": "no Mac build",
   "no-t3": "no T3 Code",
+  "old-devbox": "older devbox",
   "not-here": "left out",
   "on-its-way": "on its way",
   "only-here": "keeps its own",

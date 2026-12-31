@@ -17,16 +17,18 @@ import {
   askedSpec,
   canSayWhose,
   chosenSpec,
-  isLockedTick,
-  isOwnChange,
-  isUnsent,
   isWaiting,
   isWorking,
   shownDrift,
-  specBefore,
   ticksOf,
 } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
+import {
+  isLockedTick,
+  isOwnChange,
+  isUnsent,
+  specBefore,
+} from "@/lib/setup-change";
 import { covers, refWords } from "@/lib/skills";
 import type { SkillRef } from "@/lib/skills";
 

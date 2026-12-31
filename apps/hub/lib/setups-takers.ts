@@ -6,7 +6,7 @@ import type { Machine } from "@/lib/machines";
 import { restartsBy } from "@/lib/setups-give";
 import { manyNamed, restartWords } from "@/lib/setups-lines";
 import { askedOf } from "@/lib/setups-link";
-import { namesIt, thingKey, thingsIn } from "@/lib/setups-view";
+import { calledOf, namesIt, thingKey, thingsIn } from "@/lib/setups-view";
 
 import {
   isSameThing,
@@ -138,6 +138,8 @@ const isMachine = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const verb = (count: number, one: string, many: string) =>
   count === 1 ? one : many;
 
+const FEW_TOOLS = 3;
+
 const allNamed = (names: readonly string[]) =>
   manyNamed(names, MAX_SETUP_MACHINES);
 
@@ -163,6 +165,30 @@ const silentWords = (names: readonly string[]) =>
   names.length === 0
     ? null
     : `${allNamed(names)} ${verb(names.length, "has", "have")} not said what ${verb(names.length, "it has", "they have")}, and ${verb(names.length, "gets", "get")} nothing now.`;
+
+const oldWords = (
+  all: readonly MachineStandings[],
+  things: readonly Thing[]
+) => {
+  const old = all.flatMap(({ machine, standings }) => {
+    const refused = standings.flatMap(({ stand, thing }) =>
+      stand?.answer === "cannot" &&
+      stand.why === "old-devbox" &&
+      namesIt(things, thing)
+        ? [calledOf(thing)]
+        : []
+    );
+
+    return refused.length === 0 ? [] : [{ machine, refused }];
+  });
+
+  const names = old.map(({ machine }) => machine);
+  const refused = [...new Set(old.flatMap((each) => each.refused))];
+
+  return names.length === 0
+    ? null
+    : `${allNamed(names)} ${verb(names.length, "runs", "run")} an older devbox and ${verb(names.length, "lacks", "lack")} ${manyNamed(refused, FEW_TOOLS)} until devbox is updated there.`;
+};
 
 const NOBODY_LACKS = "Every machine that can have it has it already.";
 
@@ -312,6 +338,7 @@ export const tell = (
     ),
     first === null ? laterWords(lateNames, it) : othersWords(later.length, it),
     silentWords(silent),
+    oldWords(all, things),
     ends,
   ].filter((each) => each !== null);
 

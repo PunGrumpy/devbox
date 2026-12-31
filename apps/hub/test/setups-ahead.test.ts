@@ -88,12 +88,14 @@ describe("what the page says before a press is what the hub says after it", () =
       fleet: fleetOf(machines, new Map(), foundIn(viewOf(setup, machines))),
       found: [],
       isAll: true,
+      mise: null,
       opened: new Set(THING_KINDS),
       picked: [],
       place: {
         holds: holdsOf(thingsIn(setup)),
         kinds: THING_KINDS,
         name: setup.name,
+        others: { behind: null, chosen: [] },
       },
       query: "",
     });

@@ -104,7 +104,7 @@ The [record](hub.md#see-who-asked-for-what) says who cleared which machine, how 
 
 ## Add one thing from the Marketplace
 
-**Marketplace** has every agent, app and tool devbox can install, and what else you can add from the hub: a [database](databases.md), [backups](backup.md#on-the-hubs-page), [places for notices](notices.md#send-notices-to-more-places), [Cloudflare](cloudflare.md#sign-the-hub-in-to-cloudflare) and [the hub itself, for your agents](hub.md#let-an-agent-read-the-hub). The page of each says what you get, what it runs as and what removing it does.
+**Marketplace** has the agents, apps and tools on devbox's own list, and what else you can add from the hub: a [database](databases.md), [backups](backup.md#on-the-hubs-page), [places for notices](notices.md#send-notices-to-more-places), [Cloudflare](cloudflare.md#sign-the-hub-in-to-cloudflare) and [the hub itself, for your agents](hub.md#let-an-agent-read-the-hub). The page of each says what you get, what it runs as and what removing it does.
 
 1. Open one, and choose **Install**.
 2. Pick the machine. One that cannot take it says why.
@@ -116,14 +116,14 @@ It installs that one thing. What the machine has stays. **Remove**, in the menu 
 
 The **Users** tab says in four rows what is on the machine, under the user devbox runs as: its agents, apps, tools and skills. A row opens in place and lists what it counts. What the machine does not have is not there.
 
-- **Add** starts with what your other machines have and this one lacks, and says where each thing is. Type to find more: every agent, app and tool devbox installs, and the skills on [skills.sh](https://skills.sh). Tick as many as you want, then select **Add**. The machine sets itself up again, and the rows follow within about a minute.
-- What you tick stays under the list while you type other words, and the button beside a name takes it out again. Only the words you type go to skills.sh. A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
+- **Add** starts with what your other machines have and this one lacks, and says where each thing is. Type to find more: the agents, apps and tools on devbox's own list, the tools [mise knows](agents.md#tools), such as ripgrep, and the skills on [skills.sh](https://skills.sh). Tick as many as you want, then select **Add**. The machine sets itself up again, and the rows follow within about a minute.
+- What you tick stays under the list while you type other words, and the button beside a name takes it out again. The words you type go to skills.sh and nowhere else: the list of the tools mise knows is in the page. When that list does not load, **Add** says so and the rest of it works. A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
 - A skill devbox knows no repo for stays where it is, and **Add** says on which machine. A skill with the name of one this machine has, from another repo, says so before you tick it: only one of them can be there.
 - A new skill is there for the account devbox installs it for. Once it is on the machine, the page says which other accounts do not see it, with **Link** beside it.
 - The menu beside a thing takes it off, as [`devbox up`](agents.md) does it. The page asks first, and says when that ends the agent sessions there.
 - You can change more while a change is on its way. It waits in the page and goes once the first has ended well, so stay on the machine's page until then. **Drop what waits** takes it back. After a failed run nothing goes by itself: **Try again** sends all of it.
 - What says **not by devbox** was on the machine already or came another way. devbox does not take it off.
-- A [tool without a name of devbox's own](agents.md#tools), which `devbox up --tools` put there, stands among the tools by the name mise has for it, and its menu takes it off.
+- A [tool without a name of devbox's own](agents.md#tools) stands among the tools by the name mise has for it, and its menu takes it off. It runs as you. mise gets it from where its makers publish it, and what it checks of the download depends on the tool. Only a machine whose devbox takes such tools gets one. On an older one **Add** shows it in grey and says to update devbox there first.
 - **Skills** counts the skills the machine really has, whoever put them there, and says where they come from, as in "46 from 9 repos and 78 without a source." A skill has a source when the `skills` command wrote down its repo. A broken one has no `SKILL.md` an agent can read, or is a link to nothing. An account that does not see every skill is named with how many it misses. A machine on an older devbox counts the skills you chose alone.
 - The **Skills** row opens to every skill, by the repo it came from, then by the first word of its name. Each says what it is for, which accounts do not see it, and when another machine has another text under that name. Search looks in names, repos and descriptions, and nothing you type there leaves the page. **Show them** beside a line, or a tab of the bar, shows only the skills it counts.
 - Select a skill to read all it says it is for, its repo, which accounts see it, and which other machines have it, with the same text or another.

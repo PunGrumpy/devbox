@@ -5,7 +5,7 @@ import type { Machine } from "@/lib/machines";
 import { accessRoute, askRoute, standingIn } from "./access";
 import { agentTokensRoute } from "./agent-tokens";
 import { connectionsOf } from "./connections";
-import { applyOp, copyOp, withCopies } from "./copies";
+import { applyOp, copyOp, toolsOf, withCopies } from "./copies";
 import {
   DATABASE_OPS,
   databaseOp,
@@ -717,8 +717,9 @@ const machines = new Map<string, FakeMachine>([
       ],
       chosen: {
         agents: ["claude", "codex"],
+        anyTool: true,
         apps: ["t3", "rex"],
-        tools: ["node"],
+        tools: toolsOf("node", "ripgrep", "jq"),
         skillRefs: [
           "vercel/turborepo@turborepo",
           "acme-tools/agent-skills@grill-me",
@@ -771,7 +772,7 @@ const machines = new Map<string, FakeMachine>([
       }),
       installed: {
         agents: ["claude", "codex"],
-        tools: ["node", "python", "go"],
+        tools: toolsOf("node", "python", "go", "ripgrep", "jq", "shellcheck"),
       },
       kind: "vm",
       latencyMs: 9,

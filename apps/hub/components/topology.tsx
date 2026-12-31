@@ -45,7 +45,7 @@ import { machineCounts } from "@/lib/machines";
 import type { Snapshot } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import type { ProjectsState } from "@/lib/projects-store";
-import { pickHref, router } from "@/lib/route";
+import { router } from "@/lib/route";
 import { APART, MOVING } from "@/lib/stage";
 import type { StageControl } from "@/lib/stage";
 import {
@@ -58,6 +58,7 @@ import {
   WAYS_IN,
 } from "@/lib/topology";
 import type { Fleet, Graph, PickName } from "@/lib/topology";
+import { pickHref } from "@/lib/topology-href";
 import { linksOf, partsOf } from "@/lib/topology-links";
 import {
   createLight,

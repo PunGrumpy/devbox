@@ -3,22 +3,17 @@ import { standingOf } from "@/lib/copy-standing";
 import type { Copying } from "@/lib/copying";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, isListedTool } from "@/lib/recipe";
+import { AGENTS, APPS } from "@/lib/recipe";
 import type { Spec } from "@/lib/recipe";
 import { chosenSpec, shownTicks } from "@/lib/setup";
 import { arrivalOf } from "@/lib/sheet";
 import type { Sheet } from "@/lib/sheet";
 
-/**
- * What a new machine starts out with to be like `machine`, or null where that one does not say. A
- * tool outside devbox's own list is not among it, since no page adds one yet.
- */
+/** What a new machine starts out with to be like `machine`, or null where that one does not say. */
 export const specLike = (machine: Machine) => {
   const spec = chosenSpec(machine);
 
-  return spec === null
-    ? null
-    : shownTicks(machine, { ...spec, tools: spec.tools.filter(isListedTool) });
+  return spec === null ? null : shownTicks(machine, spec);
 };
 
 /**

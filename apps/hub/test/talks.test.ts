@@ -3,8 +3,8 @@ import path from "node:path";
 
 import { z } from "zod";
 
-import { SILENT_UNTIL, untoldOf } from "@/lib/connections";
 import type { Connections, Holder } from "@/lib/connections";
+import { SILENT_UNTIL, untoldOf } from "@/lib/connections-untold";
 import {
   gapsOf,
   groupsOf,

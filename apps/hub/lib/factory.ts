@@ -7,16 +7,16 @@ import type { Machine } from "@/lib/machines";
 import { signInDriver } from "@/lib/sign-ins";
 import { STATION_LABEL } from "@/lib/stations";
 import type { Station } from "@/lib/stations";
+import { titleOf } from "@/lib/work";
+import type { Places, Work } from "@/lib/work";
 import {
   changedAt,
   groupsOf,
   NO_PLACES,
   placesOf,
-  titleOf,
   withHelpers,
   workFound,
-} from "@/lib/work";
-import type { Places, Work } from "@/lib/work";
+} from "@/lib/work-found";
 
 /** A task on the Board of `machine`. Nothing links it to the agent that may do it. */
 export interface MachineTask {

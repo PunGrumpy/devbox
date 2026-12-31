@@ -1,4 +1,4 @@
-import { copyFleet, joinedCopy } from "./copies";
+import { copyFleet, joinedCopy, toolsOf } from "./copies";
 import type { FakeMachine, Snapshot } from "./fake-hub";
 import { busyFrom, crowdFrom, quietFrom } from "./fleets";
 import { NO_AGENTS, worstAgents } from "./other-agents";
@@ -163,6 +163,13 @@ const LONG_BLOCK =
 
 const LONG_SKILL =
   "vercel-labs/agent-skills-for-enterprise-monorepos@react-native-performance-optimization";
+
+const LONG_TOOLS = toolsOf(
+  "iam-policy-json-to-terraform",
+  "amazon-ecr-credential-helper",
+  "grafana-kubernetes-plugin",
+  ...Array.from({ length: 24 }, (_, at) => `by-hand-tool-${at + 1}`)
+);
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -351,10 +358,18 @@ const worstEdge = (machine: FakeMachine) =>
         : {
             ...machine.chosen,
             skillRefs: [...(machine.chosen.skillRefs ?? []), LONG_SKILL],
+            tools: [...machine.chosen.tools, ...LONG_TOOLS],
           },
     devbox: { commit: "ac202d2", version: "0.1.0-nightly.20261214" },
     doctor: worstDoctor,
     host: machine.host === undefined ? machine.host : worstHost(machine.host),
+    installed:
+      machine.installed === null
+        ? null
+        : {
+            ...machine.installed,
+            tools: [...(machine.installed.tools ?? []), ...LONG_TOOLS],
+          },
     latencyMs: 1284,
     otherAgents:
       machine.otherAgents === undefined

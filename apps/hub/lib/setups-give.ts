@@ -2,7 +2,7 @@ import { accountDriverOf, accountToAsk, isAccountId } from "@/lib/copy-ask";
 import { asksOf, restartsFor } from "@/lib/copy-setup";
 import type { SetupCopy } from "@/lib/copy-setup";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, toolIdOf } from "@/lib/recipe";
 import { skillRefOf } from "@/lib/skills";
 
 import { accountOf } from "../../../packages/machine/src/setup";
@@ -39,7 +39,7 @@ const givenOf = ({ about, id, kind, name }: Thing) => {
 
   const agent = AGENTS.find((each) => kind === "agent" && each.id === id);
   const app = APPS.find((each) => kind === "app" && each.id === id);
-  const tool = TOOLS.find((each) => kind === "tool" && each.id === id);
+  const tool = kind === "tool" ? toolIdOf(id) : null;
 
   if (agent !== undefined) {
     return { id: agent.id, kind: "agents" } satisfies Given;
@@ -49,9 +49,7 @@ const givenOf = ({ about, id, kind, name }: Thing) => {
     return { id: app.id, kind: "apps" } satisfies Given;
   }
 
-  return tool === undefined
-    ? null
-    : ({ id: tool.id, kind: "tools" } satisfies Given);
+  return tool === null ? null : ({ id: tool, kind: "tools" } satisfies Given);
 };
 
 const copyOf = (things: readonly Thing[]) => {

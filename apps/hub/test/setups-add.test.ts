@@ -54,12 +54,14 @@ describe("what a person can add", () => {
       fleet: fleetOf(machines, new Map(), foundIn(viewOf(setup, machines))),
       found: [],
       isAll: true,
+      mise: null,
       opened: new Set(),
       picked: [],
       place: {
         holds: holdsOf(thingsIn(setup)),
         kinds: [kind],
         name: setup.name,
+        others: { behind: null, chosen: [] },
       },
     });
 

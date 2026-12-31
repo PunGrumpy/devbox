@@ -234,16 +234,17 @@ export const SetupAdd = ({ kind, machines, onClose, setup }: SetupAddProps) => {
     [machines, setup]
   );
 
-  const place = useMemo(
-    () =>
-      ({
-        kinds: [kind, ...KINDS.filter((each) => each !== kind)],
-        machine: null,
-        name: setup.name,
-        things: thingsIn(setup),
-      }) satisfies AddPlace,
-    [kind, setup]
-  );
+  const place = useMemo(() => {
+    const things = thingsIn(setup);
+
+    return {
+      things,
+      kinds: [kind, ...KINDS.filter((each) => each !== kind)],
+      machine: null,
+      name: setup.name,
+      others: { behind: null, chosen: things },
+    } satisfies AddPlace;
+  }, [kind, setup]);
 
   const picked = useMemo(
     () => stillPicked(chosen, holdsOf(place.things)),

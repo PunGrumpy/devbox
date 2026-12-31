@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import type { AgentToken } from "@/lib/agent-tokens";
 import type { CopyAsk } from "@/lib/copy-ask";
-import { asksOf, keyOfTick, oneCopy, pickedKeys } from "@/lib/copy-setup";
-import type { OneTick } from "@/lib/copy-setup";
+import { keyOfTick, oneCopy } from "@/lib/copy-one";
+import type { OneTick } from "@/lib/copy-one";
+import { asksOf, pickedKeys } from "@/lib/copy-setup";
 import type { Copying } from "@/lib/copying";
 import type { Machine } from "@/lib/machines";
 import { ENTRY_IDS } from "@/lib/market-ids";

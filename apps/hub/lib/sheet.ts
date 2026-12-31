@@ -15,13 +15,15 @@ import {
   AGENTS,
   APPS,
   commandFor,
+  isListedTool,
   NEED_AN_AGENT,
   NOTHING,
   sameSpec,
   SSH_PORT,
   targetProblems,
   toggled,
-  TOOLS,
+  toolName,
+  toolsInOrder,
 } from "@/lib/recipe";
 import type { Problems, Recipe, Spec, Target, Tick } from "@/lib/recipe";
 import { repoOf, skillOf } from "@/lib/skills";
@@ -655,9 +657,47 @@ export const installerOf = (sheet: Sheet, installers: readonly string[]) => {
     : (installers[0] ?? sheet.installer);
 };
 
-const installRun = (sheet: Sheet, installers: readonly string[]) => {
+const FEW_NAMES = 3;
+
+const namesPhrase = (names: readonly string[]) => {
+  const [first, second] = names;
+
+  if (first === undefined) {
+    return null;
+  }
+
+  if (second === undefined) {
+    return first;
+  }
+
+  if (names.length <= FEW_NAMES) {
+    return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  }
+
+  return `${first}, ${second} and ${names.length - 2} more`;
+};
+
+const toolsRefused = ({ tools }: Sheet, behind: string | null) => {
+  const names = tools.filter((id) => !isListedTool(id));
+
+  return behind === null || names.length === 0
+    ? null
+    : `${behind} runs an older devbox, which cannot give another machine ${namesPhrase(names)}. Update devbox on ${behind}, choose another machine, or use One command.`;
+};
+
+const installRun = (
+  sheet: Sheet,
+  installers: readonly string[],
+  behind: string | null
+) => {
   const target = targetOf(sheet);
-  const problems = targetProblems(target);
+  const problems: Problems = targetProblems(target);
+
+  const refused = toolsRefused(sheet, behind);
+
+  if (refused !== null) {
+    problems.hub = refused;
+  }
 
   if (Object.keys(problems).length > 0) {
     return { kind: "fix", problems } satisfies Run;
@@ -684,16 +724,18 @@ const installRun = (sheet: Sheet, installers: readonly string[]) => {
  * Installed from one of your machines (`installers`), there is no command: the hub makes any code
  * itself. Pasted on the machine, a hub on Cloudflare (`enroll`) makes a one-time code before there
  * is a command, and a hub on a machine reaches its spokes over the tailnet, so its command only
- * trusts the hub's key.
+ * trusts the hub's key. `behind` is the machine that would install it, where its devbox is from
+ * before the tools outside devbox's own list and refuses a request that names one.
  */
 export const runOf = (
   sheet: Sheet,
   key: string,
   enroll: boolean,
-  installers: readonly string[] = []
+  installers: readonly string[] = [],
+  behind: string | null = null
 ) => {
   if (wayOf(sheet, installers) === "install") {
-    return installRun(sheet, installers);
+    return installRun(sheet, installers, behind);
   }
 
   const built = commandFor(recipeOf(sheet, key));
@@ -778,26 +820,6 @@ export const arrivalOf = ({ phase }: Sheet) => {
   }
 };
 
-const FEW_NAMES = 3;
-
-const namesPhrase = (names: readonly string[]) => {
-  const [first, second] = names;
-
-  if (first === undefined) {
-    return null;
-  }
-
-  if (second === undefined) {
-    return first;
-  }
-
-  if (names.length <= FEW_NAMES) {
-    return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-  }
-
-  return `${first}, ${second} and ${names.length - 2} more`;
-};
-
 const skillsPhrase = (refs: readonly SkillRef[]) => {
   const single = refs.filter((ref) => skillOf(ref) !== null).length;
 
@@ -825,11 +847,14 @@ const skillsPhrase = (refs: readonly SkillRef[]) => {
  * of the rest, then its skills. `T3 Code, Claude Code and 3 more, 2 skills`.
  */
 export const getsOf = (spec: Spec) => {
-  const ticked = new Set<string>([...spec.apps, ...spec.agents, ...spec.tools]);
+  const ticked = new Set<string>([...spec.apps, ...spec.agents]);
 
-  const names = [...APPS, ...AGENTS, ...TOOLS].flatMap(({ id, name }) =>
-    ticked.has(id) ? [name] : []
-  );
+  const names = [
+    ...[...APPS, ...AGENTS].flatMap(({ id, name }) =>
+      ticked.has(id) ? [name] : []
+    ),
+    ...toolsInOrder(spec.tools).map(toolName),
+  ];
 
   const parts = [namesPhrase(names), skillsPhrase(spec.skills)].filter(
     (part) => part !== null

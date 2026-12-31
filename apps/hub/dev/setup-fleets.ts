@@ -1,5 +1,5 @@
 import type { Thing } from "../../../packages/machine/src/setup";
-import { machine, lacking, T3OS } from "./copies";
+import { behind, lacking, machine, T3OS, toolsOf } from "./copies";
 import type { Lists } from "./copies";
 import type { Dataset } from "./datasets";
 import type { FakeMachine } from "./fake-hub";
@@ -108,7 +108,7 @@ const LISTS = {
   agents: ["claude", "codex", "opencode"],
   apps: ["t3", "rex", "board", "herdr"],
   skillRefs: [...SKILLS, ...DESK_SKILLS, TIDY],
-  tools: ["node", "uv", "go", "pnpm", "rust", "zig"],
+  tools: toolsOf("node", "uv", "go", "pnpm", "rust", "zig", "ripgrep"),
 } satisfies Lists;
 
 const ALL = [...SHARED, ...DESK, CODEX_WORK, CODEX_OWN];
@@ -181,20 +181,22 @@ const apart = () => {
         t3Work: atWork(2),
       }
     ),
-    machine(
-      "studio",
-      {
-        agents: ["claude"],
-        apps: ["t3"],
-        skillRefs: SKILLS.slice(0, 3),
-        tools: ["node", "uv", "pnpm"],
-      },
-      {
-        accounts: [WORK, PERSONAL],
-        kind: "mac",
-        os: { id: "macos", name: "macOS", version: "26.0" },
-        t3Work: atWork(1),
-      }
+    behind(
+      machine(
+        "studio",
+        {
+          agents: ["claude"],
+          apps: ["t3"],
+          skillRefs: SKILLS.slice(0, 3),
+          tools: ["node", "uv", "pnpm"],
+        },
+        {
+          accounts: [WORK, PERSONAL],
+          kind: "mac",
+          os: { id: "macos", name: "macOS", version: "26.0" },
+          t3Work: atWork(1),
+        }
+      )
     ),
     machine(
       "mini",
@@ -244,21 +246,23 @@ const together = () =>
         t3Work: atWork(2),
       }
     ),
-    machine(
-      "studio",
-      {
-        ...LISTS,
-        apps: ["t3", "herdr"],
-        skillRefs: without(LISTS.skillRefs, TIDY, MOTION),
-        tools: without(LISTS.tools, "zig"),
-        agents: ["claude", "codex"],
-      },
-      {
-        accounts: ALL,
-        kind: "mac",
-        os: { id: "macos", name: "macOS", version: "26.0" },
-        t3Work: atWork(1),
-      }
+    behind(
+      machine(
+        "studio",
+        {
+          ...LISTS,
+          apps: ["t3", "herdr"],
+          skillRefs: without(LISTS.skillRefs, TIDY, MOTION),
+          tools: without(LISTS.tools, "zig", ...toolsOf("ripgrep")),
+          agents: ["claude", "codex"],
+        },
+        {
+          accounts: ALL,
+          kind: "mac",
+          os: { id: "macos", name: "macOS", version: "26.0" },
+          t3Work: atWork(1),
+        }
+      )
     ),
     machine(
       "mini",
@@ -360,7 +364,7 @@ const MANY = {
   agents: ["claude", "codex", "opencode", "grok", "agy", "devin"],
   apps: ["t3", "rex", "board", "herdr", "orca", "capy", "agent-browser"],
   skillRefs: MANY_SKILLS,
-  tools: [
+  tools: toolsOf(
     "node",
     "python",
     "uv",
@@ -372,7 +376,11 @@ const MANY = {
     "zig",
     "terraform",
     "kubectl",
-  ],
+    "iam-policy-json-to-terraform",
+    "amazon-ecr-credential-helper",
+    "ripgrep",
+    "jq"
+  ),
 } satisfies Lists;
 
 const MANY_NAMES = [
@@ -420,7 +428,9 @@ const dozen = () =>
       }
     );
 
-    return isOff ? { ...made, ...off(3 + i) } : made;
+    const one = i % 4 === 2 ? behind(made) : made;
+
+    return isOff ? { ...one, ...off(3 + i) } : one;
   }) satisfies readonly FakeMachine[];
 
 const FLEETS = new Map<Dataset, () => readonly FakeMachine[]>([

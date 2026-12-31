@@ -9,6 +9,7 @@ import { partsOn } from "@/lib/add-fleet";
 import { thingsOf, ticksIn } from "@/lib/add-picks";
 import { countText } from "@/lib/count";
 import type { Machine } from "@/lib/machines";
+import { takesOthers } from "@/lib/machines";
 import type { Spec, Tick } from "@/lib/recipe";
 import { chosenSpec, saysSkills, ticksOf } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
@@ -94,15 +95,14 @@ export const AddToMachine = ({
 
   const place = useMemo(() => {
     const wants = ticksOf(state, chosenSpec(machine));
+    const asked = wants === null ? NONE : thingsOf(wants);
 
     return {
       name,
       kinds: saysSkills(machine) ? KINDS : PARTS,
       machine: name,
-      things: [
-        ...partsOn(machine, state),
-        ...(wants === null ? [] : thingsOf(wants)),
-      ],
+      others: { behind: takesOthers(machine) ? null : name, chosen: asked },
+      things: [...partsOn(machine, state), ...asked],
     };
   }, [machine, name, state]);
 
@@ -118,6 +118,8 @@ export const AddToMachine = ({
 };
 
 interface AddToNewProps extends AddProps {
+  /** The machine that installs the new one and takes no tool from mise yet, or null. */
+  behind: string | null;
   spec: Spec;
 }
 
@@ -125,18 +127,26 @@ interface AddToNewProps extends AddProps {
  * Adds to what a new machine will get. It stands beside the form that opens it and not in it, where
  * Enter in its field would send the form.
  */
-export const AddToNew = ({ machines, onAdd, onClose, spec }: AddToNewProps) => {
+export const AddToNew = ({
+  behind,
+  machines,
+  onAdd,
+  onClose,
+  spec,
+}: AddToNewProps) => {
   const use = useFoot({ onAdd, onClose });
 
-  const place = useMemo(
-    () => ({
+  const place = useMemo(() => {
+    const things = thingsOf(spec);
+
+    return {
+      things,
       kinds: KINDS,
       machine: null,
       name: "The new machine",
-      things: thingsOf(spec),
-    }),
-    [spec]
-  );
+      others: { behind, chosen: things },
+    };
+  }, [behind, spec]);
 
   return typeof document === "undefined"
     ? null

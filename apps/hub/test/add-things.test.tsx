@@ -28,6 +28,7 @@ import { button } from "./support/buttons";
 import { machine } from "./support/machine";
 import { listOf, refOf, told } from "./support/skills";
 import { settle, step } from "./support/step";
+import { toolOf } from "./support/tools";
 import { typeIn } from "./support/type-in";
 
 interface Answer {
@@ -141,6 +142,7 @@ const DESK = {
   kinds: ["agent", "app", "tool", "skill"],
   machine: "desk",
   name: "desk",
+  others: { behind: null, chosen: [] },
   things: [thing("tool", "go", "Go")],
 } satisfies AddPlace;
 
@@ -233,6 +235,17 @@ const wordsOf = (box: HTMLElement) =>
   box.closest("label")?.textContent.replaceAll(/\s+/gu, " ").trim() ?? "";
 
 const rows = () => boxes().map(wordsOf);
+
+const under = (label: string) =>
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      `section[aria-label="${label}"] input`
+    ),
+  ].map(wordsOf);
+
+const SKILLS = "Skills on skills.sh";
+const THEIRS = "On your other machines";
+const FROM_MISE = "Tools from mise";
 
 const box = (text: string) => {
   const found = boxes().find((each) => wordsOf(each).startsWith(text));
@@ -328,7 +341,7 @@ describe("the dialog as it opens", () => {
 
     expect(said()).not.toContain("Grok Build");
 
-    await press("Show every agent, app and tool");
+    await press("Show everything on devbox's own list");
 
     expect(rows().length).toBeGreaterThan(20);
     expect(rows().join(" ")).toContain("Grok Build");
@@ -431,11 +444,11 @@ describe("what a person types", () => {
     await type("turbo");
     await pause();
 
-    expect(rows()).toHaveLength(2);
+    expect(under(SKILLS)).toHaveLength(2);
 
     await type("turb");
 
-    expect(rows()).toEqual([]);
+    expect(under(SKILLS)).toEqual([]);
     expect(said()).toContain("Searching skills.sh…");
   });
 
@@ -453,7 +466,7 @@ describe("what a person types", () => {
     await tick("turbo-kit");
 
     expect(asked).toEqual(["/api/machines/desk/skills", "/api/skills?q=turbo"]);
-    expect(rows()).toEqual([
+    expect(under(SKILLS)).toEqual([
       "turborepo vercel/turborepo 96k installs",
       "turbo-kit acme-tools/turbo-kit, every skill 1 install",
     ]);
@@ -469,8 +482,10 @@ describe("what a person types", () => {
     await show();
     await find("kn");
 
-    expect(rows()).toEqual(["knots marlowe/kit on laptop"]);
+    expect(under(THEIRS)).toEqual(["knots marlowe/kit on laptop"]);
     expect(said()).toContain("Searching skills.sh…");
+
+    const before = rows();
 
     await step(() => {
       turbo.resolve(
@@ -485,10 +500,7 @@ describe("what a person types", () => {
     });
     await settle();
 
-    expect(rows()).toEqual([
-      "knots marlowe/kit on laptop",
-      "knit fennel/craft 2 installs",
-    ]);
+    expect(rows()).toEqual([...before, "knit fennel/craft 2 installs"]);
     expect(said()).toContain("desk has here from marlowe/kit already.");
     expect(said()).not.toContain("Searching");
   });
@@ -535,13 +547,13 @@ describe("what a person types", () => {
     await find("zzz");
 
     expect(said()).toContain(
-      'No skill matches "zzz". Name one as owner/repo or owner/repo@skill.'
+      "Nothing matches “zzz”. Name a skill as owner/repo or owner/repo@skill."
     );
     expect(said()).not.toContain("slow");
 
     await find("codex");
 
-    expect(rows()).toHaveLength(1);
+    expect(under(THEIRS)).toHaveLength(1);
     expect(said()).toContain("skills.sh has nothing more for “codex”.");
   });
 
@@ -567,6 +579,156 @@ describe("what a person types", () => {
     await type("go");
 
     expect(said()).toContain("desk has Go already.");
+  });
+});
+
+describe("the tools mise knows", () => {
+  const TAKES = {
+    ...LAPTOP,
+    chosen: { agents: [], anyTool: true, apps: [], skills: [], tools: [] },
+    installed: {
+      agents: [],
+      tools: ["go", "jq", "rg", "not-in-mise"].map(toolOf),
+    },
+  } satisfies Machine;
+
+  const BEHIND = { ...DESK, others: { behind: "desk", chosen: [] } };
+
+  test("are found by a command, best first, and no word of it goes anywhere but to skills.sh", async () => {
+    await show();
+    await type("rg");
+
+    expect(under(FROM_MISE)[0]).toMatch(/^ripgrep ripgrep recursively/u);
+    expect(asked).toEqual(["/api/machines/desk/skills"]);
+  });
+
+  test("are none of them there before a person types", async () => {
+    await show();
+    await press("Show everything on devbox's own list");
+
+    expect(under(FROM_MISE)).toEqual([]);
+  });
+
+  test("show eight, then fifty, and say how many more there are", async () => {
+    await show();
+    await type("a");
+
+    expect(under(FROM_MISE)).toHaveLength(8);
+
+    const more = [...document.querySelectorAll("button")].find(
+      ({ textContent }) => /^Show 50 of \d+ tools$/u.test(textContent)
+    );
+
+    await step(() => {
+      more?.focus();
+      more?.click();
+    });
+
+    expect(under(FROM_MISE)).toHaveLength(50);
+    expect(said()).toMatch(/ more tools Type more of a name/u);
+    expect(document.activeElement).toBe(
+      document.querySelectorAll(
+        `section[aria-label="${FROM_MISE}"] input`
+      )[8] ?? null
+    );
+  });
+
+  test("say why a tool that only a plugin installs is not among them", async () => {
+    await show();
+    await type("lua");
+
+    expect(said()).toContain(
+      "lua mise installs it only with a plugin, and devbox runs none."
+    );
+  });
+
+  test("have a tool that a plugin installs first, since mise has another way", async () => {
+    await show();
+    await type("neovim");
+
+    expect(said()).toContain("neovim");
+    expect(said()).not.toContain("with a plugin");
+  });
+
+  test("that another machine has are offered with it, also by hand and by a second name", async () => {
+    await show([TAKES]);
+
+    const [jq, ripgrep, ...others] = under(THEIRS);
+
+    expect(jq).toMatch(/^jq .* on laptop$/u);
+    expect(ripgrep).toMatch(/^ripgrep .* on laptop$/u);
+    expect(others).toEqual(["knots marlowe/kit on laptop"]);
+
+    await type("rg");
+
+    expect(under(THEIRS)[0]).toMatch(/^ripgrep /u);
+    expect(rows().filter((row) => row.startsWith("ripgrep "))).toHaveLength(1);
+  });
+
+  test("are not offered where the place has them by a second name", async () => {
+    await show([TAKES], {
+      ...DESK,
+      things: [...DESK.things, thing("tool", "rg", "rg")],
+    });
+    await type("rg");
+
+    expect(said()).toContain("desk has ripgrep already.");
+    expect(rows().some((row) => row.startsWith("ripgrep "))).toBe(false);
+  });
+
+  test("take no tick where the devbox is too old, which one sentence says with the way out", async () => {
+    await show([TAKES], BEHIND);
+    await type("rg");
+    await tick("ripgrep");
+
+    expect(chips()).toEqual([]);
+    expect(box("ripgrep").getAttribute("aria-disabled")).toBe("true");
+    expect(wordsOf(box("ripgrep"))).toEndWith("older devbox");
+
+    const why = box("ripgrep").getAttribute("aria-describedby") ?? "";
+
+    expect(document.querySelector(`[id="${why}"]`)?.textContent).toBe(
+      "desk runs an older devbox, which takes only the tools on devbox's own list. Run devbox update on desk first."
+    );
+
+    await press("Add 0");
+
+    expect(sent).toEqual([]);
+  });
+
+  test("can be picked once the machine has a newer devbox, and one picked goes when it has an older one", async () => {
+    await show([], BEHIND);
+    await type("rg");
+    await show([]);
+    await tick("ripgrep");
+
+    expect(chips()).toEqual(["ripgrep"]);
+    expect(said()).toContain(
+      "A tool runs as you. mise gets ripgrep from where its makers publish it, and what it checks of the download depends on the tool."
+    );
+
+    await show([], BEHIND);
+    await press("Add 0");
+
+    expect(sent).toEqual([]);
+  });
+
+  test("have no room beside a list that is full", async () => {
+    const chosen = Array.from({ length: 16 }, (_, at) =>
+      thing("tool", `${"x".repeat(60)}${at + 10}`)
+    );
+
+    await show([], { ...DESK, others: { behind: null, chosen } });
+    await type("ripgrep");
+    await tick("ripgrep");
+    await type("prettier");
+    await tick("prettier");
+
+    expect(chips()).toEqual(["ripgrep"]);
+    expect(said()).toContain(
+      "has as many tools from mise as one machine takes"
+    );
+    expect(wordsOf(box("prettier"))).toEndWith("no room");
   });
 });
 

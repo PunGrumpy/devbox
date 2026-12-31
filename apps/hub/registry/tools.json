@@ -1,0 +1,6387 @@
+{
+  "mise": "2026.12.21",
+  "plugins": [
+    "aapt2",
+    "ag",
+    "android-sdk",
+    "ant",
+    "asciidoctorj",
+    "azure-functions-core-tools",
+    "bfs",
+    "bpkg",
+    "carthage",
+    "chezscheme",
+    "chicken",
+    "chromedriver",
+    "clickhouse",
+    "clojure",
+    "elasticsearch",
+    "emsdk",
+    "gcc-arm-none-eabi",
+    "gcloud",
+    "graalvm",
+    "groovy",
+    "jib",
+    "leiningen",
+    "lua",
+    "mysql",
+    "oci",
+    "php",
+    "scala",
+    "spring-boot",
+    "teleport-community",
+    "teleport-ent",
+    "tiny",
+    "tinytex",
+    "v"
+  ],
+  "tools": [
+    {
+      "id": "1password",
+      "about": "Password manager developed by AgileBits Inc",
+      "commands": ["op"],
+      "names": ["1password-cli", "op"]
+    },
+    {
+      "id": "7zip",
+      "about": "7-Zip is a file archiver with a high compression ratio",
+      "commands": ["7za", "7zz", "7zzs"],
+      "names": ["7z"]
+    },
+    {
+      "id": "acli",
+      "about": "Software to interact with Atlassian Cloud from the terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "act",
+      "about": "Run your GitHub Actions locally",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "action-validator",
+      "about": "Tool to validate GitHub Action and Workflow YAML files",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "actionlint",
+      "about": "Static checker for GitHub Actions workflow files",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "adr-tools",
+      "about": "Command-line tools for working with Architecture Decision Records",
+      "commands": [
+        "adr",
+        "adr-config",
+        "adr-generate",
+        "adr-help",
+        "adr-init",
+        "adr-link",
+        "adr-list",
+        "adr-new",
+        "adr-upgrade-repository"
+      ],
+      "names": []
+    },
+    {
+      "id": "age",
+      "about": "A simple, modern and secure encryption tool (and Go library) with small explicit keys, no config options, and UNIX-style composability",
+      "commands": ["age", "age-inspect", "age-keygen", "age-plugin-batchpass"],
+      "names": []
+    },
+    {
+      "id": "age-plugin-se",
+      "about": "age plugin for Apple's Secure Enclave, for age identities protected by Touch ID or the login password",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "age-plugin-tpm",
+      "about": "age plugin for TPM 2.0, for age identities whose keys stay in the TPM",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "age-plugin-yubikey",
+      "about": "age-plugin-yubikey is a plugin for age clients like age and rage, which enables files to be encrypted to age identities stored on YubiKeys",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "agebox",
+      "about": "Age based repository file encryption gitops tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "aichat",
+      "about": "Use GPT-4(V), Gemini, LocalAI, Ollama and other LLMs in the terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "air",
+      "about": "Live reload for Go apps",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "aks-engine",
+      "about": "AKS Engine deploys and manages Kubernetes clusters in Azure",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "allure",
+      "about": "Allure Report is a popular open source tool for visualizing the results of a test run",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "allurectl",
+      "about": "allurectl is the command line wrapper of Allure TestOps' API allowing you to upload the test results in real time from a build job, and managing entities on Allure TestOps side (test cases, launches, projects)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "alp",
+      "about": "Access Log Profiler",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "amass",
+      "about": "In-depth attack surface mapping and asset discovery",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "amazon-ecr-credential-helper",
+      "about": "Automatically gets credentials for Amazon ECR on docker push/docker pull",
+      "commands": ["docker-credential-ecr-login"],
+      "names": []
+    },
+    {
+      "id": "amazon-ecs-cli",
+      "about": "The Amazon ECS CLI enables users to run their applications on ECS/Fargate using the Docker Compose file format, quickly provision resources, push/pull images in ECR, and monitor running applications on ECS/Fargate.",
+      "commands": ["ecs-cli"],
+      "names": ["ecs-cli"]
+    },
+    {
+      "id": "amp",
+      "about": "An agentic coding tool built by Sourcegraph",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "android-cli",
+      "about": "Official Android command-line tool for creating, building, and running Android apps, managing emulators, and installing SDK packages",
+      "commands": ["android"],
+      "names": []
+    },
+    {
+      "id": "ansible",
+      "about": "ansible python package contains the core runtime and CLI tools, such as ansible and ansible-playbook and extra modules, plugins, and roles",
+      "commands": [
+        "ansible",
+        "ansible-community",
+        "ansible-config",
+        "ansible-console",
+        "ansible-doc",
+        "ansible-galaxy",
+        "ansible-inventory",
+        "ansible-playbook",
+        "ansible-pull",
+        "ansible-test",
+        "ansible-vault"
+      ],
+      "names": []
+    },
+    {
+      "id": "ansible-core",
+      "about": "ansible-core python package contains the core runtime and CLI tools, such as ansible and ansible-playbook",
+      "commands": [
+        "ansible",
+        "ansible-config",
+        "ansible-console",
+        "ansible-doc",
+        "ansible-galaxy",
+        "ansible-inventory",
+        "ansible-playbook",
+        "ansible-pull",
+        "ansible-test",
+        "ansible-vault"
+      ],
+      "names": ["ansible-base"]
+    },
+    {
+      "id": "apko",
+      "about": "Build OCI images from APK packages directly without Dockerfile",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "apm",
+      "about": "Agent Package Manager",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "apollo-ios",
+      "about": "Apollo iOS Code Generation",
+      "commands": [],
+      "names": ["apollo-ios-cli"]
+    },
+    {
+      "id": "apollo-router",
+      "about": "A configurable, high-performance routing runtime for Apollo Federation",
+      "commands": ["router"],
+      "names": []
+    },
+    {
+      "id": "apollo-rover",
+      "about": "The CLI for Apollo GraphOS",
+      "commands": ["rover"],
+      "names": []
+    },
+    {
+      "id": "aqua",
+      "about": "Declarative CLI Version manager written in Go. Support Lazy Install, Registry, and continuous update with Renovate. CLI version is switched seamlessly",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "arbitre",
+      "about": "Static checker for GitHub Actions workflow files, an actively maintained fork of actionlint",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "arduino",
+      "about": "Arduino command line tool",
+      "commands": ["arduino-cli"],
+      "names": ["arduino-cli"]
+    },
+    {
+      "id": "argc",
+      "about": "A Bash CLI framework, also a Bash command runner",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "argo",
+      "about": "Argo Workflows CLI. Workflow engine for Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "argo-rollouts",
+      "about": "Progressive Delivery for Kubernetes",
+      "commands": ["kubectl-argo-rollouts"],
+      "names": []
+    },
+    {
+      "id": "argocd",
+      "about": "Declarative continuous deployment for Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "aspire",
+      "about": "Aspire is the tool for code-first, extensible, observable dev and deploy.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "assh",
+      "about": "make your ssh client smarter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ast-grep",
+      "about": "A CLI tool for code structural search, lint and rewriting. Written in Rust",
+      "commands": ["ast-grep", "sg"],
+      "names": []
+    },
+    {
+      "id": "astro",
+      "about": "CLI that makes it easy to create, test and deploy Airflow DAGs to Astronomer",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "atlas",
+      "about": "A modern tool for managing database schemas",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "atlas-community",
+      "about": "A modern tool for managing database schemas (Community Edition)",
+      "commands": ["atlas"],
+      "names": []
+    },
+    {
+      "id": "atmos",
+      "about": "Workflow automation tool for DevOps. Keep configuration DRY with hierarchical imports of configurations, inheritance, and WAY more. Native support for Terraform and Helmfile",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "atuin",
+      "about": "✨ Magical shell history",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "aube",
+      "about": "A fast Node.js package manager",
+      "commands": ["aube", "aubr", "aubx"],
+      "names": []
+    },
+    {
+      "id": "auto-doc",
+      "about": "GitHub action that turns your reusable workflows and custom actions into easy to read markdown tables",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "aws-amplify",
+      "about": "The AWS Amplify CLI is a toolchain for simplifying serverless web and mobile development",
+      "commands": ["amplify"],
+      "names": ["amplify"]
+    },
+    {
+      "id": "aws-cdk",
+      "about": "AWS CDK CLI, the command line tool for CDK apps",
+      "commands": ["cdk"],
+      "names": ["cdk"]
+    },
+    {
+      "id": "aws-cli",
+      "about": "The AWS Command Line Interface (AWS CLI v2) is a unified tool that provides a consistent interface for interacting with all parts of Amazon Web Services",
+      "commands": ["aws", "aws_completer"],
+      "names": ["aws", "awscli"]
+    },
+    {
+      "id": "aws-copilot",
+      "about": "The AWS Copilot CLI is a tool for developers to build, release and operate production ready containerized applications on AWS App Runner, Amazon ECS, and AWS Fargate",
+      "commands": ["copilot"],
+      "names": []
+    },
+    {
+      "id": "aws-iam-authenticator",
+      "about": "A tool to use AWS IAM credentials to authenticate to a Kubernetes cluster",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "aws-nuke",
+      "about": "Remove all the resources from an AWS account",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "aws-sam",
+      "about": "CLI tool to build, test, debug, and deploy Serverless applications using AWS SAM",
+      "commands": ["sam"],
+      "names": ["aws-sam-cli"]
+    },
+    {
+      "id": "aws-sso",
+      "about": "A powerful tool for using AWS Identity Center for the CLI and web console",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "aws-vault",
+      "about": "A vault for securely storing and accessing AWS credentials in development environments",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "awscli-local",
+      "about": "This package provides the awslocal command, which is a thin wrapper around the aws command line interface for use with LocalStack",
+      "commands": ["awslocal"],
+      "names": []
+    },
+    {
+      "id": "awsebcli",
+      "about": "The AWS Elastic Beanstalk Command Line Interface (EB CLI) is a tool that helps you deploy and manage your Elastic Beanstalk applications and environments. It also provides integration with Git",
+      "commands": ["eb", "ebp"],
+      "names": []
+    },
+    {
+      "id": "awsls",
+      "about": "A list command for AWS resources",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "awsrm",
+      "about": "A remove command for AWS resources",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "awsweeper",
+      "about": "A tool for cleaning your AWS account",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "azd",
+      "about": "Azure Developer CLI - developer-centric command-line tool for creating Azure applications",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "azure",
+      "about": "azure-cli (az)",
+      "commands": ["az"],
+      "names": ["azure-cli"]
+    },
+    {
+      "id": "azure-kubelogin",
+      "about": "A Kubernetes credential (exec) plugin implementing azure authentication",
+      "commands": ["kubelogin"],
+      "names": []
+    },
+    {
+      "id": "babashka",
+      "about": "Native, fast starting Clojure interpreter for scripting",
+      "commands": ["bb"],
+      "names": []
+    },
+    {
+      "id": "balena",
+      "about": "The balena CLI is a Command Line Interface for balenaCloud or openBalena",
+      "commands": [],
+      "names": ["balena-cli"]
+    },
+    {
+      "id": "basecamp",
+      "about": "Official command-line interface for Basecamp",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bashbot",
+      "about": "A slack-bot written in golang for infrastructure/devops teams",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bashly",
+      "about": "Bashly is a command line application (written in Ruby) that lets you generate feature-rich bash command line tools",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bat",
+      "about": "A cat(1) clone with wings",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bat-extras",
+      "about": "Bash scripts that integrate bat with various command line tools",
+      "commands": [
+        "bat-modules",
+        "batdiff",
+        "batgrep",
+        "batman",
+        "batpipe",
+        "batwatch",
+        "prettybat"
+      ],
+      "names": []
+    },
+    {
+      "id": "bats",
+      "about": "Bash Automated Testing System",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bazel",
+      "about": "a fast, scalable, multi-language and extensible build system",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bazel-watcher",
+      "about": "Tools for building Bazel targets when source files change",
+      "commands": ["ibazel"],
+      "names": []
+    },
+    {
+      "id": "bazelisk",
+      "about": "A user-friendly launcher for Bazel",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "betterleaks",
+      "about": "Betterleaks scans code, past or present, for secrets",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bibtex-tidy",
+      "about": "Cleaner and Formatter for BibTeX files",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "binnacle",
+      "about": "An opinionated tool to interact with Kubernetes' Helm",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "biome",
+      "about": "A toolchain for web projects, aimed to provide functionalities to maintain them. Biome offers formatter and linter, usable via CLI and LSP",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bitwarden",
+      "about": "Bitwarden CLI",
+      "commands": ["bw"],
+      "names": []
+    },
+    {
+      "id": "bitwarden-secrets-manager",
+      "about": "CLI for interacting with the Bitwarden Secrets Manager",
+      "commands": ["bws"],
+      "names": []
+    },
+    {
+      "id": "black",
+      "about": "The uncompromising Python code formatter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "blender",
+      "about": "Blender is a free and open-source 3D computer graphics software",
+      "commands": [
+        "blender",
+        "blender-launcher",
+        "blender-system-info.sh",
+        "blender-thumbnailer"
+      ],
+      "names": []
+    },
+    {
+      "id": "blood",
+      "about": "A systems programming language that compiles to native code and WebAssembly",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bob",
+      "about": "A version manager for neovim",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "boilerplate",
+      "about": "A tool for generating files and folders (\"boilerplate\") from a set of templates",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bombardier",
+      "about": "Fast cross-platform HTTP benchmarking tool written in Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "borg",
+      "about": "Deduplicating archiver with compression and authenticated encryption",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bosh",
+      "about": "The bosh CLI is the command line tool used for interacting with all things BOSH, from deployment operations to software release management",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "bottom",
+      "about": "Yet another cross-platform graphical process/system monitor",
+      "commands": ["btm"],
+      "names": []
+    },
+    {
+      "id": "boundary",
+      "about": "Boundary enables identity-based access management for dynamic infrastructure",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "broot",
+      "about": "A new way to see and navigate directory trees",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "btop",
+      "about": "A monitor of resources",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "buck2",
+      "about": "A fast, hermetic, multi-language build system",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "buf",
+      "about": "The best way of working with Protocol Buffers",
+      "commands": ["buf", "protoc-gen-buf-breaking", "protoc-gen-buf-lint"],
+      "names": []
+    },
+    {
+      "id": "buildifier",
+      "about": "buildifier: For formatting BUILD, BUILD.bazel and BUCK files in a standard way",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "buildpack",
+      "about": "CLI for building apps using Cloud Native Buildpacks",
+      "commands": ["pack"],
+      "names": ["buildpacks", "pack"]
+    },
+    {
+      "id": "bun",
+      "about": "Bun is a fast JavaScript all-in-one toolkit",
+      "commands": ["bun", "bunx"],
+      "names": []
+    },
+    {
+      "id": "bundler",
+      "about": "The best way to manage a Ruby application's gems",
+      "commands": ["bundle", "bundler"],
+      "names": []
+    },
+    {
+      "id": "c3c",
+      "about": "Compiler for C3, a systems programming language that evolves C",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cabal",
+      "about": "Cabal(haskell): Common Architecture for Building Applications and Libraries",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "caddy",
+      "about": "Fast, multi-platform web server with automatic HTTPS",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "calendarsync",
+      "about": "Stateless CLI tool to sync calendars across different calendaring systems",
+      "commands": ["CalendarSync"],
+      "names": []
+    },
+    {
+      "id": "calicoctl",
+      "about": "Cloud native networking and network security",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "carapace",
+      "about": "A multi-shell completion binary",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cargo-audit",
+      "about": "Audit Cargo.lock files for crates with security vulnerabilities",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cargo-binstall",
+      "about": "Binary installation for rust projects",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cargo-deny",
+      "about": "Cargo plugin for linting your dependencies",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cargo-dist",
+      "about": "📦 shippable application packaging",
+      "commands": ["dist"],
+      "names": []
+    },
+    {
+      "id": "cargo-insta",
+      "about": "A snapshot testing library for rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cargo-make",
+      "about": "Rust task runner and build tool",
+      "commands": ["cargo-make", "makers"],
+      "names": []
+    },
+    {
+      "id": "cargo-msrv",
+      "about": "Find the minimum supported Rust version for your project",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cargo-nextest",
+      "about": "A next-generation test runner for Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cargo-release",
+      "about": "Cargo subcommand for releasing crates",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cargo-zigbuild",
+      "about": "Compile Cargo project with zig as linker",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ccache",
+      "about": "ccache – a fast compiler cache",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "certstrap",
+      "about": "Tools to bootstrap CAs, certificate requests, and signed certificates",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cf",
+      "about": "The official command line client for Cloud Foundry",
+      "commands": ["cf", "cf8"],
+      "names": []
+    },
+    {
+      "id": "cfn-lint",
+      "about": "Checks CloudFormation templates for practices and behaviour that could potentially be improved",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cfssl",
+      "about": "CFSSL: Cloudflare's PKI and TLS toolkit",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cfssljson",
+      "about": "cfssljson: Takes the JSON output from Cloudflare's cfssl and multirootca programs and writes certificates, keys, CSRs, and bundles to disk.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "chamber",
+      "about": "CLI for managing secrets",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "changie",
+      "about": "Automated changelog tool for preparing releases with lots of customization options",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cheat",
+      "about": "cheat allows you to create and view interactive cheatsheets on the command-line. It was designed to help remind *nix system administrators of options for commands that they use frequently, but not frequently enough to remember",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "checkmake",
+      "about": "Linter/analyzer for Makefiles",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "checkov",
+      "about": "Prevent cloud misconfigurations and find vulnerabilities during build-time in infrastructure as code, container images and open source packages with Checkov by Bridgecrew",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "checkstyle",
+      "about": "Checks Java source code against a coding standard",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "chezmoi",
+      "about": "Manage your dotfiles across multiple diverse machines, securely",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "chisel",
+      "about": "A fast TCP/UDP tunnel over HTTP",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "choose",
+      "about": "A human-friendly and fast alternative to cut (and sometimes awk)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cidr-merger",
+      "about": "A simple command line tool to merge ip/ip cidr/ip range, supports IPv4/IPv6",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cidrchk",
+      "about": "CLI tool for CIDR range operations (check, generate)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cilium-cli",
+      "about": "CLI to install, manage & troubleshoot Kubernetes clusters running Cilium",
+      "commands": ["cilium"],
+      "names": []
+    },
+    {
+      "id": "cilium-hubble",
+      "about": "Hubble - Network, Service & Security Observability for Kubernetes using eBPF",
+      "commands": ["hubble"],
+      "names": []
+    },
+    {
+      "id": "circleci",
+      "about": "Use CircleCI from the command line",
+      "commands": [],
+      "names": ["circleci-cli"]
+    },
+    {
+      "id": "clang",
+      "about": "Clang is an 'LLVM native' C/C++/Objective-C compiler, which aims to deliver amazingly fast compiles, extremely useful error and warning messages and to provide a platform for building great source level tools",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "clang-format",
+      "about": "format C/C++/Java/JavaScript/JSON/Objective-C/Protobuf/C# code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "claude-powerline",
+      "about": "Beautiful vim-style powerline statusline for Claude Code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "claude-squad",
+      "about": "Manage multiple AI agents like Claude Code, Aider, Codex, and Amp. 10x your productivity",
+      "commands": ["claude-squad", "cs"],
+      "names": []
+    },
+    {
+      "id": "cliamp",
+      "about": "Retro terminal music player inspired by Winamp",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "clipboard",
+      "about": "Cut, copy, and paste anything, anytime, anywhere",
+      "commands": ["cb"],
+      "names": []
+    },
+    {
+      "id": "clj-kondo",
+      "about": "Static analyzer and linter for Clojure code that sparks joy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cljstyle",
+      "about": "A tool for formatting Clojure code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cloc",
+      "about": "Count Lines of Code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cloud-sql-proxy",
+      "about": "A utility for connecting securely to your Cloud SQL instances",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cloudflare-cf",
+      "about": "The agentic CLI for the entire Cloudflare API",
+      "commands": ["cf", "cloudflare"],
+      "names": []
+    },
+    {
+      "id": "clusterawsadm",
+      "about": "clusterawsadm provides helpers for bootstrapping Kubernetes Cluster API Provider AWS",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "clusterctl",
+      "about": "Home for Cluster API, a subproject of sig-cluster-lifecycle",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cmake",
+      "about": "CMake is a tool to manage building of source code. Originally, CMake was designed as a generator for various dialects of Makefile, today CMake generates modern buildsystems such as Ninja as well as project files for IDEs such as Visual Studio and Xcode",
+      "commands": ["ccmake", "cmake", "cmake-gui", "cpack", "ctest"],
+      "names": []
+    },
+    {
+      "id": "cmctl",
+      "about": "the command line utility that makes cert-manager'ing easier",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cmdx",
+      "about": "Task runner. It provides useful help messages and supports interactive prompts and validation of arguments",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cockroach",
+      "about": "A distributed SQL database designed for speed, scale, and survival",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cocoapods",
+      "about": "CocoaPods is a dependency manager for Swift and Objective-C Cocoa projects",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cocogitto",
+      "about": "The Conventional Commits toolbox",
+      "commands": ["cog"],
+      "names": []
+    },
+    {
+      "id": "code",
+      "about": "Fast, effective, mind-blowing, coding CLI. Browser integration, multi-agents, theming, and reasoning control. Orchestrate agents from OpenAI, Claude, Gemini or any provider.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "code-review-graph",
+      "about": "code-review-graph: Stop burning tokens. Start reviewing smarter.",
+      "commands": ["code-review-graph", "crg-daemon"],
+      "names": []
+    },
+    {
+      "id": "codebuff",
+      "about": "Codebuff is a CLI tool that writes code for you",
+      "commands": ["cb", "codebuff"],
+      "names": []
+    },
+    {
+      "id": "codefresh",
+      "about": "The Codefresh CLI provides a full and flexible interface to interact with Codefresh",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "codegraph",
+      "about": "Pre-indexed code knowledge graph for coding agents",
+      "commands": [],
+      "names": []
+    },
+    { "id": "codeql", "about": "CodeQL CLI", "commands": [], "names": [] },
+    {
+      "id": "coder",
+      "about": "Provision remote development environments via Terraform",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "codon",
+      "about": "A high-performance, zero-overhead, extensible Python compiler with built-in NumPy support",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "colima",
+      "about": "Container runtimes on macOS (and Linux) with minimal setup",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "committed",
+      "about": "Nitpicking commit history since beabf39",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "communique",
+      "about": "Editorialized release notes powered by AI",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "conan",
+      "about": "Decentralized, open-source (MIT), C/C++ package manager",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "conform",
+      "about": "Policy enforcement for your pipelines",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "conftest",
+      "about": "Write tests against structured configuration data using the Open Policy Agent Rego query language",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "consul",
+      "about": "Consul is a distributed, highly available, and data center aware solution to connect and configure applications across dynamic, distributed infrastructure",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "container",
+      "about": "A tool for creating and running Linux containers using lightweight virtual machines on a Mac.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "container-structure-test",
+      "about": "validate the structure of your container images",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "container-use",
+      "about": "Development environments for coding agents. Enable multiple agents to work safely and independently with your preferred stack.",
+      "commands": ["container-use", "cu"],
+      "names": []
+    },
+    {
+      "id": "cookiecutter",
+      "about": "Create projects swiftly from cookiecutters (project templates) with this command-line utility. Ideal for generating Python package projects and more",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "copier",
+      "about": "A library and CLI app for rendering project templates",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "copilot",
+      "about": "GitHub Copilot CLI brings the power of Copilot coding agent directly to your terminal.",
+      "commands": [],
+      "names": ["copilot-cli"]
+    },
+    {
+      "id": "coredns",
+      "about": "CoreDNS: DNS and Service Discovery",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "coreutils",
+      "about": "Cross-platform Rust rewrite of the GNU coreutils",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cosign",
+      "about": "Code signing and transparency for containers and binaries",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "coursier",
+      "about": "Pure Scala Artifact Fetching",
+      "commands": ["cs"],
+      "names": []
+    },
+    {
+      "id": "cowsay",
+      "about": "cowsay is a configurable talking cow, originally written in Perl by Tony Monroe",
+      "commands": ["cowsay", "cowthink"],
+      "names": []
+    },
+    {
+      "id": "cpz",
+      "about": "A zippy alternative to cp, a tool to copy files and directories",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "crane",
+      "about": "Go library and CLIs for working with container registries",
+      "commands": ["crane", "gcrane", "krane"],
+      "names": []
+    },
+    {
+      "id": "crictl",
+      "about": "crictl is a command-line interface for CRI-compatible container runtimes. You can use it to inspect and debug container runtimes and applications on a Kubernetes node",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "croc",
+      "about": "Easily and securely send things from one computer to another 🐊 📦",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "crossplane",
+      "about": "The Crossplane CLI extends kubectl with functionality to build, push, and install Crossplane packages",
+      "commands": [],
+      "names": ["crossplane-cli"]
+    },
+    {
+      "id": "crush",
+      "about": "The glamourous AI coding agent for your favourite terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "crystal",
+      "about": "Crystal: A language for humans and computers",
+      "commands": ["crystal", "shards"],
+      "names": []
+    },
+    {
+      "id": "cspell",
+      "about": "A Spell Checker for Code!",
+      "commands": ["cspell", "cspell-esm"],
+      "names": []
+    },
+    {
+      "id": "ctlptl",
+      "about": "Making local Kubernetes clusters fun and easy to set up",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ctop",
+      "about": "Top-like interface for container metrics",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cue",
+      "about": "The home of the CUE language! Validate and define text-based and dynamic configuration",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "curlie",
+      "about": "The power of curl, the ease of use of httpie",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "cursor-agent",
+      "about": "Cursor Agent is Cursor's terminal coding agent that can write, review, and modify code from the command line",
+      "commands": [],
+      "names": ["cursor-cli"]
+    },
+    {
+      "id": "cyclonedx",
+      "about": "CycloneDX CLI tool for SBOM analysis, merging, diffs and format conversions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "d2",
+      "about": "Modern diagram scripting language that turns text to diagrams",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dagger",
+      "about": "A portable devkit for CI/CD pipelines",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dagu",
+      "about": "Yet another cron alternative with a Web UI, but with much more capabilities. It aims to solve greater problems",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "danger-js",
+      "about": "Danger runs during your CI process, and gives teams the chance to automate common code review chores",
+      "commands": [
+        "danger",
+        "danger-ci",
+        "danger-init",
+        "danger-js",
+        "danger-local",
+        "danger-pr",
+        "danger-process",
+        "danger-reset-status",
+        "danger-runner"
+      ],
+      "names": []
+    },
+    {
+      "id": "danger-swift",
+      "about": "Stop saying 'you forgot to …' in code review",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dapr",
+      "about": "Command-line tools for Dapr",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dart",
+      "about": "An approachable, portable, and productive language for high-quality apps on any platform",
+      "commands": [
+        "dart",
+        "dartaotruntime",
+        "dartaotruntime_asan",
+        "dartaotruntime_msan",
+        "dartaotruntime_tsan",
+        "dartvm"
+      ],
+      "names": []
+    },
+    {
+      "id": "dasel",
+      "about": "Select, put and delete data from JSON, TOML, YAML, XML and CSV files with a single tool. Supports conversion between formats and can be used as a Go package",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "databricks-cli",
+      "about": "Databricks CLI",
+      "commands": ["databricks"],
+      "names": []
+    },
+    {
+      "id": "daytona",
+      "about": "Daytona is a Secure and Elastic Infrastructure for Running AI-Generated Code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dbmate",
+      "about": "A lightweight, framework-agnostic database migration tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dbt-fusion",
+      "about": "dbt Fusion is a fast, integrated dbt runtime",
+      "commands": ["dbt"],
+      "names": []
+    },
+    {
+      "id": "deck",
+      "about": "decK: Configuration management and drift detection for Kong",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dekit",
+      "about": "Run multiple commands in parallel",
+      "commands": ["dekit", "mprocs"],
+      "names": ["mprocs"]
+    },
+    {
+      "id": "delta",
+      "about": "A syntax-highlighting pager for git, diff, and grep output",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dependency-check",
+      "about": "Software composition analysis utility that detects publicly disclosed vulnerabilities in application dependencies",
+      "commands": ["dependency-check", "dependency-check.sh"],
+      "names": []
+    },
+    {
+      "id": "depot",
+      "about": "Depot CLI, build your Docker images in the cloud",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "desk",
+      "about": "A lightweight workspace manager for the shell",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "devcontainer-cli",
+      "about": "CLI for creating and configuring dev containers from devcontainer.json",
+      "commands": ["devcontainer"],
+      "names": []
+    },
+    {
+      "id": "devspace",
+      "about": "DevSpace - The Fastest Developer Tool for Kubernetes Automate your deployment workflow with DevSpace and develop software directly inside Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dhall",
+      "about": "Maintainable configuration files (haskell)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "diffoci",
+      "about": "diff for Docker and OCI container images",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "difftastic",
+      "about": "a structural diff that understands syntax",
+      "commands": ["difft"],
+      "names": []
+    },
+    {
+      "id": "direnv",
+      "about": "unclutter your .profile",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dive",
+      "about": "A tool for exploring each layer in a docker image",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "docker-cli",
+      "about": "Docker CE CLI",
+      "commands": ["docker"],
+      "names": []
+    },
+    {
+      "id": "docker-compose",
+      "about": "Define and run multi-container applications with Docker",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "docker-slim",
+      "about": "minT(oolkit): Mint awesome, secure and production ready containers just the way you need them! Don't change anything in your container image and minify it by up to 30x (and for compiled languages even more) making it secure too! (free and open source)",
+      "commands": ["docker-slim", "mint", "mint-sensor", "slim"],
+      "names": []
+    },
+    {
+      "id": "dockle",
+      "about": "Container Image Linter for Security, Helping build the Best-Practice Docker Image, Easy to start",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "doctl",
+      "about": "The official command line interface for the DigitalOcean API",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "docuum",
+      "about": "Docuum performs least recently used (LRU) eviction of Docker images",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "doggo",
+      "about": "Command-line DNS Client for Humans. Written in Golang",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "doppler",
+      "about": "The official CLI for interacting with your Doppler secrets and configuration",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dotenv-linter",
+      "about": "Lightning-fast linter for .env files. Written in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dotenvx",
+      "about": "a secure dotenv–from the creator of `dotenv`",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dotnet",
+      "about": ".NET SDK",
+      "commands": [],
+      "names": ["dotnet-core"]
+    },
+    {
+      "id": "dotslash",
+      "about": "Simplified executable deployment",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dprint",
+      "about": "Pluggable and configurable code formatting platform written in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "driftctl",
+      "about": "Detect, track and alert on infrastructure drift",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "droast",
+      "about": "Opinionated Dockerfile linter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "drone",
+      "about": "Command Line Tools for Drone CI",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dt",
+      "about": "dt - duct tape for your unix pipes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dua",
+      "about": "View disk space usage and delete unwanted data, fast",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "duckdb",
+      "about": "DuckDB is an analytical in-process SQL database management system",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "duf",
+      "about": "Disk Usage/Free Utility - a better 'df' alternative",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dust",
+      "about": "A more intuitive version of du in rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dvc",
+      "about": "Data Versioning and ML Experiments",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dyff",
+      "about": "A diff tool for YAML files, and sometimes JSON",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "dynatrace-monaco",
+      "about": "Monaco—This is the native Dynatrace Configuration as Code tool. Monaco is also the recommended tool for migrating from Dynatrace Managed to Dynatrace SaaS",
+      "commands": ["monaco"],
+      "names": []
+    },
+    {
+      "id": "e1s",
+      "about": "E1S - Easily Manage AWS ECS Resources in Terminal(~k9s for ECS)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "earthly",
+      "about": "Repeatable builds",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ecspresso",
+      "about": "ecspresso is a deployment tool for Amazon ECS",
+      "commands": [],
+      "names": []
+    },
+    { "id": "edit", "about": "We all edit", "commands": [], "names": [] },
+    {
+      "id": "editorconfig-checker",
+      "about": "A tool to verify that your files are in harmony with your .editorconfig",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ejson",
+      "about": "EJSON is a small library to manage encrypted secrets using asymmetric encryption",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "eksctl",
+      "about": "The official CLI for Amazon EKS",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "elixir",
+      "about": "Elixir is a dynamic, functional language for building scalable and maintainable applications",
+      "commands": ["elixir", "elixirc", "iex", "mix"],
+      "names": []
+    },
+    {
+      "id": "elixir-ls",
+      "about": "A frontend-independent IDE 'smartness' server for Elixir. Implements the 'Language Server Protocol' standard and provides debugger support via the 'Debug Adapter Protocol'",
+      "commands": ["elixir-debug-adapter", "elixir-ls"],
+      "names": []
+    },
+    {
+      "id": "elm",
+      "about": "Compiler for Elm, a functional language for reliable webapps",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "engram",
+      "about": "Persistent memory system for AI coding agents",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "entireio-cli",
+      "about": "Entire is a new developer platform that hooks into your git workflow to capture AI agent sessions on every push, unifying your code with its context and reasoning.",
+      "commands": ["entire", "git-remote-entire"],
+      "names": ["entire"]
+    },
+    {
+      "id": "envsubst",
+      "about": "Environment variables substitution for Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "erlang",
+      "about": "erlang",
+      "commands": [
+        "ct_run",
+        "dialyzer",
+        "epmd",
+        "erl",
+        "erl_call",
+        "erlc",
+        "escript",
+        "run_erl",
+        "start",
+        "start_erl",
+        "to_erl",
+        "typer"
+      ],
+      "names": []
+    },
+    {
+      "id": "esc",
+      "about": "Pulumi ESC is a centralized, secure service for environments, secrets, and configuration management, optimized for multi-cloud infrastructures and applications",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "etcd",
+      "about": "Distributed reliable key-value store for the most critical data of a distributed system",
+      "commands": ["etcd", "etcdctl", "etcdutl"],
+      "names": []
+    },
+    {
+      "id": "evans",
+      "about": "Evans: more expressive universal gRPC client",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "exiftool",
+      "about": "ExifTool meta information reader/writer",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "expert",
+      "about": "Official Elixir Language Server Protocol implementation",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "eza",
+      "about": "A modern, maintained replacement for ls",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "fastfetch",
+      "about": "An actively maintained, feature-rich and performance oriented, neofetch like system information tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "fd",
+      "about": "A simple, fast and user-friendly alternative to 'find'",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ffmpeg",
+      "about": "A complete, cross-platform solution to record, convert and stream audio and video",
+      "commands": ["ffmpeg", "ffplay", "ffprobe"],
+      "names": []
+    },
+    {
+      "id": "figma-export",
+      "about": "Command line utility to export colors, typography, icons and images from Figma to Xcode / Android Studio project",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "fillin",
+      "about": "fill-in your command and execute",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "firebase",
+      "about": "The Firebase Command Line Tools",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "fish",
+      "about": "The user-friendly command line shell",
+      "commands": ["fish", "fish_indent", "fish_key_reader"],
+      "names": []
+    },
+    {
+      "id": "fission",
+      "about": "Fast and Simple Serverless Functions for Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "flamingo",
+      "about": "Flux Subsystem for Argo",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "flatc",
+      "about": "The main compiler for FlatBuffers is called flatc and is used to convert schema definitions into generated code files for a variety of languages",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "flutter",
+      "about": "Flutter is an open source framework for building beautiful, natively compiled, multi-platform applications from a single codebase",
+      "commands": ["dart", "flutter", "flutter-dev"],
+      "names": []
+    },
+    {
+      "id": "fluttergen",
+      "about": "The Flutter code generator for your assets, fonts, colors, … — Get rid of all String-based APIs",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "flux-operator",
+      "about": "GitOps on Autopilot Mode",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "flux-operator-mcp",
+      "about": "GitOps on Autopilot Mode - MCP",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "flux2",
+      "about": "Open and extensible continuous delivery solution for Kubernetes. Powered by GitOps Toolkit",
+      "commands": ["flux"],
+      "names": []
+    },
+    {
+      "id": "fly",
+      "about": "fly cli for concourse ci",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "flyctl",
+      "about": "Command line tools for fly.io services",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "flyway",
+      "about": "Flyway by Redgate • Database Migrations Made Easy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "fnox",
+      "about": "Fort Knox for your secrets",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "foundry",
+      "about": "Foundry is a blazing fast, portable and modular toolkit for Ethereum application development written in Rust",
+      "commands": ["anvil", "cast", "chisel", "forge"],
+      "names": []
+    },
+    {
+      "id": "func-e",
+      "about": "func-e (pronounced funky) makes running Envoy® easy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "furyctl",
+      "about": "furyctl is the SIGHUP Distribution cluster lifecycle manager",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "fx",
+      "about": "Command-line tool and terminal JSON viewer",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "fzf",
+      "about": "A command-line fuzzy finder",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gallery-dl",
+      "about": "Command-line program to download image galleries and collections from several image hosting sites",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gam",
+      "about": "command line management for Google Workspace",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gator",
+      "about": "Gatekeeper - Policy Controller for Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gdal",
+      "about": "GDAL is a translator library for raster and vector geospatial data formats",
+      "commands": [
+        "gdal",
+        "gdal-config",
+        "gdal_contour",
+        "gdal_create",
+        "gdal_footprint",
+        "gdal_grid",
+        "gdal_rasterize",
+        "gdal_translate",
+        "gdal_viewshed",
+        "gdaladdo",
+        "gdalbuildvrt",
+        "gdaldem",
+        "gdalenhance",
+        "gdalinfo",
+        "gdallocationinfo",
+        "gdalmanage",
+        "gdalmdiminfo",
+        "gdalmdimtranslate",
+        "gdalsrsinfo",
+        "gdaltindex",
+        "gdaltransform",
+        "gdalwarp",
+        "gnmanalyse",
+        "gnmmanage",
+        "nearblack",
+        "ogr2ogr",
+        "ogrinfo",
+        "ogrlineref",
+        "ogrtindex",
+        "sozip"
+      ],
+      "names": []
+    },
+    {
+      "id": "gdu",
+      "about": "Fast disk usage analyzer with console interface written in Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gemini-cli",
+      "about": "Gemini CLI, a command-line AI workflow tool that connects to your tools, understands your code and accelerates your workflows",
+      "commands": [],
+      "names": ["gemini"]
+    },
+    {
+      "id": "gentle-ai",
+      "about": "Ecosystem, frameworks, and workflows for AI coding agents",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "getenvoy",
+      "about": "historical CLI of getenvoy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ggshield",
+      "about": "Detect and validate 500+ types of hardcoded secrets with advanced checks. Use it as a pre-commit hook, GitHub Action, or CLI for proactive secret detection and security.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gh-actions-lock",
+      "about": "Generate and verify a lockfile that pins GitHub Actions to exact commits",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gh-stack",
+      "about": "GitHub CLI extension for managing stacked pull requests",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ghalint",
+      "about": "GitHub Actions linter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ghc",
+      "about": "The Glorious Glasgow Haskell Compiler.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ghcup",
+      "about": "GHCup is an installer for the general purpose language Haskell",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ghorg",
+      "about": "Quickly clone an entire org/users repositories into one directory - Supports GitHub, GitLab, Bitbucket, and more",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ghq",
+      "about": "Remote repository management made easy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ghtkn",
+      "about": "Create short-lived GitHub App User Access Tokens for secure local development",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ghui",
+      "about": "Terminal UI for GitHub pull requests",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ginkgo",
+      "about": "A Modern Testing Framework for Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "git-chglog",
+      "about": "CHANGELOG generator implemented in Go (Golang)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "git-cliff",
+      "about": "A highly customizable Changelog Generator that follows Conventional Commit specifications",
+      "commands": ["git-cliff", "git-cliff-mangen"],
+      "names": []
+    },
+    {
+      "id": "git-filter-repo",
+      "about": "Quickly rewrite git repository history (filter-branch replacement)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "git-lfs",
+      "about": "Git extension for versioning large files",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "git-town",
+      "about": "Git branches made easy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gitconfig",
+      "about": "Cli to manage multiple gitconfigs with ease",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "github-markdown-toc",
+      "about": "Easy TOC creation for GitHub README.md",
+      "commands": ["gh-md-toc"],
+      "names": []
+    },
+    {
+      "id": "gitleaks",
+      "about": "Find secrets with Gitleaks",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gitsign",
+      "about": "Keyless Git signing using Sigstore",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gitu",
+      "about": "A TUI Git client inspired by Magit",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gitui",
+      "about": "Blazing 💥 fast terminal-ui for git written in rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gitversion",
+      "about": "From git log to SemVer in no time",
+      "commands": [],
+      "names": []
+    },
+    { "id": "glab", "about": "gitlab cli", "commands": [], "names": [] },
+    {
+      "id": "gleam",
+      "about": "A friendly language for building type-safe, scalable systems",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "glooctl",
+      "about": "The Cloud-Native API Gateway and AI Gateway",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "glow",
+      "about": "Render markdown on the CLI, with pizzazz",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "go-containerregistry",
+      "about": "Go library and CLIs for working with container registries",
+      "commands": ["crane", "gcrane", "krane"],
+      "names": []
+    },
+    {
+      "id": "go-getter",
+      "about": "Package for downloading things from a string URL using a variety of protocols",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "go-jira",
+      "about": "simple jira command line client in Go",
+      "commands": ["jira"],
+      "names": []
+    },
+    {
+      "id": "go-jsonnet",
+      "about": "This an implementation of Jsonnet in pure Go",
+      "commands": ["jsonnet", "jsonnet-deps", "jsonnet-lint", "jsonnetfmt"],
+      "names": []
+    },
+    {
+      "id": "go-junit-report",
+      "about": "Convert Go test output to JUnit XML",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "go-swagger",
+      "about": "Swagger 2.0 implementation for go",
+      "commands": ["swagger"],
+      "names": []
+    },
+    {
+      "id": "goconvey",
+      "about": "Go testing in the browser. Integrates with `go test`. Write behavioral tests in Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gocryptfs",
+      "about": "Encrypted overlay filesystem written in Go",
+      "commands": ["gocryptfs", "gocryptfs-xray"],
+      "names": []
+    },
+    {
+      "id": "godot",
+      "about": "Free and open source 2D and 3D game engine",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gofumpt",
+      "about": "A stricter gofmt",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gojq",
+      "about": "Pure Go implementation of jq",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gokey",
+      "about": "A simple vaultless password manager in Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "golangci-lint",
+      "about": "Fast linters Runner for Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "golangci-lint-langserver",
+      "about": "golangci-lint language server",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "golines",
+      "about": "A golang formatter that fixes long lines",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gomigrate",
+      "about": "Database migrations. CLI and Golang library",
+      "commands": ["migrate"],
+      "names": []
+    },
+    {
+      "id": "gomplate",
+      "about": "A flexible commandline tool for template rendering. Supports lots of local and remote datasources",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "google-java-format",
+      "about": "Reformats Java source code to comply with Google Java Style",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "goose-agent",
+      "about": "An open source, extensible AI agent that goes beyond code suggestions",
+      "commands": ["goose"],
+      "names": []
+    },
+    {
+      "id": "gopass",
+      "about": "The slightly more awesome standard unix password manager for teams",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "goreleaser",
+      "about": "Deliver Go binaries as fast and easily as possible",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "goss",
+      "about": "Quick and Easy server testing/validation",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gotestsum",
+      "about": "'go test' runner with output optimized for humans, JUnit XML for CI integration, and a summary of the test results",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gping",
+      "about": "Ping, but with a graph",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gradle",
+      "about": "Gradle is the open source build system of choice for Java, Android, and Kotlin developers",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "grafana-kubernetes-plugin",
+      "about": "The Grafana Kubernetes Plugin allows you to explore your Kubernetes resources and logs directly within Grafana.",
+      "commands": ["kubectl-grafana"],
+      "names": []
+    },
+    {
+      "id": "granted",
+      "about": "The easiest way to access AWS",
+      "commands": ["assume", "assumego", "granted"],
+      "names": []
+    },
+    {
+      "id": "graphite",
+      "about": "Code review for the age of AI",
+      "commands": ["gt"],
+      "names": []
+    },
+    {
+      "id": "grex",
+      "about": "A command-line tool and library for generating regular expressions from user-provided test cases",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gron",
+      "about": "Make JSON greppable",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "grpc-health-probe",
+      "about": "A command-line tool to perform health-checks for gRPC applications in Kubernetes and elsewhere",
+      "commands": ["grpc_health_probe"],
+      "names": []
+    },
+    {
+      "id": "grpcurl",
+      "about": "Like cURL, but for gRPC: Command-line tool for interacting with gRPC servers",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "grype",
+      "about": "A vulnerability scanner for container images and filesystems",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gsudo",
+      "about": "Sudo for Windows - a privilege elevation tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gum",
+      "about": "A tool for glamorous shell scripts",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gup",
+      "about": "gup - Update binaries installed by \"go install\" with goroutines",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "gwvault",
+      "about": "ansible-vault CLI reimplemented in go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hadolint",
+      "about": "Dockerfile linter, validate inline bash, written in Haskell",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "harper-cli",
+      "about": "harper-cli is a small, experimental frontend for Harper. It can be used in any situation where you might need to check a large number of files automatically (like in continuous integration)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "harper-ls",
+      "about": "harper-ls is the Language Server Protocol frontend for Harper",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "has",
+      "about": "checks presence of various command line tools and their versions on the path",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hasura-cli",
+      "about": "Hasura GraphQL Engine CLI",
+      "commands": ["hasura"],
+      "names": []
+    },
+    {
+      "id": "hatch",
+      "about": "Modern, extensible Python project management.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "haxe",
+      "about": "Haxe - The Cross-Platform Toolkit",
+      "commands": ["haxe", "haxelib"],
+      "names": []
+    },
+    {
+      "id": "hcl2json",
+      "about": "Convert hcl2 to json",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hcloud",
+      "about": "A command-line interface for Hetzner Cloud",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "headscale",
+      "about": "An open source, self-hosted implementation of the Tailscale control server",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "helix",
+      "about": "A post-modern modal text editor",
+      "commands": ["hx"],
+      "names": []
+    },
+    {
+      "id": "helm",
+      "about": "The Kubernetes Package Manager",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "helm-cr",
+      "about": "Hosting Helm Charts via GitHub Pages and Releases",
+      "commands": ["cr"],
+      "names": []
+    },
+    {
+      "id": "helm-ct",
+      "about": "CLI tool for linting and testing Helm charts",
+      "commands": ["ct"],
+      "names": []
+    },
+    {
+      "id": "helm-diff",
+      "about": "A helm plugin that shows a diff explaining what a helm upgrade would change",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "helm-docs",
+      "about": "A tool for automatically generating markdown documentation for helm charts",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "helm-ls",
+      "about": "Helm-ls is a helm language server protocol LSP implementation",
+      "commands": ["helm_ls"],
+      "names": []
+    },
+    {
+      "id": "helmfile",
+      "about": "Declaratively deploy your Kubernetes manifests, Kustomize configs, and Charts as Helm releases. Generate all-in-one manifests for use with ArgoCD",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "helmsman",
+      "about": "Helmsman is a Helm Charts (k8s applications) as Code tool which allows you to automate the deployment/management of your Helm charts from version controlled code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "helmwave",
+      "about": "New wave for @helm",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "heroku",
+      "about": "The Heroku Command Line Interface (CLI) is an essential part of using Heroku. With it, you can create and manage Heroku apps directly from the terminal",
+      "commands": [],
+      "names": ["heroku-cli"]
+    },
+    {
+      "id": "hexyl",
+      "about": "A command-line hex viewer",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hey-cli",
+      "about": "A CLI and TUI for HEY",
+      "commands": ["hey"],
+      "names": []
+    },
+    {
+      "id": "himalaya",
+      "about": "CLI to manage emails",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hishtory",
+      "about": "Your shell history: synced, queryable, and in context",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hivemind",
+      "about": "Process manager for Procfile-based applications",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hk",
+      "about": "git hook and pre-commit lint manager",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hledger",
+      "about": "Robust, fast, intuitive plain text accounting tool with CLI, TUI and web interfaces",
+      "commands": ["hledger", "hledger-ui", "hledger-web"],
+      "names": []
+    },
+    {
+      "id": "hledger-flow",
+      "about": "An hledger/ledger-cli workflow focusing on automated statement import and classification",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hlint",
+      "about": "Haskell source code suggestions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hostctl",
+      "about": "Your dev tool to manage /etc/hosts like a pro",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "htmlq",
+      "about": "Like jq, but for HTML",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "httpie-go",
+      "about": "httpie-like HTTP client written in Go",
+      "commands": ["ht"],
+      "names": []
+    },
+    {
+      "id": "hub",
+      "about": "A command-line tool that makes git easier to use with GitHub",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hugo",
+      "about": "The world’s fastest framework for building websites",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hugo-extended",
+      "about": "The world’s fastest framework for building websites",
+      "commands": ["hugo"],
+      "names": []
+    },
+    {
+      "id": "hugo-extended-withdeploy",
+      "about": "The world’s fastest framework for building websites",
+      "commands": ["hugo"],
+      "names": []
+    },
+    {
+      "id": "hunk",
+      "about": "Review-first terminal diff viewer for agentic coders",
+      "commands": [],
+      "names": ["hunkdiff"]
+    },
+    {
+      "id": "hurl",
+      "about": "Hurl, run and test HTTP requests with plain text",
+      "commands": ["hurl", "hurlfmt"],
+      "names": []
+    },
+    {
+      "id": "hwatch",
+      "about": "A modern alternative to the watch command, records the differences in execution results and can check this differences at after",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hygen",
+      "about": "The simple, fast, and scalable code generator that lives in your project",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "hyperfine",
+      "about": "A command-line benchmarking tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "iam-policy-json-to-terraform",
+      "about": "Small tool to convert an IAM Policy in JSON format into a Terraform aws_iam_policy_document",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "iamlive",
+      "about": "Generate an IAM policy from AWS calls using client-side monitoring (CSM) or embedded proxy",
+      "commands": [],
+      "names": []
+    },
+    { "id": "ibmcloud", "about": "ibmcloud cli", "commands": [], "names": [] },
+    {
+      "id": "imagemagick",
+      "about": "ImageMagick is a free, open-source software suite for creating, editing, converting, and displaying images. It supports 200+ formats and offers powerful command-line tools and APIs for automation, scripting, and integration across platforms",
+      "commands": [
+        "Magick++-config",
+        "MagickCore-config",
+        "MagickWand-config",
+        "animate",
+        "compare",
+        "composite",
+        "conjure",
+        "convert",
+        "display",
+        "identify",
+        "import",
+        "magick",
+        "magick-script",
+        "mogrify",
+        "montage",
+        "stream"
+      ],
+      "names": []
+    },
+    {
+      "id": "imessage-exporter",
+      "about": "Export iMessage data + run iMessage Diagnostics",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "imgpkg",
+      "about": "Store application configuration files in Docker/OCI registries",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "infisical",
+      "about": "The open source secret management platform: Sync secrets across your team/infrastructure and prevent secret leaks",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "infracost",
+      "about": "Cloud cost estimates for Terraform in pull requests. Love your cloud bill",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "istioctl",
+      "about": "Istio configuration command line utility for service operators to debug and diagnose their Istio mesh",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jactionlint",
+      "about": "Static checker for GitHub Actions workflow files, an actively maintained fork of actionlint",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jadx",
+      "about": "Dex to Java decompiler: command line and GUI tools for producing Java source code from Android Dex and APK files",
+      "commands": ["jadx", "jadx-gui"],
+      "names": []
+    },
+    {
+      "id": "janet",
+      "about": "A dynamic language and bytecode vm",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jaq",
+      "about": "A jq clone focussed on correctness, speed, and simplicity",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jbang",
+      "about": "Lets Students, Educators and Professional Developers create, edit and run self-contained source-only Java programs with unprecedented ease",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jc",
+      "about": "CLI tool and python library that converts the output of popular command-line tools, file-types, and common strings to JSON, YAML, or Dictionaries. This allows piping of output to tools like jq and simplifying automation scripts",
+      "commands": [],
+      "names": []
+    },
+    { "id": "jd", "about": "JSON diff and patch", "commands": [], "names": [] },
+    {
+      "id": "jdix",
+      "about": "MIT-licensed reimplementation of Nix in Rust — evaluator, store, and builder",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jfrog-cli",
+      "about": "Frog CLI is a client that provides a simple interface that automates access to the JFrog products",
+      "commands": ["jf"],
+      "names": []
+    },
+    {
+      "id": "jiq",
+      "about": "jid on jq - interactive JSON query tool using jq expressions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jj",
+      "about": "A Git-compatible VCS that is both simple and powerful",
+      "commands": [],
+      "names": ["jujutsu"]
+    },
+    {
+      "id": "jjui",
+      "about": "Jujutsu UI (jjui) is a Text User Interface (TUI) designed for interacting with the Jujutsu version control system",
+      "commands": [],
+      "names": ["jujutsu-ui"]
+    },
+    {
+      "id": "jless",
+      "about": "jless is a command-line JSON viewer designed for reading, exploring, and searching through JSON data",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jmespath",
+      "about": "Command line interface to JMESPath - http://jmespath.org",
+      "commands": ["jp"],
+      "names": []
+    },
+    {
+      "id": "jnv",
+      "about": "interactive JSON filter using jq",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jouet",
+      "about": "A toolkit CLI for coding agents",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jq",
+      "about": "Command-line JSON processor",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jqp",
+      "about": "A TUI playground to experiment with jq",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jreleaser",
+      "about": "Release projects quickly and easily with JReleaser",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jscpd",
+      "about": "Copy/paste detector for source code in 220+ languages",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "json5",
+      "about": "JSON5 is an extension to the popular JSON file format that aims to be easier to write and maintain by hand (e.g. for config files). It is not intended to be used for machine-to-machine communication. (Keep using JSON or other file formats for that. 🙂)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jsonnet-bundler",
+      "about": "A jsonnet package manager",
+      "commands": ["jb"],
+      "names": ["jb"]
+    },
+    {
+      "id": "jsonschema",
+      "about": "The CLI for working with JSON Schema. Covers formatting, linting, testing, bundling, and more for both local development and CI/CD pipelines",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jules",
+      "about": "Jules, the asynchronous coding agent from Google, in the terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "julia",
+      "about": "The Julia Programming Language",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "just",
+      "about": "Just a command runner",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jwt",
+      "about": "A super fast CLI tool to decode and encode JWTs built in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jwtui",
+      "about": "A command line UI for decoding/encoding JSON Web Tokens",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "jx",
+      "about": "Jenkins X provides automated CI+CD for Kubernetes with Preview Environments on Pull Requests using Cloud Native pipelines from Tekton",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "k0sctl",
+      "about": "A bootstrapping and management tool for k0s clusters",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "k2tf",
+      "about": "Kubernetes YAML to Terraform HCL converter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "k3d",
+      "about": "Little helper to run CNCF's k3s in Docker",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "k3kcli",
+      "about": "K3k, Kubernetes in Kubernetes, is a tool that empowers you to create and manage isolated K3s clusters within your existing Kubernetes environment",
+      "commands": ["k3k"],
+      "names": []
+    },
+    {
+      "id": "k3s",
+      "about": "The certified Kubernetes distribution built for IoT & Edge computing",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "k3sup",
+      "about": "bootstrap K3s over SSH in < 60s",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "k6",
+      "about": "A modern load testing tool, using Go and JavaScript",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "k9s",
+      "about": "Kubernetes CLI To Manage Your Clusters In Style",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kafkactl",
+      "about": "Command Line Tool for managing Apache Kafka",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kapp",
+      "about": "kapp is a simple deployment tool focused on the concept of \"Kubernetes application\" — a set of resources with the same label",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kbld",
+      "about": "kbld seamlessly incorporates image building and image pushing into your development and deployment workflows",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kcl",
+      "about": "The KCL Command Line Interface (CLI)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kconf",
+      "about": "Manage multiple kubeconfigs easily",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "killport",
+      "about": "A command-line tool to easily kill processes running on a specified port",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kind",
+      "about": "Kubernetes IN Docker - local clusters for testing Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kingfisher",
+      "about": "Secret scanner with live validation and blast radius analysis",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kiota",
+      "about": "OpenAPI based HTTP Client code generator",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kiro-cli",
+      "about": "Kiro CLI is an agentic coding tool that lives in your terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kn",
+      "about": "Knative developer experience, docs, reference Knative CLI implementation",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ko",
+      "about": "Build and deploy Go applications on Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "koka",
+      "about": "Koka language compiler and interpreter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kompose",
+      "about": "Go from Docker Compose to Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kopia",
+      "about": "Kopia is a fast and secure open-source backup/restore tool that allows you to create encrypted snapshots of your data and save the snapshots to remote or cloud storage of your choice, to network-attached storage or server, or locally on your machine",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kops",
+      "about": "Kubernetes Operations (kops) - Production Grade K8s Installation, Upgrades, and Management",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kotlin",
+      "about": "Kotlin is a modern but already mature programming language designed to make developers happier. It's concise, safe, interoperable with Java and other languages, and provides many ways to reuse code between multiple platforms for productive programming",
+      "commands": [
+        "kapt",
+        "kotlin",
+        "kotlinc",
+        "kotlinc-js",
+        "kotlinc-jvm",
+        "kotlinc-wasm"
+      ],
+      "names": []
+    },
+    {
+      "id": "kotlin-lsp",
+      "about": "Official Kotlin Language Server by JetBrains",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kotlin-toolchain",
+      "about": "JetBrains' unified command-line entry point for building, running and testing Kotlin JVM, Android, iOS and multiplatform projects from declarative configuration",
+      "commands": ["kotlin"],
+      "names": []
+    },
+    {
+      "id": "kpt",
+      "about": "Automate Kubernetes Configuration Editing",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "krew",
+      "about": "Find and install kubectl plugins",
+      "commands": ["krew", "kubectl-krew"],
+      "names": []
+    },
+    {
+      "id": "kscript",
+      "about": "Scripting enhancements for Kotlin",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ksops",
+      "about": "KSOPS - A Flexible Kustomize Plugin for SOPS Encrypted Resources",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ktlint",
+      "about": "An anti-bikeshedding Kotlin linter with built-in formatter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kube-capacity",
+      "about": "A simple CLI that provides an overview of the resource requests, limits, and utilization in a Kubernetes cluster",
+      "commands": ["kube-capacity", "kubectl-resource_capacity"],
+      "names": []
+    },
+    {
+      "id": "kube-controller-tools",
+      "about": "Tools to use with the controller-runtime libraries",
+      "commands": ["controller-gen"],
+      "names": []
+    },
+    {
+      "id": "kube-linter",
+      "about": "KubeLinter is a static analysis tool that checks Kubernetes YAML files and Helm charts to ensure the applications represented in them adhere to best practices",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kube-score",
+      "about": "Kubernetes object analysis with recommendations for improved reliability and security. kube-score actively prevents downtime and bugs in your Kubernetes YAML and Charts. Static code analysis for Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubebuilder",
+      "about": "Kubebuilder - SDK for building Kubernetes APIs using CRDs",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubecm",
+      "about": "Manage your kubeconfig more easily",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubecolor",
+      "about": "Colorize your kubectl output",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubeconform",
+      "about": "A FAST Kubernetes manifests validator, with support for Custom Resources",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubectl-convert",
+      "about": "A plugin for Kubernetes command-line tool kubectl, which allows you to convert manifests between different API versions. This can be particularly helpful to migrate manifests to a non-deprecated api version with newer Kubernetes release",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubectl-kots",
+      "about": "KOTS provides the framework, tools and integrations that enable the delivery and management of 3rd-party Kubernetes applications, a.k.a. Kubernetes Off-The-Shelf (KOTS) Software",
+      "commands": ["kots", "kubectl-kots"],
+      "names": []
+    },
+    {
+      "id": "kubectl-kuttl",
+      "about": "Kubernetes Test TooL (kuttl)",
+      "commands": [],
+      "names": ["kuttl"]
+    },
+    {
+      "id": "kubectl-rolesum",
+      "about": "Summarize Kubernetes RBAC roles for the specified subjects",
+      "commands": [],
+      "names": ["kubectl-bindrole"]
+    },
+    {
+      "id": "kubectx",
+      "about": "Faster way to switch between clusters and namespaces in kubectl",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubelogin",
+      "about": "kubectl plugin for Kubernetes OpenID Connect authentication (kubectl oidc-login)",
+      "commands": ["kubectl-oidc_login", "kubelogin"],
+      "names": []
+    },
+    {
+      "id": "kubens",
+      "about": "Faster way to switch between clusters and namespaces in kubectl",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubent",
+      "about": "Easily check your clusters for use of deprecated APIs",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubeone",
+      "about": "Kubermatic KubeOne automate cluster operations on all your cloud, on-prem, edge, and IoT environments",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubergrunt",
+      "about": "Kubergrunt is a standalone go binary with a collection of commands to fill in the gaps between Terraform, Helm, and Kubectl. https://www.gruntwork.io",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubeseal",
+      "about": "A Kubernetes controller and tool for one-way encrypted Secrets",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubesec",
+      "about": "Security risk analysis for Kubernetes resources",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubeshark",
+      "about": "The API traffic analyzer for Kubernetes providing real-time K8s protocol-level visibility, capturing and monitoring all traffic and payloads going in, out and across containers, pods, nodes and clusters. Inspired by Wireshark, purposely built for Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubespy",
+      "about": "Tools for observing Kubernetes resources in real time, powered by Pulumi",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubeswitch",
+      "about": "The kubectx for operators",
+      "commands": ["switcher"],
+      "names": []
+    },
+    {
+      "id": "kubeval",
+      "about": "Validate your Kubernetes configuration files, supports multiple Kubernetes versions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kubevela",
+      "about": "The Modern Application Platform",
+      "commands": ["vela"],
+      "names": []
+    },
+    {
+      "id": "kubie",
+      "about": "A more powerful alternative to kubectx and kubens",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kustomize",
+      "about": "Customization of kubernetes YAML configurations",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kwokctl",
+      "about": "kwokctl is a CLI tool designed to streamline the creation and management of clusters, with nodes simulated by kwok",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "kyverno",
+      "about": "Cloud Native Policy Management",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lazydocker",
+      "about": "The lazier way to manage everything docker",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lazygit",
+      "about": "simple terminal UI for git commands",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lazyjournal",
+      "about": "TUI for journalctl, file system logs, as well Docker and Podman containers for quick viewing and filtering with fuzzy find, regex support (like fzf and grep) and coloring the output, written in Go with the gocui library",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lazyssh",
+      "about": "A terminal-based SSH manager inspired by lazydocker and k9s - Written in go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ldc",
+      "about": "LLVM-based compiler for the D programming language",
+      "commands": [
+        "ddemangle",
+        "dub",
+        "dustmite",
+        "ldc-build-plugin",
+        "ldc-build-runtime",
+        "ldc-profdata",
+        "ldc-profgen",
+        "ldc-prune-cache",
+        "ldc2",
+        "ldmd2",
+        "rdmd",
+        "reggae",
+        "timetrace2txt"
+      ],
+      "names": []
+    },
+    {
+      "id": "lean",
+      "about": "Lean 4 programming language and theorem prover",
+      "commands": ["lake", "lean"],
+      "names": ["lean4"]
+    },
+    {
+      "id": "lefthook",
+      "about": "Fast and powerful Git hooks manager for any type of projects",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "libsql-server",
+      "about": "server mode of libSQL, which is a fork of SQLite that is both Open Source, and Open Contributions",
+      "commands": ["sqld"],
+      "names": []
+    },
+    {
+      "id": "license-plist",
+      "about": "A license list generator of all your dependencies for iOS applications",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lima",
+      "about": "Linux virtual machines, with a focus on running containers",
+      "commands": [
+        "apptainer.lima",
+        "docker.lima",
+        "kubectl.lima",
+        "lima",
+        "limactl",
+        "nerdctl.lima",
+        "podman.lima"
+      ],
+      "names": []
+    },
+    {
+      "id": "linkerd",
+      "about": "Ultralight, security-first service mesh for Kubernetes. Main repo for Linkerd 2.x",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "liquibase",
+      "about": "Liquibase helps millions of developers track, version, and deploy database schema changes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lisette",
+      "about": "Little language inspired by Rust that compiles to Go",
+      "commands": ["lis"],
+      "names": []
+    },
+    {
+      "id": "litestream",
+      "about": "Streaming replication for SQLite",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "llama.cpp",
+      "about": "LLM inference in C/C++",
+      "commands": [
+        "ggml-rpc-server",
+        "llama",
+        "llama-batched-bench",
+        "llama-bench",
+        "llama-cli",
+        "llama-debug-template-parser",
+        "llama-fit-params",
+        "llama-gemma3-cli",
+        "llama-gguf-split",
+        "llama-imatrix",
+        "llama-llava-cli",
+        "llama-minicpmv-cli",
+        "llama-mtmd-cli",
+        "llama-mtmd-debug",
+        "llama-perplexity",
+        "llama-quantize",
+        "llama-qwen2vl-cli",
+        "llama-results",
+        "llama-server",
+        "llama-template-analysis",
+        "llama-tokenize",
+        "llama-tts"
+      ],
+      "names": []
+    },
+    {
+      "id": "llmfit",
+      "about": "A terminal tool that right-sizes LLM models to your system's RAM, CPU, and GPU",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lnav",
+      "about": "Log file navigator",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "localstack",
+      "about": "The LocalStack CLI packaged using pyinstaller",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "loki-logcli",
+      "about": "LogCLI is a command-line tool for querying and exploring logs in Grafana Loki",
+      "commands": ["logcli"],
+      "names": []
+    },
+    {
+      "id": "longbridge-terminal",
+      "about": "AI-native CLI for Longbridge Securities — real-time market data, portfolio, and trading",
+      "commands": ["longbridge"],
+      "names": []
+    },
+    {
+      "id": "lore",
+      "about": "A next-generation open source version control system from Epic Games",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ls-lint",
+      "about": "An extremely fast directory and filename linter - Bring some structure to your project filesystem",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lsd",
+      "about": "The next gen ls command",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lstk",
+      "about": "The LocalStack CLI for managing and interacting with LocalStack deployments",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "lua-language-server",
+      "about": "A language server that offers Lua language support - programmed in Lua",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "luajit",
+      "about": "a Just-In-Time Compiler for Lua",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "luau",
+      "about": "A fast, small, safe, gradually typed embeddable scripting language derived from Lua",
+      "commands": ["luau", "luau-analyze", "luau-ast", "luau-compile"],
+      "names": []
+    },
+    {
+      "id": "lychee",
+      "about": "Fast, async, stream-based link checker written in Rust. Finds broken URLs and mail addresses inside Markdown, HTML, reStructuredText, websites and more",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "maestro",
+      "about": "Painless E2E Automation for Mobile and Web",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mage",
+      "about": "a Make/rake-like dev tool using Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "magika",
+      "about": "Fast and accurate AI powered file content types detection",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mago",
+      "about": "A blazing fast linter, formatter, and static analyzer for PHP, written in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mailpit",
+      "about": "An email and SMTP testing tool with API for developers",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "make",
+      "about": "GNU Make is a tool which controls the generation of executables and other non-source files of a program from the program's source files",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mani",
+      "about": "CLI tool to help you manage repositories",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mark",
+      "about": "Sync your markdown files with Confluence pages",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "markdownlint-cli2",
+      "about": "A fast, flexible, configuration-based command-line interface for linting Markdown/CommonMark files with the markdownlint library",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "marksman",
+      "about": "Write Markdown with code assist and intelligence in the comfort of your favourite editor",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "marp-cli",
+      "about": "A CLI interface for Marp and Marpit based converters",
+      "commands": ["marp"],
+      "names": []
+    },
+    {
+      "id": "martin",
+      "about": "Blazing fast and lightweight PostGIS, MBTiles and PMTiles tile server, tile generation, and MBTiles tooling",
+      "commands": ["martin", "martin-cp", "mbtiles"],
+      "names": []
+    },
+    {
+      "id": "mas",
+      "about": "Mac App Store command-line interface",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mask",
+      "about": "A CLI task runner defined by a simple markdown file",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "maturin",
+      "about": "Build and publish crates with pyo3, cffi and uniffi bindings as well as rust binaries as python packages with minimal configuration.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "maven",
+      "about": "Apache Maven core",
+      "commands": ["mvn", "mvnDebug", "mvnyjp"],
+      "names": []
+    },
+    {
+      "id": "mc",
+      "about": "Unix like utilities for object store (minio)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mdbook",
+      "about": "Create book from markdown files. Like Gitbook but implemented in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mdbook-linkcheck",
+      "about": "A backend for `mdbook` which will check your links for you",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "melange",
+      "about": "build APKs from source code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mermaid-ascii",
+      "about": "Render Mermaid graphs inside your terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "meson",
+      "about": "Meson is an open source build system meant to be both extremely fast, and, even more importantly, as user friendly as possible",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "micro",
+      "about": "A modern and intuitive terminal-based text editor",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "micromamba",
+      "about": "Lightweight conda-compatible package manager",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "micronaut",
+      "about": "A modern, JVM-based, full-stack framework for building modular, easily testable microservice and serverless applications",
+      "commands": ["mn"],
+      "names": []
+    },
+    {
+      "id": "microsandbox",
+      "about": "Easy, fast and local-first microVM runtime",
+      "commands": ["msb"],
+      "names": []
+    },
+    {
+      "id": "miller",
+      "about": "Miller is like awk, sed, cut, join, and sort for name-indexed data such as CSV, TSV, and tabular JSON",
+      "commands": ["mlr"],
+      "names": []
+    },
+    {
+      "id": "mimirtool",
+      "about": "Mimirtool is a command-line tool that operators and tenants can use to execute a number of common tasks that involve Grafana Mimir or Grafana Cloud Metrics",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "minify",
+      "about": "Go minifiers for web formats",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "minikube",
+      "about": "Run Kubernetes locally",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "minio",
+      "about": "MinIO AIStor is a high-performance S3-compatible object store licensed under the MinIO Commercial License",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "miniserve",
+      "about": "For when you really just want to serve some files over HTTP right now!",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "minishift",
+      "about": "Run OpenShift 3.x locally",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "minisign",
+      "about": "A dead simple tool to sign files and verify digital signatures",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mint",
+      "about": "🍃 A refreshing programming language for the front-end web",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mirrord",
+      "about": "Connect your local process and your cloud environment, and run local code in cloud conditions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mitmproxy",
+      "about": "mitmproxy is a free and open source interactive HTTPS proxy",
+      "commands": ["mitmdump", "mitmproxy", "mitmweb"],
+      "names": []
+    },
+    {
+      "id": "mkcert",
+      "about": "A simple zero-config tool to make locally trusted development certificates with any names you'd like",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mockery",
+      "about": "A mock code autogenerator for Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mockolo",
+      "about": "Efficient Mock Generator for Swift",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mold",
+      "about": "Mold: A Modern Linker",
+      "commands": ["ld.mold", "mold"],
+      "names": []
+    },
+    {
+      "id": "mole",
+      "about": "Deep clean and optimize your computer",
+      "commands": ["mo", "mole"],
+      "names": []
+    },
+    {
+      "id": "mongodb",
+      "about": "MongoDB",
+      "commands": ["mongod", "mongos"],
+      "names": []
+    },
+    {
+      "id": "mongosh",
+      "about": "The MongoDB Shell",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "moon",
+      "about": "A build system and monorepo management tool for the web ecosystem",
+      "commands": ["moon", "moonx"],
+      "names": []
+    },
+    {
+      "id": "mosh",
+      "about": "Mobile Shell",
+      "commands": ["mosh", "mosh-client", "mosh-server"],
+      "names": []
+    },
+    {
+      "id": "mpv",
+      "about": "A free, open source, and cross-platform media player",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mr-boxington",
+      "about": "A Cargo wrapper with a shared, self-pruning compilation cache",
+      "commands": ["mbx"],
+      "names": ["mbx"]
+    },
+    {
+      "id": "mssqldef",
+      "about": "Idempotent schema management for MsSQL and more",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "muse",
+      "about": "Meta's Muse Code AI coding agent",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mutagen",
+      "about": "Fast file synchronization and network forwarding for remote development",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "mvnd",
+      "about": "Apache Maven Daemon",
+      "commands": ["mvnd", "mvnd.sh"],
+      "names": []
+    },
+    {
+      "id": "mysql-client",
+      "about": "MySQL Client",
+      "commands": [
+        "myisam_ftdump",
+        "myisamchk",
+        "myisamlog",
+        "myisampack",
+        "mysql",
+        "mysql_config_editor",
+        "mysql_migrate_keyring",
+        "mysql_secure_installation",
+        "mysql_tzinfo_to_sql",
+        "mysqladmin",
+        "mysqlbinlog",
+        "mysqlcheck",
+        "mysqldump",
+        "mysqlimport",
+        "mysqlshow",
+        "mysqlslap"
+      ],
+      "names": []
+    },
+    {
+      "id": "mysqldef",
+      "about": "Idempotent schema management for MySQL and more",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nancy",
+      "about": "A tool to check for vulnerabilities in your Golang dependencies, powered by Sonatype OSS Index",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "native-sdk",
+      "about": "Toolkit for building native desktop apps",
+      "commands": ["native"],
+      "names": []
+    },
+    {
+      "id": "nats-server",
+      "about": "High-Performance server for NATS.io, the cloud and edge native messaging system",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "navi",
+      "about": "An interactive cheatsheet tool for the command-line",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "neko",
+      "about": "The Neko Virtual Machine",
+      "commands": ["neko", "nekoc", "nekoml", "nekotools"],
+      "names": []
+    },
+    {
+      "id": "nelm",
+      "about": "Nelm is a Helm 4 alternative - it is a Kubernetes deployment tool that manages Helm Charts and deploys them to Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "neo4j",
+      "about": "Neo4j is a high-performance, native graph database with full ACID transactions, Cypher query language, and a flexible property graph model",
+      "commands": ["cypher-shell", "neo4j", "neo4j-admin", "neo4j-import"],
+      "names": []
+    },
+    {
+      "id": "neonctl",
+      "about": "Neon CLI tool. The Neon CLI is a command-line interface that lets you manage Neon Serverless Postgres directly from the terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "neovim",
+      "about": "Vim-fork focused on extensibility and usability",
+      "commands": ["nvim"],
+      "names": []
+    },
+    {
+      "id": "nerdctl",
+      "about": "contaiNERD CTL - Docker-compatible CLI for containerd, with support for Compose, Rootless, eStargz, OCIcrypt, IPFS,",
+      "commands": [
+        "containerd-rootless-setuptool.sh",
+        "containerd-rootless.sh",
+        "nerdctl"
+      ],
+      "names": []
+    },
+    {
+      "id": "newrelic",
+      "about": "The New Relic Command Line Interface",
+      "commands": [],
+      "names": ["newrelic-cli"]
+    },
+    {
+      "id": "nfpm",
+      "about": "nFPM is Not FPM - a simple deb, rpm and apk packager written in Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ni",
+      "about": "ni - use the right package manager",
+      "commands": ["na", "nci", "nd", "ni", "nlx", "nr", "nun", "nup"],
+      "names": []
+    },
+    {
+      "id": "nim",
+      "about": "The Nim programming language",
+      "commands": [
+        "atlas",
+        "nim",
+        "nimble",
+        "nimgrep",
+        "nimpretty",
+        "nimsuggest",
+        "testament"
+      ],
+      "names": []
+    },
+    {
+      "id": "ninja",
+      "about": "a small build system with a focus on speed",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nomad",
+      "about": "Nomad is an easy-to-use, flexible, and performant workload orchestrator that can deploy a mix of microservice, batch, containerized, and non-containerized applications. Nomad is easy to operate and scale and has native Consul and Vault integrations",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nomad-pack",
+      "about": "Nomad Pack is a templating and packaging tool used with HashiCorp Nomad",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nono",
+      "about": "Sandbox any AI agent in seconds - zero setup, zero latency.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "notation",
+      "about": "A CLI tool to sign and verify artifacts",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nova",
+      "about": "Find outdated or deprecated Helm charts running in your cluster",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nsc",
+      "about": "Tool for creating nkey/jwt based configurations",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nsh",
+      "about": "Native UI framework and toolchain for Rust and TSX apps",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nub",
+      "about": "A Rust CLI that augments Node.js - a fast script runner, a TypeScript-just-works runtime, and a pnpm-compatible package manager",
+      "commands": ["nub", "nubr", "nubx"],
+      "names": []
+    },
+    {
+      "id": "nubr",
+      "about": "Run TypeScript on Node.js - the Nub project's runner for a file, a package.json script, or an installed bin, on plain Node",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "numbat",
+      "about": "A statically typed programming language for scientific computations with first class support for physical dimensions and units",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "nushell",
+      "about": "A new type of shell",
+      "commands": ["nu"],
+      "names": ["nu"]
+    },
+    {
+      "id": "oapi-codegen",
+      "about": "oapi-codegen is a command-line tool and library to convert OpenAPI specifications to Go code, be it server-side implementations, API clients, or simply HTTP models",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "oauth2c",
+      "about": "User-friendly OAuth2 CLI",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "oc",
+      "about": "OpenShift Client CLI (oc)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "octosql",
+      "about": "OctoSQL is a query tool that allows you to join, analyse and transform data from multiple databases and file formats using SQL",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "odin",
+      "about": "Odin Programming Language",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "odo",
+      "about": "A fast, and iterative CLI tool for container-based application development",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "oh-my-pi",
+      "about": "AI coding agent for the terminal — hash-anchored edits, optimized tool harness, LSP, Python, browser, subagents, and more",
+      "commands": ["omp"],
+      "names": []
+    },
+    {
+      "id": "oh-my-posh",
+      "about": "The most customizable and fastest prompt engine for any shell",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "oha",
+      "about": "Ohayou(おはよう), HTTP load generator, inspired by rakyll/hey with tui animation",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "okta-aws",
+      "about": "A CLI for having Okta as the IdP for AWS CLI operations",
+      "commands": ["okta-aws-cli"],
+      "names": ["okta-aws-cli"]
+    },
+    {
+      "id": "okteto",
+      "about": "Develop your applications directly in your Kubernetes Cluster",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ollama",
+      "about": "Get up and running with Llama 3.1, Mistral, Gemma 2, and other large language models",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ols",
+      "about": "Language server for Odin",
+      "commands": ["odinfmt", "ols"],
+      "names": []
+    },
+    {
+      "id": "om",
+      "about": "General command line utility for working with VMware Tanzu Operations Manager",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "omnictl",
+      "about": "CLI for Omni - SideroLabs' Kubernetes management platform for bare metal deployments",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "onefetch",
+      "about": "Command-line Git information tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "onyx",
+      "about": "The compiler and developer toolchain for Onyx",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "opa",
+      "about": "Open Policy Agent (OPA) is an open source, general-purpose policy engine",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "opam",
+      "about": "(ocaml) opam is a source-based package manager. It supports multiple simultaneous compiler installations, flexible package constraints, and a Git-friendly development workflow",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "openbao",
+      "about": "OpenBao exists to provide a software solution to manage, store, and distribute sensitive data including secrets, certificates, and keys",
+      "commands": ["bao"],
+      "names": []
+    },
+    {
+      "id": "openfaas-cli",
+      "about": "Official CLI for OpenFaaS",
+      "commands": ["faas-cli"],
+      "names": []
+    },
+    {
+      "id": "openfga",
+      "about": "A high performance and flexible authorization/permission engine built for developers and inspired by Google Zanzibar",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "opengrep",
+      "about": "Static code analysis engine to find security issues in code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "opensearch-cli",
+      "about": "A full-featured command line interface (CLI) for OpenSearch",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "openshift-install",
+      "about": "OpenShift installer for deploying OpenShift clusters",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "opentofu",
+      "about": "OpenTofu lets you declaratively manage your cloud infrastructure",
+      "commands": ["tofu"],
+      "names": []
+    },
+    {
+      "id": "operator-sdk",
+      "about": "SDK for building Kubernetes applications. Provides high level APIs, useful abstractions, and project scaffolding",
+      "commands": [],
+      "names": []
+    },
+    { "id": "oras", "about": "ORAS CLI", "commands": [], "names": [] },
+    {
+      "id": "ori",
+      "about": "The easiest way to use OpenRouter locally",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ormolu",
+      "about": "A formatter for Haskell source code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "orval",
+      "about": "Generate type-safe TypeScript clients from OpenAPI specifications provided by https://orval.dev",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "osv-scanner",
+      "about": "Vulnerability scanner written in Go which uses the data provided by https://osv.dev",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "overmind",
+      "about": "Process manager for Procfile-based applications and tmux",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "oxfmt",
+      "about": "This is the formatter for oxc.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "oxipng",
+      "about": "Oxipng is a multithreaded lossless PNG/APNG compression optimizer",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "oxker",
+      "about": "A simple tui to view & control docker containers",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "oxlint",
+      "about": "This is the linter for oxc.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "packer",
+      "about": "Packer is a tool for creating identical machine images for multiple platforms from a single source configuration",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "packslip",
+      "about": "A signed release manifest for vendor binaries",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pandoc",
+      "about": "Universal markup converter",
+      "commands": ["pandoc", "pandoc-lua", "pandoc-server"],
+      "names": []
+    },
+    {
+      "id": "pastel",
+      "about": "A command-line tool to generate, analyze, convert and manipulate colors",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "patat",
+      "about": "Terminal-based presentations using Pandoc",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pdm",
+      "about": "A modern Python package and dependency manager supporting the latest PEP standards",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "peco",
+      "about": "Simplistic interactive filtering tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "periphery",
+      "about": "A tool to identify unused code in Swift projects",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "perl",
+      "about": "self-contained, portable perl binaries",
+      "commands": [
+        "change-shebang",
+        "corelist",
+        "cpan",
+        "cpanm",
+        "enc2xs",
+        "encguess",
+        "h2ph",
+        "h2xs",
+        "instmodsh",
+        "json_pp",
+        "libnetcfg",
+        "perl",
+        "perlbug",
+        "perldoc",
+        "perlivp",
+        "perlthanks",
+        "piconv",
+        "pl2pm",
+        "pod2html",
+        "pod2man",
+        "pod2text",
+        "pod2usage",
+        "podchecker",
+        "prove",
+        "ptar",
+        "ptardiff",
+        "ptargrep",
+        "shasum",
+        "splain",
+        "streamzip",
+        "xsubpp",
+        "zipdetails"
+      ],
+      "names": []
+    },
+    {
+      "id": "pgroll",
+      "about": "PostgreSQL zero-downtime migrations made easy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pi",
+      "about": "Pi is a minimal terminal coding harness",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pinact",
+      "about": "pinact is a CLI to edit GitHub Workflow and Composite action files and pin versions of Actions and Reusable Workflows. pinact can also update their versions and verify version annotations",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pinniped",
+      "about": "Pinniped is the easy, secure way to log in to your Kubernetes clusters",
+      "commands": ["pinniped-cli"],
+      "names": []
+    },
+    {
+      "id": "pint",
+      "about": "Prometheus rule linter/validator",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pipectl",
+      "about": "The One CD for All {applications, platforms, operations}",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pipenv",
+      "about": "Python Development Workflow for Humans",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pipx",
+      "about": "Install and Run Python Applications in Isolated Environments",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pitchfork",
+      "about": "Daemons with DX",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pivnet",
+      "about": "CLI to interact with Tanzu Network API V2 interface",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pixi",
+      "about": "Package management made easy",
+      "commands": [],
+      "names": []
+    },
+    { "id": "pkgx", "about": "Run Anything", "commands": [], "names": [] },
+    {
+      "id": "pkl",
+      "about": "A configuration as code language with rich validation and tooling",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "playwright",
+      "about": "A high-level API to automate web browsers",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "please",
+      "about": "High-performance extensible build system for reproducible multi-language builds",
+      "commands": ["build_langserver", "please", "please_sandbox"],
+      "names": []
+    },
+    {
+      "id": "pluto",
+      "about": "A cli tool to help discover deprecated apiVersions in Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pocketbase",
+      "about": "Open Source realtime backend in 1 file",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "podlet",
+      "about": "Generate Podman Quadlet files from a Podman command, compose file, or existing object",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "podman",
+      "about": "Podman: A tool for managing OCI containers and pods",
+      "commands": ["podman", "podman-remote"],
+      "names": []
+    },
+    {
+      "id": "podman-tui",
+      "about": "Podman Terminal UI",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "poetry",
+      "about": "Python packaging and dependency management made easy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "polaris",
+      "about": "Validation of best practices in your Kubernetes clusters",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "popeye",
+      "about": "A Kubernetes cluster resource sanitizer",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "poppler",
+      "about": "Poppler is a PDF rendering library based on the xpdf-3.0 code base",
+      "commands": [
+        "pdfattach",
+        "pdfdetach",
+        "pdffonts",
+        "pdfimages",
+        "pdfinfo",
+        "pdfseparate",
+        "pdfsig",
+        "pdftocairo",
+        "pdftohtml",
+        "pdftoppm",
+        "pdftops",
+        "pdftotext",
+        "pdfunite"
+      ],
+      "names": []
+    },
+    {
+      "id": "porter",
+      "about": "CNAB bundle authoring and management tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "portless",
+      "about": "Replace port numbers with stable, named .localhost URLs. For humans and agents.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "postgres",
+      "about": "PostgreSQL is a powerful, open source object-relational database system with over 35 years of active development that has earned it a strong reputation for reliability, feature robustness, and performance",
+      "commands": [
+        "clusterdb",
+        "createdb",
+        "createuser",
+        "dropdb",
+        "dropuser",
+        "ecpg",
+        "initdb",
+        "oid2name",
+        "pg_amcheck",
+        "pg_archivecleanup",
+        "pg_basebackup",
+        "pg_checksums",
+        "pg_combinebackup",
+        "pg_controldata",
+        "pg_createsubscriber",
+        "pg_ctl",
+        "pg_dump",
+        "pg_dumpall",
+        "pg_isready",
+        "pg_receivewal",
+        "pg_recvlogical",
+        "pg_resetwal",
+        "pg_restore",
+        "pg_rewind",
+        "pg_test_fsync",
+        "pg_test_timing",
+        "pg_upgrade",
+        "pg_verifybackup",
+        "pg_waldump",
+        "pg_walsummary",
+        "pgbench",
+        "postgres",
+        "psql",
+        "reindexdb",
+        "vacuumdb",
+        "vacuumlo"
+      ],
+      "names": []
+    },
+    {
+      "id": "powerline-go",
+      "about": "A beautiful and useful low-latency prompt for your shell, written in go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "powerpipe",
+      "about": "Powerpipe: Dashboards for DevOps. Visualize cloud configurations. Assess security posture against a massive library of benchmarks. Build custom dashboards with code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "powershell-core",
+      "about": "PowerShell for every system",
+      "commands": ["pwsh"],
+      "names": ["powershell"]
+    },
+    {
+      "id": "pre-commit",
+      "about": "A framework for managing and maintaining multi-language pre-commit hooks",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "prek",
+      "about": "⚡ A fast Git hook manager written in Rust, designed as a drop-in alternative to pre-commit, reimagined.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "prettier",
+      "about": "Prettier is an opinionated code formatter. It enforces a consistent style by parsing your code and re-printing it with its own rules that take the maximum line length into account, wrapping code when necessary",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "process-compose",
+      "about": "Process Compose is a simple and flexible scheduler and orchestrator to manage non-containerized applications.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "promtool",
+      "about": "The Prometheus monitoring system and time series database",
+      "commands": ["prometheus", "promtool"],
+      "names": []
+    },
+    {
+      "id": "protoc",
+      "about": "Protocol Buffers Compiler - Google's data interchange format",
+      "commands": [],
+      "names": ["protobuf"]
+    },
+    {
+      "id": "protoc-gen-connect-go",
+      "about": "The Go implementation of Connect: Protobuf RPC that works",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "protoc-gen-go",
+      "about": "protoc-gen-go is a plugin for the Google protocol buffer compiler to generate Go code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "protoc-gen-go-grpc",
+      "about": "This tool generates Go language bindings of services in protobuf definition files for gRPC",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "protoc-gen-js",
+      "about": "This directory contains the JavaScript Protocol Buffers runtime library",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "protoc-gen-validate",
+      "about": "Protocol Buffer Validation - Being replaced by github.com/bufbuild/protovalidate",
+      "commands": [
+        "protoc-gen-validate",
+        "protoc-gen-validate-cpp",
+        "protoc-gen-validate-go",
+        "protoc-gen-validate-java"
+      ],
+      "names": []
+    },
+    {
+      "id": "protolint",
+      "about": "A pluggable linter and fixer to enforce Protocol Buffer style and conventions",
+      "commands": ["protoc-gen-protolint", "protolint"],
+      "names": []
+    },
+    {
+      "id": "psqldef",
+      "about": "Idempotent schema management for PostgreSQL",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "pulumi",
+      "about": "Pulumi - Infrastructure as Code in any programming language",
+      "commands": [
+        "pulumi",
+        "pulumi-language-bun",
+        "pulumi-language-dotnet",
+        "pulumi-language-go",
+        "pulumi-language-java",
+        "pulumi-language-nodejs",
+        "pulumi-language-pcl",
+        "pulumi-language-python",
+        "pulumi-language-python-exec",
+        "pulumi-language-yaml",
+        "pulumi-resource-pulumi-nodejs",
+        "pulumi-resource-pulumi-python",
+        "pulumi-watch"
+      ],
+      "names": []
+    },
+    {
+      "id": "purescript",
+      "about": "A strongly-typed language that compiles to JavaScript",
+      "commands": ["purs"],
+      "names": []
+    },
+    {
+      "id": "purty",
+      "about": "PureScript pretty-printer",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "qdns",
+      "about": "A tiny command line DNS client with support for UDP, TCP, DoT, DoH, DoQ and ODoH",
+      "commands": ["q"],
+      "names": []
+    },
+    {
+      "id": "qsv",
+      "about": "Blazing-fast Data-Wrangling toolkit",
+      "commands": ["qsv", "qsvdp", "qsvlite", "qsvp", "qsvpdp", "qsvplite"],
+      "names": []
+    },
+    {
+      "id": "quarkus",
+      "about": "The quarkus command lets you create projects, manage extensions and do essential build and development tasks using the underlying project build tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "quicktype",
+      "about": "Generate types and converters from JSON, Schema, and GraphQL provided by https://quicktype.io",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "qwen",
+      "about": "Qwen Code, an AI coding assistant for CLI and IDE",
+      "commands": [],
+      "names": ["qwen-code"]
+    },
+    {
+      "id": "racket",
+      "about": "Minimal Racket distribution",
+      "commands": ["racket", "raco"],
+      "names": []
+    },
+    { "id": "railway", "about": "Railway CLI", "commands": [], "names": [] },
+    { "id": "rancher", "about": "Rancher CLI", "commands": [], "names": [] },
+    {
+      "id": "rbac-lookup",
+      "about": "Easily find roles and cluster roles attached to any user, service account, or group name in your Kubernetes cluster",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rclone",
+      "about": "\"rsync for cloud storage\" - Google Drive, S3, Dropbox, Backblaze B2, One Drive, Swift, Hubic, Wasabi, Google Cloud Storage, Yandex Files",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rea",
+      "about": "Reverse engineer anything with agents, from app behavior down to native binaries",
+      "commands": ["rea", "rea-agents"],
+      "names": []
+    },
+    {
+      "id": "rebar",
+      "about": "Erlang build tool that makes it easy to compile and test Erlang applications and releases",
+      "commands": ["rebar3"],
+      "names": []
+    },
+    {
+      "id": "reckoner",
+      "about": "Declaratively install and manage multiple Helm chart releases",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "recyclarr",
+      "about": "Sync TRaSH Guides recommendations to Sonarr and Radarr",
+      "commands": ["recyclarr", "recyclarr-server"],
+      "names": []
+    },
+    {
+      "id": "redis",
+      "about": "Cache & in-memory datastore",
+      "commands": [
+        "redis-benchmark",
+        "redis-check-aof",
+        "redis-check-rdb",
+        "redis-cli",
+        "redis-sentinel",
+        "redis-server"
+      ],
+      "names": []
+    },
+    {
+      "id": "redpanda-connect",
+      "about": "Fancy stream processing made operationally mundane",
+      "commands": ["benthos", "redpanda-connect"],
+      "names": ["benthos"]
+    },
+    {
+      "id": "reg",
+      "about": "Docker registry v2 command line client and repo listing generator with security checks",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "regal",
+      "about": "Regal is a linter and language server for Rego, with the goal of making your Rego magnificent",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "regctl",
+      "about": "Docker and OCI Registry Client in Go and tooling using those libraries",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "regsync",
+      "about": "regsync is a registry synchronization utility used to update mirrors of OCI compatible container registries",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "release-plz",
+      "about": "Publish Rust crates from CI with a Release PR.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "restate",
+      "about": "A command-line tool to inspect Restate services status, invocations, deployment, and much more.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "restate-server",
+      "about": "Restate is a lightweight runtime to turn AI agents, workflows, and backend services into durable processes.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "restatectl",
+      "about": "A command-line tool for managing Restate clusters.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "restic",
+      "about": "Fast, secure, efficient backup program",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "restish",
+      "about": "Restish is a CLI for interacting with REST-ish HTTP APIs with some nice features built-in",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "resvg",
+      "about": "An SVG rendering library.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "reviewdog",
+      "about": "Automated code review tool integrated with any code analysis tools regardless of programming language",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "revive",
+      "about": "~6x faster, stricter, configurable, extensible, and beautiful drop-in replacement for golint",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "reylo",
+      "about": "Infer types for SQL queries from the database itself",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "richgo",
+      "about": "Enrich `go test` outputs with text decorations",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ripgrep",
+      "about": "ripgrep recursively searches directories for a regex pattern while respecting your gitignore",
+      "commands": ["rg"],
+      "names": ["rg"]
+    },
+    {
+      "id": "ripgrep-all",
+      "about": "rga: ripgrep, but also search in PDFs, E-Books, Office documents, zip, tar.gz, etc",
+      "commands": ["rga", "rga-fzf", "rga-fzf-open", "rga-preproc"],
+      "names": []
+    },
+    {
+      "id": "ripsecrets",
+      "about": "A command-line tool to prevent committing secret keys into your source code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rmz",
+      "about": "A zippy alternative to rm, a tool to remove files and directories",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "roc",
+      "about": "A fast, friendly, functional programming language",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rpk",
+      "about": "Redpanda CLI and toolbox",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rtk",
+      "about": "High-performance CLI proxy that reduces LLM token consumption by 60-90%",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rtk-proxy",
+      "about": "Local LLM proxy daemon for rtk (BUSL-1.1, separate from the rtk CLI)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ruby",
+      "about": "Ruby language",
+      "commands": [
+        "bundle",
+        "bundler",
+        "erb",
+        "gem",
+        "irb",
+        "minitest",
+        "racc",
+        "rake",
+        "rbs",
+        "rdbg",
+        "rdoc",
+        "ri",
+        "ruby",
+        "syntax_suggest",
+        "test-unit",
+        "typeprof"
+      ],
+      "names": []
+    },
+    {
+      "id": "ruff",
+      "about": "An extremely fast Python linter and code formatter, written in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rumdl",
+      "about": "Markdown Linter and Formatter written in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "runs-on",
+      "about": "CLI for managing and troubleshooting a RunsOn installation",
+      "commands": ["roc"],
+      "names": []
+    },
+    {
+      "id": "rush",
+      "about": "A cross-platform command-line tool for executing jobs in parallel",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rust-analyzer",
+      "about": "A Rust compiler front-end for IDEs",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rustfs",
+      "about": "High-performance, distributed, S3-compatible object storage system written in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rustic",
+      "about": "rustic - fast, encrypted, and deduplicated backups powered by Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "rye",
+      "about": "a Hassle-Free Python Experience",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "s5cmd",
+      "about": "Parallel S3 and local filesystem execution tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "saml2aws",
+      "about": "CLI tool which enables you to login and retrieve AWS temporary credentials using a SAML IDP",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sampler",
+      "about": "Tool for shell commands execution, visualization and alerting. Configured with a simple YAML file",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sbt",
+      "about": "sbt, the interactive build tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "scala-cli",
+      "about": "Scala CLI is a command-line tool to interact with the Scala language. It lets you compile, run, test, and package your Scala code (and more!)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "scalafmt",
+      "about": "Code formatter for Scala",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "scaleway",
+      "about": "Command Line Interface for Scaleway",
+      "commands": ["scw"],
+      "names": ["scaleway-cli"]
+    },
+    {
+      "id": "scalingo-cli",
+      "about": "Command Line client for Scalingo PaaS",
+      "commands": ["scalingo"],
+      "names": []
+    },
+    {
+      "id": "scarb",
+      "about": "The Cairo package manager",
+      "commands": [
+        "scarb",
+        "scarb-cairo-language-server",
+        "scarb-cairo-test",
+        "scarb-doc",
+        "scarb-execute",
+        "scarb-mdbook",
+        "scarb-prove",
+        "scarb-verify"
+      ],
+      "names": []
+    },
+    {
+      "id": "sccache",
+      "about": "sccache is ccache with cloud storage",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "schemacrawler",
+      "about": "Free database schema discovery and comprehension tool",
+      "commands": ["schemacrawler.sh"],
+      "names": []
+    },
+    {
+      "id": "scie-pants",
+      "about": "Protects your Pants from the elements",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "scooter",
+      "about": "Interactive find-and-replace in the terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "scorecard",
+      "about": "OpenSSF Scorecard - Security health metrics for Open Source",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sd",
+      "about": "Intuitive find & replace CLI (sed alternative)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "semgrep",
+      "about": "Lightweight static analysis for many languages. Find bug variants with patterns that look like source code.",
+      "commands": ["pysemgrep", "semgrep"],
+      "names": []
+    },
+    {
+      "id": "semver",
+      "about": "semver bash implementation",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sentinel",
+      "about": "Sentinel is a policy as code tool that lets you control what users of HashiCorp products are allowed to do. It enforces policies proactively, preventing end users from deploying changes that are not allowed",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sentry",
+      "about": "A command line utility to work with Sentry",
+      "commands": ["sentry-cli"],
+      "names": ["sentry-cli"]
+    },
+    {
+      "id": "serverless",
+      "about": "Serverless Framework",
+      "commands": ["serverless", "sls"],
+      "names": []
+    },
+    {
+      "id": "setup-envtest",
+      "about": "This is a small tool that manages binaries for envtest. It can be used to download new binaries, list currently installed and available ones, and clean up versions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sheldon",
+      "about": "Fast, configurable, shell plugin manager",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "shell2http",
+      "about": "Executing shell commands via HTTP server",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "shellcheck",
+      "about": "ShellCheck, a static analysis tool for shell scripts",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "shellharden",
+      "about": "The corrective bash syntax highlighter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "shellspec",
+      "about": "A full-featured BDD unit testing framework for bash, ksh, zsh, dash and all POSIX shells",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sherif",
+      "about": "Opinionated, zero-config linter for TypeScript and JavaScript monorepos",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "shfmt",
+      "about": "A shell parser, formatter, and interpreter with bash support; includes shfmt",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "signadot",
+      "about": "Command-line interface for Signadot",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sing-box",
+      "about": "The universal proxy platform",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "skaffold",
+      "about": "Easy and Repeatable Kubernetes Development",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "skate",
+      "about": "A personal key value store",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "skeema",
+      "about": "Declarative pure-SQL schema management for MySQL and MariaDB (Community Edition)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "skim",
+      "about": "Fuzzy Finder in rust",
+      "commands": ["sk"],
+      "names": []
+    },
+    {
+      "id": "skopeo",
+      "about": "Work with remote container images and image registries: inspect, copy, sign and delete images",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sloth",
+      "about": "Easy and simple Prometheus SLO (service level objectives) generator",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "slsa-verifier",
+      "about": "Verify provenance from SLSA compliant builders",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "smithy",
+      "about": "Smithy is a language for defining services and SDKs",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "snyk",
+      "about": "Snyk CLI scans and monitors your projects for security vulnerabilities",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sofka",
+      "about": "A Kubernetes TUI, reimagined in Rust - built on kube-rs and ratatui, async-first from the ground up",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "soft-serve",
+      "about": "The mighty, self-hostable Git server for the command line",
+      "commands": ["soft"],
+      "names": []
+    },
+    {
+      "id": "solidity",
+      "about": "Solidity, the Smart Contract Programming Language",
+      "commands": ["solc"],
+      "names": []
+    },
+    {
+      "id": "sonar-scanner-cli",
+      "about": "Scanner CLI for SonarQube (Server, Cloud)",
+      "commands": ["sonar-scanner", "sonar-scanner-debug"],
+      "names": []
+    },
+    {
+      "id": "sonarqube-cli",
+      "about": "CLI tool to provide access to Sonar features",
+      "commands": ["sonar"],
+      "names": []
+    },
+    {
+      "id": "sonobuoy",
+      "about": "Sonobuoy is a diagnostic tool that makes it easier to understand the state of a Kubernetes cluster by running a set of Kubernetes conformance tests and other plugins in an accessible and non-destructive manner",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sops",
+      "about": "Simple and flexible tool for managing secrets",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sopstool",
+      "about": "SOPS multi-file wrapper",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sourcery",
+      "about": "Meta-programming for Swift, stop writing boilerplate code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "spacectl",
+      "about": "Spacelift client and CLI",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "spago",
+      "about": "🍝 PureScript package manager and build tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "spark",
+      "about": "Apache Spark - A unified analytics engine for large-scale data processing",
+      "commands": [
+        "beeline",
+        "docker-image-tool.sh",
+        "find-spark-home",
+        "pyspark",
+        "run-example",
+        "spark-class",
+        "spark-connect-shell",
+        "spark-pipelines",
+        "spark-shell",
+        "spark-sql",
+        "spark-submit",
+        "sparkR"
+      ],
+      "names": []
+    },
+    {
+      "id": "specstory",
+      "about": "You don’t write prompts. You author intent. Enhance your AI development workflow with SpecStory",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "spectral",
+      "about": "A flexible JSON/YAML linter for creating automated style guides, with baked in support for OpenAPI (v3.1, v3.0, and v2.0), Arazzo v1.0, as well as AsyncAPI v2.x",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "spicedb",
+      "about": "Open source fine-grained permissions database inspired by Google Zanzibar",
+      "commands": [],
+      "names": []
+    },
+    { "id": "spin", "about": "Spinnaker CLI", "commands": [], "names": [] },
+    {
+      "id": "spin-framework",
+      "about": "Spin is the open source developer tool for building and running serverless applications powered by WebAssembly.",
+      "commands": ["spin"],
+      "names": []
+    },
+    {
+      "id": "spotify-downloader",
+      "about": "Download your Spotify playlists and songs along with album art and metadata (from YouTube if a match is found)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "spotify-player",
+      "about": "A Spotify player in the terminal with full feature parity",
+      "commands": ["spotify_player"],
+      "names": []
+    },
+    {
+      "id": "spruce",
+      "about": "Standalone, daemon-less, unprivileged Dockerfile and OCI compatible container image builder",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sqlc",
+      "about": "Generate type-safe code from SQL",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sqlcl",
+      "about": "Oracle SQLcl command-line interface for Oracle Database",
+      "commands": ["sql"],
+      "names": []
+    },
+    {
+      "id": "sqlite",
+      "about": "SQLite is a C-language library that implements a small, fast, self-contained, high-reliability, full-featured, SQL database engine. SQLite is the most used database engine in the world",
+      "commands": ["sqlite3"],
+      "names": []
+    },
+    {
+      "id": "sqlite3def",
+      "about": "The easiest idempotent SQLite3 Server schema management by SQL",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sshi",
+      "about": "SSH CA Client/Server",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sshuttle",
+      "about": "sshuttle: where transparent proxy meets VPN meets ssh",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sst",
+      "about": "Build full-stack apps on your own infrastructure",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "stack",
+      "about": "The Haskell Tool Stack",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "starknet-foundry",
+      "about": "Starknet testing framework (like Truffle, Hardhat and DappTools but for Starknet)",
+      "commands": ["sncast", "snforge"],
+      "names": []
+    },
+    {
+      "id": "starknet-foundry-sncast",
+      "about": "All-in-one tool for interacting with Starknet smart contracts, sending transactions and getting chain data",
+      "commands": ["sncast", "snforge"],
+      "names": []
+    },
+    {
+      "id": "staticcheck",
+      "about": "Staticcheck - The advanced Go linter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "steampipe",
+      "about": "Use SQL to instantly query your cloud services (AWS, Azure, GCP and more). Open source CLI. No DB required",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "step",
+      "about": "A zero trust swiss army knife for working with X509, OAuth, JWT, OATH OTP, etc",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "stern",
+      "about": "⎈ Multi pod and container log tailing for Kubernetes -- Friendly fork of https://github.com/wercker/stern",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "stripe",
+      "about": "A command-line tool for Stripe",
+      "commands": [],
+      "names": ["stripe-cli"]
+    },
+    {
+      "id": "stylua",
+      "about": "A Lua code formatter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "sui",
+      "about": "ui, a next-generation smart contract platform with high throughput, low latency, and an asset-oriented programming model powered by the Move programming language",
+      "commands": [
+        "move-analyzer",
+        "sui",
+        "sui-bridge",
+        "sui-bridge-cli",
+        "sui-debug",
+        "sui-faucet",
+        "sui-fork",
+        "sui-node",
+        "sui-tool"
+      ],
+      "names": []
+    },
+    {
+      "id": "supabase",
+      "about": "Supabase CLI. Manage postgres migrations, run Supabase locally, deploy edge functions. Postgres backups. Generating types from your database schema",
+      "commands": ["supabase", "supabase-go"],
+      "names": []
+    },
+    {
+      "id": "superfile",
+      "about": "Pretty fancy and modern terminal file manager",
+      "commands": ["spf"],
+      "names": []
+    },
+    {
+      "id": "superhtml",
+      "about": "HTML Validator, Formatter, LSP, and Templating Language Library",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "svgo",
+      "about": "command-line application for optimizing vector images",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "svu",
+      "about": "semantic version utility",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "swag",
+      "about": "Automatically generate RESTful API documentation with Swagger 2.0 for Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "swift",
+      "about": "Swift Lang (Core)",
+      "commands": [
+        "repl_swift",
+        "sourcekit-lsp",
+        "swift",
+        "swift-api-checker.py",
+        "swift-api-digester",
+        "swift-autolink-extract",
+        "swift-build",
+        "swift-build-sdk-interfaces",
+        "swift-build-tool",
+        "swift-cache-tool",
+        "swift-demangle",
+        "swift-driver",
+        "swift-experimental-sdk",
+        "swift-format",
+        "swift-frontend",
+        "swift-help",
+        "swift-legacy-driver",
+        "swift-package",
+        "swift-package-collection",
+        "swift-package-registry",
+        "swift-plugin-server",
+        "swift-run",
+        "swift-sdk",
+        "swift-symbolgraph-extract",
+        "swift-synthesize-interface",
+        "swift-test",
+        "swiftc",
+        "swiftc-legacy-driver"
+      ],
+      "names": []
+    },
+    {
+      "id": "swift-package-list",
+      "about": "A command-line tool to get all used Swift Package dependencies",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "swiftformat",
+      "about": "A command-line tool and Xcode Extension for formatting Swift code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "swiftgen",
+      "about": "The Swift code generator for your assets, storyboards, Localizable.strings, … — Get rid of all String-based APIs!",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "swiftlint",
+      "about": "A tool to enforce Swift style and conventions",
+      "commands": ["swiftlint", "swiftlint-static"],
+      "names": []
+    },
+    {
+      "id": "syft",
+      "about": "CLI tool and library for generating a Software Bill of Materials from container images and filesystems",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "syncthing",
+      "about": "Open Source Continuous File Synchronization",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "systemctl-tui",
+      "about": "A fast, simple TUI for interacting with systemd services and their logs",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tailpipe",
+      "about": "select * from logs! Tailpipe is an open source SIEM for instant log insights, powered by DuckDB. Analyze millions of events in seconds, right from your terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tailscale",
+      "about": "The easiest, most secure way to use WireGuard and 2FA",
+      "commands": ["tailscale", "tailscaled"],
+      "names": []
+    },
+    {
+      "id": "tak",
+      "about": "CLI performance, tracked",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "talhelper",
+      "about": "A tool to help creating Talos kubernetes cluster",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "talosctl",
+      "about": "Talos is a modern OS for Kubernetes. talosctl is a CLI for out-of-band management of Kubernetes nodes created by Talos",
+      "commands": [],
+      "names": ["talos"]
+    },
+    {
+      "id": "tanka",
+      "about": "Flexible, reusable and concise configuration for Kubernetes",
+      "commands": ["tk"],
+      "names": []
+    },
+    {
+      "id": "tanzu",
+      "about": "The Tanzu Core CLI project provides the core functionality of the Tanzu CLI. The CLI is based on a plugin architecture where CLI command functionality can be delivered through independently developed plugin binaries",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "taplo",
+      "about": "A TOML toolkit written in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tart",
+      "about": "macOS and Linux VMs on Apple Silicon to use in CI and other automations",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "task",
+      "about": "A task runner / simpler Make alternative written in Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tauri-cli",
+      "about": "Build smaller, faster, and more secure desktop and mobile applications with a web frontend",
+      "commands": ["cargo-tauri"],
+      "names": []
+    },
+    {
+      "id": "tbls",
+      "about": "A CI-Friendly tool to document a database written in Go",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tctl",
+      "about": "Temporal CLI",
+      "commands": ["tctl", "tctl-authorization-plugin"],
+      "names": []
+    },
+    {
+      "id": "tealdeer",
+      "about": "A very fast implementation of tldr in Rust.",
+      "commands": ["tldr"],
+      "names": []
+    },
+    {
+      "id": "tekton",
+      "about": "A CLI for interacting with Tekton",
+      "commands": ["tkn"],
+      "names": ["tekton-cli"]
+    },
+    {
+      "id": "telepresence",
+      "about": "Local development against a remote Kubernetes or OpenShift cluster",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "television",
+      "about": "The revolution will (not) be televised",
+      "commands": ["tv"],
+      "names": []
+    },
+    {
+      "id": "teller",
+      "about": "Cloud native secrets management for developers - never leave your command line for secrets",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "temporal",
+      "about": "Temporal CLI with a built-in dev server",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "terraform-docs",
+      "about": "Generate documentation from Terraform modules in various output formats",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "terraform-ls",
+      "about": "Terraform Language Server",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "terraform-lsp",
+      "about": "Language Server Protocol for Terraform",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "terraform-validator",
+      "about": "A norms and conventions validator for Terraform",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "terraformer",
+      "about": "CLI tool to generate terraform files from existing infrastructure (reverse Terraform). Infrastructure to Code",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "terragrunt",
+      "about": "Terragrunt is a thin wrapper for Terraform that provides extra tools for working with multiple Terraform modules",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "terramate",
+      "about": "Open-source Infrastructure as Code (IaC) orchestration platform: GitOps workflows, orchestration, code generation, observability, drift detection, asset management, policies, Slack notifications, and more. Integrates with Terraform, OpenTofu, Terragrunt, Kubernetes, GitHub Actions, GitLab CI/CD, Bitbucket Pipelines, and any other CI/CD platform",
+      "commands": ["terramate", "terramate-ls"],
+      "names": []
+    },
+    {
+      "id": "terrascan",
+      "about": "Detect compliance and security violations across Infrastructure as Code to mitigate risk before provisioning cloud native infrastructure",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tf-summarize",
+      "about": "A command-line utility to print the summary of the terraform plan",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tfc-agent",
+      "about": "HCP Terraform Agents allow HCP Terraform to communicate with isolated, private, or on-premises infrastructure",
+      "commands": ["tfc-agent", "tfc-agent-core"],
+      "names": []
+    },
+    {
+      "id": "tfctl",
+      "about": "A GitOps OpenTofu and Terraform controller for Flux",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tfenv",
+      "about": "Terraform version manager",
+      "commands": ["terraform", "tfenv"],
+      "names": []
+    },
+    {
+      "id": "tflint",
+      "about": "A Pluggable Terraform Linter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tfmigrate",
+      "about": "A Terraform / OpenTofu state migration tool for GitOps",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tfnotify",
+      "about": "A CLI command to parse Terraform execution result and notify it to GitHub",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tfsec",
+      "about": "Security scanner for your Terraform code",
+      "commands": ["tfsec", "tfsec-checkgen"],
+      "names": []
+    },
+    {
+      "id": "tfstate-lookup",
+      "about": "Lookup resource attributes in tfstate",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tfswitch",
+      "about": "A command line tool to switch between different versions of terraform (install with homebrew and more)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tfupdate",
+      "about": "Update version constraints in your Terraform configurations",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tgrep",
+      "about": "Trigram-indexed grep with a client/server architecture for fast regex search in large codebases locally",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ticker",
+      "about": "Terminal stock ticker with live updates and position tracking",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tigerbeetle",
+      "about": "The financial transactions database designed for mission critical safety and performance.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tilt",
+      "about": "Define your dev environment as code. For microservice apps on Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "timoni",
+      "about": "Timoni is a package manager for Kubernetes, powered by CUE and inspired by Helm",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tinygo",
+      "about": "Go compiler for small places. Microcontrollers, WebAssembly (WASM/WASI), and command-line tools. Based on LLVM",
+      "commands": ["tinygo", "wasm-opt"],
+      "names": []
+    },
+    {
+      "id": "tinymist",
+      "about": "Tinymist is an integrated language service for Typst.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tirith",
+      "about": "Terminal security - catches homograph attacks, pipe-to-shell, ANSI injection",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tlrc",
+      "about": "A tldr client written in Rust",
+      "commands": ["tldr"],
+      "names": []
+    },
+    {
+      "id": "tmux",
+      "about": "tmux is a terminal multiplexer. It lets you switch easily between several programs in one terminal, detach them (they keep running in the background) and reattach them to a different terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tokei",
+      "about": "Count your code, quickly",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tombi",
+      "about": "TOML Formatter / Linter / Language Server",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tomcat",
+      "about": "The Apache Tomcat® software is an open source implementation of the Jakarta Servlet, Jakarta Pages, Jakarta Expression Language, Jakarta WebSocket, Jakarta Annotations and Jakarta Authentication specifications. These specifications are part of the Jakarta EE platform",
+      "commands": [
+        "catalina.sh",
+        "ciphers.sh",
+        "configtest.sh",
+        "daemon.sh",
+        "digest.sh",
+        "makebase.sh",
+        "migrate.sh",
+        "setclasspath.sh",
+        "shutdown.sh",
+        "startup.sh",
+        "tool-wrapper.sh",
+        "version.sh"
+      ],
+      "names": []
+    },
+    {
+      "id": "tonnage",
+      "about": "Tonnage is a small utility to summarize the resource capacity and allocation of a Kubernetes cluster",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "topgrade",
+      "about": "Upgrade all the things",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "traefik",
+      "about": "The Cloud Native Application Proxy",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "transifex",
+      "about": "The Transifex command-line client",
+      "commands": ["tx"],
+      "names": []
+    },
+    {
+      "id": "trdsql",
+      "about": "CLI tool that can execute SQL queries on CSV, LTSV, JSON and TBLN. Can output to various formats",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tree-sitter",
+      "about": "An incremental parsing system for programming tools",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tridentctl",
+      "about": "Storage orchestrator for containers",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "trivy",
+      "about": "Find vulnerabilities, misconfigurations, secrets, SBOM in containers, Kubernetes, code repositories, clouds and more",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "trufflehog",
+      "about": "Find, verify, and analyze leaked credentials",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "trunk",
+      "about": "Trunk is a comprehensive code quality tool that runs linters, formatters, and security scanners to help maintain high-quality codebases (https://trunk.io; for the Rust WASM bundler, see trunk-rs)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "trunk-rs",
+      "about": "Build, bundle and ship Rust WASM applications to the web (for the trunk.io launcher, see trunk)",
+      "commands": ["trunk"],
+      "names": []
+    },
+    {
+      "id": "trzsz-go",
+      "about": "trzsz-go is the go version of trzsz, makes all terminals that support local shell to support trzsz ( trz / tsz )",
+      "commands": ["trz", "trzsz", "tsz"],
+      "names": ["trzsz"]
+    },
+    {
+      "id": "trzsz-ssh",
+      "about": "trzsz-ssh ( tssh ) is an ssh client designed as a drop-in replacement for the openssh client. It aims to provide complete compatibility with openssh, mirroring all its features, while also offering additional useful features. Such as login prompt, batch login, remember password, automated interaction, trzsz, zmodem(rz/sz), udp mode like mosh, etc.",
+      "commands": ["tssh"],
+      "names": ["tssh"]
+    },
+    {
+      "id": "tsuru",
+      "about": "tsuru-client is a tsuru command line tool for application developers",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ttyd",
+      "about": "Share your terminal over the web",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tuios",
+      "about": "Terminal window manager with tiling panes, workspaces, persistent sessions and an inbox for coding agents",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tuist",
+      "about": "A toolchain to generate Xcode projects from Swift packages",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "turbo",
+      "about": "Turborepo is a high-performance build system for JavaScript and TypeScript codebases.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "turso",
+      "about": "Command line interface for Turso",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "tusd",
+      "about": "Reference server implementation in Go of tus: the open protocol for resumable file uploads",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "twg",
+      "about": "Command line interface to the Atlassian Teamwork Graph and Cloud services",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ty",
+      "about": "An extremely fast Python type checker and language server, written in Rust",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "typos",
+      "about": "Source code spell checker",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "typst",
+      "about": "A new markup-based typesetting system that is powerful and easy to learn",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "typstyle",
+      "about": "Beautiful and reliable typst code formatter",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "ubi",
+      "about": "The Universal Binary Installer",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "umoci",
+      "about": "umoci modifies Open Container images",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "unison",
+      "about": "A friendly programming language from the future",
+      "commands": ["ucm"],
+      "names": []
+    },
+    {
+      "id": "upctl",
+      "about": "UpCloud command line client (upctl)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "updatecli",
+      "about": "A Declarative Dependency Management tool",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "upt",
+      "about": "Universal Package-management Tool for any OS",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "upx",
+      "about": "UPX - the Ultimate Packer for eXecutables",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "usage",
+      "about": "A specification for CLIs",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "usql",
+      "about": "Universal command-line interface for SQL databases",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vacuum",
+      "about": "vacuum is the worlds fastest OpenAPI 3, OpenAPI 2 / Swagger linter and quality analysis tool. Built in go, it tears through API specs faster than you can think. vacuum is compatible with Spectral rulesets and generates compatible reports",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vale",
+      "about": "A markup-aware linter for prose built with speed and extensibility in mind",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vals",
+      "about": "Helm-like configuration values loader with support for various sources",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vault",
+      "about": "A tool for secrets management, encryption as a service, and privileged access management",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vcluster",
+      "about": "vCluster - Create fully functional virtual Kubernetes clusters - Each vcluster runs inside a namespace of the underlying k8s cluster. It's cheaper than creating separate full-blown clusters and it offers better multi-tenancy and isolation than regular namespaces",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vector",
+      "about": "A high-performance observability data pipeline.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "velad",
+      "about": "Lightweight KubeVela that runs as Daemon in single node with high availability",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "velero",
+      "about": "Backup and migrate Kubernetes applications and their persistent volumes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vendir",
+      "about": "Easy way to vendor portions of git repos, github releases, helm charts, docker image contents, etc. declaratively",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "venom",
+      "about": "Manage and run your integration tests with efficiency - Venom run executors (script, HTTP Request, web, imap, etc... ) and assertions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vercel",
+      "about": "Build and deploy on the Vercel cloud",
+      "commands": ["vc", "vercel"],
+      "names": []
+    },
+    {
+      "id": "vespa-cli",
+      "about": "The command-line tool for Vespa.ai.",
+      "commands": ["vespa"],
+      "names": []
+    },
+    {
+      "id": "vfox",
+      "about": "A cross-platform and extendable version manager with support for Java, Node.js, Flutter, .Net & more",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vhs",
+      "about": "Your CLI home video recorder",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "victoria-metrics",
+      "about": "VictoriaMetrics: fast, cost-effective monitoring solution and time series database",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "viddy",
+      "about": "A modern watch command. Time machine and pager etc",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vim",
+      "about": "Vim is an advanced text editor that seeks to provide the power of the de-facto Unix editor 'Vi', with a more complete feature set. It's useful whether you're already using vi or using a different editor",
+      "commands": [
+        "ex",
+        "rview",
+        "rvim",
+        "view",
+        "vim",
+        "vimdiff",
+        "vimtutor",
+        "xxd"
+      ],
+      "names": []
+    },
+    {
+      "id": "viteplus",
+      "about": "The Unified Toolchain for the Web",
+      "commands": ["oxfmt", "oxlint", "vp", "vpr"],
+      "names": ["vp"]
+    },
+    {
+      "id": "vivid",
+      "about": "A themeable LS_COLORS generator with a rich filetype datebase",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "vscode-cli",
+      "about": "The standalone CLI for Visual Studio Code",
+      "commands": ["code"],
+      "names": []
+    },
+    {
+      "id": "vultr",
+      "about": "Official command line tool for Vultr services",
+      "commands": ["vultr-cli"],
+      "names": ["vultr-cli"]
+    },
+    {
+      "id": "wacli",
+      "about": "Send WhatsApp messages or search and sync WhatsApp history",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "wails3",
+      "about": "CLI for Wails v3, a framework for building cross-platform desktop apps with Go and web technologies",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "wait-for-gh-rate-limit",
+      "about": "CLI to wait for github rate limits to reset if they are expired",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "wash",
+      "about": "wasmCloud Shell (wash)",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "wasm-tools",
+      "about": "CLI and Rust libraries for low-level manipulation of WebAssembly modules",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "wasmer",
+      "about": "The leading WebAssembly Runtime supporting WASI and Emscripten",
+      "commands": ["wasmer", "wasmer-headless"],
+      "names": []
+    },
+    {
+      "id": "wasmtime",
+      "about": "A lightweight WebAssembly runtime that is fast, secure, and standards-compliant",
+      "commands": ["wasmtime", "wasmtime-min"],
+      "names": []
+    },
+    {
+      "id": "watchexec",
+      "about": "Executes commands in response to file modifications",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "waypoint",
+      "about": "A tool to build, deploy, and release any application on any platform",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "weave-gitops",
+      "about": "Command line utility for managing Kubernetes applications via GitOps",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "websocat",
+      "about": "Command-line client for WebSockets, like netcat (or curl) for ws:// with advanced socat-like functions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "werf",
+      "about": "A solution for implementing efficient and consistent software delivery to Kubernetes facilitating best practices",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "witr",
+      "about": "Why is this running? Trace any process, port, container, or file back to what started it - CLI + TUI.",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "workerd",
+      "about": "The JavaScript/Wasm runtime that powers Cloudflare Workers",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "workmux",
+      "about": "git worktrees + tmux windows for zero-friction parallel dev",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "worktrunk",
+      "about": "A CLI for git worktree management, designed for running AI agents in parallel.",
+      "commands": ["git-wt", "wt"],
+      "names": []
+    },
+    {
+      "id": "wrangler",
+      "about": "A command line tool for building Cloudflare Workers",
+      "commands": ["cf-wrangler", "wrangler", "wrangler2"],
+      "names": []
+    },
+    {
+      "id": "wtfutil",
+      "about": "WTF is the personal information dashboard for your terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xc",
+      "about": "Markdown defined task runner",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xcbeautify",
+      "about": "A little beautifier tool for xcodebuild",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xchtmlreport",
+      "about": "Xcode-like HTML report for Unit and UI Tests",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xcodegen",
+      "about": "A Swift command line tool for generating your Xcode project",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xcodes",
+      "about": "The best command-line tool to install and switch between multiple versions of Xcode",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xcresultparser",
+      "about": "Parse the binary xcresult bundle from Xcode builds and testruns",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xcsift",
+      "about": "Swift tool to parse and format xcodebuild output for coding agents",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xh",
+      "about": "Friendly and fast tool for sending HTTP requests",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xtool",
+      "about": "Cross-platform Xcode replacement to build and deploy iOS apps with SwiftPM",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "xxh",
+      "about": "🚀 Bring your favorite shell wherever you go through the ssh. Xonsh shell, fish, zsh, osquery and so on.",
+      "commands": ["xxh", "xxh.bash", "xxh.xsh", "xxh.zsh"],
+      "names": []
+    },
+    {
+      "id": "yamlfmt",
+      "about": "An extensible command line tool or library to format yaml files",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "yamllint",
+      "about": "A linter for YAML files",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "yamlscript",
+      "about": "YS — YAML Done Wisely",
+      "commands": ["ys"],
+      "names": []
+    },
+    {
+      "id": "yara-x",
+      "about": "The pattern matching swiss army knife",
+      "commands": ["yr"],
+      "names": []
+    },
+    {
+      "id": "yarn",
+      "about": "Yarn is a package manager that doubles down as project manager. Whether you work on simple projects or industry monorepos, whether you're an open source developer or an enterprise user, Yarn has your back",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "yazi",
+      "about": "Blazing fast terminal file manager written in Rust, based on async I/O",
+      "commands": ["ya", "yazi"],
+      "names": []
+    },
+    {
+      "id": "yj",
+      "about": "CLI - Convert between YAML, TOML, JSON, and HCL. Preserves map order",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "yor",
+      "about": "Extensible auto-tagger for your IaC files. The ultimate way to link entities in the cloud back to the codified resource which created it",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "youtube-dl",
+      "about": "Command-line program to download videos from YouTube.com and other video sites",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "yq",
+      "about": "yq is a portable command-line YAML processor",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "yt-dlp",
+      "about": "A feature-rich command-line audio/video downloader",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "yt-dlp-nightly",
+      "about": "Nightly builds of yt-dlp, a feature-rich command-line audio/video downloader",
+      "commands": ["yt-dlp"],
+      "names": []
+    },
+    {
+      "id": "ytt",
+      "about": "YAML templating tool that works on YAML structure instead of text",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zarf",
+      "about": "The Airgap Native Packager Manager for Kubernetes",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zellij",
+      "about": "A terminal workspace with batteries included",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zephyr",
+      "about": "Tree shaking breeze for PureScript CoreFn AST",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zigmod",
+      "about": "A package manager for the Zig programming language",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zizmor",
+      "about": "Static analysis for GitHub Actions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zk",
+      "about": "A plain text note-taking assistant",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zls",
+      "about": "A Zig language server supporting Zig developers with features like autocomplete and goto definition",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zmx",
+      "about": "Session attach/detach for the terminal",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zola",
+      "about": "A fast static site generator in a single binary with everything built-in. https://www.getzola.org",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zoxide",
+      "about": "A smarter cd command. Supports all major shells",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zprint",
+      "about": "Executables, uberjar, and library to beautifully format Clojure and Clojurescript source code and s-expressions",
+      "commands": [],
+      "names": []
+    },
+    {
+      "id": "zstd",
+      "about": "Zstandard - Fast real-time compression algorithm",
+      "commands": [],
+      "names": []
+    }
+  ]
+}
