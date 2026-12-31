@@ -461,14 +461,35 @@ const bash: Tool = (m, _, stdin, env) => {
   return installs === "devin" ? fail(1, "Error: Login canceled") : ok();
 };
 
-const git: Tool = (m, args) => {
+const ITS_OWN_HASH = new Set([
+  "hash-object",
+  "init",
+  "update-index",
+  "write-tree",
+]);
+
+const git: Tool = (m, args, stdin, env, _command, cwd) => {
   if (args.join(" ") === `-C ${CHECKOUT} rev-parse --short HEAD`) {
     return m.head === null
       ? fail(128, "fatal: not a git repository")
       : ok(`${m.head}\n`);
   }
 
-  const [sub, , op, key, value] = args;
+  const [sub = "", , op, key, value] = args;
+
+  if (ITS_OWN_HASH.has(sub) && env.GIT_DIR !== undefined) {
+    const ran = Bun.spawnSync(["git", ...args], {
+      cwd,
+      env: { ...env, PATH: process.env.PATH },
+      stdin: Buffer.from(stdin ?? ""),
+    });
+
+    return {
+      code: ran.exitCode,
+      stderr: ran.stderr.toString(),
+      stdout: ran.stdout.toString(),
+    };
+  }
 
   if (sub !== "config" || key === undefined) {
     return;
@@ -1511,6 +1532,12 @@ const withLock = (
 export const skillText = (repo: string, skill: string) =>
   `---\nname: ${skill}\ndescription: From ${repo}.\n---\n`;
 
+/** The hash that the lock of `npx skills` keeps of a skill whose one file says `text`, where GitHub gave it none. */
+export const lockedText = (text: string) =>
+  createHash("sha256")
+    .update(`SKILL.md\0${Buffer.byteLength(text)}\0${text}`)
+    .digest("hex");
+
 const putSkill = (dir: string, repo: string, skill: string) => {
   const folder = path.join(dir, skill);
   rmSync(folder, { force: true, recursive: true });
@@ -1599,7 +1626,11 @@ const skillsAdd = (
 
   withLock(m, (skills) => {
     for (const skill of named) {
-      skills.set(skill, { source, sourceType: "github" });
+      skills.set(skill, {
+        source,
+        skillFolderHash: lockedText(skillText(source, skill)),
+        sourceType: "github",
+      });
     }
   });
 
@@ -1643,7 +1674,7 @@ const skillsRemove = (
   return ok();
 };
 
-const npxForgets = (m: Machine, [box = "", name = ""]: readonly string[]) => {
+const npxForgets = (m: Machine, [box = "", ...names]: readonly string[]) => {
   const lock = realpathSync(path.join(box, "state", "skills"));
 
   if (lock !== realpathSync(path.join(m.home, ".agents"))) {
@@ -1651,10 +1682,12 @@ const npxForgets = (m: Machine, [box = "", name = ""]: readonly string[]) => {
   }
 
   withLock(m, (skills) => {
-    skills.delete(name);
+    for (const name of names) {
+      skills.delete(name);
+      m.skillLock.delete(name);
+      m.skills.delete(name);
+    }
   });
-
-  m.skillLock.delete(name);
 
   return ok();
 };

@@ -27,12 +27,7 @@ import {
   skillsFlagValue,
 } from "@devbox/machine/skill-refs.ts";
 import type { RepoRefs } from "@devbox/machine/skill-refs.ts";
-import {
-  addSourceOf,
-  removeWordsOf,
-  skillsAddArgs,
-  skillsRemoveArgs,
-} from "@devbox/machine/skills.ts";
+import { addSourceOf, skillsAddArgs } from "@devbox/machine/skills.ts";
 import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 import { tunnelTokenFile } from "@devbox/machine/tunnel.ts";
 import { DAEMON_UNIT, UPDATES_UNIT } from "@devbox/machine/unit-names.ts";
@@ -504,7 +499,6 @@ const refsMeant = (text: string) =>
 
 const isAddedAndRemoved = (group: RepoRefs, meant: readonly string[]) => {
   const { repo, skills } = addSourceOf(group);
-  const words = removeWordsOf(group);
   const name = repo.slice("https://github.com/".length, -".git".length);
   const refs = skills.map((skill) => `${name}@${skill}`);
 
@@ -522,16 +516,13 @@ const isAddedAndRemoved = (group: RepoRefs, meant: readonly string[]) => {
     "codex",
   ];
 
-  const remove = ["npx", "-y", "skills", "remove", ...words];
   const asked = skills.length === 0 ? [name] : refs;
 
   return holds(
     /^[^/]+\/[^/]+$/u.test(name),
-    [name, ...skills, ...words].every(isWord),
+    [name, ...skills].every(isWord),
     asked.every((ref) => meant.includes(ref.toLowerCase())),
-    words.every((word) => word === name || skills.includes(word)),
-    same(skillsAddArgs({ repo, skills }, ["codex"]), add),
-    same(skillsRemoveArgs(words), [...remove, "--global", "--yes"])
+    same(skillsAddArgs({ repo, skills }, ["codex"]), add)
   );
 };
 

@@ -100,7 +100,7 @@ Without a terminal, `devbox up` stops there with exit code 2 and prints what to 
 
 ## What `devbox up` does
 
-- Installs the agents, apps, tools and skills you chose, and removes the ones you dropped.
+- Installs the agents, apps, tools and skills you chose, and removes the ones you dropped. A skill you changed is [moved aside and not deleted](agents.md#drop-a-skill).
 - Installs or updates T3 Code when it is one of the apps, and waits until it answers.
 - Has Git log in to github.com through `gh`.
 - With passwordless sudo, puts the languages on `PATH` for login shells, in `/etc/profile.d/devbox.sh`.

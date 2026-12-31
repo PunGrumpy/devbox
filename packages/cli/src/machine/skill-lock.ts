@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { MOST_SOURCE_CHARS } from "@devbox/machine/skills-list.ts";
-import { Option, Result, Schema } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 
 import { attempt } from "./skill-folders.ts";
 
@@ -13,6 +13,7 @@ const Lock = Schema.fromJsonString(
       Schema.Struct({
         source: Schema.String,
         sourceType: Schema.optional(Schema.String),
+        skillFolderHash: Schema.optional(Schema.Unknown),
       })
     ),
   })
@@ -41,11 +42,18 @@ const repoOf = (source: string) =>
 /** The folder that holds the lock of `npx skills`. */
 export const lockDir = (home: string) => path.join(home, ".agents");
 
-/**
- * The skills `npx skills` keeps track of, each by its own name with the repo it came from, or null
- * for one from a folder. Null where the lock cannot be read.
- */
-export const lockedHere = (home: string) => {
+/** What the lock of `npx skills` says of a skill. */
+export interface Locked {
+  /** The repo it came from, in lower case, or null for one from a folder. */
+  readonly repo: string | null;
+  /** The source as the lock spells it. */
+  readonly source: string;
+  /** The hash of its text as it was added, for `isAsAdded`, or null where the lock has none. */
+  readonly text: string | null;
+}
+
+/** The skills `npx skills` keeps track of, each by its own name. Null where the lock cannot be read. */
+export const lockHere = (home: string) => {
   const file = path.join(lockDir(home), ".skill-lock.json");
 
   const text = Result.getOrElse(
@@ -57,14 +65,33 @@ export const lockedHere = (home: string) => {
     onNone: () => null,
     onSome: ({ skills }) =>
       new Map(
-        Object.entries(skills).map(([name, { source, sourceType = "" }]) => [
-          name,
-          NO_REPO.has(sourceType) || source.length > MOST_SOURCE_CHARS
-            ? null
-            : repoOf(source),
-        ])
+        Object.entries(skills).map(
+          ([name, { skillFolderHash, source, sourceType = "" }]) => [
+            name,
+            {
+              source,
+              repo:
+                NO_REPO.has(sourceType) || source.length > MOST_SOURCE_CHARS
+                  ? null
+                  : repoOf(source),
+              text:
+                Predicate.isString(skillFolderHash) && skillFolderHash !== ""
+                  ? skillFolderHash
+                  : null,
+            } satisfies Locked,
+          ]
+        )
       ),
   });
+};
+
+/** `lockHere` with the repo of each skill alone. */
+export const lockedHere = (home: string) => {
+  const locked = lockHere(home);
+
+  return locked === null
+    ? null
+    : new Map([...locked].map(([name, { repo }]) => [name, repo]));
 };
 
 /** The names of the skills that came from `repo`. */
