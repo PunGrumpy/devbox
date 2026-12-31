@@ -59,7 +59,6 @@ export interface Signed {
   readonly signature: string;
 }
 
-/** A copy a machine was sent and could verify. */
 interface Copy extends Signed {
   readonly at: number;
   readonly body: string;
@@ -172,10 +171,12 @@ export const givingHub = (
   let started = 0;
   const sql = memorySql();
   const copies: Copy[] = [];
+
   const said = new Map<
     string,
     { readonly at: number; readonly tells: Taker }
   >();
+
   let challenges: Challenges = newChallenges();
   let looking: Promise<unknown>[] = [];
 

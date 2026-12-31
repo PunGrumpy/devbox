@@ -1,7 +1,6 @@
 import { isSameThing, SETUP_WAIT_MS } from "@devbox/machine/setup.ts";
 import type { ThingId } from "@devbox/machine/setup.ts";
 import type { Run } from "@devbox/machine/vitals.ts";
-import { constVoid } from "effect/Function";
 
 import type { Role } from "../../src/hub/roles.ts";
 import type { NamedEdit } from "../../src/hub/setup-edit.ts";
@@ -36,6 +35,16 @@ const TAILS = {
   ],
 };
 
+const HOW = [
+  "answers",
+  "answers",
+  "holds",
+  "hides its answer",
+  "refuses",
+] as const;
+
+const GETS = ["all", "all", "some", "nothing", "restarts"] as const;
+
 type Step =
   | {
       readonly do: "press";
@@ -46,30 +55,35 @@ type Step =
     }
   | { readonly do: "take back"; readonly row: number; readonly by: Owner }
   | { readonly do: "role"; readonly of: Owner; readonly to: Role }
-  | { readonly do: "off"; readonly name: Name }
-  | { readonly do: "on"; readonly name: Name }
+  | { readonly do: "power"; readonly name: Name; readonly is: boolean }
   | { readonly do: "report"; readonly name: Name; readonly times: number }
   | {
       readonly do: "answers";
       readonly name: Name;
-      readonly how: "answers" | "hides its answer" | "holds" | "refuses";
+      readonly how: (typeof HOW)[number];
     }
   | { readonly do: "take"; readonly name: Name }
   | { readonly do: "works"; readonly name: Name }
   | {
       readonly do: "finish";
       readonly name: Name;
-      readonly gets: "all" | "nothing" | "restarts" | "some";
+      readonly gets: (typeof GETS)[number];
     }
   | { readonly do: "hub starts again" }
-  | { readonly do: "drop"; readonly thing: number }
-  | { readonly do: "add"; readonly thing: number }
-  | { readonly do: "not here"; readonly name: Name; readonly thing: number }
-  | { readonly do: "here"; readonly name: Name; readonly thing: number }
-  | { readonly do: "leave"; readonly name: Name }
-  | { readonly do: "join"; readonly name: Name }
-  | { readonly do: "allows"; readonly name: Name; readonly is: boolean }
-  | { readonly do: "trusts"; readonly name: Name; readonly is: boolean }
+  | { readonly do: "lists"; readonly thing: number; readonly is: boolean }
+  | {
+      readonly do: "not here";
+      readonly name: Name;
+      readonly thing: number;
+      readonly is: boolean;
+    }
+  | { readonly do: "shares"; readonly name: Name; readonly is: boolean }
+  | {
+      readonly do: "lets";
+      readonly name: Name;
+      readonly what: "isAllowed" | "isTrusting";
+      readonly is: boolean;
+    }
   | { readonly do: "wait"; readonly ms: number };
 
 const nameOf = (random: Random) => random.pick(MACHINES);
@@ -96,8 +110,11 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
     of: random.pick(OWNERS),
     to: random.pick(["owner", "owner", "member", "viewer"]),
   }),
-  off: (random) => ({ do: "off", name: nameOf(random) }),
-  on: (random) => ({ do: "on", name: nameOf(random) }),
+  power: (random) => ({
+    do: "power",
+    name: nameOf(random),
+    is: random.chance(0.6),
+  }),
   report: (random) => ({
     do: "report",
     name: nameOf(random),
@@ -106,44 +123,36 @@ const STEPS: Readonly<Record<Step["do"], (random: Random) => Step>> = {
   answers: (random) => ({
     do: "answers",
     name: nameOf(random),
-    how: random.pick([
-      "answers",
-      "answers",
-      "holds",
-      "hides its answer",
-      "refuses",
-    ]),
+    how: random.pick(HOW),
   }),
   take: (random) => ({ do: "take", name: nameOf(random) }),
   works: (random) => ({ do: "works", name: nameOf(random) }),
   finish: (random) => ({
     do: "finish",
     name: nameOf(random),
-    gets: random.pick(["all", "all", "some", "nothing", "restarts"]),
+    gets: random.pick(GETS),
   }),
   "hub starts again": () => ({ do: "hub starts again" }),
-  drop: (random) => ({ do: "drop", thing: thingOf(random) }),
-  add: (random) => ({ do: "add", thing: thingOf(random) }),
+  lists: (random) => ({
+    do: "lists",
+    thing: thingOf(random),
+    is: random.chance(0.5),
+  }),
   "not here": (random) => ({
     do: "not here",
     name: nameOf(random),
     thing: thingOf(random),
+    is: random.chance(0.5),
   }),
-  here: (random) => ({
-    do: "here",
+  shares: (random) => ({
+    do: "shares",
     name: nameOf(random),
-    thing: thingOf(random),
+    is: random.chance(0.5),
   }),
-  leave: (random) => ({ do: "leave", name: nameOf(random) }),
-  join: (random) => ({ do: "join", name: nameOf(random) }),
-  allows: (random) => ({
-    do: "allows",
+  lets: (random) => ({
+    do: "lets",
     name: nameOf(random),
-    is: random.chance(0.6),
-  }),
-  trusts: (random) => ({
-    do: "trusts",
-    name: nameOf(random),
+    what: random.pick(["isAllowed", "isTrusting"]),
     is: random.chance(0.6),
   }),
   wait: (random) => ({
@@ -172,23 +181,23 @@ const DOES = [
   "wait",
   "wait",
   "wait",
-  "off",
-  "on",
-  "on",
+  "power",
+  "power",
+  "power",
   "answers",
   "take back",
   "role",
   "role",
   "hub starts again",
   "hub starts again",
-  "drop",
-  "add",
+  "lists",
+  "lists",
   "not here",
-  "here",
-  "leave",
-  "join",
-  "allows",
-  "trusts",
+  "not here",
+  "shares",
+  "shares",
+  "lets",
+  "lets",
 ] as const satisfies readonly Step["do"][];
 
 interface Press {
@@ -196,18 +205,17 @@ interface Press {
   readonly thing: ThingId;
   readonly by: Owner;
   readonly at: number;
-  /** Whether it agreed to a restart and the page still waits for its answer. */
-  agreed: boolean;
+  restartUnderWay: boolean;
 }
 
 const ROUND = [
-  ...MACHINES.map((name) => ({ do: "report" as const, name, times: 1 })),
+  ...MACHINES.map((name) => ({ name, do: "report" as const, times: 1 })),
   ...MACHINES.map((name) => ({
-    do: "finish" as const,
     name,
+    do: "finish" as const,
     gets: "all" as const,
   })),
-  ...MACHINES.map((name) => ({ do: "report" as const, name, times: 1 })),
+  ...MACHINES.map((name) => ({ name, do: "report" as const, times: 1 })),
   { do: "wait", ms: MINUTE },
 ] satisfies readonly Step[];
 
@@ -258,7 +266,7 @@ const play = async (steps: readonly Step[]) => {
         return "a machine was sent what no owner pressed for";
       }
 
-      if (restart && !live.some(({ agreed }) => agreed)) {
+      if (restart && !live.some(({ restartUnderWay }) => restartUnderWay)) {
         return "a row that waited asked for a restart";
       }
 
@@ -301,6 +309,21 @@ const play = async (steps: readonly Step[]) => {
     hub.edit(change);
   };
 
+  const answered = async (
+    made: readonly Press[],
+    asked: ReturnType<typeof hub.press>
+  ) => {
+    const reply = await asked.catch(() => null);
+
+    for (const each of made) {
+      each.restartUnderWay = false;
+    }
+
+    if (reply !== null && reply.status >= 400) {
+      presses = presses.filter((each) => !made.some((one) => one === each));
+    }
+  };
+
   const press = ({
     by,
     on,
@@ -317,7 +340,7 @@ const play = async (steps: readonly Step[]) => {
       wanted.map((each) => ({
         by,
         machine,
-        agreed: restart,
+        restartUnderWay: restart,
         at: hub.now(),
         thing: each,
       }))
@@ -325,15 +348,7 @@ const play = async (steps: readonly Step[]) => {
 
     presses = [...presses, ...made];
 
-    void hub.press(on, wanted, { by, restart }).then(({ status }) => {
-      for (const each of made) {
-        each.agreed = false;
-      }
-
-      if (status >= 400) {
-        presses = presses.filter((each) => !made.some((one) => one === each));
-      }
-    }, constVoid);
+    void answered(made, hub.press(on, wanted, { by, restart }));
   };
 
   const takeBack = async ({ by, row }: Extract<Step, { do: "take back" }>) => {
@@ -374,111 +389,146 @@ const play = async (steps: readonly Step[]) => {
     });
   };
 
-  const keep = (name: Name, one: ThingId, isKept: boolean) => {
-    edit({ keep: [{ ...one, machine: name, want: isKept ? "not" : null }] });
+  const keep = (name: Name, i: number, isKept: boolean) => {
+    for (const one of THINGS.slice(i, i + 1)) {
+      edit({ keep: [{ ...one, machine: name, want: isKept ? "not" : null }] });
+    }
   };
 
-  const does: Readonly<{
-    [Do in Step["do"]]: (
-      step: Extract<Step, { readonly do: Do }>
-    ) => Promise<void> | void;
-  }> = {
-    press,
-    finish,
-    "take back": takeBack,
-    role: ({ of, to }) => {
-      if (hub.role(of, to)) {
-        owners[to === "owner" ? "add" : "delete"](of);
-      }
-    },
-    off: ({ name }) => {
-      hub.turnOff(name);
-    },
-    on: ({ name }) => {
-      hub.turnOn(name);
-    },
-    report: ({ name, times }) => {
-      const { isAllowed, isTrusting, runs } = hub.box(name);
-      takes.set(name, isAllowed && isTrusting && !isAtWork(runs));
+  const list = (i: number, isListed: boolean) => {
+    const named = THINGS.slice(i, i + 1);
 
-      for (let i = 0; i < times; i += 1) {
-        void hub.report(name);
-      }
-    },
-    answers: ({ how, name }) => {
-      hub.box(name).does = how;
-    },
-    take: async ({ name }) => {
-      await hub.take(name);
-    },
-    works: ({ name }) => {
-      const box = hub.box(name);
+    edit(
+      isListed
+        ? { add: named.map(({ id, kind }) => thing(kind, id)) }
+        : { drop: named }
+    );
+  };
 
-      if (!isAtWork(box.runs)) {
-        box.runs = [
-          {
-            id: `20261201T080000000Z-f${box.runs.length.toString(16).padStart(5, "0")}`,
-            what: "apply",
-            status: "running",
-            startedAt: new Date(hub.now()).toISOString(),
-            endedAt: null,
-            tail: [],
-          },
-          ...box.runs,
-        ];
-      }
-    },
-    "hub starts again": () => {
-      hub.restart();
+  const share = (name: Name, isMember: boolean) => {
+    edit(isMember ? { join: [name] } : { leave: [name] });
 
-      for (const each of presses) {
-        each.agreed = false;
-      }
-    },
-    drop: ({ thing: i }) => {
-      const gone = THINGS[i];
-
-      if (gone !== undefined) {
-        edit({ drop: [gone] });
-      }
-    },
-    add: ({ thing: i }) => {
-      const back = THINGS[i];
-
-      if (back !== undefined) {
-        edit({ add: [thing(back.kind, back.id)] });
-      }
-    },
-    "not here": ({ name, thing: i }) => {
-      const one = THINGS[i];
-
-      if (one !== undefined) {
-        keep(name, one, true);
-      }
-    },
-    here: ({ name, thing: i }) => {
-      const one = THINGS[i];
-
-      if (one !== undefined) {
-        keep(name, one, false);
-      }
-    },
-    leave: ({ name }) => {
-      edit({ leave: [name] });
+    if (!isMember) {
       presses = presses.filter(({ machine }) => machine !== name);
-    },
-    join: ({ name }) => {
-      edit({ join: [name] });
-    },
-    allows: ({ is, name }) => {
-      hub.box(name).isAllowed = is;
-    },
-    trusts: ({ is, name }) => {
-      hub.box(name).isTrusting = is;
-    },
-    wait: async ({ ms }) => {
-      await hub.pass(ms);
-    },
+    }
+  };
+
+  const report = (name: Name, times: number) => {
+    const { isAllowed, isTrusting, runs } = hub.box(name);
+    takes.set(name, isAllowed && isTrusting && !isAtWork(runs));
+
+    for (let i = 0; i < times; i += 1) {
+      void hub.report(name);
+    }
+  };
+
+  const work = (name: Name) => {
+    const box = hub.box(name);
+
+    if (!isAtWork(box.runs)) {
+      box.runs = [
+        {
+          id: `20261201T080000000Z-f${box.runs.length.toString(16).padStart(5, "0")}`,
+          what: "apply",
+          status: "running",
+          startedAt: new Date(hub.now()).toISOString(),
+          endedAt: null,
+          tail: [],
+        },
+        ...box.runs,
+      ];
+    }
+  };
+
+  const does = async (step: Step) => {
+    switch (step.do) {
+      case "press": {
+        press(step);
+        break;
+      }
+
+      case "take back": {
+        await takeBack(step);
+        break;
+      }
+
+      case "role": {
+        if (hub.role(step.of, step.to)) {
+          owners[step.to === "owner" ? "add" : "delete"](step.of);
+        }
+
+        break;
+      }
+
+      case "power": {
+        hub[step.is ? "turnOn" : "turnOff"](step.name);
+        break;
+      }
+
+      case "report": {
+        report(step.name, step.times);
+        break;
+      }
+
+      case "answers": {
+        hub.box(step.name).does = step.how;
+        break;
+      }
+
+      case "take": {
+        await hub.take(step.name);
+        break;
+      }
+
+      case "works": {
+        work(step.name);
+        break;
+      }
+
+      case "finish": {
+        finish(step);
+        break;
+      }
+
+      case "hub starts again": {
+        hub.restart();
+
+        for (const each of presses) {
+          each.restartUnderWay = false;
+        }
+
+        break;
+      }
+
+      case "lists": {
+        list(step.thing, step.is);
+        break;
+      }
+
+      case "not here": {
+        keep(step.name, step.thing, step.is);
+        break;
+      }
+
+      case "shares": {
+        share(step.name, step.is);
+        break;
+      }
+
+      case "lets": {
+        hub.box(step.name)[step.what] = step.is;
+        break;
+      }
+
+      case "wait": {
+        await hub.pass(step.ms);
+        break;
+      }
+
+      default: {
+        return step satisfies never;
+      }
+    }
   };
 
   const wrongNow = async () => {
@@ -500,8 +550,7 @@ const play = async (steps: readonly Step[]) => {
   };
 
   const run = async (step: Step) => {
-    const doing: (step: never) => Promise<void> | void = does[step.do];
-    await Reflect.apply(doing, null, [step]);
+    await does(step);
     await hub.breath();
     await hub.breath();
 
@@ -520,12 +569,10 @@ const play = async (steps: readonly Step[]) => {
 
     await hub.pass(5 * MINUTE);
 
-    for (const step of ROUNDS) {
-      const broke = await run(step);
+    const broke = await firstBroken(ROUNDS, run);
 
-      if (broke !== null) {
-        return broke;
-      }
+    if (broke !== null) {
+      return broke;
     }
 
     const shown = await hub.shown();
