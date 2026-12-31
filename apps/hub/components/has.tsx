@@ -11,10 +11,11 @@ import type { TakeOff } from "@/components/has-parts";
 import { SkillsHere, useSkills } from "@/components/has-skills";
 import type { useApply } from "@/components/setup";
 import { useAsides } from "@/components/use-asides";
-import { ENROLL_CAVEAT, enrollToTrust } from "@/lib/commands";
+import { ENROLL_CAVEAT } from "@/lib/commands";
 import type { DaemonHub } from "@/lib/commands";
 import { listed } from "@/lib/count";
 import { lackingWords } from "@/lib/drift";
+import { enrollToTrust } from "@/lib/enroll";
 import {
   changeWords,
   chosenWords,

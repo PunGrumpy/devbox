@@ -16,11 +16,12 @@ import {
   WayMark,
   ZoneMark,
 } from "@/components/topology-mark";
-import { hrefOf, pickHref, wayHref } from "@/lib/route";
+import { hrefOf } from "@/lib/route";
 import { getNow, subscribe } from "@/lib/store";
 import { OUTSIDES } from "@/lib/topology";
 import type { Graph, MachineThing, Site } from "@/lib/topology";
 import type { Box, Tile } from "@/lib/topology-boxes";
+import { pickHref, wayHref } from "@/lib/topology-href";
 import type { Link } from "@/lib/topology-links";
 import type { Bright } from "@/lib/topology-lit";
 import { marksOf } from "@/lib/topology-marks";

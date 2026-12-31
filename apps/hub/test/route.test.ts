@@ -7,9 +7,9 @@ import {
   MACHINE_TABS,
   parseRoute,
   SETTINGS_SECTIONS,
-  tabAfter,
 } from "@/lib/route";
 import type { MachineTab, Route } from "@/lib/route";
+import { tabAfter } from "@/lib/tab-keys";
 import { ACTIVITY_SHOWS } from "@/lib/timeline";
 
 const fakeWindow = (hash = "") => {

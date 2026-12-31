@@ -5,18 +5,6 @@ export const REACHES = ["every", "some", "tailnet", "machine"] as const;
 
 export type Reach = (typeof REACHES)[number];
 
-/** What the page calls each reach. */
-export const REACH_LABEL = {
-  every: "Every address",
-  machine: "This machine only",
-  some: "Some addresses",
-  tailnet: "Tailscale",
-} satisfies Record<Reach, string>;
-
-/** Every address is where it listens. What a firewall or a provider's network lets through is not in any report. */
-export const FIREWALL_NOTE =
-  "A firewall may still stop what listens on every address. The hub does not see firewalls.";
-
 type Port = Host["ports"][number];
 
 const EVERY = new Set(["*", "::", [0, 0, 0, 0].join(".")]);
