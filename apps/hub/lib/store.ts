@@ -26,7 +26,6 @@ const MOVING_MS = 2000;
 const AGAIN_MS = 2000;
 const UNTIL_MS = 1000;
 const UNTIL_TRIES = 10;
-const TICK_MS = 1000;
 const TIMEOUT_MS = 10_000;
 
 type FetchResult =
@@ -118,7 +117,6 @@ export const createHubStore = (
   let inFlight: Promise<HubState> | null = null;
   let leaving: Promise<boolean> | null = null;
   let poll: ReturnType<typeof setInterval> | undefined;
-  let clock: ReturnType<typeof setInterval> | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
   let missed = 0;
 
@@ -250,22 +248,26 @@ export const createHubStore = (
     }
   };
 
+  const catchUp = () => {
+    if (!document.hidden && Date.now() - now > POLL_MS) {
+      now = Date.now();
+      emit();
+    }
+
+    refreshWhenVisible();
+  };
+
   const start = () => {
     now = Date.now();
     void refresh();
     poll = setInterval(refreshWhenVisible, POLL_MS);
-    clock = setInterval(() => {
-      now = Date.now();
-      emit();
-    }, TICK_MS);
-    document.addEventListener("visibilitychange", refreshWhenVisible);
+    document.addEventListener("visibilitychange", catchUp);
   };
 
   const stop = () => {
     clearInterval(poll);
-    clearInterval(clock);
     clearTimeout(soon);
-    document.removeEventListener("visibilitychange", refreshWhenVisible);
+    document.removeEventListener("visibilitychange", catchUp);
   };
 
   const subscribe = (listener: () => void) => {
@@ -326,6 +328,10 @@ export const { subscribe } = defaultStore;
 
 export const { getHubState } = defaultStore;
 
+/**
+ * The time the page counts its ages from, such as `4m ago`. It moves with each answer and when the
+ * person comes back to the page, and not by the second, since all of the page renders for it.
+ */
 export const { getNow } = defaultStore;
 
 const SERVER_STATE: HubState = { snapshot: null, status: "loading" };

@@ -94,6 +94,30 @@ const Uptime = ({ row }: { row: ServiceRow }) => (
   </span>
 );
 
+const memoryText = ({ of, value }: NonNullable<ServiceRow["memory"]>) =>
+  of === null ? value : `${value} ${of}`;
+
+const factsOf = ({ since, state, ...row }: ServiceRow) =>
+  [
+    { term: "Unit", value: row.unit },
+    { term: "Description", value: row.description || null },
+    {
+      term: since?.running === true ? "Running for" : `${state.word} for`,
+      value: since?.text ?? null,
+    },
+    { term: "CPU", value: row.cpu?.said ?? null },
+    {
+      term: "Memory",
+      value: row.memory === null ? null : memoryText(row.memory),
+    },
+    { term: "PID", value: row.pid === null ? null : String(row.pid) },
+    { term: "Restarts", value: countText(row.restarts) },
+    {
+      term: "Listens on",
+      value: row.ports === null ? null : row.sockets.join(", ") || "Nothing",
+    },
+  ].filter(({ value }) => value !== null);
+
 interface DetailProps {
   journal: boolean;
   machine: string;
@@ -102,97 +126,77 @@ interface DetailProps {
   row: ServiceRow;
 }
 
-const Detail = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
+const Acts = ({ journal, machine, onRestart, restart, row }: DetailProps) => {
   const mine = restart?.unit === row.unit;
+  const asking = mine && restart.phase === "asking";
   const sending = mine && restart.phase === "sending";
   const busy = restart !== null && restart.phase !== "done";
 
-  const facts = [
-    { term: "Unit", value: row.unit },
-    ...(row.description === ""
-      ? []
-      : [{ term: "Description", value: row.description }]),
-    ...(row.since === null
-      ? []
-      : [
-          {
-            term: row.since.running ? "Running for" : `${row.state.word} for`,
-            value: row.since.text,
-          },
-        ]),
-    ...(row.cpu === null ? [] : [{ term: "CPU", value: row.cpu.said }]),
-    ...(row.memory === null
-      ? []
-      : [
-          {
-            term: "Memory",
-            value:
-              row.memory.of === null
-                ? row.memory.value
-                : `${row.memory.value} ${row.memory.of}`,
-          },
-        ]),
-    ...(row.pid === null ? [] : [{ term: "PID", value: String(row.pid) }]),
-    { term: "Restarts", value: countText(row.restarts) },
-    ...(row.ports === null
-      ? []
-      : [
-          {
-            term: "Listens on",
-            value:
-              row.sockets.length === 0 ? "Nothing" : row.sockets.join(", "),
-          },
-        ]),
-  ];
-
   return (
-    <div className="flex flex-wrap items-end gap-x-6 gap-y-3 py-1 pl-12">
-      <dl className="grid min-w-0 flex-[1_1_20rem] grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 text-sm">
-        {facts.map(({ term, value }) => (
-          <div className="contents" key={term}>
-            <dt className="text-muted">{term}</dt>
-            <dd className="text-muted min-w-0 font-mono text-xs [overflow-wrap:anywhere] whitespace-normal">
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {journal || onRestart !== null ? (
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {journal ? (
-            <PageLink
-              aria-label={`Logs of ${row.unit}`}
-              className={ROW_ACTION}
-              href={hrefOf({
-                kind: "machine",
-                name: machine,
-                tab: "logs",
-                unit: row.unit,
-              })}
-            >
-              Logs
-            </PageLink>
-          ) : null}
-          {onRestart === null ? null : (
-            <button
-              aria-busy={sending}
-              aria-expanded={mine && restart.phase === "asking"}
-              aria-label={`Restart ${row.unit}`}
-              className={`${ROW_ACTION} scroll-mb-24`}
-              disabled={busy && !(mine && restart.phase === "asking")}
-              onClick={(event) => {
-                onRestart(event.currentTarget);
-              }}
-              type="button"
-            >
-              <BusyLabel busy={sending} idle="Restart" working="Restarting…" />
-            </button>
-          )}
-        </div>
+    <div className="ml-auto flex shrink-0 items-center gap-2 empty:hidden">
+      {journal ? (
+        <PageLink
+          aria-label={`Logs of ${row.unit}`}
+          className={ROW_ACTION}
+          href={hrefOf({
+            kind: "machine",
+            name: machine,
+            tab: "logs",
+            unit: row.unit,
+          })}
+        >
+          Logs
+        </PageLink>
       ) : null}
+      {onRestart === null ? null : (
+        <button
+          aria-busy={sending}
+          aria-expanded={asking}
+          aria-label={`Restart ${row.unit}`}
+          className={`${ROW_ACTION} scroll-mb-24`}
+          disabled={busy && !asking}
+          onClick={(event) => {
+            onRestart(event.currentTarget);
+          }}
+          type="button"
+        >
+          <BusyLabel busy={sending} idle="Restart" working="Restarting…" />
+        </button>
+      )}
     </div>
   );
 };
+
+const Detail = (props: DetailProps) => (
+  <div className="flex flex-wrap items-end gap-x-6 gap-y-3 py-1 pl-12">
+    <dl className="grid min-w-0 flex-[1_1_20rem] grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 text-sm">
+      {factsOf(props.row).map(({ term, value }) => (
+        <div className="contents" key={term}>
+          <dt className="text-muted">{term}</dt>
+          <dd className="text-muted min-w-0 font-mono text-xs [overflow-wrap:anywhere] whitespace-normal">
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+    <Acts {...props} />
+  </div>
+);
+
+const UsageCells = ({ cpu, memory }: Pick<ServiceRow, "cpu" | "memory">) => (
+  <>
+    <td className={SERVICE_HIDES.cpu}>
+      {cpu === null ? <Blank said="No reading" /> : <GaugeCell gauge={cpu} />}
+    </td>
+    <td className={`${SERVICE_HIDES.memory} tabular-nums`}>
+      {memory === null ? (
+        <Blank said="No reading" />
+      ) : (
+        <span className="text-fg">{memory.value}</span>
+      )}
+    </td>
+  </>
+);
 
 interface RowProps extends DetailProps {
   onClose: () => void;
@@ -253,24 +257,7 @@ const Row = ({
             {row.state.word}
           </span>
         </td>
-        {usage ? (
-          <>
-            <td className={SERVICE_HIDES.cpu}>
-              {row.cpu === null ? (
-                <Blank said="No reading" />
-              ) : (
-                <GaugeCell gauge={row.cpu} />
-              )}
-            </td>
-            <td className={`${SERVICE_HIDES.memory} tabular-nums`}>
-              {row.memory === null ? (
-                <Blank said="No reading" />
-              ) : (
-                <span className="text-fg">{row.memory.value}</span>
-              )}
-            </td>
-          </>
-        ) : null}
+        {usage ? <UsageCells cpu={row.cpu} memory={row.memory} /> : null}
         <td className={`${SERVICE_HIDES.uptime} tabular-nums`}>
           <Uptime row={row} />
         </td>

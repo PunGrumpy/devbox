@@ -75,6 +75,7 @@ interface MenuProps extends NavProps, FootProps {
  * project or a database it lists the areas, since the bar over that page has its places.
  */
 export const Menu = ({
+  checkedAt,
   failing,
   now,
   onJump,
@@ -83,7 +84,6 @@ export const Menu = ({
   projects,
   signedInAs,
   placesAt: _,
-  status,
   ...nav
 }: MenuProps) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -227,6 +227,7 @@ export const Menu = ({
           </MenuSearch>
         </div>
         <HubFoot
+          checkedAt={checkedAt}
           failing={failing}
           onRefresh={onRefresh}
           onSignOut={() => {
@@ -234,7 +235,6 @@ export const Menu = ({
             onSignOut();
           }}
           signedInAs={signedInAs}
-          status={status}
         />
       </div>
     </>

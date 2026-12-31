@@ -277,7 +277,7 @@ const Hit = memo(({ active, hit, list, onPick, onSelect, place }: HitProps) => {
   return (
     <a
       {...optionOf(list, index, active)}
-      className={`aria-selected:bg-fg/8 rounded-panel flex items-center gap-3 px-3 ${classes.row}`}
+      className={`aria-selected:bg-fg/8 rounded-panel flex items-center gap-3 px-3 [content-visibility:auto] ${classes.row}`}
       href={key}
       onClick={(event) => {
         event.preventDefault();
