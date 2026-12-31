@@ -33,7 +33,7 @@ devbox up --spoke --trust="$(ssh hub-machine devbox hub key)"
 You rarely type that yourself. **New machine**, **A machine I code on** writes the whole command, with the hub's key and what the machine gets. On a hub on Cloudflare the command also carries [a one-time code](cloudflare.md#join-a-machine-you-code-on), and what the hub may ask root for. On a machine you set up before, the flags it does not name stay as they are.
 
 > [!WARNING]
-> The command names all four lists, and [each names the whole one](agents.md). On a machine you set up before, tick everything it should keep, T3 Code too. It [asks](machine.md#what-stays-when-you-run-it-again) before it takes off what you left out.
+> The command names all four lists, and [each names the whole one](agents.md). On a machine you set up before, add everything it should keep, T3 Code too. It [asks](machine.md#what-stays-when-you-run-it-again) before it takes off what you left out.
 
 > [!IMPORTANT]
 > A trusted hub can install software on the machine, make it ssh to a host the hub names to install devbox there, and add any GitHub skill, which an agent then follows with full access. Trust only a hub you run, on machines whose ssh keys you would let it use that way.
@@ -116,7 +116,10 @@ It installs that one thing. What the machine has stays. **Remove**, in the menu 
 
 The **Users** tab says in four rows what is on the machine, under the user devbox runs as: its agents, apps, tools and skills. A row opens in place and lists what it counts. What the machine does not have is not there.
 
-- **Add** opens a list of the rest, with nothing ticked. Tick as many as you want, or search, then select **Add**. The machine sets itself up again, and the rows follow within about a minute.
+- **Add** starts with what your other machines have and this one lacks, and says where each thing is. Type to find more: every agent, app and tool devbox installs, and the skills on [skills.sh](https://skills.sh). Tick as many as you want, then select **Add**. The machine sets itself up again, and the rows follow within about a minute.
+- What you tick stays under the list while you type other words, and the button beside a name takes it out again. Only the words you type go to skills.sh. A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
+- A skill devbox knows no repo for stays where it is, and **Add** says on which machine. A skill with the name of one this machine has, from another repo, says so before you tick it: only one of them can be there.
+- A new skill is there for the account devbox installs it for. Once it is on the machine, the page says which other accounts do not see it, with **Link** beside it.
 - The menu beside a thing takes it off, as [`devbox up`](agents.md) does it. The page asks first, and says when that ends the agent sessions there.
 - You can change more while a change is on its way. It waits in the page and goes once the first has ended well, so stay on the machine's page until then. **Drop what waits** takes it back. After a failed run nothing goes by itself: **Try again** sends all of it.
 - What says **not by devbox** was on the machine already or came another way. devbox does not take it off.
@@ -126,12 +129,11 @@ The **Users** tab says in four rows what is on the machine, under the user devbo
 - **Take it off**, there and in the menu of its row, takes any skill off the machine, whoever put it there. It asks first, and says which accounts lose it and which other machine has it. The skill and every link to it move to `~/.config/devbox/skills-aside` on the machine, so nothing is deleted. For 30 days **Put it back**, or **Put back** under the line that counts what was taken off, brings it back to where it was. Then the machine deletes it for good. devbox and `npx skills` stop updating a skill that is off, and one you put back may get no updates. Only an owner of the hub can do either.
 - **Link all** beside the accounts that miss skills puts a link to each of those skills in the skills folder of each account, and **Link** beside one account does it for that one. Claude Code [sees them in a session that is open](https://code.claude.com/docs/en/skills#edit-a-skill-during-a-session), and `/reload-skills` there brings one that does not show. **Take back** takes off only links made this way. Only an owner of the hub has these, and a skill that is only in one account's own folder has none.
 - For a machine that is off, the row shows the list the hub read last and says how old it is. A devbox or devboxd too old to list its skills says what to update.
-- **Add** finds skills on [skills.sh](https://skills.sh) too. A skill you type as `owner/repo` or `owner/repo@skill` works when skills.sh is down.
 - A machine on an older devbox, one that does not trust the hub, or one you may only read says why it has no **Add**.
 
 ## Start a new machine from one you have
 
-**New machine**, **A machine I code on** first asks which of your machines the new one starts out like, once one of them has said what it has. Pick one, and the command brings its agents, apps, tools and skills. **Change** still ticks others. **Start with nothing** has none of them ticked: the machine gets devbox and its shell, and you can add the rest from the hub at any time.
+**New machine**, **A machine I code on** first asks which of your machines the new one starts out like, once one of them has said what it has. Pick one, and the command brings its agents, apps, tools and skills. The page lists them. The button beside a name takes it out, **Add** finds more, from your other machines first, and **Reset** goes back to what the machine you picked has. **Start with nothing** lists none: the machine gets devbox and its shell, and you can add the rest from the hub at any time.
 
 Its agent accounts come once the new machine has joined and T3 Code runs there. Keep the page open until it says so, or [share a setup](setups.md) with it later. **See what is left** then lists the accounts to [sign in to](#sign-in-to-an-agent-account).
 
