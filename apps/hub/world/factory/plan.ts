@@ -31,6 +31,7 @@ import {
 import type { Cell, Hall, Site } from "@/world/factory/floor";
 import { lanesIn } from "@/world/factory/lanes";
 import { LENS } from "@/world/town/lens";
+import { lettersOn } from "@/world/town/pen";
 import { plate } from "@/world/town/places";
 import { isRoomFor, machinesOf } from "@/world/town/plan";
 import type { Lot } from "@/world/town/plan";
@@ -162,6 +163,9 @@ export const NAME = {
   open: [-0.1, 2.25, 0.6],
 } as const satisfies Record<Cell["kind"], Vec3>;
 
+const LETTERS = { high: 0.46, wide: 2.34 };
+const WITH_LAMP = 3.5;
+
 const nameAt = ({ kind, x, z }: Cell) => {
   const [dx, y, dz] = NAME[kind];
 
@@ -189,6 +193,11 @@ const placeOf = (cell: Cell) => {
       1.8
     ),
     id: `machine:${cell.name}`,
+    sign: {
+      at: [x, y, z],
+      high: lettersOn(cell.name, LETTERS),
+      wide: cell.kind === "off" ? 2.7 : WITH_LAMP,
+    },
   } satisfies Place;
 };
 

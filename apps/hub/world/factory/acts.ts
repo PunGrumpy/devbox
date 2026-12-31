@@ -199,7 +199,7 @@ const fails = (moment: Moment) => {
   figure.outRight = 0.3;
 
   const [tornX, tornZ] = beside(moment, -0.46, 0.44);
-  const [signX, signZ] = beside(moment, 0.66, 0);
+  const [signX, signZ] = beside(moment, 0.5, -0.12);
   const [handX, handZ] = beside(moment, -0.3, 0.3);
 
   crowd.tear({
