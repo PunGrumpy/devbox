@@ -46,6 +46,10 @@ Run `bun run dev` and open `http://localhost:3790`. It draws the blocks of every
 
 To work without a real hub, start `bun run fake-hub` in `apps/hub` first. It serves made-up machines on port 3780, with you signed in. [Design the hub page](design.md) holds the rules a page, a row and a button follow.
 
+### Write the list of tools again
+
+Add on the hub page finds a tool in [`registry/tools.json`](../apps/hub/registry/tools.json), which is made of what `mise registry --json` prints and names the version of mise it came from. `bun run --cwd apps/hub registry` writes it again with the `mise` on your `PATH`, in a home of its own, so nothing you have set in mise changes it. The same mise gives the same file. It leaves out what devbox installs itself, and a tool that mise installs with a plugin first, since no machine takes one. Nothing writes the list by itself. Do it when a tool is missing, and read what changed before you commit it.
+
 The page's line icons come from [Hugeicons](https://hugeicons.com) (MIT) and its Linux mark from [Unicons](https://github.com/Iconscout/unicons) (Apache 2.0).
 
 ## Release devboxd
