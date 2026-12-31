@@ -40,9 +40,8 @@ import { canCopyFrom } from "@/lib/copy-setup";
 import { installersOf, requestInstall } from "@/lib/install";
 import type { InstallRequest } from "@/lib/install";
 import { joiningOf, specLike, takesPlaceOf } from "@/lib/like";
-import { machineNamed } from "@/lib/machines";
+import { machineNamed, takesOthers } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
-import { takesOthers } from "@/lib/other-tools";
 import { NOTHING } from "@/lib/recipe";
 import type { Field, Problems } from "@/lib/recipe";
 import {

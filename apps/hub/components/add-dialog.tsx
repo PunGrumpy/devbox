@@ -20,7 +20,7 @@ import { Pick, PickList, Settled } from "@/components/pick-list";
 import { Clipped } from "@/components/popover";
 import { RoleText } from "@/components/role";
 import { AroundContext } from "@/lib/around";
-import type { OneTick } from "@/lib/copy-setup";
+import type { OneTick } from "@/lib/copy-one";
 import {
   copyingStore,
   copyingTo,

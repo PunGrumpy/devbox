@@ -12,9 +12,8 @@ import type { AccountAsked } from "@/lib/copy-ask";
 import { listed } from "@/lib/count";
 import { driftOf, isSettingUp } from "@/lib/drift";
 import { countWords } from "@/lib/host";
-import { osOf } from "@/lib/machines";
+import { osOf, takesOthers } from "@/lib/machines";
 import type { Account, Machine } from "@/lib/machines";
-import { takesOthers } from "@/lib/other-tools";
 import {
   AGENTS,
   APPS,
@@ -99,7 +98,7 @@ export interface SetupCopy {
 
 const HERE: Stand = { kind: "has", note: null };
 
-const nameOf = (
+export const nameOf = (
   items: readonly { readonly id: string; readonly name: string }[],
   id: string
 ) => items.find((item) => item.id === id)?.name ?? id;
@@ -149,7 +148,7 @@ interface Between {
 
 type Onto = Omit<Between, "from">;
 
-const agentStand = ({ leftOut, to }: Onto, id: AgentId, key: string) => {
+export const agentStand = ({ leftOut, to }: Onto, id: AgentId, key: string) => {
   const isMissing = driftOf(to)?.missing.agents.includes(id) === true;
 
   return to.chosen?.agents.includes(id) === true && !isMissing
@@ -191,7 +190,7 @@ const noteOf = (isMissing: boolean, isThere: boolean) => {
   return isThere ? "There already, and stays from now on" : undefined;
 };
 
-const appStand = (
+export const appStand = (
   { leftOut, to }: Onto,
   { id, name }: { readonly id: AppId; readonly name: string },
   key: string
@@ -255,7 +254,7 @@ const appRows = (between: Between) => {
   });
 };
 
-const toolStand = ({ leftOut, to }: Onto, id: ToolId, key: string) => {
+export const toolStand = ({ leftOut, to }: Onto, id: ToolId, key: string) => {
   const drift = driftOf(to);
   const isMissing = drift?.missing.tools.includes(id) === true;
 
@@ -612,7 +611,7 @@ const staysOf = ({ from, to }: Between) => {
   ];
 };
 
-const verdictOf = (groups: readonly CopyGroup[]) => {
+export const verdictOf = (groups: readonly CopyGroup[]) => {
   const stands = groups.flatMap(({ rows }) => rows.map(({ stand }) => stand));
 
   if (stands.some(({ kind }) => kind === "gets")) {
@@ -668,45 +667,6 @@ export const setupCopy = (
     stays: staysOf(between),
     verdict: verdictOf(groups),
   } satisfies SetupCopy;
-};
-
-/** One agent, app or tool, as the Marketplace adds it to a machine. */
-export type OneTick = Exclude<Tick, { readonly kind: "skills" }>;
-
-const oneStand = (tick: OneTick, to: Machine, key: string) => {
-  const onto = { leftOut: NOTHING, to } satisfies Onto;
-
-  if (tick.kind === "agents") {
-    return agentStand(onto, tick.id, key);
-  }
-
-  return tick.kind === "tools"
-    ? toolStand(onto, tick.id, key)
-    : appStand(onto, { id: tick.id, name: nameOf(APPS, tick.id) }, key);
-};
-
-/** What names `tick` among the rows of a copy. */
-export const keyOfTick = ({ id, kind }: OneTick) => `${kind}/${id}`;
-
-/** A copy that brings `tick` alone to `to`, whether or not another machine has it. */
-export const oneCopy = (tick: OneTick, to: Machine) => {
-  const key = keyOfTick(tick);
-
-  const row: CopyRow = {
-    key,
-    kind: tick.kind,
-    mark: tick.id,
-    name:
-      tick.kind === "tools"
-        ? toolName(tick.id)
-        : nameOf([...AGENTS, ...APPS], tick.id),
-    of: null,
-    stand: oneStand(tick, to, key),
-  };
-
-  const groups = [{ kind: tick.kind, note: null, rows: [row] }];
-
-  return { groups, stays: [], verdict: verdictOf(groups) } satisfies SetupCopy;
 };
 
 /** The rows a copy brings, with those the person leaves out. */

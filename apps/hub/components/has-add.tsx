@@ -9,7 +9,7 @@ import { partsOn } from "@/lib/add-fleet";
 import { thingsOf, ticksIn } from "@/lib/add-picks";
 import { countText } from "@/lib/count";
 import type { Machine } from "@/lib/machines";
-import { takesOthers } from "@/lib/other-tools";
+import { takesOthers } from "@/lib/machines";
 import type { Spec, Tick } from "@/lib/recipe";
 import { chosenSpec, saysSkills, ticksOf } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";

@@ -28,7 +28,7 @@ import {
   useSigningIns,
 } from "@/components/sign-in";
 import { memoryMendOf } from "@/lib/backups";
-import type { OneTick } from "@/lib/copy-setup";
+import type { OneTick } from "@/lib/copy-one";
 import { listed } from "@/lib/count";
 import { countWords } from "@/lib/host";
 import { databaseTabFor } from "@/lib/look";

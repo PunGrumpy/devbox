@@ -129,15 +129,6 @@ export const isWaiting = ({
 export const askedSpec = ({ request }: SetupState) =>
   request.phase === "idle" ? null : request.spec;
 
-/** What the machine had chosen before that. */
-export const specBefore = ({ before, request }: SetupState) => {
-  if (request.phase === "due") {
-    return request.spec;
-  }
-
-  return request.phase === "idle" ? null : before;
-};
-
 const IDLE = { phase: "idle" } satisfies Request;
 
 export const setupStart = ({ chosen, runs }: Report) =>
@@ -166,15 +157,12 @@ export const shownTicks = (machine: Machine, ticks: Spec) => {
   return isT3Locked(machine) ? { ...ticks, apps } : ticks;
 };
 
-/** Whether nothing here can take a thing off this machine. */
-export const isLockedTick = (machine: Machine, { id }: Tick) =>
-  id === "t3" && isT3Locked(machine);
-
 /** What the page asks the machine to have, or what it chose. */
 export const ticksOf = (state: SetupState, chosen: Spec | null) =>
   state.edited ?? chosen;
 
-const sameOrBothNull = (a: Spec | null, b: Spec | null) =>
+/** Whether two specs choose the same, or neither is there. */
+export const sameOrBothNull = (a: Spec | null, b: Spec | null) =>
   a === null || b === null ? a === b : sameSpec(a, b);
 
 const runsKey = (runs: readonly Run[] | null) =>
@@ -184,12 +172,6 @@ const runsKey = (runs: readonly Run[] | null) =>
 export const isNewReport = (state: SetupState, report: Report) =>
   !sameOrBothNull(state.seen.chosen, report.chosen) ||
   runsKey(state.seen.runs) !== runsKey(report.runs);
-
-/** Whether the page holds a change that the machine did not take, and that nothing carries there now. */
-export const isUnsent = (state: SetupState) =>
-  !isWorking(state) &&
-  state.edited !== null &&
-  !sameOrBothNull(state.edited, state.seen.chosen);
 
 const newestId = (runs: readonly Run[] | null) =>
   runs
@@ -430,11 +412,6 @@ export const setupStatus = (
     }
   }
 };
-
-/** Whether what a machine works on is this page's own change, which it may still be after the run of it ended. */
-export const isOwnChange = (machine: Machine, state: SetupState) =>
-  isWorking(state) ||
-  (isSettingUp(machine) && newestRun(machine)?.id === state.done);
 
 /** Whether what a machine has and did not choose is known not to be on its way in or out. */
 export const canSayWhose = (machine: Machine) =>

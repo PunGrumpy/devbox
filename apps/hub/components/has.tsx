@@ -37,7 +37,6 @@ import {
   canChange,
   chosenSpec,
   isT3Locked,
-  isUnsent,
   isWaiting,
   isWorking,
   saysSkills,
@@ -46,6 +45,7 @@ import {
   ticksOf,
 } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
+import { isUnsent } from "@/lib/setup-change";
 import type { SkillRef } from "@/lib/skills";
 import { skillsFromWords, skillsHereWords } from "@/lib/skills-here";
 
