@@ -1025,7 +1025,7 @@
 
         > :has(> .factory-work),
         > .factory-accounts {
-          order: 1;
+          order: 2;
         }
 
         .factory-world {
