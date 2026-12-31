@@ -280,19 +280,31 @@ const nameAt = ({ kind, x, z }: Bay) => {
   return [x + dx, y, z + dz] satisfies Vec3;
 };
 
+const FEET = {
+  free: [0, LOTS.free.d],
+  off: [0.7, 1.2],
+  open: [0, LOTS.open.d],
+  quiet: [0.8, 1.9],
+} as const satisfies Record<BayKind, Vec2>;
+
 const placeOf = (bay: Bay) => {
   const [x, y, z] = nameAt(bay);
   const { d, w } = LOTS[bay.kind];
-  const front = bay.z + d;
+  const [low, off] = FEET[bay.kind];
+  const front = bay.z + off;
 
   return {
     anchors: [
       { at: [x, y + 0.36, z] },
       { at: [x - 1, y + 0.36, z] },
       { at: [x + 1, y + 0.36, z] },
-      { at: [x + 0.2, 0, front], isFoot: true },
-      { at: [x + 1.7, 0, front - 0.1], isFoot: true },
-      { at: [x - 1.4, 0, front - 0.1], isFoot: true },
+      { at: [x + 0.2, low, front], isFoot: true },
+      ...(low > 0
+        ? []
+        : [
+            { at: [x + 1.7, 0, front - 0.1], isFoot: true } as const,
+            { at: [x - 1.4, 0, front - 0.1], isFoot: true } as const,
+          ]),
     ],
     box: boxAt(
       {
