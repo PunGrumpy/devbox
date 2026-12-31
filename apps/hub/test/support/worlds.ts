@@ -45,7 +45,7 @@ export const house = amongTowns(headquarters);
 /** The launch site, among the other worlds. */
 export const port = amongTowns(launchSite);
 
-/** Each world a person can open, and each that is being built. */
+/** Each world a person can open. */
 export const SKINS = [
   ["the night market", nightMarket],
   ["the headquarters", house],

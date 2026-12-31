@@ -12,7 +12,7 @@ export const WORDS = {
   lands: "LANDED",
   /** The same while nobody waits. */
   ready: "READY",
-  /** Over the door of the clean room. */
+  /** On the ridge of the clean room. */
   review: "Clean room",
   site: "devbox Launch",
 } as const;
