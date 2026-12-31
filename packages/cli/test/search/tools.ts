@@ -26,9 +26,10 @@ const TAKEN = [
   "llama.cpp",
   "prettier",
   "postgres",
+  "neovim",
 ] as const;
 
-const NOT_TAKEN = ["neovim", "rg", "no-such-tool", "npm:x", "claude"] as const;
+const NOT_TAKEN = ["ag", "rg", "no-such-tool", "npm:x", "claude"] as const;
 
 const WORDS = [...TAKEN, ...TAKEN, ...NOT_TAKEN] as const;
 

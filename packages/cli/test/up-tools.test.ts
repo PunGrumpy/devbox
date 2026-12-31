@@ -636,6 +636,18 @@ describe("devbox up --tools with a tool outside devbox's own list", () => {
     expect(plugins("node@lts")).toBeUndefined();
   });
 
+  test("one that a plugin installs first comes the next way mise has", async () => {
+    const m = withMise();
+    const r = await up(m, ["--tools", "node,neovim"]);
+    expect(r.code).toBe(0);
+    expect(savedTools(m)).toEqual(["node", "neovim"]);
+
+    expect(
+      m.runs.find(({ argv }) => argv.includes("neovim@latest"))?.env
+        ?.MISE_DISABLE_BACKENDS
+    ).toBe("asdf,vfox");
+  });
+
   test.each(NOT_NAMES)("%p is refused before anything runs", async (word) => {
     const m = withMise();
     const r = await up(m, [`--tools=node,${word}`]);
@@ -656,8 +668,7 @@ describe("devbox up --tools with a tool outside devbox's own list", () => {
   test.each([
     ["nosuch", "mise knows no tool named nosuch"],
     ["rg", "mise's name for rg is ripgrep"],
-    ["ag", "mise installs ag with a plugin, which devbox does not run"],
-    ["neovim", "mise installs neovim with a plugin"],
+    ["ag", "mise installs ag only with a plugin, which devbox does not run"],
   ])("%s, which mise does not take, changes nothing", async (word, says) => {
     const m = withMise();
     await up(m, ["--tools", "node"]);

@@ -48,9 +48,9 @@ const troubleOf = (rows: readonly Row[], id: string) => {
     return Option.some(`mise knows no tool named ${id}`);
   }
 
-  return isPlugin(row.backends[0] ?? "asdf:")
+  return row.backends.every(isPlugin)
     ? Option.some(
-        `mise installs ${id} with a plugin, which devbox does not run`
+        `mise installs ${id} only with a plugin, which devbox does not run`
       )
     : Option.none<string>();
 };
@@ -111,9 +111,10 @@ export const toolsNotTaken = (
  * there is none, except with `--no-setup`, which installs nothing: then the run that installs the
  * tools is the one that finds out.
  *
- * mise installs a tool with the first of its backends, and a plugin there runs a script of the
- * plugin's author, so a tool whose first is a plugin is refused. So is a second name: mise would
- * take it, but the hub, the lists and mise's files would then have two names for one thing.
+ * A plugin runs a script of the plugin's author, so `installTools` lets mise use none for these
+ * tools, and mise then takes the next way its registry has: neovim comes from its own releases. A
+ * tool that only a plugin installs is refused here. So is a second name: mise would take it, but
+ * the hub, the lists and mise's files would then have two names for one thing.
  */
 export const checkNewTools = (
   { data, setup }: { readonly data: string; readonly setup: boolean },

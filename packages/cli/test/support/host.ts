@@ -1412,7 +1412,7 @@ const registryRow = (
 const RIPGREP = "aqua:BurntSushi/ripgrep";
 const NEOVIM = ["vfox:jdx/vfox-neovim", "aqua:neovim/neovim"];
 
-/** Some of what mise 2026.12 carries: one tool with a second name, two that need a plugin first. */
+/** Some of what mise 2026.12 carries: one tool with a second name, one that only a plugin installs, and one that a plugin installs first. */
 export const MISE_REGISTRY = [
   registryRow("ag", "vfox:jdx/vfox-ag"),
   registryRow("jq", "aqua:jqlang/jq"),

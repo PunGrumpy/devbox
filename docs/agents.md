@@ -128,7 +128,7 @@ Before `devbox up` changes anything, it asks the mise on the machine for each ne
 
 - mise does not know the name.
 - mise has another name for the tool, such as `aws-cli` for `awscli`. The run says which.
-- mise installs the tool with a plugin, which is a script that need not come from the maker of the tool. devbox runs none.
+- mise installs the tool only with a plugin, which is a script that need not come from the maker of the tool. devbox runs none. A tool that mise can also install another way, such as `neovim`, comes that way.
 - The word is more than a name, such as `npm:cowsay`, `ripgrep@14` or a path.
 - devbox installs it another way, such as `claude` with `--agents`.
 
