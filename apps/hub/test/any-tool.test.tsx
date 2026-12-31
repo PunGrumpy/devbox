@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { hasPart } from "@/components/has-part";
-import { fleetOf } from "@/lib/add-fleet";
 import { setupCopy } from "@/lib/copy-setup";
 import { driftOf, lackingWords } from "@/lib/drift";
 import { specLike } from "@/lib/like";
@@ -9,10 +8,17 @@ import { snapshotSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { toggled, toolName } from "@/lib/recipe";
 import { applyRequestOf, chosenSpec } from "@/lib/setup";
+import { asksFor } from "@/lib/setups-give";
 import { linkingOf } from "@/lib/setups-link";
-import { viewOf } from "@/lib/setups-view";
+import { tell } from "@/lib/setups-takers";
+import { cannotWords, viewOf } from "@/lib/setups-view";
+import { getsOf, runOf, startSheet } from "@/lib/sheet";
 
-import { item, setupOf } from "../../../packages/cli/test/support/setups";
+import {
+  item,
+  setupOf,
+  thing,
+} from "../../../packages/cli/test/support/setups";
 import { button, press, question, agree } from "./support/buttons";
 import { setUp } from "./support/copying";
 import { livePage } from "./support/live-page";
@@ -26,6 +32,8 @@ await hasPart.ask();
 const CADDY = toolOf("caddy");
 const NODE = toolOf("node");
 const RIPGREP = toolOf("ripgrep");
+
+const KEY = "pub-key-123";
 
 const LISTS = { agents: [], apps: [], skills: [] };
 
@@ -181,47 +189,92 @@ describe("a tool outside devbox's own list, on the hub's page", () => {
   });
 });
 
-describe("no page puts such a tool on another machine yet", () => {
-  const laptop = setUp("laptop", { tools: ["node", "ripgrep"].map(toolOf) });
-  const studio = setUp("studio", { tools: [NODE] });
-  const both = ["laptop", "studio"];
+describe("such a tool on another machine", () => {
+  const laptop = setUp("laptop", { tools: [NODE, RIPGREP] });
+  const older = setUp("older", { tools: [NODE] });
+  const newer = setUp("newer", { tools: [NODE] });
 
-  test("not Add", () => {
-    expect(
-      fleetOf([laptop], new Map()).things.map((each) => each.thing.id)
-    ).toEqual(["node"]);
+  const { chosen } = newer;
+
+  const taking = {
+    ...newer,
+    chosen: chosen === null ? null : { ...chosen, anyTool: true },
+  } satisfies Machine;
+
+  test("comes to a new one that is like the first", () => {
+    expect(specLike(laptop)?.tools).toEqual([NODE, RIPGREP]);
+    expect(getsOf({ ...LISTS, tools: [RIPGREP, NODE] })).toBe(
+      "Node.js and ripgrep"
+    );
   });
 
-  test("not New machine, by being like another", () => {
-    expect(specLike(laptop)?.tools).toEqual([NODE]);
+  test("comes with a copy where the machine takes it, and else says why it does not", () => {
+    const standOn = (to: Machine) =>
+      setupCopy(laptop, to)
+        .groups.flatMap(({ rows }) => rows)
+        .find(({ key }) => key === "tools/ripgrep")?.stand;
+
+    expect(standOn(taking)).toMatchObject({ kind: "gets" });
+    expect(standOn(older)).toEqual({
+      kind: "cannot",
+      why: "older runs an older devbox, which takes only the tools on devbox's own list. Update devbox there first.",
+    });
+    expect(setupCopy(taking, laptop).stays).toEqual(["ripgrep"]);
   });
 
-  test("not a copy", () => {
-    const { groups } = setupCopy(laptop, setUp("empty"));
-
-    expect(groups.flatMap(({ rows }) => rows.map(({ key }) => key))).toEqual([
-      "tools/node",
-    ]);
-  });
-
-  test("not a setup, which shows one it holds all the same", () => {
-    const machines = [laptop, studio];
+  test("goes into a setup, which gives it to the machines that take it and names the others", () => {
+    const machines = [laptop, older, taking];
+    const names = machines.map(({ name }) => name);
+    const setup = setupOf(names, [item("tool", "ripgrep")]);
 
     expect(linkingOf(machines, [], null).map((row) => row.thing.id)).toEqual([
       "node",
+      "ripgrep",
     ]);
-
-    const setup = setupOf(both, []);
-
-    expect(viewOf(setup, machines).found.map((row) => row.thing.id)).toEqual([
-      "node",
-      "node",
-    ]);
-
     expect(
-      viewOf(setupOf(both, [item("tool", "ripgrep")]), machines).rows.map(
-        (row) => row.thing.id
-      )
-    ).toEqual(["ripgrep"]);
+      viewOf(setupOf(names, []), machines).found.map((row) => row.thing.id)
+    ).toContain("ripgrep");
+    expect(viewOf(setup, machines).rows.map(cannotWords)).toEqual([
+      "needs a newer devbox on older",
+    ]);
+
+    const told = tell(setup, machines);
+
+    expect(told.now.map(({ machine: name }) => name)).toEqual(["newer"]);
+    expect(told.unable).toEqual(["older"]);
+    expect(told.words).toBe(
+      "newer gets it now. older runs an older devbox and lacks ripgrep until devbox is updated there."
+    );
+    expect(asksFor([thing("tool", "ripgrep")], false)).toMatchObject([
+      { tools: ["ripgrep"] },
+    ]);
+  });
+
+  test("is asked of no older devbox that would install another machine", () => {
+    const { target, ...sheet } = startSheet("edge-8", "older");
+
+    const asks = {
+      ...sheet,
+      target: { ...target, host: "edge-8", user: "pun" },
+      tools: [NODE, RIPGREP],
+      way: "install" as const,
+    };
+
+    expect(runOf(asks, KEY, false, ["older"], "older")).toEqual({
+      kind: "fix",
+      problems: {
+        hub: "older runs an older devbox, which cannot give another machine ripgrep. Update devbox on older, choose another machine, or use One command.",
+      },
+    });
+    expect(runOf(asks, KEY, false, ["older"]).kind).toBe("install");
+    expect(
+      runOf({ ...asks, tools: [NODE] }, KEY, false, ["older"], "older").kind
+    ).toBe("install");
+
+    const pasted = runOf({ ...asks, way: "paste" }, KEY, false, ["older"]);
+
+    expect(pasted.kind === "ready" ? pasted.command : null).toContain(
+      "--tools node,ripgrep"
+    );
   });
 });

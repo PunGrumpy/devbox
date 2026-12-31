@@ -27,6 +27,8 @@ export interface GetsStart {
 }
 
 export interface NewGetsProps {
+  /** The machine that installs the new one and takes no tool from mise yet, or null. */
+  behind: string | null;
   /** The line of what it gets, with the buttons at its end. */
   head: (acts: ReactNode) => ReactNode;
   /** Whether a person can change it now. Add shuts once that turns. */
@@ -43,6 +45,7 @@ export interface NewGetsProps {
  * lists nothing that the machine does not get.
  */
 export const NewGets = ({
+  behind,
   head,
   isOpen,
   machines,
@@ -88,6 +91,7 @@ export const NewGets = ({
           <Add buttonRef={add} key={isOpen ? "open" : "shut"}>
             {({ AddToNew }, onClose) => (
               <AddToNew
+                behind={behind}
                 machines={machines}
                 onAdd={tick}
                 onClose={onClose}
