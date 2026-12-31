@@ -1,5 +1,4 @@
 import { memo } from "react";
-import type { ReactNode } from "react";
 
 import { ToolGlyph, WorldGlyph } from "@/components/factory-glyphs";
 import { hub } from "@/components/factory-hub";
@@ -188,9 +187,9 @@ interface FactoryBarProps {
   onLetGo: () => void;
   onLook: () => void;
   onToggle: () => void;
+  /** All the work on the page. */
+  pieces: readonly Piece[];
   places: readonly FloorPlace[];
-  /** How much there is on the page. */
-  said: ReactNode;
 }
 
 /**
@@ -207,8 +206,8 @@ export const FactoryBar = memo(
     onLetGo,
     onLook,
     onToggle,
+    pieces,
     places,
-    said,
   }: FactoryBarProps) => {
     const { FACTORY_KEYS, ListBar, ACTION, Tip } = hub();
     const keyName = FACTORY_KEYS.floor.toUpperCase();
@@ -216,7 +215,13 @@ export const FactoryBar = memo(
 
     return (
       <ListBar
-        said={near === null ? said : <NearSaid near={near} onLetGo={onLetGo} />}
+        said={
+          near === null ? (
+            <AllSaid pieces={pieces} />
+          ) : (
+            <NearSaid near={near} onLetGo={onLetGo} />
+          )
+        }
       >
         {place === null ? null : <Steps place={place} places={places} />}
         {isShown && (canDraw || isLooking) ? (
