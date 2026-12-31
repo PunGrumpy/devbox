@@ -18,6 +18,8 @@ import { MetricPeek } from "@/components/popover";
 import { MachineTable } from "@/components/table";
 import type { Reach } from "@/lib/actions";
 import type { Item } from "@/lib/attention";
+import { useChecked } from "@/lib/checked";
+import type { Checked } from "@/lib/checked";
 import { countWords } from "@/lib/host";
 import { useKeptWords } from "@/lib/kept";
 import type { Look } from "@/lib/look";
@@ -96,12 +98,10 @@ export const Refresh = ({
  */
 export const TopRefresh = ({
   onRefresh,
-  status,
-}: RefreshProps & {
-  /** When the hub last answered, as the sidebar says it. */
-  status: string;
-}) => {
+  ...checked
+}: Checked & RefreshProps) => {
   const { pending, start } = useRefresh(onRefresh);
+  const status = useChecked(checked);
   const described = useId();
 
   return (

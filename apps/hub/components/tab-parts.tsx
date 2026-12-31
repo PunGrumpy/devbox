@@ -130,7 +130,7 @@ export const Terminal = ({
  * nothing.
  */
 export const Notice = ({ children }: PropsWithChildren) => (
-  <div className="bg-fg/4 border-line rounded-frame [&_p]:text-muted border-[0.5px] px-4 py-4 empty:hidden">
+  <div className="bg-fg/4 border-line rounded-frame [&_p]:text-muted border-[0.5px] p-4 empty:hidden">
     {children}
   </div>
 );

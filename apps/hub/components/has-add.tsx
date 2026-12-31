@@ -398,7 +398,7 @@ export const AddThings = ({ onAdd, onClose, ...about }: AddThingsProps) => {
           ))}
           <p
             aria-live="polite"
-            className="text-muted px-3 py-3 leading-normal wrap-anywhere empty:hidden"
+            className="text-muted p-3 leading-normal wrap-anywhere empty:hidden"
           >
             {said}
           </p>
