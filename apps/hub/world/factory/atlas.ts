@@ -9,7 +9,6 @@ const HIGH = 120;
 const TALL = HIGH * 1.3;
 const BARE = 14;
 const CLEAR = "rgba(255, 255, 255, 0.012)";
-const INK = "#26302c";
 
 const paper = (pen: Pen, wide: number, high: number, ink: string) => {
   pen.fillStyle = ink;
