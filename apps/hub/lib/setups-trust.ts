@@ -1,6 +1,5 @@
-import { trustCommand } from "@/lib/commands";
+import { enrollToTrust, trustCommand } from "@/lib/commands";
 import type { DaemonHub } from "@/lib/commands";
-import { enrollToTrust } from "@/lib/enroll";
 import { opsWith } from "@/lib/host";
 import type { Machine } from "@/lib/machines";
 

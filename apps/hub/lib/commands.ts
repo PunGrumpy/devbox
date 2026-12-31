@@ -4,6 +4,8 @@ export interface DaemonHub {
   readonly url: string;
 }
 
+const WORKSPACE_OP = "workspace";
+
 // WARNING: these narrow what the page puts in a command a person runs as root to what enroll takes: PublicKey and HubUrl in packages/machine, and a name as recipe.ts allows one.
 const HUB_KEY = /^[A-Za-z0-9_-]{43}$/u;
 
@@ -27,7 +29,7 @@ const enrollFlags = (hub: DaemonHub, name: string, ops: readonly string[]) =>
     ops.length === 0 ? "--ops=" : `--ops ${ops.join(",")}`,
   ].join(" ");
 
-export interface Enrolled {
+interface Enrolled {
   readonly name: string;
   readonly workspace?: { readonly user: string } | undefined;
 }
@@ -58,6 +60,24 @@ export const enrollCommand = (
     ? `${command} --workspace ${workspace.user}`
     : null;
 };
+
+/**
+ * What makes a machine that devboxd carries trust this hub: `enroll` again with the `ops` it allows
+ * now, and the one that lets the hub change what its user has. `devbox up` leaves its own flags for
+ * a hub out there and says so, so the command for a spoke changes nothing.
+ */
+export const enrollToTrust = (
+  hub: DaemonHub | null,
+  machine: Enrolled,
+  ops: readonly string[]
+) =>
+  enrollCommand(
+    hub,
+    machine,
+    machine.workspace === undefined || ops.includes(WORKSPACE_OP)
+      ? ops
+      : [...ops, WORKSPACE_OP]
+  );
 
 const DAEMON_SCRIPT =
   "https://raw.githubusercontent.com/PunGrumpy/devbox/main/daemon.sh";

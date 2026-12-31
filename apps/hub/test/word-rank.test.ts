@@ -5,6 +5,7 @@ import { ranked, ranker } from "@/lib/word-rank";
 const THINGS = [
   { about: "Runs a go program again", names: ["again"] },
   { about: "Packs executables", names: ["cargo-pack"] },
+  { about: null, names: ["fogofs"] },
   { about: null, names: ["gopass"] },
   { about: null, names: ["golang", "go"] },
   { about: "The Go toolchain", names: ["Go", "gofmt"] },
@@ -20,8 +21,10 @@ test("a name comes before a part of one, and the sentence comes last", () => {
     "golang",
     "gopass",
     "cargo-pack",
+    "fogofs",
     "again",
   ]);
+  expect(found("gof")).toEqual(["Go", "fogofs"]);
 });
 
 test("the sentence answers to where a word of it begins, not to its middle", () => {
