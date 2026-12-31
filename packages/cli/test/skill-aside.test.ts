@@ -234,6 +234,10 @@ describe("a skill that is taken off", () => {
     });
 
     expect(await namesIn(m)).toEqual(["harbour", "kettle"]);
+
+    const { value: summary } = await runWith(m, newSkillsReader().now(m.home));
+    expect(summary).toMatchObject({ aside: 1, count: 2 });
+
     expect([...homesOf(m).keys()].filter((at) => at.includes("tea"))).toEqual(
       []
     );

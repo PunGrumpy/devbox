@@ -652,7 +652,11 @@ export const newSkillsReader = () => {
   const now = (home: string) =>
     Effect.map(
       readHere(home),
-      ({ list: { accounts, knowsSources, rows, unread }, readAt, rev }) => {
+      ({
+        list: { accounts, aside, knowsSources, rows, unread },
+        readAt,
+        rev,
+      }) => {
         const good = rows.filter(({ broken }) => broken === null);
 
         const from = good.flatMap(({ source }) =>
@@ -667,7 +671,7 @@ export const newSkillsReader = () => {
             : [[named(account) ?? "", missed.length] as const];
         });
 
-        return {
+        const here = {
           rev,
           readAt,
           count: good.length,
@@ -678,6 +682,10 @@ export const newSkillsReader = () => {
           unseen: Object.fromEntries(unseen),
           unlisted: 0,
         } satisfies SkillsHere;
+
+        return aside.length === 0
+          ? here
+          : ({ ...here, aside: aside.length } satisfies SkillsHere);
       }
     );
 
