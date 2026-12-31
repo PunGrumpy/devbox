@@ -38,27 +38,42 @@ export const skillOf = (ref: SkillRef) => ref.split(AT)[1] ?? null;
 
 const repoKey = (ref: SkillRef) => repoOf(ref).toLowerCase();
 
+const refKey = (ref: SkillRef) => `${repoKey(ref)}${AT}${skillOf(ref) ?? ""}`;
+
 /** Whether two refs name the same skills: their repos match without case, as GitHub reads them, and their skills match exactly. */
-export const sameRef = (a: SkillRef, b: SkillRef) =>
-  repoKey(a) === repoKey(b) && skillOf(a) === skillOf(b);
+export const sameRef = (a: SkillRef, b: SkillRef) => refKey(a) === refKey(b);
 
-/** Whether `refs` add what `ref` adds: they name it, or its whole repo. */
+/**
+ * Says of a ref whether `refs` add what it adds: they name it, or its whole repo. It reads `refs` once,
+ * so asking it about each skill of a long list stays fast.
+ */
+export const coveredBy = (refs: readonly SkillRef[]) => {
+  const keys = new Set(refs.map(refKey));
+
+  return (ref: SkillRef) =>
+    keys.has(`${repoKey(ref)}${AT}`) || keys.has(refKey(ref));
+};
+
+/** `coveredBy` for one ref. */
 export const covers = (refs: readonly SkillRef[], ref: SkillRef) =>
-  refs.some(
-    (other) =>
-      repoKey(other) === repoKey(ref) &&
-      (skillOf(other) === null || skillOf(other) === skillOf(ref))
-  );
-
-const uniqueRefs = (refs: readonly SkillRef[]) =>
-  refs.filter((ref, i) => refs.findIndex((other) => sameRef(other, ref)) === i);
+  coveredBy(refs)(ref);
 
 /** Each ref once, none that a whole-repo ref beside it covers, in the order given. */
 export const normalizeRefs = (refs: readonly SkillRef[]) => {
-  const unique = uniqueRefs(refs);
-  const whole = unique.filter((ref) => skillOf(ref) === null);
+  const isInWhole = coveredBy(refs.filter((ref) => skillOf(ref) === null));
+  const seen = new Set<string>();
 
-  return unique.filter((ref) => skillOf(ref) === null || !covers(whole, ref));
+  return refs.filter((ref) => {
+    const key = refKey(ref);
+
+    if (seen.has(key) || (skillOf(ref) !== null && isInWhole(ref))) {
+      return false;
+    }
+
+    seen.add(key);
+
+    return true;
+  });
 };
 
 /** The refs among `texts`, normalized. Text that is no ref is dropped. */
@@ -74,11 +89,10 @@ export const refsOf = (texts: readonly string[]) =>
 /** Whether two lists tick the same skills, in any order. */
 export const sameRefs = (a: readonly SkillRef[], b: readonly SkillRef[]) => {
   const left = normalizeRefs(a);
-  const right = normalizeRefs(b);
+  const right = new Set(normalizeRefs(b).map(refKey));
 
   return (
-    left.length === right.length &&
-    left.every((ref) => right.some((other) => sameRef(other, ref)))
+    left.length === right.size && left.every((ref) => right.has(refKey(ref)))
   );
 };
 
