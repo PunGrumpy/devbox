@@ -315,6 +315,11 @@ export const PieceDetail = ({
 
   return (
     <div className="factory-detail">
+      <p className="factory-whole text-muted wrap-anywhere">
+        {agent.account === null
+          ? placeOf(piece)
+          : `${placeOf(piece)} · ${agent.account}`}
+      </p>
       {words === null ? null : <p className="wrap-anywhere">{words}</p>}
       {agent.link === null ? (
         <PageLink

@@ -149,6 +149,16 @@ describe("the world on the Factory page", () => {
     expect(find('[aria-expanded="true"][data-row]')).toBeNull();
   });
 
+  test("says the whole of a row's place where the row opens, since the row may cut it", async () => {
+    await show();
+    await until(isWorldOpen);
+    expect(find(".factory-whole")).toBeNull();
+    await settledStep(() => {
+      find("[data-row]")?.click();
+    });
+    expect(said(".factory-whole")).toBe("devbox on edge-1");
+  });
+
   test("shows a place from near, and Escape goes back with the keyboard at its name", async () => {
     followFocus();
     location.hash = "#/agents?machine=edge-1";

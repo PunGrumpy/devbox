@@ -525,6 +525,11 @@
     }
   }
 
+  /* The row cuts its place and its account, so the whole of both is here. */
+  .factory-detail > .factory-whole {
+    flex-basis: 100%;
+  }
+
   .factory-helpers {
     flex: 1 1 100%;
     min-width: 0;

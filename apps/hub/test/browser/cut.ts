@@ -7,7 +7,7 @@ interface CutOnPurpose {
 export const CUT_ON_PURPOSE: readonly CutOnPurpose[] = [
   {
     at: ".factory-where, .factory-account",
-    why: "a row of the Factory shows one tooltip, its title's, and the page it opens says the rest",
+    why: "a row of the Factory shows one tooltip, its title's, and says the rest where it opens",
   },
   {
     at: ".factory-name, .factory-tag",
