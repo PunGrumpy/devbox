@@ -47,6 +47,9 @@ const saidBy = (build: () => object) => {
   return new Set(written.slice(from));
 };
 
+const isWrittenInOrder = (here: ReadonlySet<string>, sign: string) =>
+  [...here].join(" ").includes(sign);
+
 describe.each(BUILT)(
   "$name",
   ({ board, builder, choices: { pets, sign }, review }) => {
@@ -96,7 +99,7 @@ describe.each(BUILT)(
           builder(SCENE, { ...OWN_CHOICES, sign: picked })(null)
         );
 
-        return [sign, OWN_SIGN].filter((each) => here.has(each));
+        return [sign, OWN_SIGN].filter((each) => isWrittenInOrder(here, each));
       });
 
       expect(said).toEqual([[sign], [OWN_SIGN]]);

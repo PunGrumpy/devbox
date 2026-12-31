@@ -1,33 +1,10 @@
-import type { Vec2 } from "@/world/engine/types";
 import { SIGN } from "@/world/hq/fonts";
-import { createAtlas } from "@/world/town/atlas";
-import type { Draw, Print } from "@/world/town/atlas";
-import { dot, line, linesOf, ROUND, write } from "@/world/town/pen";
+import type { Draw } from "@/world/town/atlas";
+import { dot, line, ROUND, write } from "@/world/town/pen";
 import type { Pen } from "@/world/town/pen";
+import { createSignAtlas, paper } from "@/world/town/signs";
 
-const HIGH = 120;
-const TALL = HIGH * 1.36;
-const BARE = 14;
 const INK = "#2b2430";
-const CLEAR = "rgba(255, 255, 255, 0.012)";
-
-const within = ({ u0, u1, v0, v1 }: Print, [wide, high]: Vec2) => {
-  const across = ((u1 - u0) * BARE) / (wide + BARE * 2);
-  const up = ((v1 - v0) * BARE) / (high + BARE * 2);
-
-  return {
-    ratio: wide / high,
-    u0: u0 + across,
-    u1: u1 - across,
-    v0: v0 + up,
-    v1: v1 - up,
-  } satisfies Print;
-};
-
-const paper = (pen: Pen, wide: number, high: number, ink: string) => {
-  pen.fillStyle = ink;
-  pen.fillRect(-2, -2, wide + 4, high + 4);
-};
 
 const nose = (pen: Pen, x: number, y: number, large: number, ink: string) => {
   pen.fillStyle = ink;
@@ -181,62 +158,19 @@ const PICTURES = {
   },
 } satisfies Record<string, Draw>;
 
-/** A picture that is on a wall, on a sign or on a screen. */
-export type PictureId = keyof typeof PICTURES;
-
 const SIZES = {
   ask: [112, 164],
   board: [216, 144],
   broke: [150, 110],
-} satisfies Record<PictureId, readonly [number, number]>;
+} satisfies Record<keyof typeof PICTURES, readonly [number, number]>;
 
 /** What is written and drawn in the headquarters, beside the marks and faces every town has. */
-export const createHouseAtlas = () => {
-  const atlas = createAtlas(SIGN, MASKS);
-  const probe = document.createElement("canvas").getContext("2d");
-
-  const longest = (lines: readonly string[]) => {
-    if (probe === null) {
-      return HIGH * 4;
-    }
-
-    probe.font = `${HIGH}px ${SIGN}`;
-
-    return Math.max(...lines.map((each) => probe.measureText(each).width));
-  };
-
-  return {
-    ...atlas,
-    letters: (text: string, isOneLine = false, edge = 0) => {
-      const lines = isOneLine ? [text] : linesOf(text);
-      const size = lines.length > 1 ? HIGH * 0.56 : HIGH;
-      const wide = longest(lines) * (size / HIGH) + 32;
-
-      const print = atlas.cell(
-        `letters:${text}:${lines.length}:${edge}`,
-        wide + BARE * 2,
-        TALL + BARE * 2,
-        (pen, across, high) => {
-          paper(pen, across, high, CLEAR);
-
-          for (const [index, each] of lines.entries()) {
-            const off = (index - (lines.length - 1) / 2) * size * 1.08;
-
-            write(pen, each, [across / 2, high * 0.53 + off], {
-              edge: edge > 0 ? { ink: "#fff", wide: edge * 2 } : undefined,
-              font: SIGN,
-              ink: "#fff",
-              size,
-            });
-          }
-        }
-      );
-
-      return within(print, [wide, TALL]);
-    },
-    picture: (id: PictureId) =>
-      atlas.cell(`picture:${id}`, SIZES[id][0], SIZES[id][1], PICTURES[id]),
-  };
-};
+export const createHouseAtlas = () =>
+  createSignAtlas({
+    font: SIGN,
+    masks: MASKS,
+    pictures: PICTURES,
+    sizes: SIZES,
+  });
 
 export type HouseAtlas = ReturnType<typeof createHouseAtlas>;

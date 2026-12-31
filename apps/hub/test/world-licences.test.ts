@@ -12,7 +12,7 @@ const { dependencies } = z
   .parse(JSON.parse(readFileSync(new URL("package.json", HUB), "utf-8")));
 
 test("every font a world loads is named in NOTICE.md, beside the licence that allows it", () => {
-  const fonts = ["hq", "market", "factory"].flatMap((world) =>
+  const fonts = ["hq", "market", "factory", "launch"].flatMap((world) =>
     readdirSync(new URL(`world/${world}/fonts/`, HUB)).map(
       (font) => `${world}/fonts/${font}`
     )
