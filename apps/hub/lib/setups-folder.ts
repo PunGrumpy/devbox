@@ -4,6 +4,7 @@ import { ago } from "@/lib/machines";
 import type { NotTold, SetupMachine } from "@/lib/setups-lists";
 import { skillRefOf } from "@/lib/skills";
 
+import { skillsNamed } from "../../../packages/machine/src/setup";
 import type {
   FolderHere,
   MachineHere,
@@ -38,9 +39,16 @@ const isFrom = ({ broken, source }: SkillThere, repo: string) =>
 const copiesOf = ({ folder }: Pick<MachineHere, "folder">, ref: string) => {
   const [repo = "", name] = ref.toLowerCase().split("@");
 
+  if (folder === null || folder === undefined) {
+    return new Map<string, SkillThere>() satisfies ByName;
+  }
+
+  const named =
+    name === undefined ? folder.skills : [skillsNamed(folder).get(name)];
+
   return new Map(
-    (folder?.skills ?? []).flatMap((skill) =>
-      isFrom(skill, repo) && (name ?? skill.name) === skill.name
+    named.flatMap((skill) =>
+      skill !== undefined && isFrom(skill, repo)
         ? [[skill.name, skill] as const]
         : []
     )

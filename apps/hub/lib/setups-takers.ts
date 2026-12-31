@@ -6,7 +6,13 @@ import type { Machine } from "@/lib/machines";
 import { restartsBy } from "@/lib/setups-give";
 import { manyNamed, restartWords } from "@/lib/setups-lines";
 import { askedOf } from "@/lib/setups-link";
-import { calledOf, namesIt, thingKey, thingsIn } from "@/lib/setups-view";
+import {
+  calledOf,
+  namesIt,
+  naming,
+  thingKey,
+  thingsIn,
+} from "@/lib/setups-view";
 
 import {
   isSameThing,
@@ -255,13 +261,13 @@ const stuckOn = (
 const judgedOf = (
   { machine: name, standings }: MachineStandings,
   machines: readonly Machine[],
-  things: readonly Thing[],
+  isAsked: (thing: Thing) => boolean,
   copyings: Copyings
 ) => {
   const machine = machineNamed(machines, name);
 
   const lacks = standings.flatMap(({ stand, thing }) =>
-    stand?.answer === "missing" && namesIt(things, thing) ? [thing] : []
+    stand?.answer === "missing" && isAsked(thing) ? [thing] : []
   );
 
   return machine === null || lacks.length === 0
@@ -295,8 +301,10 @@ export const tell = (
     ({ machine }) => on?.some((name) => isMachine(name, machine)) !== false
   );
 
+  const isAsked = naming(things);
+
   const judged = all.flatMap((each) =>
-    judgedOf(each, machines, things, copyings)
+    judgedOf(each, machines, isAsked, copyings)
   );
 
   const others = all.flatMap(({ machine, standings }) =>
@@ -306,7 +314,7 @@ export const tell = (
           {
             machine,
             stands: standings.flatMap(({ stand, thing }) =>
-              namesIt(things, thing) ? [stand] : []
+              isAsked(thing) ? [stand] : []
             ),
           },
         ]

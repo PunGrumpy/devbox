@@ -885,6 +885,48 @@ const anySetup = (random: Random) =>
     }
   );
 
+const LONG = Array.from({ length: 500 }, (_, nth) => `skill-${nth}`);
+
+const MOST_LOOKS = 20;
+
+test("a longer folder takes each skill no more looks", () => {
+  const names = ["desk-1", "laptop", "mini"];
+  let looks = 0;
+
+  const seen = <Value extends object>(value: Value, key: keyof Value) =>
+    Object.defineProperty({ ...value }, key, {
+      get: () => {
+        looks += 1;
+
+        return value[key];
+      },
+    });
+
+  const machines = names.map((name) =>
+    machineHere(name, {
+      folder: folderOf([], {
+        skills: LONG.map((each) =>
+          seen({ broken: null, name: each, source: "made-up/skills" }, "name")
+        ),
+      }),
+      t3: null,
+    })
+  );
+
+  const setup = setupOf(names, [], {
+    keeps: LONG.map((each) =>
+      seen(
+        keep("desk-1", { id: `made-up/skills@${each}`, kind: "skill" }, "has"),
+        "id"
+      )
+    ),
+  });
+
+  expect(linkOf(machines)).toHaveLength(LONG.length);
+  expect(standingsOf(setup, machines)).toHaveLength(names.length);
+  expect(looks / LONG.length / names.length).toBeLessThan(MOST_LOOKS);
+});
+
 const ROUNDS = 2000;
 
 describe("whatever the machines have", () => {

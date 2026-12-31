@@ -443,6 +443,13 @@ export const setupOf = (setups: readonly Setup[], machine: string) =>
 export const sharedIn = (setups: readonly Setup[]) =>
   setups.filter(({ machines }) => machines.length > 0);
 
-/** Whether `things` name `thing` already. */
+/** Whether `things` name a thing already, for asking it of many. */
+export const naming = (things: readonly ThingId[]) => {
+  const keys = new Set(things.map(thingKey));
+
+  return (thing: ThingId) => keys.has(thingKey(thing));
+};
+
+/** `naming` for one thing alone. */
 export const namesIt = (things: readonly ThingId[], thing: ThingId) =>
   things.some((each) => isSameThing(each, thing));
