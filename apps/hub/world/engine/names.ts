@@ -192,7 +192,8 @@ export const createNames = (holder: HTMLElement, sight: Sight) => {
 
       const tags = places.flatMap((place) => {
         const own = labels.sizeOf(place.id);
-        const isSpare = isBusy && own?.isSpare === true;
+        const isOff = target?.kind === "place" && own?.isCalling !== true;
+        const isSpare = isBusy && (isOff || own?.isSpare === true);
 
         return own === null
           ? []

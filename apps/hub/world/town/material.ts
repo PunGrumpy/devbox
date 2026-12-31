@@ -1,14 +1,17 @@
 import {
   AdditiveBlending,
   Color,
+  CustomBlending,
   DataTexture,
   MeshDepthMaterial,
   MeshLambertMaterial,
   MultiplyBlending,
+  OneFactor,
   RGBADepthPacking,
   ShaderMaterial,
   ShadowMaterial,
   Vector2,
+  ZeroFactor,
 } from "three";
 import type { Texture, WebGLProgramParametersWithUniforms } from "three";
 
@@ -162,6 +165,7 @@ const darkOf = () => {
  *
  * `half` is half the size of the town, for the dark on the page under it. `crowd` is for people and what they carry: each has a tint and may be faint, and
  * the samples of a pixel take that share, so nothing has to be sorted. One that is more than 2 there is a grey ghost.
+ * Neither makes what is behind it any clearer, or the page would shine through at each edge.
  * `cut` is the same with a picture cut out of the signs, and `print` is one that lies on the ground. `glass`
  * is what one sees through, and shines where it is seen from the side.
  */
@@ -204,6 +208,15 @@ export const createMaterials = (map: Texture) => {
     material.alphaTest = kind === "cut" && !isPrint ? 0.5 : 0;
     material.transparent = isPrint || kind === "glass";
     material.depthWrite = !material.transparent;
+
+    if (material.alphaToCoverage) {
+      material.blending = CustomBlending;
+      material.blendSrc = OneFactor;
+      material.blendDst = ZeroFactor;
+      material.blendSrcAlpha = OneFactor;
+      material.blendDstAlpha = OneFactor;
+    }
+
     material.onBeforeCompile = (shader) => {
       written(shader, kind, { ...uniforms, ...more });
     };

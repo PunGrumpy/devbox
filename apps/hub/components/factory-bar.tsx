@@ -140,11 +140,13 @@ export const AllSaid = ({ pieces }: { pieces: readonly Piece[] }) => {
 
 /** What the floor shows from near: a place, or one piece of the work. */
 export interface Near {
-  /** How much is there, or null for one piece. */
-  readonly count: number | null;
-  readonly name: string;
   readonly place: FloorPlace | null;
+  /** What there is at a place, which the path names, or the title of the one piece. */
+  readonly said: readonly string[];
 }
+
+const isBetween = (said: readonly string[], at: number) =>
+  at > 0 && at < said.length - 1;
 
 const NearSaid = ({ near, onLetGo }: { near: Near; onLetGo: () => void }) => {
   const { ChevronIcon, PageLink } = hub();
@@ -157,10 +159,18 @@ const NearSaid = ({ near, onLetGo }: { near: Near; onLetGo: () => void }) => {
         onClick={onLetGo}
       >
         <ChevronIcon className="size-3 -rotate-90" />
-        Floor
+        <span>Floor</span>
       </PageLink>
-      <span className="text-fg truncate">{near.name}</span>
-      {near.count === null ? null : <span>{countText(near.count)}</span>}
+      <span className={`truncate ${near.place === null ? "text-fg" : ""}`}>
+        {near.said.map((part, at) => (
+          <span
+            className={isBetween(near.said, at) ? "max-sm:hidden" : ""}
+            key={part}
+          >
+            {at === 0 ? part : `, ${part}`}
+          </span>
+        ))}
+      </span>
     </span>
   );
 };
@@ -200,7 +210,7 @@ export const FactoryBar = memo(
     places,
     said,
   }: FactoryBarProps) => {
-    const { FACTORY_KEYS, ListBar, SMALL_ACTION, Tip } = hub();
+    const { FACTORY_KEYS, ListBar, ACTION, Tip } = hub();
     const keyName = FACTORY_KEYS.floor.toUpperCase();
     const place = near?.place ?? null;
 
@@ -215,7 +225,7 @@ export const FactoryBar = memo(
             <button
               aria-controls={isLooking ? lookId : undefined}
               aria-expanded={isLooking}
-              className={SMALL_ACTION}
+              className={`${ACTION} ${near === null || isLooking ? "" : "max-sm:hidden"}`}
               data-look=""
               onClick={onLook}
               type="button"
@@ -228,7 +238,7 @@ export const FactoryBar = memo(
           <button
             aria-keyshortcuts={keyName}
             aria-label={isShown ? "Hide floor" : undefined}
-            className={isShown ? "factory-tool" : SMALL_ACTION}
+            className={isShown ? "factory-tool" : ACTION}
             onClick={onToggle}
             type="button"
           >

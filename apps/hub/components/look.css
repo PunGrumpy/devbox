@@ -147,7 +147,7 @@
       flex: 1 1 auto;
       align-items: center;
       justify-content: center;
-      height: 1.75rem;
+      height: calc(var(--control) - 0.5rem);
       padding-inline: 0.5rem;
       color: var(--muted);
       white-space: nowrap;
@@ -162,7 +162,7 @@
 
   .look-sign {
     width: 100%;
-    height: 2.25rem;
+    height: var(--control);
     padding-inline: 0.75rem;
     color: var(--fg);
 

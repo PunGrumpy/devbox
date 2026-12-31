@@ -153,11 +153,11 @@ export const SITE: Site = {
   hullOf,
   sightsOf,
   signsOf,
-  few: { counter: 1.75, lane: 1.7 },
+  few: { counter: 1.75, lane: 2.15 },
   heights: { deep: DEEP, floor: FLOOR, road: ROAD },
   isMirrored: false,
   lens: LENS,
-  many: { counter: 1.5, lane: 1.45 },
+  many: { counter: 1.5, lane: 1.8 },
   placesOf: placesWith({
     board: ({ x, z }) => [
       { at: [x - 0.5, 2.24, z - 0.3] },

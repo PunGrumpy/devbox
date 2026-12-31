@@ -4,6 +4,7 @@ import type { Choices, FactoryLook } from "@/lib/factory-look";
 import { createCast } from "@/world/engine/cast";
 import type { Change } from "@/world/engine/cast";
 import { createEye } from "@/world/engine/eye";
+import type { Room } from "@/world/engine/eye";
 import { smooth } from "@/world/engine/motion";
 import { createNames } from "@/world/engine/names";
 import { createSight, isSameTarget } from "@/world/engine/sight";
@@ -49,9 +50,21 @@ const boxRound = ({ x, z }: Pick<Pose, "x" | "z">) =>
     min: [x - AROUND.side, 0, z - AROUND.back],
   }) satisfies Box;
 
+const coveredIn = (holder: HTMLElement) => {
+  const { scrollPaddingBottom, scrollPaddingRight } = getComputedStyle(holder);
+
+  return {
+    bottom: Number(scrollPaddingBottom.replace("px", "")) || 0,
+    right: Number(scrollPaddingRight.replace("px", "")) || 0,
+  };
+};
+
 /**
  * A world as it runs, but for the graphics card: it lays the scene out, has people walk, moves the
  * camera and the names, and says what is under a pointer.
+ *
+ * What the page lays over the foot and the right edge of `holder` it says as the `scroll-padding` of it,
+ * and a place seen from near keeps clear of that.
  *
  * `step` goes on by so many seconds and says whether anything moves that an eye follows. `draw` puts
  * the shapes and the names where they are by then. `rename` is for names that may be another size.
@@ -104,6 +117,17 @@ export const createRun = <Own extends Layout>(
       right: right * more,
       top: top * more,
     };
+  };
+
+  const nearMarginOf = () => {
+    const margin = marginOf();
+    const { bottom, right } = coveredIn(holder);
+
+    return {
+      ...margin,
+      bottom: Math.max(margin.bottom, bottom),
+      right: Math.max(margin.right, right),
+    } satisfies Room;
   };
 
   const ratioOf = () => {
@@ -329,7 +353,7 @@ export const createRun = <Own extends Layout>(
     },
     resize: (wide: number, high: number) => {
       sight.resize(wide, high);
-      eye.resize(wide, high, marginOf());
+      eye.resize(wide, high, marginOf(), nearMarginOf());
       isNamed = false;
 
       if (laid !== null) {
