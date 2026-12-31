@@ -389,10 +389,14 @@ const stationsOf = (site: Site, hasBoard: boolean) => {
   ] satisfies readonly Place[];
 };
 
-const sightsOf = (site: Site) => {
-  const [petX, petZ] = petIn(site);
+const petBox = (site: Site, [w, d]: Vec2, high: number) => {
+  const [x, z] = petIn(site);
 
-  return [
+  return boxAt({ d, w, x, z }, high);
+};
+
+const sightsOf = (site: Site) =>
+  [
     {
       box: plate(signIn(site), {
         high: SIGN.high + 1.2,
@@ -400,9 +404,8 @@ const sightsOf = (site: Site) => {
       }),
       id: "sign",
     },
-    { box: boxAt({ d: 1.6, w: 2.4, x: petX, z: petZ }, 1), id: "pet" },
+    { box: petBox(site, [2.4, 1.6], 1), id: "pet" },
   ] satisfies readonly Sight[];
-};
 
 const onTill = (count: number) => {
   const { columns, high, step, x, z } = TILL;
@@ -612,6 +615,7 @@ const freshFor = (scene: Scene, ratio: number, before: House | null) => {
       ...slices(plate(signIn(site), { high: SIGN.high, wide: SIGN.wide })),
       ...named.map((own) => plate(nameAt(own), { high: 0.66, wide: 2.7 })),
       ...slices(bikeBox(site)),
+      ...slices(petBox(site, [1.9, 0.6], 0.6)),
       boxAt(
         { ...table, d: table.d - 0.4, w: TABLE.w },
         TABLE.high + 0.4,
