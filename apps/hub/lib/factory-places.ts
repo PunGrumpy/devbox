@@ -62,20 +62,36 @@ export const piecesAt = (
 const many = (count: number, one: string) =>
   count === 1 ? `1 ${one}` : `${countText(count)} ${one}s`;
 
-const saidAt = (at: Station | null, count: number, needs: number) => {
-  if (at === null || at === "agent") {
-    return needs === 0
-      ? `${many(count, "piece")} of work.`
-      : `${many(count, "piece")} of work, and ${countText(needs)} ${needs === 1 ? "needs" : "need"} you.`;
+/** What there is at `place`, of all `pieces`, without its name: how much, and how many need a person. */
+export const saidOf = (place: FloorPlace, pieces: readonly Piece[]) => {
+  const own = piecesAt(place, pieces);
+
+  if (place.at === "board") {
+    return [`${many(own.length, "task")} to pick up`];
   }
 
-  if (at === "board") {
-    return `${many(count, "task")} to pick up.`;
+  if (place.at === "pull-request") {
+    return [`${countText(own.length)} to look at`];
   }
 
-  return at === "merged"
-    ? `${countText(count)} came in.`
-    : `${countText(count)} ${count === 1 ? "waits" : "wait"} here.`;
+  if (place.at === "merged") {
+    return [`${countText(own.length)} came in`];
+  }
+
+  const agents = own.flatMap((piece) =>
+    piece.kind === "agent" ? [piece.agent] : []
+  );
+
+  const tasks = own.length - agents.length;
+  const needs = agents.filter(needsYou).length;
+
+  return [
+    ...(agents.length > 0 || tasks === 0 ? [many(agents.length, "agent")] : []),
+    ...(tasks > 0 ? [many(tasks, "task")] : []),
+    ...(needs > 0
+      ? [`${countText(needs)} ${needs === 1 ? "needs" : "need"} you`]
+      : []),
+  ];
 };
 
 /** A place that a tour of the floor stops at, and what there is to say of it. */
@@ -88,22 +104,16 @@ export const tourOf = (
   places: readonly FloorPlace[],
   pieces: readonly Piece[]
 ) =>
-  places.flatMap((place) => {
-    const own = piecesAt(place, pieces);
-
-    const needs = own.filter(
-      (piece) => piece.kind === "agent" && needsYou(piece.agent)
-    ).length;
-
-    return own.length === 0
+  places.flatMap((place) =>
+    piecesAt(place, pieces).length === 0
       ? []
       : [
           {
             ...place,
-            says: `${place.name}. ${saidAt(place.at, own.length, needs)}`,
+            says: `${place.name}. ${saidOf(place, pieces).join(", ")}.`,
           } satisfies TourStop,
-        ];
-  });
+        ]
+  );
 
 /** The place before `place` and the one after it, round the floor, or null where it is not on it. */
 export const besidePlace = (place: FloorPlace, all: readonly FloorPlace[]) => {

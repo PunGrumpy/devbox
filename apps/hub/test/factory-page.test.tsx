@@ -306,7 +306,7 @@ describe("the bar over the Factory page", () => {
   test("names a place and what is there, with the way back and the places beside it, round the floor", () => {
     const html = page(TEAM, { machine: "edge-2" });
 
-    expect(barOf(html)[0]).toStartWith("Flooredge-222 / 4");
+    expect(barOf(html)[0]).toStartWith("Floor2 agents, 1 needs you2 / 4");
     expect(barLinks(html)).toEqual([
       "#/agents",
       "#/agents?machine=edge-1",
@@ -321,7 +321,7 @@ describe("the bar over the Factory page", () => {
   test("counts at a place what the list has there", () => {
     const html = page(TEAM, { machine: "edge-1" });
 
-    expect(barOf(html)[0]).toStartWith("Flooredge-171 / 4");
+    expect(barOf(html)[0]).toStartWith("Floor7 agents, 2 need you1 / 4");
     expect(titlesOf(html)).toHaveLength(6);
   });
 });
