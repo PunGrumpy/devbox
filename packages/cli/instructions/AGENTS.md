@@ -10,7 +10,7 @@ These rules hold on every machine and in every repo. A workspace's own `CLAUDE.m
 ## Git
 
 - Make atomic commits that read like a person wrote them, with a Conventional Commits subject.
-- Follow the repo's own history for attribution trailers, in commits, pull requests and merge requests.
+- Leave AI credit out of commits, pull requests and merge requests.
 - Use the repo's pull request template when it has one.
 - Never force push. Pushed history is final, so new work goes on top as new commits.
 - Never merge, and never push to a default branch, without a go-ahead for that step.
