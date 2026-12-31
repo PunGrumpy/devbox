@@ -22,7 +22,7 @@ A setup is made of what devbox was told to install there, and of the Claude Code
 
 ## Change it in one place
 
-- **Add** puts a skill, an agent, an app, a tool or an account in the setup. It starts with what your machines have and the setup lacks, and **Make a new account** is under the list. It says which machines get it now, and which repo a skill comes from. Choose one machine first to try it there. The others lack it until you press **Update**. When that machine goes offline before you add it, the page waits for you to choose again.
+- **Add** puts a skill, an agent, an app, a tool or an account in the setup. It starts with what your machines have and the setup lacks, and **Make a new account** is under the list. It says which machines get it now, and which repo a skill comes from. A machine whose devbox is too old for a [tool mise knows](agents.md#tools) is named there, and gets the tool once you update devbox on it. Choose one machine first to try it there. The others lack it until you press **Update**. When that machine goes offline before you add it, the page waits for you to choose again.
 - **Found on a machine** lists what a machine has that the setup does not hold. **Add to all** shares it, and **Only here** leaves it to that machine. A machine says of itself what it has, so nothing of it is shared by itself.
 - **The menu of a row** says where the thing is. It gives it to the machines that lack it, leaves it out on one, or puts it back.
 - **Files** has the [dotfiles](dotfiles.md) of the setup, and **Changes** says who changed what.
