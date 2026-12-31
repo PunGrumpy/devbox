@@ -2,11 +2,15 @@ import { holdsIt, keysOf, skillThing } from "@/lib/add-fleet";
 import type { Fleet, FleetThing, Holds, LooseSkill } from "@/lib/add-fleet";
 import { appOf } from "@/lib/agents";
 import { countText, listed } from "@/lib/count";
+import type { MiseTools } from "@/lib/mise-tools";
+import { isOther, whyNotOther } from "@/lib/other-tools";
+import type { OthersPlace, WhyNotOther } from "@/lib/other-tools";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import { calledOf, repoWords, thingKey } from "@/lib/setups-view";
 import { installsWords, typedRef } from "@/lib/skill-search";
 import type { FoundSkill } from "@/lib/skill-search";
 import { skillOf, skillRefOf } from "@/lib/skills";
+import { ranked, ranker } from "@/lib/word-rank";
 
 import { accountOf } from "../../../packages/machine/src/setup";
 import type { Thing, ThingKind } from "../../../packages/machine/src/setup";
@@ -18,6 +22,7 @@ export interface Place {
   readonly kinds: readonly ThingKind[];
   /** What a sentence calls it. */
   readonly name: string;
+  readonly others: OthersPlace;
 }
 
 /** A row to tick. */
@@ -29,6 +34,8 @@ export interface Offer {
   readonly end: string | null;
   readonly key: string;
   readonly kind: "offer";
+  /** Why the place takes no such tool now, so that the row takes no tick, or null. */
+  readonly off: WhyNotOther;
   readonly thing: Thing;
 }
 
@@ -40,11 +47,14 @@ export interface Stays {
   readonly name: string;
 }
 
+/** What a person can have more rows of. `mise` is the group of the tools mise knows. */
+export type Opens = ThingKind | "mise";
+
 /** The button that shows the rest of a kind. */
 export interface More {
   readonly key: string;
   readonly kind: "more";
-  readonly of: ThingKind;
+  readonly of: Opens;
   readonly words: string;
 }
 
@@ -55,7 +65,7 @@ export type Row = More | Told;
 
 export interface OfferGroup {
   readonly count: string;
-  readonly key: Exclude<ThingKind, "account"> | "fleet";
+  readonly key: Exclude<Opens, "account"> | "fleet";
   readonly rows: readonly Row[];
 }
 
@@ -93,20 +103,6 @@ const FIRST = {
 
 const FEW_STAY = 2;
 
-const foundAs = (text: string) => text.normalize("NFKC").toLowerCase();
-
-const matcher = (query: string) => {
-  const words = foundAs(query)
-    .split(/\s+/u)
-    .filter((word) => word !== "");
-
-  return (...texts: readonly (string | null)[]) => {
-    const text = foundAs(texts.filter((each) => each !== null).join("\n"));
-
-    return words.every((word) => text.includes(word));
-  };
-};
-
 const NAMES = new Map<string, string>(AGENTS.map(({ id, name }) => [id, name]));
 
 const accountWords = (id: string) => {
@@ -115,13 +111,36 @@ const accountWords = (id: string) => {
   return `${NAMES.get(appOf(driver)) ?? driver} account`;
 };
 
-const aboutOf = (thing: Thing) =>
-  thing.kind === "account"
-    ? accountWords(thing.id)
-    : (repoWords(thing) ?? WHY.get(thingKey(thing)) ?? null);
+const aboutOf = (thing: Thing, mise: MiseTools | null) => {
+  if (thing.kind === "account") {
+    return accountWords(thing.id);
+  }
 
-const matches = (isFound: ReturnType<typeof matcher>, thing: Thing) =>
-  isFound(calledOf(thing), thing.id, aboutOf(thing));
+  if (isOther(thing)) {
+    return mise?.aboutOf(thing.id) ?? null;
+  }
+
+  return repoWords(thing) ?? WHY.get(thingKey(thing)) ?? null;
+};
+
+const finder = (query: string, mise: MiseTools | null) => {
+  const rank = ranker(query);
+
+  return {
+    rankOf: (thing: Thing) =>
+      rank({
+        about: aboutOf(thing, mise),
+        names: [
+          calledOf(thing),
+          thing.id,
+          ...(isOther(thing) ? (mise?.namesOf(thing.id) ?? []) : []),
+        ],
+      }),
+    isNamed: (name: string) => rank({ about: null, names: [name] }) !== null,
+  };
+};
+
+type Finder = ReturnType<typeof finder>;
 
 const onWords = (on: readonly string[]) => {
   const [first = ""] = on;
@@ -218,8 +237,10 @@ interface Asked {
   readonly found: readonly FoundSkill[];
   /** Whether every agent, app and tool shows before anything is typed. */
   readonly isAll: boolean;
-  /** The kinds whose rest a person asked for. */
-  readonly opened: ReadonlySet<ThingKind>;
+  /** The tools mise knows, or null while the list of them is not here. */
+  readonly mise: MiseTools | null;
+  /** What a person asked for the rest of. */
+  readonly opened: ReadonlySet<Opens>;
   readonly picked: readonly Thing[];
   readonly place: Place;
   readonly query: string;
@@ -234,7 +255,7 @@ const placed = (kinds: readonly ThingKind[], { keys }: Holds) => {
 const looseIn = (
   { loose, things }: Fleet,
   { holds, kinds }: Place,
-  isFound: ReturnType<typeof matcher>
+  { isNamed }: Finder
 ) => {
   const names = new Set([
     ...holds.named.keys(),
@@ -242,7 +263,7 @@ const looseIn = (
   ]);
 
   return kinds.includes("skill")
-    ? loose.filter(({ name }) => !names.has(name) && isFound(name))
+    ? loose.filter(({ name }) => !names.has(name) && isNamed(name))
     : [];
 };
 
@@ -287,6 +308,55 @@ const answersOf = (query: string, found: readonly FoundSkill[]) => {
   return { ends, things: [...things.values()].toReversed() };
 };
 
+const FIRST_OF_MISE = 8;
+const MOST_OF_MISE = 50;
+
+const miseRows = (offers: readonly Offer[], isOpen: boolean) => {
+  const { length } = offers;
+  const isShort = !isOpen && length > FIRST_OF_MISE + 1;
+  const most = isShort ? FIRST_OF_MISE : MOST_OF_MISE;
+  const rows = offers.slice(0, most);
+
+  if (isShort) {
+    const all =
+      length > MOST_OF_MISE ? null : `Show all ${many(length, "tool")}`;
+
+    return [
+      ...rows,
+      {
+        key: "more mise",
+        kind: "more",
+        of: "mise",
+        words: all ?? `Show ${MOST_OF_MISE} of ${many(length, "tool")}`,
+      } satisfies More,
+    ];
+  }
+
+  return length > most
+    ? [
+        ...rows,
+        {
+          about: "Type more of a name to find the one you want.",
+          key: "stays mise",
+          kind: "stays",
+          name: `${countText(length - most)} more tools`,
+        } satisfies Stays,
+      ]
+    : rows;
+};
+
+const pluginRows = (id: string | null) =>
+  id === null
+    ? []
+    : [
+        {
+          about: "mise installs it with a plugin, and devbox runs none.",
+          key: `stays ${id}`,
+          kind: "stays",
+          name: id,
+        } satisfies Stays,
+      ];
+
 const countOf = (
   kinds: readonly ThingKind[],
   theirs: readonly FleetThing[],
@@ -303,14 +373,16 @@ const countOf = (
 
 /**
  * What Add shows for the words typed: what your machines have and the place lacks, then what devbox
- * installs, then what skills.sh has, which comes last so that its answer moves no row. Nothing that
- * the place holds is among them. `already` names what it holds of what was typed, and `alreadyFound`
+ * installs, then the tools mise knows, then what skills.sh has, which comes last so that its answer
+ * moves no row. Nothing that the place holds is among them, and a tool that it does not take yet is
+ * there without a tick. `already` names what it holds of what was typed, and `alreadyFound`
  * what it holds of the answer.
  */
 export const offersOf = ({
   fleet,
   found,
   isAll,
+  mise,
   opened,
   picked,
   place,
@@ -319,31 +391,46 @@ export const offersOf = ({
   const { holds, kinds } = place;
   const isTyped = query.trim() !== "";
   const taken = new Set(kinds);
-  const isFound = matcher(query);
+  const find = finder(query, mise);
   const isMissing = placed(kinds, holds);
+
+  const chosen = keysOf(picked);
+  const matches = (thing: Thing) => find.rankOf(thing) !== null;
 
   const offer = (thing: Thing, end: string | null) =>
     ({
       end,
       thing,
-      about: aboutOf(thing),
+      about: aboutOf(thing, mise),
       clash: clashOf(place, picked, thing),
       key: thingKey(thing),
       kind: "offer",
+      off: holdsIt(chosen, thing)
+        ? null
+        : whyNotOther(place.others, picked, thing),
     }) satisfies Offer;
 
   const theirs = fleet.things.filter(
-    ({ thing }) => isMissing(thing) && matches(isFound, thing)
+    ({ thing }) => isMissing(thing) && matches(thing)
   );
 
-  const loose = looseIn(fleet, place, isFound);
+  const loose = looseIn(fleet, place, find);
   const shown = keysOf(theirs.map(({ thing }) => thing));
 
   const isNew = (thing: Thing) =>
     isMissing(thing) && !shown.has(thingKey(thing));
 
+  const best = <Item>(
+    kind: ThingKind,
+    items: readonly Item[],
+    thingOf: (item: Item) => Thing
+  ) =>
+    isTyped && kind === "tool"
+      ? ranked(items, (item) => find.rankOf(thingOf(item)))
+      : items;
+
   const fleetRows = kinds.flatMap<Row>((kind) => {
-    const all = inOrder(kind, theirs);
+    const all = best(kind, inOrder(kind, theirs), ({ thing }) => thing);
     const rows = kindRows(kind, all, opened.has(kind), offer);
 
     return kind === "skill"
@@ -352,11 +439,20 @@ export const offersOf = ({
   });
 
   const ours = (kind: (typeof OWN_KINDS)[number]) =>
-    CATALOGUE.flatMap(({ thing }) =>
-      thing.kind === kind && isNew(thing) && matches(isFound, thing)
-        ? [offer(thing, null)]
-        : []
-    );
+    best(
+      kind,
+      CATALOGUE.flatMap(({ thing }) =>
+        thing.kind === kind && isNew(thing) && matches(thing) ? [thing] : []
+      ),
+      (thing) => thing
+    ).map((thing) => offer(thing, null));
+
+  const isAsked = isTyped && taken.has("tool");
+  const known = isAsked ? (mise?.find(query) ?? []) : [];
+
+  const fromMise = known.flatMap((thing) =>
+    isNew(thing) ? [offer(thing, null)] : []
+  );
 
   const answers = answersOf(query, found);
 
@@ -365,9 +461,7 @@ export const offersOf = ({
   );
 
   const already = isTyped
-    ? holds.things.filter(
-        (thing) => taken.has(thing.kind) && matches(isFound, thing)
-      )
+    ? holds.things.filter((thing) => taken.has(thing.kind) && matches(thing))
     : [];
 
   const said = keysOf(already);
@@ -379,6 +473,14 @@ export const offersOf = ({
 
       return { count: countText(rows.length), key: kind, rows };
     }),
+    {
+      count: countText(fromMise.length),
+      key: "mise",
+      rows: [
+        ...miseRows(fromMise, opened.has("mise")),
+        ...pluginRows(isAsked ? (mise?.pluginFor(query) ?? null) : null),
+      ],
+    },
     {
       count: "",
       key: "skill",
@@ -398,4 +500,17 @@ export const offersOf = ({
     ),
     groups: groups.filter(({ rows }) => rows.length > 0),
   };
+};
+
+/** Why rows of `groups` take no tick, or null where each takes one. */
+export const offIn = (groups: readonly OfferGroup[]) => {
+  for (const { rows } of groups) {
+    for (const row of rows) {
+      if (row.kind === "offer" && row.off !== null) {
+        return row.off;
+      }
+    }
+  }
+
+  return null;
 };

@@ -8,27 +8,33 @@ import {
   AfterWords,
   Already,
   BeforeWords,
+  MiseTrouble,
   NoneElsewhere,
+  OffWords,
   Picked,
 } from "@/components/add-words";
 import { DotDialog } from "@/components/dotfiles-dialog";
 import { hub } from "@/components/has-hub";
 import { useAddLists, useSkillSearch } from "@/components/use-add-lists";
 import { useKeptPlace } from "@/components/use-kept-place";
+import { useMise } from "@/components/use-mise";
 import { useOneStop } from "@/components/use-one-stop";
 import { fleetOf, holdsIt, holdsOf } from "@/lib/add-fleet";
 import type { Fleet, Holds } from "@/lib/add-fleet";
-import { offersOf } from "@/lib/add-offers";
-import type { More, OfferGroup } from "@/lib/add-offers";
+import { offersOf, offIn } from "@/lib/add-offers";
+import type { More, OfferGroup, Opens } from "@/lib/add-offers";
 import { pickedWith, stillPicked } from "@/lib/add-picks";
 import { either } from "@/lib/count";
 import type { Machine } from "@/lib/machines";
+import { isRefused } from "@/lib/other-tools";
+import type { OthersPlace } from "@/lib/other-tools";
 
 import type { Thing, ThingKind } from "../../../packages/machine/src/setup";
 
 const GROUP = {
   agent: "Agents",
   app: "Apps",
+  mise: "Tools from mise",
   skill: "Skills on skills.sh",
   tool: "Tools",
 } satisfies Record<Exclude<OfferGroup["key"], "fleet">, string>;
@@ -96,7 +102,7 @@ const Field = ({ input, label, onChange, onDown, query }: FieldProps) => {
   );
 };
 
-const NO_KINDS: ReadonlySet<ThingKind> = new Set();
+const NO_KINDS: ReadonlySet<Opens> = new Set();
 
 const isSkill = ({ kind }: Thing) => kind === "skill";
 
@@ -173,6 +179,7 @@ export interface AddPlace {
   readonly machine: string | null;
   /** What a sentence calls it. */
   readonly name: string;
+  readonly others: OthersPlace;
   readonly things: readonly Thing[];
 }
 
@@ -233,7 +240,7 @@ const useOffers = ({
   AddThingsProps,
   "isWhole" | "machines" | "more" | "picked" | "place"
 >) => {
-  const { kinds, machine, name, things } = place;
+  const { kinds, machine, name, others, things } = place;
   const [query, setQuery] = useState("");
   const [isAsked, setIsAsked] = useState(isWhole);
   const hasSkills = kinds.includes("skill");
@@ -245,16 +252,19 @@ const useOffers = ({
 
   const { ask, found, phase } = useSkillSearch(hasSkills ? query : "");
   const { isComing, lists } = told;
+  const known = useMise();
+  const { mise } = known;
   const own = machine === null ? null : (lists.get(machine) ?? null);
-  const holds = useMemo(() => holdsOf(things, own), [own, things]);
+  const holds = useMemo(() => holdsOf(things, own, mise), [mise, own, things]);
 
   const fleet = useMemo(() => {
-    const all = fleetOf(machines, lists, more);
+    const all = fleetOf(machines, lists, more, mise);
 
     return isComing ? withoutSkills(all) : all;
-  }, [isComing, lists, machines, more]);
+  }, [isComing, lists, machines, mise, more]);
 
-  const isBare = !isComing && !hasMore(fleet, holds, kinds);
+  const isReading = isComing || known.isComing;
+  const isBare = !isReading && !hasMore(fleet, holds, kinds);
 
   if (isBare && !isAsked) {
     setIsAsked(true);
@@ -262,25 +272,31 @@ const useOffers = ({
 
   const isAll = isAsked || isBare;
   const isUnsaid = machine !== null && !isComing && own === null;
-  const kept = stillPicked(picked, holds);
+
+  const kept = stillPicked(picked, holds).filter(
+    (thing) => !isRefused(others, thing)
+  );
 
   return {
     hasSkills,
     isAll,
+    isReading,
     kept,
+    known,
     phase,
     query,
     told,
     isUnsaid: isUnsaid && fleet.things.some(({ thing }) => isSkill(thing)),
-    offers: (opened: ReadonlySet<ThingKind>) =>
+    offers: (opened: ReadonlySet<Opens>) =>
       offersOf({
         fleet,
         found,
         isAll,
+        mise,
         opened,
         query,
         picked: kept,
-        place: { holds, kinds, name },
+        place: { holds, kinds, name, others },
       }),
     onAll: () => {
       setIsAsked(true);
@@ -313,7 +329,8 @@ export const AddThings = ({
   title,
 }: AddThingsProps) => {
   const { PANEL } = hub();
-  const { name } = place;
+  const { name, others } = place;
+  const why = useId();
   const list = useId();
   const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -330,6 +347,7 @@ export const AddThings = ({
   const { onMore, opened, shut } = useOpened(box);
   const shown = offers(opened);
   const { already, groups } = shown;
+  const off = offIn(groups);
   const isTyped = query.trim() !== "";
   const noteKeys = usePlaceForKeys(body, input);
 
@@ -393,7 +411,7 @@ export const AddThings = ({
           {...still}
         >
           <Already name={name} things={already} />
-          {machines.length === 0 || state.told.isComing ? null : (
+          {machines.length === 0 || state.isReading ? null : (
             <NoneElsewhere
               isOwn={place.machine !== null}
               isTyped={isTyped}
@@ -411,9 +429,11 @@ export const AddThings = ({
               onMore={onMore}
               picked={kept}
               stopAt={stopAt}
+              why={why}
             />
           ))}
           <output className="block">
+            <MiseTrouble isTyped={isTyped} {...state.known} />
             {isTyped ? (
               <AfterWords
                 name={name}
@@ -428,6 +448,7 @@ export const AddThings = ({
         </div>
         {make}
         <div className="flex h-26 shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain text-xs leading-normal wrap-anywhere">
+          <OffWords id={why} name={name} off={off} others={others} />
           <Picked
             hasSkills={hasSkills}
             onEmpty={() => {

@@ -21,6 +21,8 @@ interface TickedProps extends PropsWithChildren {
   isOn: boolean;
   onToggle: () => void;
   stop: Stop;
+  /** The id of what says why it takes no tick. */
+  why?: string;
 }
 
 /** A row to tick, which is a checkbox as large as the row and says what stands in it. */
@@ -31,12 +33,14 @@ export const Ticked = ({
   isOn,
   onToggle,
   stop,
+  why,
 }: TickedProps) => (
   <label
     className={`relative isolate flex min-w-0 items-center transition-[color,background-color,border-color,opacity] duration-(--speed-quick) ${isOff ? "opacity-50" : "hover:bg-fg/4 cursor-pointer"} ${className}`}
   >
     <input
       {...stop}
+      aria-describedby={why}
       aria-disabled={isOff}
       checked={isOn}
       className="rounded-panel absolute inset-0 -z-1 appearance-none -outline-offset-2"

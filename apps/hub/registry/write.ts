@@ -7,7 +7,11 @@ import { listFrom } from "./list";
 const OUT = path.join(import.meta.dir, "tools.json");
 const home = await mkdtemp(path.join(tmpdir(), "devbox-registry-"));
 
-const run = (command: string[], cwd: string, env = process.env) => {
+const run = (
+  command: string[],
+  cwd: string,
+  env: Record<string, string | undefined> = process.env
+) => {
   const { stdout, success } = Bun.spawnSync(command, { cwd, env });
 
   if (!success) {

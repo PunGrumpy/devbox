@@ -1,6 +1,9 @@
 import { thingsHere } from "@/lib/has";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { otherTool } from "@/lib/mise-tools";
+import type { MiseTools } from "@/lib/mise-tools";
+import { isOther } from "@/lib/other-tools";
+import { AGENTS, APPS } from "@/lib/recipe";
 import { chosenSpec, reportOf, setupStart } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
 import { thingKey } from "@/lib/setups-view";
@@ -59,9 +62,7 @@ export interface Holds {
   readonly things: readonly Thing[];
 }
 
-const OURS = new Set<string>(
-  [...AGENTS, ...APPS, ...TOOLS].map(({ id }) => id)
-);
+const OURS = new Set<string>([...AGENTS, ...APPS].map(({ id }) => id));
 
 const KIND_OF = { agents: "agent", apps: "app", tools: "tool" } as const;
 
@@ -92,10 +93,24 @@ export const holdsIt = (keys: ReadonlySet<string>, thing: Thing) => {
   );
 };
 
-/** What a place holds: `things`, and every skill of its own `list` where it has one. */
+const byMise = (thing: Thing, mise: MiseTools | null) => {
+  if (!isOther(thing)) {
+    return thing;
+  }
+
+  const id = mise?.idOf(thing.id) ?? null;
+
+  return id === null ? null : otherTool(id);
+};
+
+/**
+ * What a place holds: `things`, and every skill of its own `list` where it has one. A tool goes by the
+ * name mise has for it, since a person may have installed it by a second one, such as `rg` for ripgrep.
+ */
 export const holdsOf = (
   things: readonly Thing[],
-  list: ToldSkills | null = null
+  list: ToldSkills | null = null,
+  mise: MiseTools | null = null
 ) => {
   const named = new Map<string, string | null>();
   const told = list === null ? [] : usable(list);
@@ -114,7 +129,7 @@ export const holdsOf = (
   }
 
   const all = [
-    ...things,
+    ...things.map((thing) => byMise(thing, mise) ?? thing),
     ...told.flatMap((skill) => {
       const ref = refFrom(skill);
 
@@ -131,13 +146,13 @@ export const holdsOf = (
   } satisfies Holds;
 };
 
-/** The agents, apps and tools on a machine that devbox can install elsewhere too. */
+/** The agents and apps on a machine that devbox knows, and every tool of mise's there. */
 export const partsOn = (machine: Machine, state: SetupState) => {
   const here = thingsHere(machine, state);
 
   return (["agents", "apps", "tools"] as const).flatMap((kind) =>
     here[kind].flatMap(({ id, name }) =>
-      OURS.has(id)
+      kind === "tools" || OURS.has(id)
         ? [{ id, name, about: null, kind: KIND_OF[kind] } satisfies Thing]
         : []
     )
@@ -166,17 +181,25 @@ const skillsOn = (machine: Machine, list: ToldSkills | null) => {
 /**
  * What `machines` have, with the ones that have each. Skills come from the lists in `lists`, whoever
  * put them there. A machine that sent none, or that cannot say where its skills are from, gives the
- * ones chosen for it. `more` is what else is known of them.
+ * ones chosen for it. `more` is what else is known of them. A tool outside devbox's own list is among
+ * them once `mise` is there to know it, whoever installed it.
  */
 export const fleetOf = (
   machines: readonly Machine[],
   lists: ToldLists,
-  more: readonly { readonly machine: string; readonly thing: Thing }[] = []
+  more: readonly { readonly machine: string; readonly thing: Thing }[] = [],
+  mise: MiseTools | null = null
 ) => {
   const things = new Map<string, FleetThing>();
   const loose = new Map<string, LooseSkill>();
 
-  const add = (thing: Thing, machine: string) => {
+  const add = (found: Thing, machine: string) => {
+    const thing = byMise(found, mise);
+
+    if (thing === null) {
+      return;
+    }
+
     const key = thingKey(thing);
     const before = things.get(key);
 

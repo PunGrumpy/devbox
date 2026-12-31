@@ -80,7 +80,3 @@ export const installsWords = (installs: number) =>
 
 /** The ref typed text names, so it can be added without a search, or null. */
 export const typedRef = (text: string) => skillRefOf(text.trim());
-
-/** What the field says when skills.sh finds nothing for `text`. */
-export const noMatchWords = (text: string) =>
-  `No skill matches "${text.trim()}". Name one as owner/repo or owner/repo@skill.`;
