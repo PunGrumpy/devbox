@@ -30,17 +30,23 @@ import { useMay } from "@/lib/my-role";
 import type { Stop } from "@/lib/one-stop";
 import { hrefOf, router } from "@/lib/route";
 import { handOut } from "@/lib/setups-giving";
-import { canUpdate, lineOf, lineWords, manyNamed } from "@/lib/setups-lines";
+import {
+  broughtBy,
+  canUpdate,
+  lineOf,
+  lineWords,
+  manyNamed,
+} from "@/lib/setups-lines";
 import type { MachineLine } from "@/lib/setups-lines";
+import type { SetupMachine } from "@/lib/setups-lists";
 import { tell } from "@/lib/setups-takers";
 import type { Told } from "@/lib/setups-takers";
 import { trustLine } from "@/lib/setups-trust";
 import type { Trust } from "@/lib/setups-trust";
+import { notesOn } from "@/lib/setups-view";
+import type { SetupView } from "@/lib/setups-view";
 
-import type {
-  MachineStandings,
-  Setup,
-} from "../../../packages/machine/src/setup";
+import type { Setup } from "../../../packages/machine/src/setup";
 
 type Updatable = Extract<MachineLine, { kind: "behind" | "held" }>;
 
@@ -51,8 +57,9 @@ interface Row {
 }
 
 const useLines = (
-  standings: readonly MachineStandings[],
-  machines: readonly Machine[]
+  view: SetupView,
+  machines: readonly SetupMachine[],
+  now: number
 ) => {
   const copyings = useSyncExternalStore(
     copyingStore.subscribe,
@@ -60,15 +67,21 @@ const useLines = (
     getServerCopyings
   );
 
-  return standings.map((each) => {
+  return view.standings.map((each) => {
     const machine = machineNamed(machines, each.machine);
-
-    const copying =
-      machine === null ? null : copyingTo(copyings.get(machine.name), machine);
+    const followed = copyings.get(machine?.name ?? "");
+    const copying = machine === null ? null : copyingTo(followed, machine);
 
     return {
       machine,
-      line: lineOf({ copying, machine, standings: each }),
+      line: lineOf({
+        copying,
+        machine,
+        now,
+        brought: broughtBy(followed, copying),
+        notes: notesOn(view, each.machine),
+        standings: each,
+      }),
       name: machine?.name ?? each.machine,
     } satisfies Row;
   });
@@ -102,7 +115,10 @@ const LineMark = ({
     }
 
     case "busy":
-    case "silent": {
+    case "fewer":
+    case "in-the-way":
+    case "silent":
+    case "unsure": {
       return null;
     }
 
@@ -331,6 +347,10 @@ const actOf = (line: MachineLine, may: ReturnType<typeof useMay>) => {
 
   if (line.kind === "sign-in" || line.kind === "another") {
     return may("sign-in") ? ("sign-in" satisfies ActKind) : null;
+  }
+
+  if (line.kind === "unsure" && line.why === "old-devbox") {
+    return may("update") ? ("update-devbox" satisfies ActKind) : null;
   }
 
   if (line.kind !== "blocked" || line.why === "silent") {
@@ -601,12 +621,12 @@ interface SetupMachinesProps {
   /** What stands under the list, such as what a second machine would bring. */
   children?: ReactNode;
   trust: Trust;
-  machines: readonly Machine[];
+  machines: readonly SetupMachine[];
   now: number;
   /** Shows what differs on a machine, in the list beside. */
   onSee: (machine: string) => void;
   setup: Setup;
-  standings: readonly MachineStandings[];
+  view: SetupView;
 }
 
 /** The machines that share a setup, each with one line and at most one button. */
@@ -617,10 +637,10 @@ export const SetupMachines = ({
   now,
   onSee,
   setup,
-  standings,
+  view,
 }: SetupMachinesProps) => {
   const may = useMay();
-  const rows = useLines(standings, machines);
+  const rows = useLines(view, machines, now);
 
   const { onKeyDownCapture, stopAt } = useOneStop(
     rows.flatMap((row) => stopsOf(row, may))

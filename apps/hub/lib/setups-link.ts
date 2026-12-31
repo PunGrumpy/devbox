@@ -3,6 +3,7 @@ import { namesIt, thingKey, thingsIn } from "@/lib/setups-view";
 
 import {
   accountOf,
+  isOtherSkill,
   isSameThing,
   keptOnJoin,
   linked,
@@ -26,7 +27,10 @@ export type Answers = readonly Answer[];
 
 /** One row of the page that links machines: a thing, where it is, and where it is to be. */
 export interface Linking extends LinkRow {
-  /** Whether a person can say otherwise. Two accounts with one id can never be on one machine. */
+  /**
+   * Whether a person can say otherwise. Two accounts with one id, or two skills of one name, can never
+   * be on one machine.
+   */
   readonly isFixed: boolean;
   /** Whether the setup that takes the machines has it in its list already. */
   readonly isListed: boolean;
@@ -101,6 +105,19 @@ const listedBy = (machines: readonly MachineHere[], into: Setup | null) => {
       } satisfies Unkeyed;
     }
 
+    if (
+      !isListed &&
+      list.some((thing) => ids.some((id) => isOtherSkill(thing, id)))
+    ) {
+      return {
+        ...row,
+        isFixed: true,
+        isListed,
+        to: "there",
+        why: "another-skill",
+      } satisfies Unkeyed;
+    }
+
     const isUnsure = row.on.some(({ id, machine }) =>
       unsure.some(
         (keep) => keep.machine === machine && isSameThing(keep, { id, kind })
@@ -113,7 +130,10 @@ const listedBy = (machines: readonly MachineHere[], into: Setup | null) => {
       ...row,
       isListed,
       why,
-      isFixed: why === "another-account" || (why === null && isListed),
+      isFixed:
+        why === "another-account" ||
+        why === "another-skill" ||
+        (why === null && isListed),
       to: why === null ? "all" : "there",
     } satisfies Unkeyed;
   };

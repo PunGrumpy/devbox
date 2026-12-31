@@ -13,6 +13,7 @@ import { noticePlaces } from "./notice-places";
 import { people } from "./people";
 import { projects } from "./projects";
 import { setup } from "./setup";
+import { setupFolders } from "./setup-folders";
 import { sidebar } from "./sidebar";
 import { store } from "./store";
 import { topology } from "./topology";
@@ -24,6 +25,7 @@ const SEARCHES = new Map<string, Look>([
   ["add-machine", searching(addMachine)],
   ["store", searching(store)],
   ["setup", searching(setup)],
+  ["setup-folders", searching(setupFolders)],
   ["log", searching(log)],
   ["command", searching(command)],
   ["views", searching(views)],

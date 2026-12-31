@@ -56,6 +56,13 @@ const answersFor = (random: Random, machines: readonly Machine[]) => {
   return answered(answered([], some(), "all"), some(), "there");
 };
 
+const besides = (
+  setup: Setup,
+  machines: readonly Machine[],
+  brought: ReadonlySet<string | undefined>
+) =>
+  viewOf(setup, machines).found.filter(({ thing }) => !brought.has(thing.id));
+
 const linkedBy = async (random: Random) => {
   const machines = fleetFor(random);
   const count = 1 + random.int(machines.length);
@@ -152,6 +159,15 @@ test.each(SEEDS)(
     });
 
     expect(tell(setup, after)).toMatchObject({ later: [], now: [] });
-    expect(viewOf(setup, after).found).toEqual(viewOf(setup, picked).found);
+
+    const repos = new Set(
+      [...now, ...later].flatMap(({ things }) =>
+        things.flatMap(({ id, kind }) =>
+          kind === "skill" ? [id.split("@")[0]] : []
+        )
+      )
+    );
+
+    expect(besides(setup, after, repos)).toEqual(besides(setup, picked, repos));
   }
 );

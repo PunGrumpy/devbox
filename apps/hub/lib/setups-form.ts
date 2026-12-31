@@ -17,7 +17,10 @@ import {
   viewOf,
 } from "@/lib/setups-view";
 
-import { accountOf } from "../../../packages/machine/src/setup";
+import {
+  accountOf,
+  MAX_SETUP_SKILLS,
+} from "../../../packages/machine/src/setup";
 import type {
   Setup,
   SetupAsked,
@@ -38,6 +41,7 @@ const byShown = (a: Linking, b: Linking) =>
 
 const groupsOf = (
   rows: readonly Linking[],
+  crowd: readonly Linking[],
   picked: readonly Machine[],
   into: Setup | null
 ) => {
@@ -59,6 +63,14 @@ const groupsOf = (
       title: "On some",
     },
     {
+      key: "crowd",
+      rows: crowd,
+      title:
+        picked.length === 1
+          ? `Skills on ${picked[0]?.name}`
+          : "Skills on all of them",
+    },
+    {
       key: "maybe",
       rows: rows.filter(({ why }) => why === "same-name"),
       title: "One account, or two by one name?",
@@ -67,6 +79,11 @@ const groupsOf = (
       key: "another",
       rows: rows.filter(({ why }) => why === "another-account"),
       title: "Not the same account",
+    },
+    {
+      key: "another-skill",
+      rows: rows.filter(({ why }) => why === "another-skill"),
+      title: "Not the same skill",
     },
     {
       key: "listed",
@@ -115,7 +132,21 @@ export interface Linked {
   readonly rows: readonly Linking[];
   /** What the press gives the machines. */
   readonly told: Told;
+  /** Why the hub would refuse it, or null. */
+  readonly tooMany: string | null;
 }
+
+const isSkill = ({ thing }: Linking) => thing.kind === "skill";
+
+const tooManyWords = (rows: readonly Linking[]) => {
+  const over =
+    rows.filter((row) => isSkill(row) && row.to === "all").length -
+    MAX_SETUP_SKILLS;
+
+  return over > 0
+    ? `A setup holds ${MAX_SETUP_SKILLS} skills at most. Untick ${over} or more.`
+    : null;
+};
 
 export const linkedOf = (
   picked: readonly Machine[],
@@ -129,15 +160,25 @@ export const linkedOf = (
       why === null && on.length > 0 && on.length === picked.length
   );
 
+  const isCrowded =
+    rows.filter((row) => isSkill(row) && row.why === null).length >
+    MAX_SETUP_SKILLS;
+
+  const crowd = alike.filter(
+    (row) => isCrowded && isSkill(row) && !row.isFixed
+  );
+
   const isAlike = new Set(alike);
+  const isCrowd = new Set(crowd);
   const draft = setupBy(rows, picked, into);
 
   return {
     draft,
     rows,
-    alike: alike.toSorted(byShown),
+    alike: alike.filter((row) => !isCrowd.has(row)).toSorted(byShown),
     groups: groupsOf(
       rows.filter((row) => !isAlike.has(row)),
+      crowd,
       picked,
       into
     ),
@@ -149,6 +190,7 @@ export const linkedOf = (
       })
     ),
     told: tell(draft, picked),
+    tooMany: tooManyWords(rows),
   } satisfies Linked;
 };
 

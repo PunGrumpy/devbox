@@ -21,14 +21,14 @@ const kept = <Id extends string>(
 /**
  * The difference between what a machine chose and what is on it, each list in the page's order, or
  * null when either side is unknown: a spoke too old to say what is installed shows no drift. T3
- * Code is in neither list, since its own app mark says whether it answers. An
- * app is missing when it is not installed, or when devbox keeps it running and it is not. Skills
- * are in neither list, since no file on the machine says which it has. Tools
- * the machine does not judge, since it was set up with `--no-setup` and installs none, are neither
- * missing nor extra. The next `devbox up` takes off what was dropped, so `extra` is what was
- * dropped and is still there: on a machine that has not run since, after a removal that failed and
- * is tried again, Node.js that devbox's npm or a chosen app still runs on, or a program devbox did
- * not install, such as an agent on PATH from elsewhere.
+ * Code is in neither list, since its own app mark says whether it answers. An app is missing when it
+ * is not installed, or when devbox keeps it running and it is not. Skills are in neither list: only
+ * the page of a machine reads which ones its folder holds, and names those that were chosen and are
+ * not in it. Tools the machine does not judge, since it was set up with `--no-setup` and installs
+ * none, are neither missing nor extra. The next `devbox up` takes off what was dropped, so `extra` is
+ * what was dropped and is still there: on a machine that has not run since, after a removal that
+ * failed and is tried again, Node.js that devbox's npm or a chosen app still runs on, or a program
+ * devbox did not install, such as an agent on PATH from elsewhere.
  */
 export const driftOf = (machine: Machine) => {
   const { chosen, installed } = machine;

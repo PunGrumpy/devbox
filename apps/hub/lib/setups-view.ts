@@ -1,4 +1,6 @@
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { notesOf } from "@/lib/setups-folder";
+import type { Note } from "@/lib/setups-folder";
 import { skillOf, repoOf, skillRefOf } from "@/lib/skills";
 
 import {
@@ -128,6 +130,8 @@ export const kindWords = (things: readonly ThingId[]) => {
 /** How a thing stands on one machine that shares the setup. */
 export interface Place {
   readonly machine: string;
+  /** What it has of it that the others have not, where it is there. */
+  readonly note?: Note | undefined;
   /** Null where the machine does not say. */
   readonly stand: Stand | null;
 }
@@ -211,6 +215,24 @@ export const viewOf = (
     }
   }
 
+  const byName = new Map(
+    machines.map((each) => [each.name.toLowerCase(), each])
+  );
+
+  const withNotes = (row: ThingRow) => {
+    const notes = notesOf(row.thing, row.places, byName);
+
+    return notes.size === 0
+      ? row
+      : {
+          ...row,
+          places: row.places.map((place) => ({
+            ...place,
+            note: notes.get(place.machine),
+          })),
+        };
+  };
+
   return {
     alone: [...alone.values()]
       .filter(({ places }) =>
@@ -231,10 +253,20 @@ export const viewOf = (
           : []
       )
     ),
-    rows: [...rows.values()],
+    rows: [...rows.values()].map(withNotes),
     standings,
   } satisfies SetupView;
 };
+
+/** What `machine` has of the things of the list that the others have not. */
+export const notesOn = ({ rows }: Pick<SetupView, "rows">, machine: string) =>
+  rows.flatMap(({ places, thing }) =>
+    places.flatMap((place) =>
+      place.machine === machine && place.note !== undefined
+        ? [{ note: place.note, thing }]
+        : []
+    )
+  );
 
 type OddKind =
   | Exclude<Answer, "cannot" | "found" | "has">
@@ -250,6 +282,8 @@ const oddOf = (stand: Stand | null) => {
 
 const ODD_WORDS = {
   "another-account": (on, called) =>
+    `${rowPlaces(on)} ${on.length > 2 ? "have" : "has"} another ${called}`,
+  "another-skill": (on, called) =>
     `${rowPlaces(on)} ${on.length > 2 ? "have" : "has"} another ${called}`,
   missing: (on) => `missing on ${rowPlaces(on)}`,
   "no-mac-build": (on) => `no Mac build for ${rowPlaces(on)}`,
@@ -280,8 +314,26 @@ export const oddPlaces = ({ places }: Pick<ThingRow, "places">) => {
   return odd;
 };
 
-/** Whether the row says something other than that every machine has the thing. */
-export const isOdd = (row: Pick<ThingRow, "places">) => oddPlaces(row).size > 0;
+const notedOn = ({ places }: Pick<ThingRow, "places">, kind: Note["kind"]) =>
+  places.flatMap(({ machine, note }) => (note?.kind === kind ? [machine] : []));
+
+/** Whether a machine has the thing otherwise than the others: with another text, or less of a repo. */
+export const isNoted = ({ note }: Place) => note !== undefined;
+
+/** Whether the row says something other than that every machine has the thing, and the same one. */
+export const isOdd = (row: Pick<ThingRow, "places">) =>
+  oddPlaces(row).size > 0 || row.places.some(isNoted);
+
+const noteWords = (row: ThingRow) => {
+  const fewer = notedOn(row, "fewer");
+  const other = notedOn(row, "text");
+
+  if (fewer.length > 0) {
+    return `fewer skills on ${rowPlaces(fewer)}`;
+  }
+
+  return other.length === 0 ? null : `text differs on ${rowPlaces(other)}`;
+};
 
 /** What a row says of the machines where its thing is not there and ready, or null where there are none. */
 export const oddWords = (row: ThingRow) => {
@@ -289,7 +341,7 @@ export const oddWords = (row: ThingRow) => {
   const [first] = odd;
 
   if (first === undefined) {
-    return null;
+    return noteWords(row);
   }
 
   if (odd.length > 1) {
@@ -305,19 +357,20 @@ export const oddWords = (row: ThingRow) => {
 export const cannotWords = (row: ThingRow) => {
   const odd = oddPlaces(row);
 
-  const words = (["no-mac-build", "no-t3", "old-devbox"] as const).flatMap(
-    (why) => {
-      const on = odd.get(why);
+  const words = (
+    ["another-skill", "no-mac-build", "no-t3", "old-devbox"] as const
+  ).flatMap((why) => {
+    const on = odd.get(why);
 
-      return on === undefined ? [] : [ODD_WORDS[why](on)];
-    }
-  );
+    return on === undefined ? [] : [ODD_WORDS[why](on, calledOf(row.thing))];
+  });
 
   return words.length === 0 ? null : words.join(", ");
 };
 
 const PLACE_WORDS = {
   "another-account": "has another one",
+  "another-skill": "has another one",
   missing: "missing",
   "no-mac-build": "no Mac build",
   "no-t3": "no T3 Code",
@@ -330,12 +383,18 @@ const PLACE_WORDS = {
 } satisfies Record<OddKind, string>;
 
 /** How a thing stands on one machine in a word or two, or null where it is there and ready. */
-export const placeWord = ({ stand }: Place) => {
+export const placeWord = ({ note, stand }: Place) => {
   if (stand === null) {
     return "does not say";
   }
 
   if (stand.answer === "has") {
+    if (note !== undefined) {
+      return note.kind === "text"
+        ? "its text differs"
+        : `${note.has} of ${note.of} skills`;
+    }
+
     return stand.isOff ? "turned off there" : null;
   }
 
@@ -384,6 +443,13 @@ export const setupOf = (setups: readonly Setup[], machine: string) =>
 export const sharedIn = (setups: readonly Setup[]) =>
   setups.filter(({ machines }) => machines.length > 0);
 
-/** Whether `things` name `thing` already. */
+/** Whether `things` name a thing already, for asking it of many. */
+export const naming = (things: readonly ThingId[]) => {
+  const keys = new Set(things.map(thingKey));
+
+  return (thing: ThingId) => keys.has(thingKey(thing));
+};
+
+/** `naming` for one thing alone. */
 export const namesIt = (things: readonly ThingId[], thing: ThingId) =>
   things.some((each) => isSameThing(each, thing));

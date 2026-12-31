@@ -4,6 +4,7 @@ import { answered, linkingOf } from "@/lib/setups-link";
 import type { Linking } from "@/lib/setups-link";
 
 import { seeded } from "../../../packages/cli/test/search/search";
+import { folderOf } from "../../../packages/cli/test/support/setups";
 import { account, setUp } from "./support/copying";
 import { fleetFor } from "./support/setups-fleet";
 
@@ -64,6 +65,42 @@ describe("the rows of the page that links machines", () => {
     expect(linkingOf([laptop], answers, null)).toMatchObject([{ to: "there" }]);
     expect(linkingOf([laptop, desk], answers, null)).toMatchObject([
       { to: "there" },
+    ]);
+  });
+
+  test("leave two skills of one name where each is, whatever a person says", () => {
+    const machines = [
+      setUp("desk-1", { skills: ["acme-tools/agent-skills@review"] }),
+      setUp("laptop", { skills: ["another-kit/skills@review"] }),
+    ];
+
+    const rows = linkingOf(machines, [], null);
+
+    expect(linkingOf(machines, answered([], rows, "all"), null)).toMatchObject([
+      { isFixed: true, to: "there", why: "another-skill" },
+      { isFixed: true, to: "there", why: "another-skill" },
+    ]);
+  });
+
+  test("offer the skills of the folder, and none that has no source", () => {
+    const folder = folderOf(["acme-tools/agent-skills@review"]);
+
+    const desk = setUp(
+      "desk-1",
+      { skills: ["acme-tools/agent-skills@plan"] },
+      {
+        folder: {
+          ...folder,
+          skills: [
+            { broken: null, name: "garden", source: null },
+            ...folder.skills,
+          ],
+        },
+      }
+    );
+
+    expect(linkingOf([desk], [], null).map(({ thing: { id } }) => id)).toEqual([
+      "acme-tools/agent-skills@review",
     ]);
   });
 

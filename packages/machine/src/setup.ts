@@ -170,6 +170,29 @@ export interface AccountHere {
   readonly sameAs?: number | undefined;
 }
 
+/** A skill in the folder of a machine, by its list. */
+export interface SkillThere {
+  readonly name: string;
+  /** The repo it came from, as `owner/repo`, or null where no machine can fetch it from there. */
+  readonly source: string | null;
+  /** Why no agent there can read it, or null where one can. */
+  readonly broken: string | null;
+  /** A hash of each text it has there. */
+  readonly hashes?: readonly string[] | undefined;
+}
+
+/** What the skills folder of a machine holds now. */
+export interface FolderHere {
+  /** False where the machine cannot say where any skill is from, so a null source says nothing. */
+  readonly knowsSources: boolean;
+  /** How many skills come after the last of `skills`, which the list has no room for. */
+  readonly left: number;
+  /** How many folders devbox may not read there, any of which may hold a skill that is not listed. */
+  readonly unread: number;
+  /** By name, each name once. */
+  readonly skills: readonly SkillThere[];
+}
+
 /** What a setup is judged by of a machine that a hub lists, as the hub and its page both have it. */
 export interface MachineHere {
   readonly name: string;
@@ -205,15 +228,21 @@ export interface MachineHere {
       }[]
     | null;
   readonly settingUp?: boolean | undefined;
+  /**
+   * What its skills folder holds now. Null or absent where nobody can tell, and then the machine does
+   * not say of any skill whether it has it, whatever was chosen for it.
+   */
+  readonly folder?: FolderHere | null | undefined;
 }
 
 /**
- * devbox has no build of it for a Mac, another account has its id there, it is an account and the
- * machine has no T3 Code to keep it in, nor gets one from the list, or it is a tool that the devbox
- * there is too old to take.
+ * devbox has no build of it for a Mac, another account has its id there, another skill has its name
+ * there, which fetching it would write over, it is an account and the machine has no T3 Code to keep
+ * it in, nor gets one from the list, or it is a tool that the devbox there is too old to take.
  */
 export type WhyCannot =
   | "another-account"
+  | "another-skill"
   | "no-mac-build"
   | "no-t3"
   | "old-devbox";
@@ -305,21 +334,68 @@ export const accountOf = (thingId: string) => {
   return { driver: thingId.slice(0, at), id: thingId.slice(at + 1) };
 };
 
-const covers = (refs: readonly string[], ref: string) => {
-  const [repo = ""] = ref.split("@");
-  const skill = ref.slice(repo.length);
+const keyFor = ({ id, kind }: ThingId) => `${kind}/${id}`.toLowerCase();
 
-  return refs.some((other) =>
-    other.includes("@")
-      ? skill !== "" && other.endsWith(skill) && isSame(other, ref)
-      : isSame(other, repo)
-  );
+const byKey = <Value extends ThingId>(things: readonly Value[]) =>
+  new Map(things.toReversed().map((thing) => [keyFor(thing), thing]));
+
+const onceFor = <Key extends object, Value>(work: (key: Key) => Value) => {
+  const done = new WeakMap<Key, { readonly value: Value }>();
+
+  return (key: Key) => {
+    const before = done.get(key);
+
+    if (before !== undefined) {
+      return before.value;
+    }
+
+    const value = work(key);
+
+    done.set(key, { value });
+
+    return value;
+  };
 };
 
-const skillsOn = ({ chosen }: MachineHere) => {
-  const refs = chosen?.skillRefs ?? chosen?.skills ?? null;
+const coveredBy = (refs: readonly string[]) => {
+  const known = new Set(refs.map((ref) => ref.toLowerCase()));
 
-  return refs?.every((ref) => ref.includes("/")) === true ? refs : null;
+  return (ref: string) => {
+    const asked = ref.toLowerCase();
+    const [repo = ""] = asked.split("@");
+
+    return known.has(asked) || known.has(repo);
+  };
+};
+
+const chosenSkills = ({ chosen }: MachineHere) =>
+  (chosen?.skillRefs ?? chosen?.skills ?? []).filter((ref) =>
+    ref.includes("/")
+  );
+
+const choiceOf = onceFor((machine: MachineHere) =>
+  coveredBy(chosenSkills(machine))
+);
+
+const isFrom = ({ broken, source }: SkillThere, repo: string) =>
+  broken === null && source !== null && isSame(source, repo);
+
+const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+
+const inFolder = (machine: MachineHere, { skills }: FolderHere) => {
+  const whole = chosenSkills(machine).filter(
+    (ref) => !ref.includes("@") && skills.some((skill) => isFrom(skill, ref))
+  );
+
+  const single = skills.flatMap(({ broken, name, source }) =>
+    broken === null && source !== null && SKILL_NAME.test(name)
+      ? [`${source}@${name}`]
+      : []
+  );
+
+  const isInWhole = coveredBy(whole);
+
+  return [...whole, ...single.filter((ref) => !isInWhole(ref))];
 };
 
 const T3 = { kind: "app", id: "t3" } satisfies ThingId;
@@ -352,12 +428,6 @@ const isBusy = (machine: MachineHere) => {
     machine.settingUp === true ||
     (newest?.status === "running" && newest.what !== "install")
   );
-};
-
-const lastRunFailed = (machine: MachineHere) => {
-  const newest = newestRun(machine);
-
-  return newest?.status === "failed" && newest.what !== "install";
 };
 
 const HAS = { answer: "has", as: null, isOff: false } satisfies Stand;
@@ -413,16 +483,58 @@ const appStand = (
     : lacking(machine, isChosen);
 };
 
-const skillStand = (machine: MachineHere, ref: string) => {
-  const refs = skillsOn(machine);
+const wholeStand = (
+  { knowsSources, left, skills, unread }: FolderHere,
+  repo: string,
+  lacks: Stand
+) => {
+  if (skills.some((skill) => isFrom(skill, repo))) {
+    return HAS;
+  }
 
-  if (refs === null) {
+  return knowsSources && left === 0 && unread === 0 ? lacks : null;
+};
+
+const isUnlisted = ({ left, skills, unread }: FolderHere, name: string) =>
+  unread > 0 || (left > 0 && name > (skills.at(-1)?.name ?? ""));
+
+/** The skills of a folder by their names. */
+export const skillsNamed = onceFor(
+  ({ skills }: FolderHere) =>
+    new Map(skills.map((skill) => [skill.name, skill]))
+);
+
+const skillStand = (machine: MachineHere, ref: string) => {
+  const { folder } = machine;
+
+  if (folder === null || folder === undefined) {
     return null;
   }
 
-  const isChosen = covers(refs, ref);
+  const [repo = "", name] = ref.split("@");
+  const lacks = lacking(machine, choiceOf(machine)(ref));
 
-  return isChosen && !lastRunFailed(machine) ? HAS : lacking(machine, isChosen);
+  if (name === undefined) {
+    return wholeStand(folder, repo, lacks);
+  }
+
+  const there = skillsNamed(folder).get(name);
+
+  if (there === undefined) {
+    return isUnlisted(folder, name) ? null : lacks;
+  }
+
+  if (isFrom(there, repo)) {
+    return HAS;
+  }
+
+  if (!folder.knowsSources) {
+    return null;
+  }
+
+  return there.source !== null && isSame(there.source, repo)
+    ? lacks
+    : ({ answer: "cannot", why: "another-skill" } satisfies Stand);
 };
 
 const isAnother = (a: number | undefined, b: number | undefined) =>
@@ -481,6 +593,10 @@ const reported = (
     return accountStand(machine, id, number);
   }
 
+  if (kind === "skill") {
+    return skillStand(machine, id);
+  }
+
   if (chosen === null) {
     return null;
   }
@@ -493,9 +609,7 @@ const reported = (
     return toolStand(machine, id, chosen);
   }
 
-  return kind === "app"
-    ? appStand(machine, id, chosen.apps)
-    : skillStand(machine, id);
+  return appStand(machine, id, chosen.apps);
 };
 
 const isThere = (stand: Stand | null) =>
@@ -512,7 +626,15 @@ const accountThing = (account: AccountHere) =>
     about: account.color ?? null,
   }) satisfies Thing;
 
-const thingsOn = (machine: MachineHere) => {
+const skillsOn = (machine: MachineHere) => {
+  const { folder } = machine;
+
+  return folder === null || folder === undefined
+    ? []
+    : inFolder(machine, folder);
+};
+
+const thingsOn = onceFor((machine: MachineHere) => {
   const { apps = [], agents = [], tools = [] } = machine.chosen ?? {};
 
   const has = (thing: Thing) =>
@@ -524,12 +646,12 @@ const thingsOn = (machine: MachineHere) => {
       .values()
       .map((id) => plain("app", id)),
     ...tools.map((id) => plain("tool", id)),
-    ...(skillsOn(machine) ?? []).map((id) => plain("skill", id)),
+    ...skillsOn(machine).map((id) => plain("skill", id)),
     ...(accountsOn(machine) ?? [])
       .filter(({ driver, id }) => SHARED_DRIVERS.has(driver) && !isBuiltIn(id))
       .map(accountThing),
   ].filter((thing) => thing.kind === "skill" || has(thing));
-};
+});
 
 const numberOn = (machine: MachineHere, { id, kind }: ThingId) => {
   if (kind !== "account") {
@@ -553,18 +675,25 @@ const mostOf = (numbers: readonly number[]) => {
 interface Judging {
   readonly setup: Setup;
   readonly byName: ReadonlyMap<string, MachineHere>;
+  readonly keeps: ReadonlyMap<string, SetupKeep>;
 }
+
+const keepKey = (machine: string, thing: ThingId) =>
+  `${machine.toLowerCase()} ${keyFor(thing)}`;
 
 const judgingBy = (setup: Setup, machines: readonly MachineHere[]) =>
   ({
     setup,
     byName: new Map(machines.map((each) => [each.name.toLowerCase(), each])),
+    keeps: new Map(
+      setup.keeps
+        .toReversed()
+        .map((keep) => [keepKey(keep.machine, keep), keep])
+    ),
   }) satisfies Judging;
 
-const keepOf = ({ setup }: Judging, machine: string, thing: ThingId) =>
-  setup.keeps.find(
-    (keep) => isSame(keep.machine, machine) && isSameThing(keep, thing)
-  );
+const keepOf = ({ keeps }: Judging, machine: string, thing: ThingId) =>
+  keeps.get(keepKey(machine, thing));
 
 const numberOf = (judging: Judging, thing: ThingId) =>
   mostOf(
@@ -597,13 +726,13 @@ const holderOf = (list: readonly Listed[]) => {
   const keys = new Set(list.map(({ thing }) => keyOf(thing)));
   const numbers = new Set(list.map(({ number }) => number));
 
-  const skills = list.flatMap(({ thing: { id, kind } }) =>
-    kind === "skill" ? [id] : []
+  const isSkillIn = coveredBy(
+    list.flatMap(({ thing: { id, kind } }) => (kind === "skill" ? [id] : []))
   );
 
   return ({ number, thing }: Listed) =>
     thing.kind === "skill"
-      ? covers(skills, thing.id)
+      ? isSkillIn(thing.id)
       : keys.has(keyOf(thing)) || (number !== undefined && numbers.has(number));
 };
 
@@ -676,20 +805,21 @@ export const standingsOf = (setup: Setup, machines: readonly MachineHere[]) => {
     );
 
   const holds = holderOf(listedThings);
+  const everIn = byKey(setup.things);
+  const inList = new Set(listedThings.map(({ thing }) => keyFor(thing)));
 
   return setup.machines.map(({ name }) => {
     const machine = judging.byName.get(name.toLowerCase());
     const there = machine === undefined ? [] : thingsOn(machine);
 
     const kept = setup.keeps.filter(
-      (keep) =>
-        isSame(keep.machine, name) &&
-        !listedThings.some(({ thing }) => isSameThing(thing, keep))
+      (keep) => isSame(keep.machine, name) && !inList.has(keyFor(keep))
     );
 
+    const here = byKey(there);
+
     const named = (id: ThingId) =>
-      [...there, ...setup.things].find((thing) => isSameThing(thing, id)) ??
-      plain(id.kind, id.id);
+      here.get(keyFor(id)) ?? everIn.get(keyFor(id)) ?? plain(id.kind, id.id);
 
     const found = there.filter(
       (thing) =>
@@ -711,7 +841,7 @@ export const standingsOf = (setup: Setup, machines: readonly MachineHere[]) => {
         thing,
         stand: {
           answer: "found" as const,
-          wasIn: setup.things.some((item) => isSameThing(item, thing)),
+          wasIn: everIn.has(keyFor(thing)),
         },
       })),
     ];
@@ -726,6 +856,13 @@ export const missingOn = ({ standings }: MachineStandings) =>
     stand?.answer === "missing" ? [thing] : []
   );
 
+/**
+ * Why a thing stays where it is: `another-account` where two accounts have one id, and `another-skill`
+ * where two repos have a skill of one name, so no machine can have both, and `same-name` where only a
+ * name that T3 Code proposed says that they are one. There a person can say that they are.
+ */
+export type WhyThere = "another-account" | "another-skill" | "same-name";
+
 /** A thing on machines that are to share a setup, and where linking them leaves it. */
 export interface LinkRow {
   readonly thing: Thing;
@@ -733,12 +870,7 @@ export interface LinkRow {
   readonly on: readonly { readonly machine: string; readonly id: string }[];
   /** Whether every machine gets it, or it stays on the ones in `on` alone. */
   readonly to: "all" | "there";
-  /**
-   * Why it stays: `another-account` where two accounts have one id, so no machine can have both, and
-   * `same-name` where only a name that T3 Code proposed says that they are one. There a person can
-   * say that they are.
-   */
-  readonly why: "another-account" | "same-name" | null;
+  readonly why: WhyThere | null;
 }
 
 interface Group extends Pick<LinkRow, "on" | "thing"> {
@@ -763,16 +895,26 @@ const grouped = (machines: readonly MachineHere[]) => {
   );
 
   const groups: Group[] = [];
+  const places = new Map<string, number>();
 
   for (const each of [
     ...all.filter(({ number }) => number !== undefined),
     ...all.filter(({ number }) => number === undefined),
   ]) {
     const { machine, number, thing } = each;
-    const at = groups.findIndex((group) => joins(group, each));
-    const group = groups[at] ?? { thing, on: [], numbers: [] };
+    const key = keyFor(thing);
 
-    groups.splice(at === -1 ? groups.length : at, 1, {
+    const at =
+      thing.kind === "account"
+        ? groups.findIndex((group) => joins(group, each))
+        : (places.get(key) ?? -1);
+
+    const group = groups[at] ?? { thing, on: [], numbers: [] };
+    const place = at === -1 ? groups.length : at;
+
+    places.set(key, place);
+
+    groups.splice(place, 1, {
       thing: group.thing,
       on: [...group.on, { machine, id: thing.id }],
       numbers: [...group.numbers, number],
@@ -785,17 +927,49 @@ const grouped = (machines: readonly MachineHere[]) => {
   );
 };
 
-const whyThere = ({ numbers, on, thing }: Group, groups: readonly Group[]) => {
+/** Whether two skills have one name and come from two repos, so that no machine can have both. */
+export const isOtherSkill = (a: ThingId, b: ThingId) => {
+  const name = a.kind === "skill" ? a.id.split("@")[1] : undefined;
+
+  return (
+    name !== undefined &&
+    b.kind === "skill" &&
+    name === b.id.split("@")[1] &&
+    !isSameThing(a, b)
+  );
+};
+
+const manyNamed = (groups: readonly Group[]) => {
+  const repos = new Map<string, number>();
+
+  for (const { thing } of groups) {
+    const name = thing.kind === "skill" ? thing.id.split("@")[1] : undefined;
+
+    if (name !== undefined) {
+      repos.set(name, (repos.get(name) ?? 0) + 1);
+    }
+  }
+
+  return ({ id }: ThingId) => (repos.get(id.split("@")[1] ?? "") ?? 0) > 1;
+};
+
+const whyThere = (
+  { numbers, on, thing }: Group,
+  accounts: readonly Group[],
+  isNamedTwice: (skill: ThingId) => boolean
+) => {
+  if (thing.kind === "skill") {
+    return isNamedTwice(thing) ? ("another-skill" as const) : null;
+  }
+
   if (thing.kind !== "account") {
     return null;
   }
 
-  const isTaken = groups.some(
+  const isTaken = accounts.some(
     (other) =>
       other.thing !== thing &&
-      other.on.some(({ id }) =>
-        isOneAccount({ id, kind: other.thing.kind }, thing)
-      )
+      other.on.some(({ id }) => isOneAccount({ id, kind: "account" }, thing))
   );
 
   if (isTaken) {
@@ -813,9 +987,11 @@ const whyThere = ({ numbers, on, thing }: Group, groups: readonly Group[]) => {
  */
 export const linkOf = (machines: readonly MachineHere[]) => {
   const groups = grouped(machines);
+  const accounts = groups.filter(({ thing }) => thing.kind === "account");
+  const isNamedTwice = manyNamed(groups);
 
   return groups.map((group) => {
-    const why = whyThere(group, groups);
+    const why = whyThere(group, accounts, isNamedTwice);
 
     return {
       why,

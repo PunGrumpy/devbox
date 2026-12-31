@@ -13,6 +13,7 @@ import { SetupPage } from "@/components/setup-page";
 import { SetupWalk } from "@/components/setup-walk";
 import { SETUP_COLUMN } from "@/components/setups-frame";
 import { DevboxFiles, SetupsList } from "@/components/setups-list";
+import { useSetupMachines } from "@/components/use-setup-machines";
 import { hasPressedHere } from "@/lib/by-key";
 import { NEW_SET } from "@/lib/dotfiles-kept";
 import { setNames } from "@/lib/dotfiles-names";
@@ -20,7 +21,9 @@ import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import { hrefOf, router } from "@/lib/route";
 import type { SetupsRoute } from "@/lib/route";
-import { isFilesOnly, leadOf } from "@/lib/setups-lead";
+import { isFilesOnly, leadOf, showsSkills } from "@/lib/setups-lead";
+import type { SetupMachine } from "@/lib/setups-lists";
+import { listsStore } from "@/lib/setups-lists-store";
 import { setupsStore } from "@/lib/setups-store";
 import type { Trust } from "@/lib/setups-trust";
 import { useDraft } from "@/lib/use-dotfiles";
@@ -43,7 +46,8 @@ const NoSuchSetup = () => (
   </NoSuch>
 );
 
-interface FirstTimeProps extends Pick<SetupsPageProps, "machines"> {
+interface FirstTimeProps {
+  machines: readonly SetupMachine[];
   named?: readonly string[];
   setups: readonly Setup[];
 }
@@ -72,8 +76,9 @@ const FirstTime = ({ machines, named, setups }: FirstTimeProps) => {
   );
 };
 
-interface ContentsProps extends SetupsPageProps {
+interface ContentsProps extends Omit<SetupsPageProps, "machines"> {
   isStale: boolean;
+  machines: readonly SetupMachine[];
   setups: readonly Setup[];
 }
 
@@ -127,9 +132,27 @@ const Contents = ({
   );
 };
 
+interface UnheardProps {
+  refresh: () => Promise<void>;
+  why: string | null;
+}
+
+const Unheard = ({ refresh, why }: UnheardProps) =>
+  why === null ? null : (
+    <div className={SETUP_COLUMN}>
+      <Retry
+        onRetry={() => {
+          void refresh();
+        }}
+      >
+        {why}
+      </Retry>
+    </div>
+  );
+
 /** The setups of this hub: the list of them, one of them, and the page that links machines. */
 export const SetupsPage = ({
-  machines,
+  machines: listed,
   now,
   route,
   trust,
@@ -170,23 +193,19 @@ export const SetupsPage = ({
   const count = (kept?.length ?? 0) + (hasNewFiles ? 1 : 0);
   const isList = route.kind === "setups" && count > 0;
 
+  const { machines, why: whyNoLists } = useSetupMachines(
+    listed,
+    kept !== null && showsSkills(route, isList)
+  );
+
   if (isFilesOnly(route, rows)) {
     return <Dotfiles machines={machines} now={now} route={route} />;
   }
 
   return (
     <>
-      {why === null ? null : (
-        <div className={SETUP_COLUMN}>
-          <Retry
-            onRetry={() => {
-              void setupsStore.refresh();
-            }}
-          >
-            {why}
-          </Retry>
-        </div>
-      )}
+      <Unheard refresh={setupsStore.refresh} why={why} />
+      <Unheard refresh={listsStore.refresh} why={whyNoLists} />
       {isComing ? <Coming key="coming" what="its setups" /> : null}
       {isList && kept !== null ? (
         <SetupsList

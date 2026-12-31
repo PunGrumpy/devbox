@@ -294,7 +294,8 @@ const CROWD = [
 const FOURTH = 3;
 const NINTH = 8;
 
-const readable = (
+/** A skill as an agent can read it, with `text` for what its file says. */
+export const readable = (
   { description, name, source }: Told,
   blind: readonly number[] = [],
   text = "a",
@@ -326,7 +327,11 @@ const unreadable = (name: string, broken: string) =>
     source: null,
   }) satisfies Skill;
 
-const listOf = (skills: readonly Skill[], over: Partial<SkillsList> = {}) => {
+/** The list of a machine that has `skills`. */
+export const listOf = (
+  skills: readonly Skill[],
+  over: Partial<SkillsList> = {}
+) => {
   const sorted = skills.toSorted((a, b) => (a.name < b.name ? -1 : 1));
   const { aside = [] } = over;
 
@@ -531,9 +536,14 @@ export const WORST_SKILLS = listOf(
   }
 );
 
-const LISTS = new Map(
+const LISTS = new Map<string, SkillsList>(
   [EDGE_SKILLS, BUILD_SKILLS, WORST_SKILLS].map((list) => [list.rev, list])
 );
+
+/** Has the hub hold `list` for the machine whose summary names it. */
+export const keepList = (list: SkillsList) => {
+  LISTS.set(list.rev, list);
+};
 
 const OFF_LISTS = new Map([["box-6", BUILD_SKILLS]]);
 

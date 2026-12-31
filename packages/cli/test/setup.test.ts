@@ -24,6 +24,7 @@ import { seeded } from "./search/search.ts";
 import type { Random } from "./search/search.ts";
 import {
   account,
+  folderOf,
   given,
   item,
   keep,
@@ -66,6 +67,15 @@ const takesAny = ({ chosen, ...rest }: MachineHere) =>
     ...rest,
     chosen: chosen === null ? null : { ...chosen, anyTool: true },
   }) satisfies MachineHere;
+
+const REVIEW = "made-up/skills@review";
+
+const BY_HAND = { broken: null, name: "review", source: null };
+
+const withFolder = (
+  folder: MachineHere["folder"],
+  rest?: Parameters<typeof machineHere>[1]
+) => ({ ...machineHere("mini", rest), folder }) satisfies MachineHere;
 
 type Case = readonly [
   what: string,
@@ -159,27 +169,137 @@ const CASES: readonly Case[] = [
     { answer: "missing" },
   ],
   [
-    "a skill by its whole repo, in other capitals",
+    "a skill that is in the folder, its repo in other capitals",
     item("skill", "Made-Up/skills@review"),
-    machineHere("mini", { skillRefs: ["made-up/skills"] }),
+    withFolder(folderOf(["made-up/skills@review"])),
     HAS,
   ],
   [
-    "a skill whose run failed",
-    item("skill", "made-up/skills@review"),
-    machineHere("mini", {
-      skillRefs: ["made-up/skills@review"],
-      ...run("copy", "failed"),
+    "a skill that was chosen and is not in the folder",
+    item("skill", REVIEW),
+    withFolder(folderOf([]), { skillRefs: [REVIEW] }),
+    { answer: "missing" },
+  ],
+  [
+    "a skill of a repo that was chosen whole and is not in the folder",
+    item("skill", REVIEW),
+    withFolder(folderOf(["made-up/skills@plan"]), {
+      skillRefs: ["made-up/skills"],
     }),
     { answer: "missing" },
   ],
   [
-    "a skill where the machine is too old to name them",
-    item("skill", "made-up/skills@review"),
-    {
-      ...machineHere("mini"),
-      chosen: { agents: [], apps: [], tools: [], skills: ["design"] },
-    },
+    "a skill that nobody chose and somebody put in the folder",
+    item("skill", REVIEW),
+    withFolder(folderOf([REVIEW])),
+    HAS,
+  ],
+  [
+    "a skill in the folder where the last run failed",
+    item("skill", REVIEW),
+    withFolder(folderOf([REVIEW]), {
+      skillRefs: [REVIEW],
+      ...run("copy", "failed"),
+    }),
+    HAS,
+  ],
+  [
+    "a chosen skill that a run puts there now",
+    item("skill", REVIEW),
+    withFolder(folderOf([]), {
+      skillRefs: [REVIEW],
+      ...run("apply", "running"),
+    }),
+    { answer: "on-its-way" },
+  ],
+  [
+    "a skill in the folder where devbox is not set up",
+    item("skill", REVIEW),
+    { ...offline("mini"), folder: folderOf([REVIEW]) },
+    HAS,
+  ],
+  [
+    "a skill whose name one from another repo has",
+    item("skill", REVIEW),
+    withFolder(folderOf(["other/skills@review"])),
+    { answer: "cannot", why: "another-skill" },
+  ],
+  [
+    "a skill whose name one has that somebody put there by hand",
+    item("skill", REVIEW),
+    withFolder(folderOf([], { skills: [BY_HAND] })),
+    { answer: "cannot", why: "another-skill" },
+  ],
+  [
+    "a skill whose name is there where the machine knows no sources",
+    item("skill", REVIEW),
+    withFolder(folderOf([], { knowsSources: false, skills: [BY_HAND] })),
+    null,
+  ],
+  [
+    "a skill whose name is not there where the machine knows no sources",
+    item("skill", "made-up/skills@plan"),
+    withFolder(folderOf([], { knowsSources: false, skills: [BY_HAND] })),
+    { answer: "missing" },
+  ],
+  [
+    "a skill that no agent there can read",
+    item("skill", REVIEW),
+    withFolder(
+      folderOf([], {
+        skills: [{ ...BY_HAND, broken: "no-file", source: "made-up/skills" }],
+      })
+    ),
+    { answer: "missing" },
+  ],
+  [
+    "a skill that comes after the ones the list has room for",
+    item("skill", REVIEW),
+    withFolder(folderOf(["made-up/skills@plan"], { left: 2 })),
+    null,
+  ],
+  [
+    "a skill that would be among the ones the list has room for",
+    item("skill", "made-up/skills@design"),
+    withFolder(folderOf(["made-up/skills@plan"], { left: 2 })),
+    { answer: "missing" },
+  ],
+  [
+    "a skill that may be in a folder devbox cannot read",
+    item("skill", REVIEW),
+    withFolder(folderOf([], { unread: 1 })),
+    null,
+  ],
+  [
+    "a chosen skill where nobody knows the folder",
+    item("skill", REVIEW),
+    withFolder(null, { skillRefs: [REVIEW] }),
+    null,
+  ],
+  [
+    "a whole repo of which one skill is in the folder",
+    item("skill", "made-up/skills"),
+    withFolder(folderOf([REVIEW])),
+    HAS,
+  ],
+  [
+    "a whole repo that was chosen and has no skill in the folder",
+    item("skill", "made-up/skills"),
+    withFolder(folderOf(["other/skills@plan"]), {
+      skillRefs: ["made-up/skills"],
+    }),
+    { answer: "missing" },
+  ],
+  [
+    "a whole repo where the machine knows no sources",
+    item("skill", "made-up/skills"),
+    withFolder(folderOf([], { knowsSources: false, skills: [BY_HAND] })),
+    null,
+  ],
+  [
+    "a whole repo where the list has no room for every skill",
+    item("skill", "made-up/skills"),
+    withFolder(folderOf(["other/skills@plan"], { left: 1 })),
     null,
   ],
   [
@@ -452,11 +572,31 @@ describe("what was found on a machine", () => {
 
     expect(standsOn(setup, [mini])).toEqual([
       ["t3", HAS],
-      ["made-up/skills", { answer: "missing" }],
+      ["made-up/skills", HAS],
       ["codex", found(false)],
       ["go", found(true)],
       ["evil/skills@x", found(false)],
       [WORK, found(false)],
+    ]);
+  });
+
+  test("is every skill that a machine can fetch, whoever put it there", () => {
+    const mini = withFolder(
+      folderOf([], {
+        skills: [
+          { ...BY_HAND, name: "by-hand" },
+          { ...BY_HAND, broken: "gone", name: "gone", source: "made-up/other" },
+          { ...BY_HAND, name: "No Ref", source: "made-up/other" },
+          { ...BY_HAND, name: "plan", source: "made-up/skills" },
+          { ...BY_HAND, name: "tidy", source: "made-up/other" },
+        ],
+      }),
+      { skillRefs: ["Made-Up/skills", "made-up/gone"], t3: null }
+    );
+
+    expect(standsOn(setupOf(["mini"], []), [mini])).toEqual([
+      ["Made-Up/skills", found(false)],
+      ["made-up/other@tidy", found(false)],
     ]);
   });
 
@@ -621,6 +761,22 @@ describe("which accounts are the same", () => {
   });
 });
 
+test("two skills of one name stay where they are, since no machine can have both", () => {
+  const rows = linkOf([
+    machineHere("desk-1", { skillRefs: ["made-up/skills@review"], t3: null }),
+    machineHere("mini", {
+      skillRefs: ["other/skills@review", "other/skills@plan"],
+      t3: null,
+    }),
+  ]);
+
+  expect(rows.map(({ thing: { id }, to, why }) => [id, to, why])).toEqual([
+    ["made-up/skills@review", "there", "another-skill"],
+    ["other/skills@plan", "all", null],
+    ["other/skills@review", "there", "another-skill"],
+  ]);
+});
+
 const NAMES = ["desk-1", "laptop", "mini"] as const;
 const AGENTS = ["claude", "codex", "grok"] as const;
 const REFS = ["a/one", "a/one@x", "b/two@y", "A/One@z"] as const;
@@ -646,8 +802,27 @@ const anyAccount = (random: Random, id: string) => {
   return made;
 };
 
+const anyFolder = (random: Random) =>
+  random.chance(0.2)
+    ? null
+    : folderOf([], {
+        knowsSources: random.chance(0.8),
+        left: random.chance(0.2) ? 1 : 0,
+        skills: ["x", "y", "z"].flatMap((name) =>
+          random.chance(0.5)
+            ? [
+                {
+                  name,
+                  broken: random.chance(0.2) ? "gone" : null,
+                  source: random.pick([null, "a/one", "b/two", "c/three"]),
+                },
+              ]
+            : []
+        ),
+      });
+
 const anyMachine = (random: Random, name: string) => {
-  const machine = machineHere(name, {
+  const has = machineHere(name, {
     kind: random.pick(["mac", "computer"]),
     t3: random.chance(0.8) ? {} : null,
     agents: some(random, AGENTS),
@@ -655,6 +830,10 @@ const anyMachine = (random: Random, name: string) => {
     tools: some(random, ["go", "rust"]),
     skillRefs: some(random, REFS),
   });
+
+  const machine = random.chance(0.4)
+    ? { ...has, folder: anyFolder(random) }
+    : has;
 
   const accounts = some(random, IDS)
     .filter((id) => id !== "Claude_A" || random.chance(0.3))
@@ -705,6 +884,48 @@ const anySetup = (random: Random) =>
       ),
     }
   );
+
+const LONG = Array.from({ length: 500 }, (_, nth) => `skill-${nth}`);
+
+const MOST_LOOKS = 20;
+
+test("a longer folder takes each skill no more looks", () => {
+  const names = ["desk-1", "laptop", "mini"];
+  let looks = 0;
+
+  const seen = <Value extends object>(value: Value, key: keyof Value) =>
+    Object.defineProperty({ ...value }, key, {
+      get: () => {
+        looks += 1;
+
+        return value[key];
+      },
+    });
+
+  const machines = names.map((name) =>
+    machineHere(name, {
+      folder: folderOf([], {
+        skills: LONG.map((each) =>
+          seen({ broken: null, name: each, source: "made-up/skills" }, "name")
+        ),
+      }),
+      t3: null,
+    })
+  );
+
+  const setup = setupOf(names, [], {
+    keeps: LONG.map((each) =>
+      seen(
+        keep("desk-1", { id: `made-up/skills@${each}`, kind: "skill" }, "has"),
+        "id"
+      )
+    ),
+  });
+
+  expect(linkOf(machines)).toHaveLength(LONG.length);
+  expect(standingsOf(setup, machines)).toHaveLength(names.length);
+  expect(looks / LONG.length / names.length).toBeLessThan(MOST_LOOKS);
+});
 
 const ROUNDS = 2000;
 

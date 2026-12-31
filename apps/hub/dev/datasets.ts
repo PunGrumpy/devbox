@@ -34,6 +34,7 @@ export const DATASETS = [
   "apart",
   "together",
   "dozen",
+  "folders",
   "odd",
 ] as const;
 
@@ -815,6 +816,7 @@ export const snapshotIn = (dataset: Dataset, snapshot: Snapshot) => {
     case "alone":
     case "apart":
     case "dozen":
+    case "folders":
     case "odd":
     case "together": {
       return ofSetups(snapshot, setupFleet(dataset) ?? []);

@@ -31,7 +31,7 @@ import { calledOf, isThere, oddWords, placeWord } from "@/lib/setups-view";
 import type { Place, ThingRow } from "@/lib/setups-view";
 import { useMenuOpen } from "@/lib/use-menu-open";
 
-import type { Setup } from "../../../packages/machine/src/setup";
+import type { Setup, Stand } from "../../../packages/machine/src/setup";
 
 const GRID = `${PANEL} grid gap-px [--fill:var(--line)] overflow-hidden @2xl:grid-cols-2`;
 
@@ -63,6 +63,15 @@ interface RowActsProps extends AboutProps {
   row: ThingRow;
 }
 
+const IN_THE_WAY: ReadonlySet<string> = new Set([
+  "another-account",
+  "another-skill",
+]);
+
+const canLeaveOut = (stand: Stand | null) =>
+  stand?.answer === "missing" ||
+  (stand?.answer === "cannot" && IN_THE_WAY.has(stand.why));
+
 const useRowActs = ({
   edit,
   machines,
@@ -74,10 +83,7 @@ const useRowActs = ({
   const called = calledOf(thing);
 
   const missing = places.flatMap(({ machine, stand }) =>
-    stand?.answer === "missing" ||
-    (stand?.answer === "cannot" && stand.why === "another-account")
-      ? [machine]
-      : []
+    canLeaveOut(stand) ? [machine] : []
   );
 
   const left = answered(places, "not-here");

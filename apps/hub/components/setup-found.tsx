@@ -194,14 +194,15 @@ const ShowRest = ({ count, onPress }: { count: number; onPress: () => void }) =>
   );
 
 /**
- * What a machine has that the setup does not hold. Each row takes a press of its own, since a machine
- * can say anything of itself.
+ * What a machine has that the setup does not hold, and `stays`, what of it no setup can hold. Each row
+ * takes a press of its own, since a machine can say anything of itself.
  */
 export const Found = ({
   machines,
   rows,
   setup,
-}: AboutProps & { rows: readonly FoundRow[] }) => {
+  stays,
+}: AboutProps & { rows: readonly FoundRow[]; stays: string | null }) => {
   const may = useMay()("change-setup");
   const [isWhole, setIsWhole] = useState(false);
   const shown = isWhole ? rows : rows.slice(0, FIRST);
@@ -210,8 +211,15 @@ export const Found = ({
     shown.flatMap(({ key }) => [`${key} only`, `${key} all`])
   );
 
+  const staying =
+    stays === null ? null : (
+      <p className="text-muted max-w-(--measure) text-sm wrap-anywhere">
+        {stays}
+      </p>
+    );
+
   if (rows.length === 0) {
-    return null;
+    return staying;
   }
 
   return (
@@ -258,6 +266,7 @@ export const Found = ({
           setIsWhole(true);
         }}
       />
+      {staying === null ? null : <div className="mt-3">{staying}</div>}
     </Section>
   );
 };
