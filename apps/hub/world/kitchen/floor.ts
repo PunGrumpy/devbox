@@ -96,6 +96,8 @@ export interface Site {
   /** How far the street goes from the curb, and how far from it the motorbike comes back. */
   readonly street: { readonly d: number; readonly ride: number };
   readonly main: { readonly d: number; readonly w: number };
+  /** The middle of each place in the last row that no machine has: what the kitchen has in stock is there. */
+  readonly spare: readonly Spot[];
   /** Where the tiles end and the pavement begins. */
   readonly path: number;
   /** The long table, by its middle. */

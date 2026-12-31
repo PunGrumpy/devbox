@@ -47,6 +47,7 @@ const LEAST = 6.5;
 const EMPTIER = 0.55;
 const MOST_APART = 4.6;
 const AWAY = 2.5;
+const STOCK = 2.4;
 
 const FIRST = [
   [-1, 0],
@@ -167,6 +168,11 @@ const siteFor = (
   const needs = Math.ceil(pieces / (TABLE.columns * TIERS)) * TABLE.step;
   const long = Math.min(end - 0.7, Math.max(TABLE.least, needs + 1.3));
 
+  const cellAt = (at: number) => ({
+    x: SIDE.till + (columnOf(at, across) + 0.5) * LOTS.open.w,
+    z: ROWS.back + Math.floor(at / across) * ROWS.pitch,
+  });
+
   const { rests, street } = restsFor(
     Math.max(1, large),
     isBare ? 0 : SIDE.pet + (low.at(-1)?.length ?? 0) * LOTS.off.w,
@@ -179,15 +185,13 @@ const siteFor = (
       main: { d, w },
       path: d - 1.45,
       rests: rests.map(({ x, z }) => ({ x, z: d + z })),
+      spare: Array.from(
+        { length: isBare ? 0 : rows * across - large },
+        (_, at) => cellAt(large + at)
+      ).map(({ x, z }) => ({ x, z: z + STOCK })),
       table: { d: long, x: until + TABLE.off, z: end - long / 2 },
     } satisfies Site,
-    stoves: [
-      ...Array.from({ length: large }, (_, at) => ({
-        x: SIDE.till + (columnOf(at, across) + 0.5) * LOTS.open.w,
-        z: ROWS.back + Math.floor(at / across) * ROWS.pitch,
-      })),
-      ...spots,
-    ],
+    stoves: [...Array.from({ length: large }, (_, at) => cellAt(at)), ...spots],
   };
 };
 

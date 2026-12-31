@@ -154,6 +154,59 @@ const saved = ({ blot, m, stool }: HouseKit) => {
   }
 };
 
+const sack = ({ m }: HouseKit, [x, y, z]: Vec3, turn: number) => {
+  m.group({ at: [x, y, z], turn: [0, turn, 0] }, () => {
+    m.box([1.02, 0.3, 0.64], HOUSE.bone, { at: [0, 0.15, 0], bevel: 0.13 });
+    m.box([0.2, 0.31, 0.655], HOUSE.blue, { at: [0, 0.15, 0], bevel: 0.13 });
+    m.box([0.07, 0.17, 0.5], HOUSE.bone, { at: [0.54, 0.15, 0], bevel: 0.03 });
+  });
+};
+
+const crate = (
+  { m }: HouseKit,
+  [x, y, z]: Vec3,
+  [ink, glass]: readonly [number, number]
+) => {
+  m.box([0.86, 0.34, 0.62], ink, { at: [x, y + 0.17, z], bevel: 0.04 });
+  m.box([0.7, 0.1, 0.64], HOUSE.blueDeep, {
+    at: [x, y + 0.2, z],
+    bevel: 0.02,
+  });
+
+  for (let at = 0; at < 6; at += 1) {
+    const [right, front] = [(at % 3) - 1, Math.floor(at / 3) - 0.5];
+
+    m.cyl(0.075, 0.2, glass, {
+      at: [x + right * 0.25, y + 0.4, z + front * 0.28],
+      end: 0.035,
+      sides: 7,
+      top: HOUSE.amber,
+    });
+  }
+};
+
+const stock = (kit: HouseKit) => {
+  const { blot, m } = kit;
+
+  blot([0, 0], [4, 1.9], 0.42);
+
+  for (const z of [-0.36, 0, 0.36]) {
+    m.box([1.9, 0.08, 0.24], HOUSE.teak, { at: [-0.75, 0.16, z] });
+  }
+
+  for (const x of [-1.5, -0.75, 0]) {
+    m.box([0.12, 0.12, 0.96], HOUSE.teakDark, { at: [x, 0.06, 0] });
+  }
+
+  sack(kit, [-1.24, 0.2, 0.05], 0.08);
+  sack(kit, [-0.2, 0.2, -0.04], -0.06);
+  sack(kit, [-0.76, 0.49, 0.02], 0.2);
+
+  crate(kit, [0.98, 0, -0.1], [HOUSE.amber, HOUSE.leafDark]);
+  crate(kit, [1, 0.36, -0.08], [HOUSE.bluePale, HOUSE.leafDark]);
+  crate(kit, [1.7, 0, 0.3], [HOUSE.amber, HOUSE.leafDark]);
+};
+
 interface Thing {
   readonly at: Vec3;
   readonly build: (kit: HouseKit) => void;
@@ -162,13 +215,15 @@ interface Thing {
   readonly w: number;
 }
 
-const thingsIn = ({ site }: House) => {
+const thingsIn = ({ site, stoves }: House) => {
   const { main } = site;
+
+  const isBare = stoves.every(({ kind }) => kind === "off" || kind === "quiet");
 
   return [
     { at: [0.4, 0, main.d - 1.95], build: fan, d: 0.8, id: "fan", w: 0.8 },
     {
-      at: [TILL.x + 0.5, 0, 4.3],
+      at: isBare ? [TILL.x - 0.4, 0, 3.4] : [TILL.x + 0.5, 0, 4.3],
       build: ice,
       d: 0.9,
       id: "ice",
@@ -181,6 +236,18 @@ const thingsIn = ({ site }: House) => {
       id: "plant",
       w: 0.6,
     },
+    ...site.spare.map(
+      ({ x, z }, at) =>
+        ({
+          at: [x, 0, z],
+          build: (kit) => {
+            shifted(kit, [0, 0, 0], stock, 1.4);
+          },
+          d: 1.6,
+          id: `stock:${at}`,
+          w: 5,
+        }) satisfies Thing
+    ),
   ] satisfies readonly Thing[];
 };
 
