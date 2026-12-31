@@ -123,8 +123,7 @@ const aboutOf = (thing: Thing) =>
 const matches = (isFound: ReturnType<typeof matcher>, thing: Thing) =>
   isFound(calledOf(thing), thing.id, aboutOf(thing));
 
-/** Some machines as the end of a row has them: `on laptop and 2 more`. */
-export const onWords = (on: readonly string[]) => {
+const onWords = (on: readonly string[]) => {
   const [first = ""] = on;
 
   return on.length < 3

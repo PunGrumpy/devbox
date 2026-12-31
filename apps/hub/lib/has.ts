@@ -273,22 +273,6 @@ export const skillsChosen = (machine: Machine, state: SetupState) => {
   });
 };
 
-/** The agents, apps and tools that are not on a machine and that nobody asked for yet. */
-export const thingsToAdd = (machine: Machine, state: SetupState) => {
-  const wants = ticksOf(state, chosenSpec(machine));
-  const here = thingsHere(machine, state);
-
-  return wants === null
-    ? []
-    : CATALOGUE.filter(
-        ({ tick }) =>
-          !isIn(wants, tick) &&
-          !here[tick.kind].some(({ id }) => id === tick.id)
-      );
-};
-
-export type Addable = ReturnType<typeof thingsToAdd>[number];
-
 const NAMED = 6;
 
 const short = (names: readonly string[], more: readonly string[] = []) => {

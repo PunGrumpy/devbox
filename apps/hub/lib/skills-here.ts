@@ -28,8 +28,7 @@ const fromWords = ({ broken, count, repos, unsourced }: SkillsHere) => {
     : `${countText(count - unsourced)} f${from} and ${countText(unsourced)} without a source.`;
 };
 
-/** What a person calls an account of a machine, by the id the machine has for it. */
-export const accountName = (
+const accountName = (
   { accounts = [], copying }: Pick<Machine, "accounts" | "copying">,
   id: string
 ) =>
