@@ -196,7 +196,7 @@ export const useRows = () => {
 
 export type Rows = ReturnType<typeof useRows>;
 
-const ROUND = `text-muted hover:text-fg hover:bg-fg/8 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) disabled:cursor-default disabled:opacity-50 ${TAP}`;
+const ROUND = `text-muted hover:text-fg hover:bg-fg/8 grid size-(--control) shrink-0 cursor-pointer place-items-center rounded-full transition-[color,background-color] duration-(--speed-quick) disabled:cursor-default disabled:opacity-50 ${TAP}`;
 
 interface PlaceProps {
   attach?: (field: HTMLInputElement | null) => void;

@@ -260,7 +260,7 @@ export const EntryHead = ({
       <h1 className="font-heading text-lg">{entryName(id)}</h1>
       <div className="text-muted min-h-10 text-sm @md:min-h-5">{said}</div>
     </div>
-    <div className="flex min-h-9 items-center gap-2 empty:hidden @max-md:basis-full @max-md:*:flex-1">
+    <div className="flex min-h-(--control) items-center gap-2 empty:hidden @max-md:basis-full @max-md:*:flex-1">
       {acts}
     </div>
   </header>

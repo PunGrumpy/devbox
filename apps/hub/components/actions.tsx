@@ -195,9 +195,9 @@ export const useAnchor = () => {
   return { attach, element, ref };
 };
 
-const CANCEL = `edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+const CANCEL = `edge text-sm text-muted hover:text-fg h-7 cursor-pointer rounded-full px-4 [--fill:var(--page)] transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
-const CONFIRM = `bg-fg text-sm text-page cursor-pointer rounded-full px-4 py-1 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+const CONFIRM = `bg-fg text-sm text-page h-7 cursor-pointer rounded-full px-4 hover:opacity-82 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 const askingOf = (
   state: MachineActionState | null,
@@ -511,7 +511,7 @@ const LinkResultBar = ({ message, onDismiss, url }: LinkResultBarProps) => {
         </a>
         <button
           aria-label={copied ? "Copied" : "Copy pairing link"}
-          className="edge text-muted hover:text-fg cursor-pointer rounded-full px-4 py-1 text-sm transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)]"
+          className="edge text-muted hover:text-fg h-7 cursor-pointer rounded-full px-4 text-sm transition-[color,background-color,opacity] duration-(--speed-quick) [--fill:var(--page)]"
           onClick={() => {
             void copy();
           }}

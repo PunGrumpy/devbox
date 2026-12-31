@@ -11,6 +11,7 @@ import {
   useFocusNext,
   useMachineAction,
 } from "@/components/actions";
+import { FIELD } from "@/components/form";
 import {
   ACTION,
   BusyLabel,
@@ -41,8 +42,8 @@ interface Notice {
   readonly ok: boolean;
 }
 
-const FIELD =
-  "edge text-sm text-fg rounded-panel w-full px-3 py-2 [--fill:var(--surface)]";
+const PICK =
+  "edge text-sm text-fg rounded-panel flex h-(--control) w-full cursor-pointer items-center justify-between gap-2 px-3 text-left [--fill:var(--surface)] hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]";
 
 const settle = async (
   outcome: ActionOutcome,
@@ -75,7 +76,7 @@ interface PickProps {
 const Pick = ({ label, onChange, options, value, optionValue }: PickProps) => (
   <div className="flex flex-col gap-2">
     <Select
-      className={`${FIELD} flex cursor-pointer items-center justify-between gap-2 text-left hover:[--fill:var(--hover)] data-open:[--fill:var(--hover)]`}
+      className={PICK}
       label={label}
       labelShown
       onChoose={onChange}
@@ -191,7 +192,7 @@ const ConnectForm = ({ notice, onNotice }: CardProps) => {
           </label>
           <input
             autoComplete="off"
-            className={`${FIELD} placeholder:text-muted font-mono`}
+            className={FIELD}
             id={inputId}
             onChange={(event) => {
               setValue(event.target.value);

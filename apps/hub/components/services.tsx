@@ -51,7 +51,7 @@ import {
 } from "@/lib/services";
 import type { ServiceFilter, ServiceRow, ServiceSort } from "@/lib/services";
 
-const ROW_ACTION = `edge text-sm text-muted hover:text-fg cursor-pointer rounded-full px-3 py-1 whitespace-nowrap [--fill:var(--page)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
+const ROW_ACTION = `edge text-sm text-muted hover:text-fg cursor-pointer h-7 rounded-full px-3 whitespace-nowrap [--fill:var(--page)] disabled:cursor-default disabled:opacity-50 aria-busy:disabled:cursor-progress aria-busy:disabled:opacity-100 transition-[color,background-color,opacity] duration-(--speed-quick) ${TAP}`;
 
 const Blank = ({ said }: { said: string }) => (
   <>
