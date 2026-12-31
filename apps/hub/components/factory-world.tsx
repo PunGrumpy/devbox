@@ -468,7 +468,12 @@ const FactoryWorld = ({
       <Tag piece={byKey.get(tagged ?? "")} />
       <Told says={tour.says} />
       {isFull ? (
-        <button className="factory-out text-xs" onClick={toggle} type="button">
+        <button
+          className="factory-out text-xs"
+          data-fills=""
+          onClick={toggle}
+          type="button"
+        >
           Leave full screen
         </button>
       ) : (
