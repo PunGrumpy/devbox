@@ -14,7 +14,7 @@ import { Refusal, SeverityMark } from "@/components/mark";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { useEdit } from "@/components/setup-acts";
-import { Ticked } from "@/components/setup-tick";
+import { Ticked } from "@/components/ticked";
 import { useOneStop } from "@/components/use-one-stop";
 import { countWords } from "@/lib/host";
 import type { Machine } from "@/lib/machines";

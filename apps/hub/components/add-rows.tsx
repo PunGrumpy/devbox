@@ -2,8 +2,8 @@
 
 import { hub } from "@/components/has-hub";
 import { Face } from "@/components/has-parts";
-import { Ticked } from "@/components/setup-tick";
 import { AddMark } from "@/components/thing-chips";
+import { Ticked } from "@/components/ticked";
 import type { StopAt } from "@/components/use-one-stop";
 import { holdsIt, keysOf } from "@/lib/add-fleet";
 import type { More, Offer, OfferGroup, Row, Stays } from "@/lib/add-offers";
