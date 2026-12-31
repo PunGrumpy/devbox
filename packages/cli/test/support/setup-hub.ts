@@ -5,7 +5,7 @@ import type {
   ThingAsked,
   ThingKind,
 } from "@devbox/machine/setup.ts";
-import type { DotfilesHere } from "@devbox/machine/vitals.ts";
+import type { Chosen, DotfilesHere } from "@devbox/machine/vitals.ts";
 import { Effect, Option, Schema } from "effect";
 
 import { dotfilesIn, NOT_SEALED } from "../../src/hub/dotfiles-store.ts";
@@ -119,10 +119,12 @@ export const setupHub = (
   over: (typeof SETUP_HUBS)[number][1],
   sealer: Sealer,
   {
+    chosen,
     has,
     others = MACHINES.slice(1),
     sql = memorySql(),
   }: {
+    readonly chosen?: Chosen | null;
     readonly has?: DotfilesHere | null;
     readonly others?: readonly string[];
     readonly sql?: Sql;
@@ -134,6 +136,7 @@ export const setupHub = (
   people.add({ id: "4343", login: "user-4343", role: "owner" }, 0);
 
   const { ask } = over({
+    chosen,
     has,
     others,
     people,

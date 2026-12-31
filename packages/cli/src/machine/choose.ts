@@ -15,6 +15,7 @@ import {
   readSavedApps,
 } from "@devbox/machine/apps.ts";
 import type { AppChoice } from "@devbox/machine/apps.ts";
+import { readInstalled } from "@devbox/machine/choice.ts";
 import type { UpFlags } from "@devbox/machine/config.ts";
 import { UsageError } from "@devbox/machine/errors.ts";
 import { agentsHad, toolsHad } from "@devbox/machine/had.ts";
@@ -33,11 +34,12 @@ import {
   readSavedSkills,
   skillsBefore,
 } from "@devbox/machine/skills.ts";
-import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
-import type { ToolId } from "@devbox/machine/tool-list.ts";
+import { isListedTool, TOOL_IDS } from "@devbox/machine/tool-list.ts";
+import type { ToolId } from "@devbox/machine/tool-read.ts";
 import {
   chooseTools,
   normalizeTools,
+  otherTools,
   TOOL_REGISTRY,
 } from "@devbox/machine/tools.ts";
 import { Effect, Option, Result } from "effect";
@@ -54,10 +56,7 @@ const NOTHING: Removal = { agents: [], apps: [], tools: [], skills: [] };
 const isApp = (word: string): word is AppId =>
   APP_IDS.some((id) => id === word);
 
-const isTool = (word: string): word is ToolId =>
-  TOOL_IDS.some((id) => id === word);
-
-const removalOf = (text: Option.Option<string>) =>
+const removalOf = (text: Option.Option<string>, toolsHere: readonly ToolId[]) =>
   Effect.gen(function* () {
     if (Option.isNone(text)) {
       return NOTHING;
@@ -70,13 +69,16 @@ const removalOf = (text: Option.Option<string>) =>
 
     for (const word of text.value.split(",").map((each) => each.trim())) {
       const refs = refsOfWord(word);
+      const tool = toolsHere.find((id) => id === word);
 
       if (isAgentId(word)) {
         agents.push(word);
       } else if (isApp(word)) {
         apps.push(word);
-      } else if (isTool(word)) {
+      } else if (isListedTool(word)) {
         tools.push(word);
+      } else if (tool !== undefined) {
+        tools.push(tool);
       } else if (Result.isSuccess(refs)) {
         skills.push(...refs.success);
       } else {
@@ -84,8 +86,8 @@ const removalOf = (text: Option.Option<string>) =>
           message:
             word === ""
               ? "--remove has an empty name in it"
-              : `--remove names ${word}, which is no agent, app, tool or skill devbox knows`,
-          hint: `name some of ${[...AGENTS.map(({ id }) => id), ...APP_IDS, ...TOOL_IDS].join(", ")}, or a skill as owner/repo@skill`,
+              : `--remove names ${word}, which is no agent, app, tool or skill devbox knows or put here`,
+          hint: `name some of ${[...AGENTS.map(({ id }) => id), ...APP_IDS, ...TOOL_IDS, ...otherTools(toolsHere)].join(", ")}, or a skill as owner/repo@skill`,
         });
       }
     }
@@ -199,10 +201,15 @@ export const chooseLists = (
   { home, data }: { readonly home: string; readonly data: string }
 ) =>
   Effect.gen(function* () {
-    const removal = yield* removalOf(remove);
     const agentsWere = yield* agentsHad(home, data);
     const savedApps = yield* readSavedApps(data);
     const toolsWere = yield* toolsHad(home, data);
+
+    const removal = yield* removalOf(remove, [
+      ...toolsWere.ids,
+      ...(yield* readInstalled(TOOL_REGISTRY, data, [])),
+    ]);
+
     const savedSkills = yield* readSavedSkills(data);
     const hadAllSkills = yield* hadEverySkill(data);
     const appsNow = yield* chosenApps(savedApps, flags.rex, data);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AGENTS, TOOLS } from "@/lib/recipe";
+import { AGENTS } from "@/lib/recipe";
 import { skillRefOf } from "@/lib/skills";
 
 import {
@@ -23,6 +23,7 @@ import type {
   DotSet,
   Trouble,
 } from "../../../packages/machine/src/dotfiles";
+import { notATool } from "../../../packages/machine/src/tool-id";
 import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
 import { DEVBOX_SET, versionOf } from "./dotfiles-sets";
@@ -192,7 +193,6 @@ const wholeOf = async (
 };
 
 const AGENT_IDS = new Set<string>(AGENTS.map(({ id }) => id));
-const TOOL_IDS = new Set<string>(TOOLS.map(({ id }) => id));
 
 const about = (isFine: boolean, why: string | null) =>
   isFine || why === null
@@ -208,8 +208,8 @@ const troublesIn = (set: DotSet, name: string, what: string) => [
     "one of its agents is none devbox knows"
   ),
   ...about(
-    set.tools.every((id) => TOOL_IDS.has(id)),
-    "one of its tools is none devbox knows"
+    set.tools.every((id) => notATool(id) === undefined),
+    "one of its tools has a name no machine takes"
   ),
   ...about(
     set.skills.every((ref) => skillRefOf(ref) !== null),

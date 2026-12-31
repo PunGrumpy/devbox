@@ -2,8 +2,8 @@ import { newestRun } from "@/lib/activity";
 import { appsOf } from "@/lib/apps";
 import { listed } from "@/lib/count";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
-import type { AppId, Spec } from "@/lib/recipe";
+import { AGENTS, APPS, toolName, toolsInOrder } from "@/lib/recipe";
+import type { AppId, Spec, ToolId } from "@/lib/recipe";
 
 type Judged = Omit<Spec, "skills">;
 
@@ -19,7 +19,7 @@ const kept = <Id extends string>(
 ) => items.flatMap(({ id }) => (keep(id) ? [id] : []));
 
 /**
- * The difference between what a machine chose and what is on it, each list in catalog order, or
+ * The difference between what a machine chose and what is on it, each list in the page's order, or
  * null when either side is unknown: a spoke too old to say what is installed shows no drift. T3
  * Code is in neither list, since its own app mark says whether it answers. An
  * app is missing when it is not installed, or when devbox keeps it running and it is not. Skills
@@ -50,16 +50,14 @@ export const driftOf = (machine: Machine) => {
     tools: new Set(installed.tools),
   };
 
-  const judged = installed.tools !== null;
+  const tools = (from: ReadonlySet<ToolId>, not: ReadonlySet<ToolId>) =>
+    installed.tools === null ? [] : toolsInOrder(from.difference(not));
 
   return {
     extra: {
       agents: kept(AGENTS, (id) => has.agents.has(id) && !chose.agents.has(id)),
       apps: kept(APPS, (id) => apps.has(id) && !chose.apps.has(id)),
-      tools: kept(
-        TOOLS,
-        (id) => judged && has.tools.has(id) && !chose.tools.has(id)
-      ),
+      tools: tools(has.tools, chose.tools),
     },
     missing: {
       agents: kept(AGENTS, (id) => chose.agents.has(id) && !has.agents.has(id)),
@@ -67,10 +65,7 @@ export const driftOf = (machine: Machine) => {
         APPS,
         (id) => chose.apps.has(id) && (apps.get(id) ?? "stopped") === "stopped"
       ),
-      tools: kept(
-        TOOLS,
-        (id) => judged && chose.tools.has(id) && !has.tools.has(id)
-      ),
+      tools: tools(chose.tools, has.tools),
     },
   } satisfies Drift;
 };
@@ -108,13 +103,15 @@ export const missingWords = (count: number) => {
 };
 
 const NAMES = new Map<string, string>(
-  [...AGENTS, ...APPS, ...TOOLS].map(({ id, name }) => [id, name])
+  [...AGENTS, ...APPS].map(({ id, name }) => [id, name])
 );
 
 const nameOf = (id: string) => NAMES.get(id) ?? id;
 
-const namesOf = (spec: Judged) =>
-  [...spec.agents, ...spec.apps, ...spec.tools].map(nameOf);
+const namesOf = (spec: Judged) => [
+  ...[...spec.agents, ...spec.apps].map(nameOf),
+  ...spec.tools.map(toolName),
+];
 
 /** Whether an app is on a machine and not running, though devbox keeps it running. */
 export const isStoppedApp = (machine: Machine, id: string) =>

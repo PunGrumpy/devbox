@@ -14,6 +14,7 @@ import type {
   ThingId,
   ThingKind,
 } from "../../../packages/machine/src/setup";
+import { notATool } from "../../../packages/machine/src/tool-id";
 import { DATASETS } from "./datasets";
 import type { Dataset } from "./datasets";
 import { shelfOf } from "./dotfiles-sets";
@@ -40,8 +41,9 @@ const NAMES = new Map<string, string>([
   ...TOOLS.map(({ id, name }) => [`tool/${id}`, name] as const),
 ]);
 
-/** Whether devbox has an agent, an app or a tool with that id. */
-export const isListed = ({ id, kind }: ThingId) => NAMES.has(`${kind}/${id}`);
+/** Whether a hub takes a request that names the agent, the app or the tool. */
+export const isListed = ({ id, kind }: ThingId) =>
+  NAMES.has(`${kind}/${id}`) || (kind === "tool" && notATool(id) === undefined);
 
 /** What a hub calls a thing that is no account. */
 export const plainThing = (kind: ThingKind, id: string) =>

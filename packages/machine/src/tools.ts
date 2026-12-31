@@ -10,36 +10,84 @@ import {
   Schema,
 } from "effect";
 
-import { idsJson, parseIdsFlag, pickIds, readSavedIds } from "./choice.ts";
+import {
+  idsJson,
+  inOrder,
+  parseIdsFlag,
+  pickIds,
+  readSavedIds,
+} from "./choice.ts";
 import type { Had, Registry } from "./choice.ts";
+import { Output } from "./output.ts";
 import { exists } from "./paths.ts";
 import { miseDataDir } from "./settings.ts";
-import { TOOL_IDS, toolName, toolSpec } from "./tool-list.ts";
-import type { ToolId } from "./tool-list.ts";
+import { MAX_OTHER_TOOLS_CHARS } from "./tool-id.ts";
+import { isListedTool, TOOL_IDS } from "./tool-list.ts";
+import { readTool, toolName, toolSpec } from "./tool-read.ts";
+import type { ToolId } from "./tool-read.ts";
 
 export const TOOL_REGISTRY: Registry<ToolId> = {
   noun: "tool",
   ids: TOOL_IDS,
   nameOf: toolName,
   example: "node,python,uv",
+  read: readTool,
 };
 
-/** Unique and in TOOLS order. Only `normalizeTools` builds one. */
+/** Unique, those of TOOLS first in its order and the others by the alphabet. Only `normalizeTools` builds one. */
 export type ToolIds = Brand.Branded<readonly ToolId[], "ToolIds">;
 
 const ToolIds = Brand.nominal<ToolIds>();
 
-export const normalizeTools = (ids: Iterable<ToolId>) => {
-  const wanted = new Set(ids);
+/** Why a list with too many tools outside `TOOLS` is refused. */
+export const TOO_MANY_TOOLS = `Expected fewer tools: a machine takes up to ${MAX_OTHER_TOOLS_CHARS} characters of names outside devbox's own list, about 120 tools.`;
 
-  return ToolIds(TOOL_IDS.filter((id) => wanted.has(id)));
+export const normalizeTools = (ids: Iterable<ToolId>) =>
+  ToolIds(inOrder(TOOL_REGISTRY, ids));
+
+const NO_TOOLS = normalizeTools([]);
+
+/** The tools of a list outside `TOOLS`. */
+export const otherTools = (ids: readonly ToolId[]) =>
+  ids.filter((id) => !isListedTool(id));
+
+/**
+ * The same list, with the tools outside `TOOLS` left out from the first past their bound. Those in
+ * `first` are counted before the others.
+ */
+export const withinBound = (ids: ToolIds, first: ToolIds = NO_TOOLS) => {
+  let chars = -1;
+
+  const counted = [
+    ...ids.filter((id) => first.includes(id)),
+    ...ids.filter((id) => !first.includes(id)),
+  ];
+
+  return normalizeTools(
+    counted.filter((id) => {
+      chars += isListedTool(id) ? 0 : id.length + 1;
+
+      return isListedTool(id) || chars <= MAX_OTHER_TOOLS_CHARS;
+    })
+  );
 };
 
-/** `--tools`: `pick`, `none`, or a comma list of ids. The failure names the bad word. */
+/**
+ * `--tools`: `pick`, `none`, or a comma list of ids. The failure names the bad word. A tool outside
+ * `TOOLS` is one mise may have: only the machine's own mise says whether it does.
+ */
 export const parseToolsFlag = (text: string) =>
-  Result.map(parseIdsFlag(TOOL_REGISTRY, text), (ids) =>
-    ids === "pick" ? ids : normalizeTools(ids)
-  );
+  Result.flatMap(parseIdsFlag(TOOL_REGISTRY, text), (ids) => {
+    if (ids === "pick") {
+      return Result.succeed<"pick" | ToolIds>(ids);
+    }
+
+    const tools = normalizeTools(ids);
+
+    return withinBound(tools).length === tools.length
+      ? Result.succeed<"pick" | ToolIds>(tools)
+      : Result.fail(TOO_MANY_TOOLS);
+  });
 
 const TOOL_SOURCES = ["flag", "picked", "saved", "kept", "default"] as const;
 
@@ -54,14 +102,38 @@ export const toolsFile = (data: string) =>
 
 export const toolsJson = (ids: ToolIds) => idsJson(TOOL_REGISTRY, ids);
 
+/** The saved choice. One that somebody wrote by hand past the bound loses what is over it, with a warning. */
 export const readSavedTools = (data: string) =>
-  Effect.map(
-    readSavedIds(TOOL_REGISTRY, toolsFile(data)),
-    Option.map(normalizeTools)
-  );
+  Effect.gen(function* () {
+    const out = yield* Output;
+    const file = toolsFile(data);
+
+    const saved = Option.map(
+      yield* readSavedIds(TOOL_REGISTRY, file),
+      normalizeTools
+    );
+
+    const kept = Option.map(saved, withinBound);
+
+    const over = Option.match(saved, {
+      onNone: () => [],
+      onSome: (ids) =>
+        ids.filter((id) => !Option.exists(kept, (some) => some.includes(id))),
+    });
+
+    if (over.length > 0) {
+      yield* out.warn(
+        `${file} names more tools than a machine takes, ignoring ${over.join(", ")}`
+      );
+    }
+
+    return kept;
+  });
 
 /** The name mise knows a tool by, such as `node` for `node@lts`. */
 export const miseName = (id: ToolId) => toolSpec(id).split("@")[0] ?? id;
+
+const installsName = (id: ToolId) => miseName(id).replaceAll(/[._]+/gu, "-");
 
 const NO_NAMES: readonly string[] = [];
 
@@ -156,7 +228,7 @@ const someVersion = <R>(
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const dir = path.join(miseDataDir(data), "installs", miseName(id));
+    const dir = path.join(miseDataDir(data), "installs", installsName(id));
 
     const names = yield* fs
       .readDirectory(dir)
@@ -172,7 +244,7 @@ const someVersion = <R>(
 
 /**
  * Whether `<data>` holds a version of a tool, as a directory or a link to one (Rust's points into
- * CARGO_HOME).
+ * CARGO_HOME). mise names a tool's directory in kebab case, `llama-cpp` for `llama.cpp`.
  */
 export const hasVersion = (data: string, id: ToolId) =>
   Effect.gen(function* () {
@@ -210,27 +282,32 @@ export const hasLostVersion = (data: string, id: ToolId) =>
     );
   });
 
+const toolsNamed = (names: Iterable<string>) =>
+  [...names].flatMap((name) =>
+    Result.match(readTool(name), {
+      onFailure: () => [],
+      onSuccess: (id) => [id],
+    })
+  );
+
 /**
  * The tools mise has for this user everywhere, not in one project only: those devbox's own global
  * file names whose installs directory under `<data>` holds a version, and every tool a file in
  * mise's `conf.d` names, which is the user's to install and devbox leaves alone. A version a
  * project's `.mise.toml` alone asked for does not count, since outside that project the tool is not
- * there. `devbox up` and the spoke both judge by this, so a tool the hub's page calls missing is one
+ * there. A name that is no tool of devbox's, such as gh or a package with its backend, does not count.
+ * `devbox up` and the spoke both judge by this, so a tool the hub's page calls missing is one
  * the next `devbox up` installs again. It reads files and directories, and runs nothing.
  */
 export const toolsOnDisk = (data: string, home: string) =>
   Effect.gen(function* () {
     const { own, theirs } = yield* miseGlobalConfig(home);
 
-    const has = yield* Effect.filter(
-      TOOL_IDS.filter((id) => own.has(miseName(id))),
-      (id) => hasVersion(data, id)
+    const has = yield* Effect.filter(toolsNamed(own), (id) =>
+      hasVersion(data, id)
     );
 
-    return normalizeTools([
-      ...has,
-      ...TOOL_IDS.filter((id) => theirs.has(miseName(id))),
-    ]);
+    return normalizeTools([...has, ...toolsNamed(theirs.keys())]);
   });
 
 /** The flag wins, then what the machine had, then no tool. Only `--tools pick` asks. */

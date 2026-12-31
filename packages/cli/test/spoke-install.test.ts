@@ -155,7 +155,9 @@ describe("what an install may ask for", () => {
     }
 
     expect(Result.isFailure(installOf({ ...TARGET, apps: "pick" }))).toBe(true);
-    expect(Result.isFailure(installOf({ ...TARGET, tools: "vim" }))).toBe(true);
+    expect(Result.isFailure(installOf({ ...TARGET, agents: "vim" }))).toBe(
+      true
+    );
   });
 
   test("the page refuses every value the spoke refuses for user, host, port, jump and name", () => {

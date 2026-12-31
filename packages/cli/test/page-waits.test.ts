@@ -123,7 +123,7 @@ const slowestHere = async (
   });
 
   const context = {
-    machines: [{ name: "edge-7" }],
+    machines: [{ name: "edge-7", chosen: null }],
     secrets: {
       fingerprint: SIGNER.fingerprint,
       key: SIGNER.key,

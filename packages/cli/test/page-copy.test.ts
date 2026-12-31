@@ -74,11 +74,15 @@ const takesId = (id: string) =>
   );
 
 const accepted = (ask: CopyAsk) =>
-  fieldsFor("copy", {
-    body: JSON.stringify(ask),
-    caller: SIGNED_IN,
-    url: "/api/machines/build-2/copy",
-  });
+  fieldsFor(
+    "copy",
+    {
+      body: JSON.stringify(ask),
+      caller: SIGNED_IN,
+      url: "/api/machines/build-2/copy",
+    },
+    { name: "build-2", chosen: null }
+  );
 
 const NOTHING: CopyAsk = {
   accounts: [],

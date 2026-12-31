@@ -113,7 +113,7 @@ describe.each(HUBS)("a copy of a setup, over %s", (_hub, hubOver) => {
         NOTHING,
         { ...NOTHING, restart: true },
         { accounts: [WORK] },
-        { ...NOTHING, tools: ["no-such-tool"] },
+        { ...NOTHING, tools: ["npm:no-such-tool"] },
         { ...NOTHING, skills: ["--global"] },
         { ...NOTHING, tools: ["kubectl"], remove: ["t3"] },
         { ...NOTHING, tools: ["kubectl"], restart: "yes" },

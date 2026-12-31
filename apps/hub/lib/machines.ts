@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { bucketRanges } from "@/lib/buckets";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, toolIdOf } from "@/lib/recipe";
 import type { Role } from "@/lib/roles";
 import { readOnce } from "@/lib/same";
 import { refsOf } from "@/lib/skills";
@@ -206,6 +206,13 @@ const idsOf = <Id extends string>(items: readonly { id: Id }[]) => {
     );
 };
 
+const toolsSchema = z
+  .array(z.string().nullable().catch(null))
+  .catch([])
+  .transform((ids) =>
+    ids.flatMap((id) => (id === null ? [] : (toolIdOf(id) ?? [])))
+  );
+
 const copyingSchema = z.object({
   off: readable(z.string()),
   rest: readable(shortAccountSchema).optional(),
@@ -217,7 +224,8 @@ const chosenSchema = z
   .object({
     agents: idsOf(AGENTS),
     apps: idsOf(APPS),
-    tools: idsOf(TOOLS),
+    anyTool: z.boolean().optional().catch(undefined),
+    tools: toolsSchema,
     skillRefs: z.array(z.string().nullable().catch(null)).nullish().catch(null),
   })
   .transform(({ skillRefs, ...chosen }) => ({
@@ -230,7 +238,7 @@ const chosenSchema = z
 
 const installedSchema = z.object({
   agents: idsOf(AGENTS),
-  tools: idsOf(TOOLS).nullable(),
+  tools: toolsSchema.nullable(),
 });
 
 const installingSchema = z.object({

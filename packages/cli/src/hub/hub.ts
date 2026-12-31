@@ -463,7 +463,7 @@ const replyOrAsk = (
       return reached;
     }
 
-    return Result.match(fieldsFor(wanted.action, request), {
+    return Result.match(fieldsFor(wanted.action, request, admitted.machine), {
       onFailure: (refused) => refused,
       onSuccess: (fields) => ({ ...reached, fields }) satisfies Ask,
     });

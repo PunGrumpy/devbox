@@ -564,7 +564,7 @@ describe.each(HUBS)("dotfiles on %s", (_hub, over, sealer) => {
 
   test.each([
     [{ agents: ["made-up"] }, "one of its agents"],
-    [{ tools: ["made-up"] }, "one of its tools"],
+    [{ tools: ["made:up"] }, "one of its tools"],
     [{ skills: ["made-up"] }, "one of its skills"],
     [{ skills: ["example/..@review"] }, "one of its skills"],
     [{ name: "" }, "1 to 60 characters"],

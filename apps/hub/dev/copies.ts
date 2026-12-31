@@ -2,8 +2,9 @@ import { z } from "zod";
 
 import { ACCOUNT_DRIVERS } from "@/lib/copy-ask";
 import type { Machine } from "@/lib/machines";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, isListedTool, toolIdOf } from "@/lib/recipe";
 
+import { notATool } from "../../../packages/machine/src/tool-id";
 import type { FakeMachine, Snapshot } from "./fake-hub";
 import { refuse } from "./refuse";
 import { namedAccounts } from "./t3-work";
@@ -14,6 +15,7 @@ const HOUR = 60 * 60 * SECOND;
 
 const HTTP_ACCEPTED = 202;
 const HTTP_BAD_REQUEST = 400;
+const HTTP_CONFLICT = 409;
 
 const COLORS = ["#2563eb", "#16a34a", "#db2777", "#d97706", "#7c3aed"];
 
@@ -263,6 +265,20 @@ export const copyFleet = () => {
 const idsOf = <Id extends string>(items: readonly { readonly id: Id }[]) =>
   z.array(z.enum(items.map(({ id }) => id)));
 
+const toolsSchema = z.array(
+  z.string().transform((word, context) => {
+    const id = notATool(word) === undefined ? toolIdOf(word) : null;
+
+    if (id === null) {
+      context.addIssue("no tool");
+
+      return z.NEVER;
+    }
+
+    return id;
+  })
+);
+
 const askSchema = z.strictObject({
   accounts: z.array(
     z.strictObject({
@@ -276,16 +292,17 @@ const askSchema = z.strictObject({
   apps: idsOf(APPS),
   restart: z.boolean(),
   skills: z.array(z.string()),
-  tools: idsOf(TOOLS),
+  tools: toolsSchema,
 });
 
 type Asked = z.infer<typeof askSchema>;
 
 const listsSchema = z.strictObject({
+  anyTool: z.boolean().optional(),
   agents: idsOf(AGENTS),
   apps: idsOf(APPS),
   skills: z.array(z.string()).optional(),
-  tools: idsOf(TOOLS),
+  tools: toolsSchema,
 });
 
 type Given =
@@ -317,6 +334,17 @@ const linesOf = ({ accounts, agents, apps, skills, tools }: Asked) => [
   "Done",
 ];
 
+const tooOld = ({ chosen, name }: FakeMachine, tools: readonly string[]) => {
+  const others = tools.filter((id) => !isListedTool(id));
+
+  return others.length === 0 || chosen?.anyTool === true
+    ? null
+    : refuse(
+        HTTP_CONFLICT,
+        `The devbox on ${name} is too old to take ${others.join(",")}, so nothing was done. Update devbox on ${name}, then try again.`
+      );
+};
+
 /** A copy as a machine takes it. The first one to `full-1` finds no room halfway, and the next goes through. */
 export const copyOp = async (request: Request, op: CopyOp) => {
   const body = askSchema.safeParse(await request.json().catch(() => null));
@@ -326,6 +354,12 @@ export const copyOp = async (request: Request, op: CopyOp) => {
       HTTP_BAD_REQUEST,
       "Send what to add: agents, apps, tools, skills, accounts and restart."
     );
+  }
+
+  const no = tooOld(op.machine, body.data.tools);
+
+  if (no !== null) {
+    return no;
   }
 
   const { name } = op.machine;
@@ -359,6 +393,11 @@ export const applyOp = async (request: Request, op: CopyOp) => {
 
   const { place } = op;
   const { agents, apps, tools } = body.data;
+  const no = tooOld(op.machine, tools);
+
+  if (no !== null) {
+    return no;
+  }
 
   const { id, takesMs } = op.startRun({
     lines: [
@@ -409,6 +448,7 @@ const withLists = (
       ),
     ],
     chosen: {
+      ...shown.chosen,
       agents,
       apps,
       tools,
@@ -459,6 +499,7 @@ const withGiven = (
       ),
     ],
     chosen: {
+      ...has,
       agents,
       tools,
       apps: both(has.apps, asked.apps),

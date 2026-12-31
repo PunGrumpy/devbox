@@ -118,7 +118,7 @@ const WHY = {
   agent: "One of the agents is none devbox knows.",
   app: "One of the apps is none devbox knows.",
   skill: "One of the skills is not owner/repo or owner/repo@skill.",
-  tool: "One of the tools is none devbox knows.",
+  tool: "One of the tools has a name no machine takes.",
 } satisfies Record<ThingKind, string>;
 
 const COLOR = /^#[0-9a-fA-F]{6}$/u;

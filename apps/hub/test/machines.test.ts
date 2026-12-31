@@ -695,10 +695,10 @@ describe("snapshotSchema", () => {
     ).toEqual({ ...chose, skills: [] });
   });
 
-  test("keeps what a machine has installed, without an id this page does not know, and reads none or garbage as unknown", () => {
+  test("keeps what a machine has installed, without an agent this page does not know and a word that names no tool, and reads none or garbage as unknown", () => {
     expect(
       withApps({
-        installed: { agents: ["claude", "kiro"], tools: ["cobol", "go"] },
+        installed: { agents: ["claude", "kiro"], tools: ["npm:cobol", "go"] },
       })?.installed
     ).toEqual({ agents: ["claude"], tools: ["go"] });
     expect(withApps({})?.installed).toBeNull();

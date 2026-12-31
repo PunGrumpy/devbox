@@ -118,6 +118,25 @@ devbox up --tools node,python,uv
 | Terraform | `terraform`  | `terraform@latest` |
 | kubectl   | `kubectl`    | `kubectl@latest`   |
 
+`--tools` takes any other tool too, by the name [mise's registry](https://mise.jdx.dev/registry.html) has for it, and installs its newest version:
+
+```sh
+devbox up --tools node,ripgrep,jq
+```
+
+Before `devbox up` changes anything, it asks the mise on the machine for each new name. It stops and says why when:
+
+- mise does not know the name.
+- mise has another name for the tool, such as `aws-cli` for `awscli`. The run says which.
+- mise installs the tool only with a plugin, which is a script that need not come from the maker of the tool. devbox runs none. A tool that mise can also install another way, such as `neovim`, comes that way.
+- The word is more than a name, such as `npm:cowsay`, `ripgrep@14` or a path.
+- devbox installs it another way, such as `claude` with `--agents`.
+
+The names outside the table make a list of 1,024 characters at most.
+
+> [!WARNING]
+> A tool runs as you. mise gets it from where its makers publish it, and what mise checks of the download [depends on the tool](https://mise.jdx.dev/security.html).
+
 [mise](https://mise.jdx.dev) installs them once T3 Code runs, with [Starship](machine.md#shell), and `gh` when the machine has none.
 
 devbox writes only to mise's global `config.toml`. A tool that a file in mise's `conf.d` names is yours: devbox neither installs nor removes it. Node.js stays while Board, agent-browser or devbox's own npm runs on it, and `devbox up` says so.

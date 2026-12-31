@@ -13,7 +13,7 @@ import type { Had, Registry } from "./choice.ts";
 import { machineFile, pathsOf } from "./config.ts";
 import { exists } from "./paths.ts";
 import { setUpElsewhere } from "./setting-up.ts";
-import type { ToolId } from "./tool-list.ts";
+import type { ToolId } from "./tool-read.ts";
 import {
   hasLostVersion,
   hasVersion,

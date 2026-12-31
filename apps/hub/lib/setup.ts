@@ -38,7 +38,12 @@ export const saysSkills = ({ chosen }: Machine) =>
 export const chosenSpec = ({ chosen }: Machine) =>
   chosen === null
     ? null
-    : ({ ...chosen, skills: chosen.skills ?? [] } satisfies Spec);
+    : ({
+        agents: chosen.agents,
+        apps: chosen.apps,
+        skills: chosen.skills ?? [],
+        tools: chosen.tools,
+      } satisfies Spec);
 
 /** What the Users tab follows of a machine's report. */
 export const reportOf = (machine: Machine) =>
@@ -46,12 +51,18 @@ export const reportOf = (machine: Machine) =>
 
 /**
  * What a change sends for `ticks`. A machine that does not say its skills gets none named, so it keeps
- * the ones it saved, and a devbox that old ignores them anyway.
+ * the ones it saved, and a devbox that old ignores them anyway. A machine that takes any tool is told
+ * that this page knows them all, since it keeps the ones that a page from before them leaves out.
  */
-export const applyRequestOf = (machine: Machine, ticks: Spec) =>
-  saysSkills(machine)
-    ? ticks
-    : { agents: ticks.agents, apps: ticks.apps, tools: ticks.tools };
+export const applyRequestOf = (machine: Machine, ticks: Spec) => {
+  const { agents, apps, skills, tools } = ticks;
+
+  const lists = saysSkills(machine)
+    ? { agents, apps, skills, tools }
+    : { agents, apps, tools };
+
+  return machine.chosen?.anyTool === true ? { ...lists, anyTool: true } : lists;
+};
 
 export interface SetupState {
   /** The change on its way. It is `due` once its run ended well and another one waited for that. */

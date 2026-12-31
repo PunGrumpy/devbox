@@ -19,6 +19,7 @@ import { recordedUp } from "./support/files.ts";
 import { makeMachine } from "./support/host.ts";
 import type { FakeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
+import { NOT_NAMES } from "./support/not-tools.ts";
 import { devbox, runWith, withT3 } from "./support/run.ts";
 
 const TOOL_LIST = TOOLS.map((tool) => tool.id).join(", ");
@@ -463,12 +464,12 @@ describe("devbox up --tools", () => {
     expect(m.calls).toEqual([]);
   });
 
-  test("an unknown tool is refused before anything runs", async () => {
+  test("a word that is no name of a tool is refused before anything runs", async () => {
     const m = withMise();
-    const r = await up(m, ["--tools", "node,unknown"]);
+    const r = await up(m, ["--tools", "node,npm:cowsay"]);
     expect(r.code).not.toBe(0);
     expect(r.err).toContain(
-      `Invalid value for flag --tools: "node,unknown". Expected pick, none, or a comma list of ${TOOL_LIST}. devbox has no tool "unknown".`
+      `Invalid value for flag --tools: "node,npm:cowsay". Expected pick, none, or a comma list of ${TOOL_LIST}, or another name mise has.`
     );
     expect(m.calls).toEqual([]);
   });
@@ -601,5 +602,175 @@ describe("devbox up beside the user's own mise config in conf.d", () => {
     expect(r.out + r.err).toContain("mise failed to install Python");
     expect(existsSync(installs(m, "go"))).toBe(true);
     expect(m.mise.has("starship@latest")).toBe(true);
+  });
+});
+
+const miseConfig = (m: FakeMachine) =>
+  readFileSync(path.join(miseDir(m), "config.toml"), "utf-8");
+
+describe("devbox up --tools with a tool outside devbox's own list", () => {
+  test("it installs the newest, beside the eleven at their tested version, and saves both", async () => {
+    const m = withMise();
+    const r = await up(m, ["--tools", "ripgrep,node,llama.cpp"]);
+    expect(r.err).toContain("Node.js, llama.cpp, ripgrep, starship and gh");
+    expect(r.code).toBe(0);
+    expect(savedTools(m)).toEqual(["node", "llama.cpp", "ripgrep"]);
+    expect(m.mise.has("ripgrep@latest")).toBe(true);
+    expect(m.mise.has("node@lts")).toBe(true);
+    expect(miseConfig(m)).toContain('ripgrep = "latest"');
+
+    const again = await up(m, []);
+    expect(again.err).toContain("node, llama.cpp, ripgrep (saved)");
+    expect(again.err).toContain("No changes.");
+  });
+
+  test("mise may run no plugin for one, and installs the eleven as before", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "node,jq"]);
+
+    const plugins = (spec: string) =>
+      m.runs.find(({ argv }) => argv[1] === "use" && argv.includes(spec))?.env
+        ?.MISE_DISABLE_BACKENDS;
+
+    expect(plugins("jq@latest")).toBe("asdf,vfox");
+    expect(plugins("node@lts")).toBeUndefined();
+  });
+
+  test("one that a plugin installs first comes the next way mise has", async () => {
+    const m = withMise();
+    const r = await up(m, ["--tools", "node,neovim"]);
+    expect(r.code).toBe(0);
+    expect(savedTools(m)).toEqual(["node", "neovim"]);
+
+    expect(
+      m.runs.find(({ argv }) => argv.includes("neovim@latest"))?.env
+        ?.MISE_DISABLE_BACKENDS
+    ).toBe("asdf,vfox");
+  });
+
+  test.each(NOT_NAMES)("%p is refused before anything runs", async (word) => {
+    const m = withMise();
+    const r = await up(m, [`--tools=node,${word}`]);
+    expect(r.code).not.toBe(0);
+    expect(m.calls).toEqual([]);
+  });
+
+  test.each(NOT_NAMES.filter((word) => !word.includes("/")))(
+    "--remove refuses %p before anything runs",
+    async (word) => {
+      const m = withMise();
+      const r = await up(m, [`--remove=${word}`]);
+      expect(r.code).not.toBe(0);
+      expect(m.calls).toEqual([]);
+    }
+  );
+
+  test.each([
+    ["nosuch", "mise knows no tool named nosuch"],
+    ["rg", "mise's name for rg is ripgrep"],
+    ["ag", "mise installs ag only with a plugin, which devbox does not run"],
+  ])("%s, which mise does not take, changes nothing", async (word, says) => {
+    const m = withMise();
+    await up(m, ["--tools", "node"]);
+    const config = miseConfig(m);
+    const r = await up(m, ["--tools", `node,jq,${word}`]);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain(says);
+    expect(r.err).toContain("Nothing was changed");
+    expect(savedTools(m)).toEqual(["node"]);
+    expect(miseConfig(m)).toBe(config);
+    expect(m.mise.has("jq@latest")).toBe(false);
+  });
+
+  test("a tool chosen before stays when mise no longer knows it", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "jq"]);
+    m.miseRegistry = "[]";
+    const r = await up(m, ["--tools", "jq,node"]);
+    expect(r.code).toBe(0);
+    expect(savedTools(m)).toEqual(["node", "jq"]);
+  });
+
+  test("a mise too old to say what it knows is no yes", async () => {
+    const m = withMise();
+    m.miseRegistry = "error: unexpected argument";
+    const r = await up(m, ["--tools", "jq"]);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("does not say which tools it knows");
+    expect(existsSync(toolsFile(m))).toBe(false);
+  });
+
+  test("without mise and without a network the run changes nothing", async () => {
+    const m = makeMachine({ userBus: true });
+    m.respond = (argv) =>
+      argv.includes("https://mise.run")
+        ? { code: 6, stdout: "", stderr: "" }
+        : undefined;
+
+    const r = await up(m, ["--tools", "jq"]);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("cannot download mise");
+    expect(existsSync(toolsFile(m))).toBe(false);
+  });
+
+  test("--remove takes one off that devbox put here, and knows none it did not", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "jq,llama.cpp"]);
+
+    const none = await up(m, ["--remove", "ripgrep"]);
+    expect(none.code).not.toBe(0);
+    expect(none.err).toContain("--remove names ripgrep");
+
+    const r = await up(m, ["--remove", "llama.cpp"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("removed llama.cpp with mise");
+    expect(savedTools(m)).toEqual(["jq"]);
+    expect(miseConfig(m)).not.toContain("llama");
+    expect(existsSync(installs(m, "jq"))).toBe(true);
+  });
+
+  test("one the person's own file declares stays there", async () => {
+    const m = withMise();
+    mkdirSync(path.dirname(userConfig(m)), { recursive: true });
+    writeFileSync(userConfig(m), '[tools]\njq = "1.7"\n');
+    await up(m, ["--tools", "jq"]);
+    expect(m.mise.has("jq@latest")).toBe(false);
+
+    const r = await up(m, ["--remove", "jq"]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("kept jq, no longer chosen");
+    expect(readFileSync(userConfig(m), "utf-8")).toContain("jq");
+  });
+
+  test("pick on a terminal lists the ones the machine has, so it takes none off by leaving it out", async () => {
+    const m = withMise();
+    await up(m, ["--tools", "jq"]);
+    const r = await up(m, ["--tools", "pick"], [["Go", "jq"]]);
+    expect(r.asked[0]?.choices.at(-1)).toEqual({ title: "jq", selected: true });
+    expect(savedTools(m)).toEqual(["go", "jq"]);
+  });
+
+  test("a saved list keeps the words that may be tools and warns of the rest", async () => {
+    const m = withMise();
+    saveTools(m, ["node", "jq", "npm:cowsay", "claude"]);
+    const r = await up(m, []);
+    expect(r.err).toContain("ignoring npm:cowsay, claude");
+    expect(r.err).toContain("node, jq (saved)");
+  });
+
+  test("a list past its bound is refused, and a saved one loses what is over it", async () => {
+    const m = withMise();
+    const many = Array.from({ length: 200 }, (_, i) => `tool-${1000 + i}`);
+    const r = await up(m, ["--tools", many.join(",")]);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("Expected fewer tools");
+    expect(m.calls).toEqual([]);
+
+    saveTools(m, ["node", ...many]);
+    const saved = await up(m, []);
+    expect(saved.err).toContain("names more tools than a machine takes");
+    expect(m.mise.has("node@lts")).toBe(true);
+    expect(m.mise.has("tool-1000@latest")).toBe(true);
+    expect(m.mise.has("tool-1199@latest")).toBe(false);
   });
 });

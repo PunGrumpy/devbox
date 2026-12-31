@@ -1,4 +1,4 @@
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { AGENTS, APPS, isListedTool, TOOLS } from "@/lib/recipe";
 import { skillOf, repoOf, skillRefOf } from "@/lib/skills";
 
 import {
@@ -84,6 +84,10 @@ export const repoWords = (thing: ThingId) => {
 /** What names a thing among others, whatever the case of its letters. */
 export const thingKey = ({ id, kind }: ThingId) =>
   `${kind}/${id.toLowerCase()}`;
+
+/** Whether a page can put a thing on another machine. None adds a tool outside devbox's own list yet. */
+export const canShare = ({ id, kind }: ThingId) =>
+  kind !== "tool" || isListedTool(id);
 
 /** `names` as a sentence has them where they may be many: the names of one or two, and else how many. */
 export const placeWords = (names: readonly string[]) =>
@@ -219,7 +223,7 @@ export const viewOf = (
       .toSorted(byKind),
     found: standings.flatMap(({ machine, standings: all }) =>
       all.flatMap(({ stand, thing }) =>
-        stand?.answer === "found"
+        stand?.answer === "found" && canShare(thing)
           ? [
               {
                 machine,

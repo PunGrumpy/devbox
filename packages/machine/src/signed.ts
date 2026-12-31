@@ -232,6 +232,7 @@ const SignedFields = Schema.Struct({
   agents: Schema.optionalKey(Schema.String),
   apps: Schema.optionalKey(Schema.String),
   tools: Schema.optionalKey(Schema.String),
+  anyTool: Schema.optionalKey(Schema.String),
   skills: Schema.optionalKey(Schema.String),
   name: Schema.optionalKey(Schema.String),
   user: Schema.optionalKey(Schema.String),
@@ -267,7 +268,8 @@ const SignedFields = Schema.Struct({
 /**
  * What an action needs besides its name. A tunnel sends its run token and the address it serves. An
  * apply sends the agents, apps and tools the machine should have, each `none` or a comma list of ids,
- * and the skills the same way, which a hub too old to name them leaves out. An install sends those,
+ * and the skills the same way, which a hub too old to name them leaves out. Its `anyTool` is `yes`
+ * where the page it came from shows every tool a machine has, so that the list says all that stays. An install sends those,
  * the machine to reach over ssh and the name it takes, and from a hub on Cloudflare the one-time
  * code it joins with. A log read names a run and the byte it reads from.
  * A Board read needs nothing. A restart names a unit, and a journal read a unit and how many lines.

@@ -1,4 +1,7 @@
-/** Languages and tools mise installs. The order is the display order and the order of tools.json. */
+/**
+ * The languages and tools devbox has a name and a tested version for. The order is the display order
+ * and the order of tools.json. A machine takes any other tool of mise's registry too.
+ */
 export const TOOLS = [
   { id: "node", name: "Node.js", mise: "node@lts" },
   { id: "python", name: "Python", mise: "python@latest" },
@@ -17,21 +20,12 @@ export const TOOLS = [
   { id: "kubectl", name: "kubectl", mise: "kubectl@latest" },
 ] as const;
 
-export type ToolId = (typeof TOOLS)[number]["id"];
+export type ListedToolId = (typeof TOOLS)[number]["id"];
 
-export const TOOL_IDS: readonly ToolId[] = TOOLS.map((tool) => tool.id);
+export const TOOL_IDS: readonly ListedToolId[] = TOOLS.map((tool) => tool.id);
 
-const toolOf = (id: ToolId) => {
-  const tool = TOOLS.find((candidate) => candidate.id === id);
+/** What devbox has of a tool on its own list, or undefined for any other. */
+export const listedTool = (id: string) => TOOLS.find((tool) => tool.id === id);
 
-  if (tool === undefined) {
-    throw new Error(`devbox does not know the tool ${id}`);
-  }
-
-  return tool;
-};
-
-export const toolName = (id: ToolId) => toolOf(id).name;
-
-/** What `mise use` installs, such as `node@lts`. */
-export const toolSpec = (id: ToolId) => toolOf(id).mise;
+export const isListedTool = (id: string): id is ListedToolId =>
+  listedTool(id) !== undefined;
