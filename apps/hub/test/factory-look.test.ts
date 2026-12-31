@@ -114,6 +114,7 @@ describe("how the Factory is drawn", () => {
       "night-market",
       "factory-line",
       "thai-restaurant",
+      "launch-site",
     ]);
     expect(presetOf({ ...MARKET, light: "night" })).toBeNull();
     expect(presetOf(OWN)).toBeNull();

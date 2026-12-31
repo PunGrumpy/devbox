@@ -7,6 +7,7 @@ import { createRun } from "@/world/engine/run";
 import { FACTORY_CHOICES } from "@/world/factory/choices";
 import { HQ_CHOICES } from "@/world/hq/choices";
 import { KITCHEN_CHOICES } from "@/world/kitchen/choices";
+import { LAUNCH_CHOICES } from "@/world/launch/choices";
 import { nightMarket } from "@/world/market";
 import { MARKET_CHOICES } from "@/world/market/choices";
 import { sceneOf } from "@/world/scene";
@@ -14,7 +15,7 @@ import { sceneOf } from "@/world/scene";
 import { factsOf } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
 import { atWork, thread } from "./support/work";
-import { house, kitchen, works } from "./support/worlds";
+import { house, kitchen, port, works } from "./support/worlds";
 
 graphicsCard();
 
@@ -30,6 +31,7 @@ const EVERYBODY = [
   ...HQ_CHOICES.characters.map(({ id }) => [id, house] as const),
   ...FACTORY_CHOICES.characters.map(({ id }) => [id, works] as const),
   ...KITCHEN_CHOICES.characters.map(({ id }) => [id, kitchen] as const),
+  ...LAUNCH_CHOICES.characters.map(({ id }) => [id, port] as const),
 ];
 
 const SCENE = sceneOf(factsOf([atWork("edge-1", [thread("1")])]));

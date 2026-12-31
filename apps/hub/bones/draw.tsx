@@ -17,7 +17,7 @@ const CLASS = /\.[a-z][\w-]*/gu;
 const NOT_OF_A_PAGE = new Set(["app/globals.css", "components/look.css"]);
 
 const NOT_DRAWN =
-  /\/(?:world\/(?:boxes|hq|market)\/index\.ts|components\/topology\.tsx)$/u;
+  /\/(?:world\/(?:boxes|hq|launch|market)\/index\.ts|components\/topology\.tsx)$/u;
 
 const ROOM_PX = 1164;
 const LOOK_MS = 20;

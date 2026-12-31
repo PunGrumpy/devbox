@@ -136,6 +136,14 @@
     background-image: url("./looks/thai-restaurant-night.webp");
   }
 
+  .look-picture[data-picture="launch-site-day"] {
+    background-image: url("./looks/launch-site-day.webp");
+  }
+
+  .look-picture[data-picture="launch-site-night"] {
+    background-image: url("./looks/launch-site-night.webp");
+  }
+
   .look-name {
     display: flex;
     gap: 0.5rem;
@@ -274,6 +282,14 @@
     background-image: url("./looks/restaurant-pets.webp");
   }
 
+  .look-drawing[data-sheet="launch-cast"] {
+    background-image: url("./looks/launch-cast.webp");
+  }
+
+  .look-drawing[data-sheet="launch-pets"] {
+    background-image: url("./looks/launch-pets.webp");
+  }
+
   .look-nobody::before {
     content: "";
     display: block;
@@ -303,7 +319,7 @@
     }
   }
 
-  /* An awning for a stall, and a plain colour for a corner. */
+  /* An awning for a stall, and a plain colour for a corner or a bay. */
   .look-colour {
     flex-shrink: 0;
     background: currentcolor;
