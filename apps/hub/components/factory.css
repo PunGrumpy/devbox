@@ -720,23 +720,28 @@
     }
 
     /* From near the world reaches past the floor, and is gone long before the panel, so that no edge
-       shows. The mask is wider than the canvas by its fade, which lies outside of it in the whole view. */
+       shows. The mask is wider than the canvas by its fade, which lies outside of it in the whole view.
+       A road or a rail reaches past the floor there too, so a short fade always stays. */
     [data-beside] &:not([data-full]) > canvas {
-      mask: linear-gradient(
-          to left,
-          transparent 1rem,
-          rgb(0 0 0 / 20%) 3rem,
-          rgb(0 0 0 / 80%) 8rem,
-          #000 10rem
-        )
-        100% 0 / calc(100% + 10rem) 100% no-repeat;
+      mask:
+        linear-gradient(
+            to left,
+            transparent 1rem,
+            rgb(0 0 0 / 20%) 3rem,
+            rgb(0 0 0 / 80%) 8rem,
+            #000 10rem
+          )
+          100% 0 / calc(100% + 10rem) 100% no-repeat intersect,
+        linear-gradient(to left, transparent, #000 2.5rem);
       transition:
         opacity var(--speed-enter) var(--ease-out),
         mask-position var(--speed-enter) var(--ease-out);
     }
 
     [data-beside] &[data-whole] > canvas {
-      mask-position: 0 0;
+      mask-position:
+        0 0,
+        0 0;
     }
 
     [data-beside] &[data-cut] > canvas {
