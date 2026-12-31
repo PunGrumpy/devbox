@@ -809,6 +809,9 @@
     padding-bottom: env(safe-area-inset-bottom);
     overflow-y: auto;
     overscroll-behavior: contain;
+
+    /* As tall as its head, which stays over what the keyboard goes back up to, and the ring of that. */
+    scroll-padding-top: 4rem;
   }
 
   @media (width < 40rem) {
