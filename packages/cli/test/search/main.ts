@@ -32,6 +32,7 @@ import { skillAsides } from "./skill-asides.ts";
 import { skillLists } from "./skill-lists.ts";
 import { skillPresses } from "./skill-presses.ts";
 import { storage } from "./storage.ts";
+import { tools } from "./tools.ts";
 import { up } from "./up.ts";
 import { visitors } from "./visitors.ts";
 import { worker } from "./worker.ts";
@@ -71,6 +72,7 @@ const SEARCHES = new Map<string, Look>([
   ["connections", searching(connections)],
   ["visitors", searching(visitors)],
   ["dotfiles", searching(dotfiles)],
+  ["tools", searching(tools)],
   ["skill-lists", searching(skillLists)],
   ["skill-presses", searching(skillPresses)],
   ["skill-asides", searching(skillAsides)],

@@ -31,6 +31,7 @@ import { settingUp } from "./search/setting-up.ts";
 import { signed } from "./search/signed.ts";
 import { skillLists } from "./search/skill-lists.ts";
 import { storage } from "./search/storage.ts";
+import { tools } from "./search/tools.ts";
 import { up } from "./search/up.ts";
 import { visitors } from "./search/visitors.ts";
 import { worker } from "./search/worker.ts";
@@ -68,6 +69,10 @@ describe("a search", () => {
 });
 
 describe("whatever happens in between", () => {
+  test("no machine is sent a tool it would refuse, none is shown as had that is not, and only devbox's come off", async () => {
+    expect(await foundBy(tools, [1, 2, 5, 6, 24, 37])).toEqual([]);
+  });
+
   test("a machine takes a request once, and only one signed for it, by a hub it trusts, in time", async () => {
     expect(await foundBy(signed, seedsFrom(150))).toEqual([]);
   });
