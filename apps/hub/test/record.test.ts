@@ -48,7 +48,7 @@ describe("what a change says it was", () => {
       "log",
       "project-log",
     ]);
-    expect(RECORDED).toHaveLength(54);
+    expect(RECORDED).toHaveLength(56);
     expect(
       RECORDED.filter((action) => titled(action).startsWith("Asked for"))
     ).toEqual([]);
@@ -144,6 +144,22 @@ describe("what a change says it was", () => {
     ["add-setup", { setup: "Everyday" }, "Make setup Everyday"],
     ["change-setup", { setup: "Everyday" }, "Change setup Everyday"],
     ["remove-setup", { setup: "Everyday" }, "Stop sharing setup Everyday"],
+    [
+      "give",
+      { machines: "edge-7,core-4", setup: "Everyday", things: "go" },
+      "Give edge-7 and core-4 what setup Everyday has",
+    ],
+    ["give", { setup: "Everyday" }, "Give machines what setup Everyday has"],
+    [
+      "cancel-wait",
+      { setup: "Everyday", things: "go" },
+      "Take back a press for setup Everyday",
+    ],
+    [
+      "given",
+      { setup: "Everyday", things: "go", waited: "0" },
+      "Get what waited in setup Everyday",
+    ],
   ])("says %s of %o as %s", (action, about, title) => {
     expect(titled(action, about)).toBe(title);
   });
@@ -166,6 +182,22 @@ describe("what a change says it was", () => {
           about: { setup: "Everyday", ...about },
           action: "change-setup",
         })
+      )
+    ).toBe(detail);
+  });
+
+  test.each([
+    ["give", { things: "go,claude_work,+3" }, "go, claude_work and 3 more"],
+    ["cancel-wait", { things: "go" }, "go"],
+    [
+      "given",
+      { things: "go,jq", waited: String(26 * 60 * 60 * 1000) },
+      "go and jq. 26h after the press",
+    ],
+  ])("says of %s with %o %p", (action, about, detail) => {
+    expect(
+      changeDetail(
+        change(1, { action, about: { setup: "Everyday", ...about } })
       )
     ).toBe(detail);
   });

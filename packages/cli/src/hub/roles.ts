@@ -43,7 +43,9 @@ export type HubAction =
   | "setup-changes"
   | "add-setup"
   | "change-setup"
-  | "remove-setup";
+  | "remove-setup"
+  | "give"
+  | "cancel-wait";
 
 const RANK: Readonly<Record<Role, number>> = { viewer: 0, member: 1, owner: 2 };
 
@@ -122,6 +124,8 @@ const LEAST: Readonly<Record<Action | HubAction, (fields: Fields) => Role>> = {
   "add-setup": owner,
   "change-setup": owner,
   "remove-setup": owner,
+  give: owner,
+  "cancel-wait": owner,
 };
 
 /**

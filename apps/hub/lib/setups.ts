@@ -5,7 +5,7 @@ import type { FetchLike } from "@/lib/auth";
 import { jsonIn, settle } from "@/lib/ops";
 import { WAIT_MS } from "@/lib/wait";
 
-import { THING_KINDS } from "../../../packages/machine/src/setup";
+import { THING_KINDS, WAIT_STATES } from "../../../packages/machine/src/setup";
 import type {
   Setup,
   SetupAsked,
@@ -60,6 +60,7 @@ const setupSchema = z.object({
     saidSchema.extend({
       id: z.string(),
       machine: z.string(),
+      state: z.enum(WAIT_STATES),
       things: z.array(thingIdSchema),
       tries: z.number(),
       trouble: z.string().nullable(),

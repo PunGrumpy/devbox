@@ -1,5 +1,6 @@
 import type { Answer } from "@devbox/machine/http.ts";
 import { okBody } from "@devbox/machine/http.ts";
+import type { FolderHere } from "@devbox/machine/setup.ts";
 import { NO_WORKSPACE, WORKSPACE_NOT_ALLOWED } from "@devbox/machine/signed.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
 import { AsideTold } from "@devbox/machine/skill-aside.ts";
@@ -483,6 +484,26 @@ const listingOf = (kv: Pick<Kv, "get">, machine: Telling) => {
       : kept.list;
 
   return { list, state, machine: machine.name };
+};
+
+/**
+ * What the skills folder of a machine holds now, for `standingsOf`, or null where the hub cannot tell:
+ * a list speaks for the folder only while the machine says that it is still the one it has.
+ */
+export const folderIn = (
+  kv: Pick<Kv, "get">,
+  { name, skills }: Pick<Machine, "name" | "skills">
+) => {
+  const { list } = skills === undefined ? NOTHING : keptIn(kv, name);
+
+  return skills === undefined || list === null || list.rev !== skills.rev
+    ? null
+    : ({
+        knowsSources: list.knowsSources,
+        left: list.left,
+        skills: list.skills,
+        unread: skills.unread,
+      } satisfies FolderHere);
 };
 
 const inShort = ({ list, ...listing }: ReturnType<typeof listingOf>) => ({

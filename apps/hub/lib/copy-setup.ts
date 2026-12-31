@@ -25,6 +25,8 @@ import type { AgentId, AppId, Spec, Tick, ToolId } from "@/lib/recipe";
 import { may } from "@/lib/roles";
 import { coveredBy, repoOf, skillOf } from "@/lib/skills";
 
+import { restartsT3 } from "../../../packages/machine/src/setup";
+
 /** The groups a copy is shown in, in the order `devbox up` and then T3 Code take them. */
 export const COPY_KINDS = [
   "agents",
@@ -721,28 +723,20 @@ export const onlyAccounts = (copy: SetupCopy) => {
   return { ...copy, groups, verdict: verdictOf(groups) } satisfies SetupCopy;
 };
 
-/**
- * What of this copy has T3 Code restart on `to`, by name, which ends the agent sessions open in it.
- * `devbox up` restarts a T3 Code that runs for an agent it installs, since T3 Code looks for agents as
- * it starts, and for Board, whose address its agents are given.
- */
-export const restartsFor = (copy: Pick<SetupCopy, "groups">, to: Machine) => {
-  if (to.t3 === null || to.chosen?.apps.includes("t3") !== true) {
-    return [];
-  }
-
-  const installed = new Set<string>(to.installed?.agents);
-
-  return picksOf(copy).flatMap(({ thing }) => {
-    if (thing.kind === "agents" && !installed.has(thing.id)) {
-      return [nameOf(AGENTS, thing.id)];
+/** What of this copy has T3 Code restart on `to`, by name, which ends the agent sessions open in it. */
+export const restartsFor = (copy: Pick<SetupCopy, "groups">, to: Machine) =>
+  picksOf(copy).flatMap(({ thing }) => {
+    if (thing.kind === "agents") {
+      return restartsT3(to, { id: thing.id, kind: "agent" })
+        ? [nameOf(AGENTS, thing.id)]
+        : [];
     }
 
-    return thing.kind === "apps" && thing.id === "board"
+    return thing.kind === "apps" &&
+      restartsT3(to, { id: thing.id, kind: "app" })
       ? [nameOf(APPS, thing.id)]
       : [];
   });
-};
 
 /** Why a machine takes no copy as it is now. */
 export type NoCopy =

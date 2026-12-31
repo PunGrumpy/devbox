@@ -126,6 +126,8 @@ import type { Kept } from "./saved.ts";
 import { hubSecrets, keyCommand } from "./secrets.ts";
 import { SETTINGS_PATH, settingsOf, settingsReply } from "./settings.ts";
 import type { HubEnvironment, HubSettings } from "./settings.ts";
+import { newGiver } from "./setup-give.ts";
+import { toSpoke } from "./setup-send.ts";
 import { isSetups, setupsAsk } from "./setups-ask.ts";
 import {
   dropOtherSkills,
@@ -774,6 +776,16 @@ export const hub = Command.make(
       const skillLists = skillListsIn(database);
       const skillsOf = newSkillsAsker(skillLists, Date.now);
 
+      const give = newGiver({
+        people,
+        record,
+        skillLists,
+        atomically: database.atomically,
+        now: Date.now,
+        setups: dotfiles.setups,
+        send: toSpoke(secrets, spokePort),
+      });
+
       const savedText = yield* store.get("hub");
 
       const resumedAt = (at: number) => {
@@ -898,6 +910,12 @@ export const hub = Command.make(
 
           yield* Effect.ignore(
             Effect.try(() => {
+              dotfiles.setups.waits.expire(at);
+            })
+          );
+
+          yield* Effect.ignore(
+            Effect.try(() => {
               dropOtherSkills(
                 skillLists,
                 machines.flatMap(({ name, spoke }) =>
@@ -907,7 +925,14 @@ export const hub = Command.make(
             })
           );
           yield* Effect.forEach(machines, (machine) =>
-            Effect.forkScoped(askSkills(machine, machine.skills?.rev))
+            Effect.forkScoped(
+              Effect.andThen(
+                askSkills(machine, machine.skills?.rev),
+                give
+                  .look({ name: machine.name, machines: () => machines })
+                  .pipe(Effect.catch((error) => out.warn(error)))
+              )
+            )
           );
 
           return {
@@ -1002,7 +1027,9 @@ export const hub = Command.make(
             agentTokens,
             noticePlaces,
             dotfiles,
+            give,
             skillLists,
+            atomically: database.atomically,
             listSkills: (machine) => askSkills(machine, null),
             github: signIn,
             machines: snapshot.machines,

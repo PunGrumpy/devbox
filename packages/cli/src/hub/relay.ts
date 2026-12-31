@@ -174,6 +174,8 @@ export interface Signing {
   readonly fields: Fields;
   readonly signer: Signer;
   readonly timeoutMs: number;
+  /** Asked right before the request is signed. Nothing is signed or sent once it says no. */
+  readonly isStill?: () => boolean;
 }
 
 /**
@@ -197,7 +199,7 @@ export type Told =
 export const tell = async (
   calls: Calls,
   linesOf: (name: string) => readonly Line[],
-  { name, action, fields, signer, timeoutMs }: Signing,
+  { name, action, fields, isStill, signer, timeoutMs }: Signing,
   now: () => number
 ) => {
   const [line] = linesOf(name);
@@ -237,6 +239,14 @@ export const tell = async (
         502,
         `${name} did not answer as this hub expects, so nothing was done. Update devbox there, then try again.`
       ),
+    } satisfies Told;
+  }
+
+  if (isStill?.() === false) {
+    return {
+      kind: "unanswered",
+      sent: false,
+      reply: refuse(409, `Somebody took that back, so ${name} got nothing.`),
     } satisfies Told;
   }
 

@@ -84,3 +84,17 @@ export const thingsIn = ({ agents, skills, tools }: DotLists) => [
   ...tools.map((id) => plainThing("tool", id)),
   ...skills.map((id) => plainThing("skill", id)),
 ];
+
+const MOST_NAMED = 40;
+
+/** `words` in one text for the record, which names the first and counts the others. */
+export const listOf = (words: readonly string[]) =>
+  words.length > MOST_NAMED
+    ? `${words.slice(0, MOST_NAMED).join(",")},+${words.length - MOST_NAMED}`
+    : words.join(",");
+
+/** The ids of `things` for the record. An account goes by its own id, as its name may be an email. */
+export const idsOf = (things: readonly ThingId[] = []) =>
+  listOf(
+    things.map(({ id, kind }) => (kind === "account" ? accountOf(id).id : id))
+  );

@@ -32,6 +32,7 @@ import { PROJECT, workerOver } from "./support/devboxd.ts";
 import { noDotfiles } from "./support/dotfiles-store.ts";
 import { durableObject } from "./support/durable-object.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
+import { NO_GIVER } from "./support/giving.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -385,6 +386,7 @@ const workerHub = ({
       throw new Error(`the hub closed ${name}`);
     },
     atomically: (write) => write(),
+    give: NO_GIVER,
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),

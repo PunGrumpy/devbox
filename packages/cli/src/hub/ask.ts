@@ -6,6 +6,7 @@ import type { Do, Fields } from "@devbox/machine/signed.ts";
 import type { Machine } from "@devbox/machine/snapshot.ts";
 import { Clock, Effect, Option, Schema } from "effect";
 import type { Semaphore } from "effect";
+import { constTrue } from "effect/Function";
 
 import { answerAccess, isAccessAsk } from "./access-ask.ts";
 import type { AccessAsk } from "./access-ask.ts";
@@ -22,7 +23,7 @@ import type { CloudflareAsk } from "./cloudflare-ask.ts";
 import { answerDotfiles } from "./dotfiles-answer.ts";
 import { isDotfilesAsk } from "./dotfiles-ask.ts";
 import type { DotfilesAsk } from "./dotfiles-ask.ts";
-import type { Dotfiles, Listed } from "./dotfiles-store.ts";
+import type { Dotfiles } from "./dotfiles-store.ts";
 import type { Kv } from "./enroll.ts";
 import type { GitHubSignIn } from "./github.ts";
 import { answerInvites, isInvitesAsk } from "./invite-ask.ts";
@@ -46,10 +47,11 @@ import {
   recorded,
   recordReply,
 } from "./record.ts";
-import type { Asker, RecordAsk, RecordBook } from "./record.ts";
+import type { Asker, HubDatabase, RecordAsk, RecordBook } from "./record.ts";
 import { readRepo } from "./repo.ts";
 import type { RepoAsk } from "./repo.ts";
 import type { HubSecrets } from "./secrets.ts";
+import type { Giver } from "./setup-give.ts";
 import { answerSetups } from "./setups-answer.ts";
 import { isSetupsAsk } from "./setups-ask.ts";
 import type { SetupsAsk } from "./setups-ask.ts";
@@ -68,7 +70,9 @@ export interface AskContext {
   /** Held by a publish or an unpublish, so two never interleave, whatever machine they are for. */
   readonly tunnels: Semaphore.Semaphore;
   /** Every machine the hub knows. */
-  readonly machines: readonly Listed[];
+  readonly machines: readonly Machine[];
+  readonly atomically: HubDatabase["atomically"];
+  readonly give: Giver<Http>;
   readonly record: RecordBook;
   readonly people: People;
   readonly agentTokens: AgentTokens;
@@ -322,14 +326,16 @@ export const answer = (asked: Ask, context: AskContext) => {
 
 const Challenge = Schema.fromJsonString(Schema.Struct({ nonce: Nonce }));
 
-interface Told {
+/** What came of a signed request, or of none. */
+export interface Told {
   readonly sent: boolean;
   readonly answered: Option.Option<Answer>;
 }
 
 /**
  * Asks the spoke of a machine to do the action: a nonce, then a request signed with it. `sent` says
- * whether that went out, so whether the spoke may have done it.
+ * whether that went out, so whether the spoke may have done it. `isStill` is asked right before it is
+ * signed, and nothing goes out once that says no.
  */
 export const tellSpoke = (
   machine: Machine,
@@ -337,7 +343,8 @@ export const tellSpoke = (
   fields: Fields,
   secrets: HubSecrets,
   spokePort: number,
-  timeoutMs: number
+  timeoutMs: number,
+  isStill: () => boolean = constTrue
 ) =>
   Effect.gen(function* () {
     const http = yield* Http;
@@ -352,6 +359,10 @@ export const tellSpoke = (
 
       if (Option.isNone(challenge)) {
         continue;
+      }
+
+      if (!isStill()) {
+        return { sent: false, answered: Option.none() } satisfies Told;
       }
 
       const signed = signRequest(

@@ -30,6 +30,7 @@ import type { Served } from "../src/hub/sample.ts";
 import { sentence } from "../src/hub/watch.ts";
 import { NOT_SET_UP, SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { noDotfiles } from "./support/dotfiles-store.ts";
+import { NO_GIVER } from "./support/giving.ts";
 import { makeMachine } from "./support/host.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
@@ -2324,6 +2325,7 @@ describe("a search of skills.sh through the hub on Cloudflare", () => {
       linesOf: () => [],
       close: () => {},
       atomically: (write) => write(),
+      give: NO_GIVER,
       tunnels: Semaphore.makeUnsafe(1),
       record: emptyRecord(),
       people: nobody(),

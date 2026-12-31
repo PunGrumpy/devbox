@@ -37,8 +37,10 @@ import { freePort } from "../../src/machine/proxy.ts";
 import { SIGNED_IN, SIGNED_OUT } from "../support/callers.ts";
 import { noDotfiles } from "../support/dotfiles-store.ts";
 import { recordFile } from "../support/files.ts";
+import { NO_GIVER } from "../support/giving.ts";
 import { endRun, makeMachine, SELF } from "../support/host.ts";
 import type { FakeMachine, FakeSocket } from "../support/host.ts";
+import { snapshotAt } from "../support/hubs.ts";
 import { memoryKv } from "../support/kv.ts";
 import { nobody } from "../support/people.ts";
 import { noNoticePlaces } from "../support/places.ts";
@@ -708,6 +710,7 @@ const world = async () => {
       hangUp(name, 1000);
     },
     atomically: (write) => write(),
+    give: NO_GIVER,
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),
@@ -951,6 +954,8 @@ const world = async () => {
           listSkills: () => Effect.void,
           spokePort: 3782,
           t3Port: 3773,
+          give: edge.give,
+          atomically: edge.atomically,
           tunnels: edge.tunnels,
           record: edge.record,
           people: edge.people,
@@ -959,7 +964,9 @@ const world = async () => {
           dotfiles: edge.dotfiles,
           agentTokens: edge.tokens,
           by: askerOf(SIGNED_IN),
-          machines: NAMES.map((name) => ({ name, chosen: null })),
+          machines: snapshotAt(now).machines.flatMap((machine) =>
+            NAMES.map((name) => ({ ...machine, name }))
+          ),
         }
       ).pipe(
         Effect.provide(hiredHttp(press)),

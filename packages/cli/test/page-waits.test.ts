@@ -24,6 +24,8 @@ import {
   ZONE,
 } from "./support/cloudflare.ts";
 import { noDotfiles } from "./support/dotfiles-store.ts";
+import { NO_GIVER } from "./support/giving.ts";
+import { snapshotAt } from "./support/hubs.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
 import { nobody } from "./support/people.ts";
@@ -123,7 +125,7 @@ const slowestHere = async (
   });
 
   const context = {
-    machines: [{ name: "edge-7", chosen: null }],
+    machines: snapshotAt(0).machines,
     secrets: {
       fingerprint: SIGNER.fingerprint,
       key: SIGNER.key,
@@ -133,6 +135,8 @@ const slowestHere = async (
     listSkills: () => Effect.void,
     spokePort: 3774,
     t3Port: 3773,
+    give: NO_GIVER,
+    atomically: <A>(write: () => A) => write(),
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),

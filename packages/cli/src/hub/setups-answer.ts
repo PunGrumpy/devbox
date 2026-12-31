@@ -1,7 +1,7 @@
-import { accountOf } from "@devbox/machine/setup.ts";
-import type { Setup, SetupFiles, ThingId } from "@devbox/machine/setup.ts";
-import type { Machine } from "@devbox/machine/snapshot.ts";
-import { Effect, Option, Result } from "effect";
+import type { Http } from "@devbox/machine/http.ts";
+import { isSameThing, MAX_SETUP_WAITS } from "@devbox/machine/setup.ts";
+import type { GiveAnswer, Setup, SetupFiles } from "@devbox/machine/setup.ts";
+import { Array as Arr, Effect, Option, Result } from "effect";
 
 import { movedLists } from "./dotfiles-move.ts";
 import { newSetId } from "./dotfiles-store.ts";
@@ -11,11 +11,15 @@ import type { Reply } from "./login.ts";
 import { NO_LONGER, stillOwner } from "./people.ts";
 import type { People } from "./people.ts";
 import { loginOf, recorded } from "./record.ts";
-import type { Asker, Change, RecordBook } from "./record.ts";
+import type { Asker, Change, HubDatabase, RecordBook } from "./record.ts";
 import { leastFor } from "./roles.ts";
 import type { NamedEdit } from "./setup-edit.ts";
-import { NO_SETUP } from "./setups-ask.ts";
-import type { SetupsAsk, SetupsChange } from "./setups-ask.ts";
+import { isOwner, takesNothing } from "./setup-give.ts";
+import type { Given, Giver, Taker } from "./setup-give.ts";
+import { idsOf, listOf } from "./setup-things.ts";
+import { shownWait } from "./setup-waits.ts";
+import { NO_SETUP, NO_WAIT } from "./setups-ask.ts";
+import type { GivingAsk, SetupsAsk, SetupsChange } from "./setups-ask.ts";
 import type { KeptSetup } from "./setups-store.ts";
 
 export interface SetupsAsking {
@@ -25,8 +29,11 @@ export interface SetupsAsking {
   readonly people: People;
   readonly by: Option.Option<Asker>;
   readonly now: () => number;
+  readonly atomically: HubDatabase["atomically"];
   /** Every machine the hub lists. */
-  readonly machines: () => readonly Pick<Machine, "name">[];
+  readonly machines: () => readonly Taker[];
+  /** Sends a machine what waits for it, by the same rows. */
+  readonly give: Giver<Http>;
 }
 
 const NOT_ANSWERED = refuse(
@@ -38,6 +45,8 @@ const NOT_FOR_AGENTS = refuse(
   403,
   "An agent's token reads and changes no setup."
 );
+
+const NOT_SENT = { kind: "nothing" } as const satisfies Given;
 
 const using = <A>(run: () => A) =>
   Effect.try({ catch: () => NOT_ANSWERED, try: run });
@@ -55,7 +64,7 @@ const filesOf = ({ at, bytes, by, files, hash, n, what }: VersionRow) =>
 
 const shown = (
   { id, keeps, machines, name, things }: KeptSetup,
-  dotfiles: Dotfiles
+  { dotfiles, now, people }: SetupsAsking
 ) =>
   ({
     id,
@@ -63,14 +72,16 @@ const shown = (
     things: things.map((thing) => ({ ...thing })),
     keeps: keeps.map((keep) => ({ ...keep })),
     machines: machines.map((machine) => ({ ...machine })),
-    waits: [],
+    waits: dotfiles.setups.waits
+      .inSetup(id, now())
+      .map((row) => shownWait(row, (person) => isOwner(people, person))),
     files: Option.getOrNull(Option.map(dotfiles.newest(id), filesOf)),
   }) satisfies Setup;
 
-const listing = ({ dotfiles }: SetupsAsking) =>
+const listing = (asking: SetupsAsking) =>
   using(() =>
     json(200, {
-      setups: dotfiles.setups.all().map((kept) => shown(kept, dotfiles)),
+      setups: asking.dotfiles.setups.all().map((kept) => shown(kept, asking)),
     })
   );
 
@@ -174,21 +185,165 @@ const changing = (asked: SetupsChange, asking: SetupsAsking) =>
 
     return Result.match(did, {
       onFailure: conflict,
-      onSuccess: () => json(200, shown(now, dotfiles)),
+      onSuccess: () => json(200, shown(now, asking)),
     });
   });
 
-const MOST_NAMED = 40;
+const NOTHING_LEFT =
+  "Nothing of that is in this setup any more. Look at it again, then press.";
 
-const listOf = (words: readonly string[]) =>
-  words.length > MOST_NAMED
-    ? `${words.slice(0, MOST_NAMED).join(",")},+${words.length - MOST_NAMED}`
-    : words.join(",");
+const TOO_MANY_WAIT = `${MAX_SETUP_WAITS} presses wait for it already. Take one back first.`;
 
-const idsOf = (things: readonly ThingId[] = []) =>
-  listOf(
-    things.map(({ id, kind }) => (kind === "account" ? accountOf(id).id : id))
+interface Kept {
+  readonly machine: string;
+  readonly wait: string;
+}
+
+const keeping = (
+  { asked, id }: Extract<GivingAsk, { readonly ask: "give" }>,
+  asking: SetupsAsking,
+  machines: readonly Taker[]
+) => {
+  const { by, dotfiles, give, now, people } = asking;
+  const { all, waits } = dotfiles.setups;
+  const owner = stillOwner(by, people);
+  const setup = all().find((each) => each.id === id);
+
+  if (Option.isNone(owner)) {
+    return NO_LONGER;
+  }
+
+  if (setup === undefined) {
+    return NO_SETUP;
+  }
+
+  const things = setup.things.flatMap(({ id: thing, kind, state }) =>
+    state === "in" &&
+    asked.things.some((each) => isSameThing(each, { kind, id: thing }))
+      ? [{ kind, id: thing }]
+      : []
   );
+
+  if (things.length === 0) {
+    return refuse(409, NOTHING_LEFT);
+  }
+
+  const keep = (name: string) => {
+    const machine = setup.machines.find((each) => isMachine(each.name, name));
+    const taker = machines.find((each) => isMachine(each.name, name));
+
+    if (machine === undefined) {
+      return Result.fail(`${name} does not share this setup.`);
+    }
+
+    const why = taker === undefined ? null : takesNothing(taker);
+
+    if (why !== null) {
+      return Result.fail(why);
+    }
+
+    const lacks = give.lacks(setup, machine.name, machines, things);
+
+    if (lacks.length === 0) {
+      return Result.fail(`${machine.name} lacks none of it.`);
+    }
+
+    const wait = newSetId();
+
+    const isKept = waits.add({
+      id: wait,
+      set: id,
+      machine: machine.name,
+      things: lacks,
+      byId: owner.value,
+      by: loginOf(by),
+      at: now(),
+    });
+
+    return isKept
+      ? Result.succeed<Kept>({ wait, machine: machine.name })
+      : Result.fail(TOO_MANY_WAIT);
+  };
+
+  const named = asked.machines.filter(
+    (name, i) =>
+      !asked.machines.slice(0, i).some((other) => isMachine(name, other))
+  );
+
+  const [kept, refused] = Arr.partition(named, (name) =>
+    Result.mapError(keep(name), (why) => ({ why, machine: name }))
+  );
+
+  return { kept, refused };
+};
+
+const giving = (
+  asked: Extract<GivingAsk, { readonly ask: "give" }>,
+  asking: SetupsAsking
+) =>
+  Effect.gen(function* () {
+    const machines = yield* using(asking.machines);
+
+    const made = yield* using(() =>
+      asking.atomically(() => keeping(asked, asking, machines))
+    );
+
+    if ("status" in made) {
+      return made;
+    }
+
+    const { kept, refused } = made;
+    const [first] = refused;
+
+    if (kept.length === 0 && first !== undefined) {
+      return json(409, {
+        refused,
+        started: [],
+        waits: [],
+        error: first.why,
+      });
+    }
+
+    const looked = yield* Effect.forEach(
+      kept,
+      ({ machine, wait }) =>
+        asking.give
+          .look({
+            name: machine,
+            machines: () => machines,
+            press: { row: wait, restart: asked.asked.restart },
+          })
+          .pipe(
+            Effect.orElseSucceed(() => NOT_SENT),
+            Effect.map((given) => ({ given, machine, wait }))
+          ),
+      { concurrency: "unbounded" }
+    );
+
+    return json(202, {
+      refused,
+      started: looked.flatMap(({ given, machine }) =>
+        given.kind === "started" ? [{ machine, run: given.run }] : []
+      ),
+      waits: looked.flatMap(({ given, machine, wait }) =>
+        given.kind === "started" ? [] : [{ machine, wait }]
+      ),
+    } satisfies GiveAnswer);
+  });
+
+const cancelling = (
+  { id, wait }: Extract<GivingAsk, { readonly ask: "cancel-wait" }>,
+  { by, dotfiles, now, people }: SetupsAsking
+) =>
+  using(() => {
+    if (Option.isNone(stillOwner(by, people))) {
+      return NO_LONGER;
+    }
+
+    return dotfiles.setups.waits.takeBack(id, wait, now())
+      ? json(200, { id: wait })
+      : NO_WAIT;
+  });
 
 const aboutEdit = ({ add, drop, join, keep, leave }: NamedEdit) =>
   Object.fromEntries(
@@ -209,7 +364,47 @@ const nameOf = (id: string, { dotfiles }: SetupsAsking) =>
     () => id
   );
 
-const changeOf = (asked: SetupsChange, asking: SetupsAsking) => {
+const waitOf = (
+  { id, wait }: Extract<GivingAsk, { readonly ask: "cancel-wait" }>,
+  { dotfiles }: SetupsAsking
+) =>
+  Option.filter(
+    Option.flatten(
+      Option.liftThrowable(() => dotfiles.setups.waits.one(wait))()
+    ),
+    ({ set }) => set === id
+  );
+
+const pressOf = (asked: GivingAsk, asking: SetupsAsking) => {
+  const setup = nameOf(asked.id, asking);
+
+  if (asked.ask === "give") {
+    const { machines, things } = asked.asked;
+
+    return {
+      action: asked.ask,
+      machine: null,
+      about: { setup, machines: listOf(machines), things: idsOf(things) },
+    } satisfies Change;
+  }
+
+  return Option.match(waitOf(asked, asking), {
+    onNone: () =>
+      ({ action: asked.ask, machine: null, about: { setup } }) satisfies Change,
+    onSome: ({ machine, things }) =>
+      ({
+        machine,
+        action: asked.ask,
+        about: { setup, things: idsOf(things) },
+      }) satisfies Change,
+  });
+};
+
+const changeOf = (asked: SetupsChange | GivingAsk, asking: SetupsAsking) => {
+  if (asked.ask === "give" || asked.ask === "cancel-wait") {
+    return pressOf(asked, asking);
+  }
+
   const setup =
     asked.ask === "add-setup" ? asked.name : nameOf(asked.id, asking);
 
@@ -236,8 +431,16 @@ const answering = (asked: SetupsAsk, asking: SetupsAsking) => {
     return listing(asking);
   }
 
-  return asked.ask === "setup-changes"
-    ? changesTo(asked, asking)
+  if (asked.ask === "setup-changes") {
+    return changesTo(asked, asking);
+  }
+
+  if (asked.ask === "give") {
+    return giving(asked, asking);
+  }
+
+  return asked.ask === "cancel-wait"
+    ? cancelling(asked, asking)
     : changing(asked, asking);
 };
 

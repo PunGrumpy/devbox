@@ -113,6 +113,7 @@ import { NO_STORE_KEY } from "./sealed.ts";
 import type { Sealer } from "./sealed.ts";
 import { SETTINGS_PATH, settingsReply } from "./settings.ts";
 import type { HubSettings } from "./settings.ts";
+import type { Giver } from "./setup-give.ts";
 import { answerSetups } from "./setups-answer.ts";
 import { isSetups, isSetupsAsk, setupsAsk } from "./setups-ask.ts";
 import type { SetupsAsk } from "./setups-ask.ts";
@@ -601,6 +602,7 @@ export interface Edge {
   readonly people: People;
   readonly noticePlaces: NoticePlaces;
   readonly dotfiles: Dotfiles;
+  readonly give: Giver<never>;
   readonly github: Option.Option<GitHubSignIn>;
   /** Milliseconds since the epoch. */
   readonly now: () => number;

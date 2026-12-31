@@ -5,7 +5,7 @@ import { listed } from "@/lib/count";
 import { databasesOn } from "@/lib/databases";
 import { roomText } from "@/lib/disk-size";
 import { countWords } from "@/lib/host";
-import { machineNamed } from "@/lib/machines";
+import { machineNamed, span } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { isProject } from "@/lib/projects";
 import type { Project } from "@/lib/projects";
@@ -123,6 +123,9 @@ const dotfilesIn = ({ dotfiles, version }: About) => {
   return version === undefined ? named : `version ${version} of ${named}`;
 };
 
+const cutList = (list: string) =>
+  listed(list.replace(/,\+(?<more>\d+)$/u, ",$<more> more").split(","));
+
 const setupIn = ({ setup }: About) => `setup ${setup ?? "with no name"}`;
 
 const WHAT = new Map<string, (about: About) => string>([
@@ -152,6 +155,7 @@ const WHAT = new Map<string, (about: About) => string>([
     ({ act = "" }) => MEMORY.get(act) ?? "Change the backups of agent memory",
   ],
   ["backup-project", (about) => `Back up ${projectIn(about)}`],
+  ["cancel-wait", (about) => `Take back a press for ${setupIn(about)}`],
   [
     "change-agent-token",
     (about) => `Change what ${agentIn(about)} reads and deploys`,
@@ -189,6 +193,12 @@ const WHAT = new Map<string, (about: About) => string>([
   ["disconnect-cloudflare", () => "Disconnect Cloudflare"],
   ["enroll", () => "Make a one-time code for it to join"],
   ["forget", () => "Remove the machine from the hub"],
+  [
+    "give",
+    (about) =>
+      `Give ${about.machines === undefined ? "machines" : cutList(about.machines)} what ${setupIn(about)} has`,
+  ],
+  ["given", (about) => `Get what waited in ${setupIn(about)}`],
   [
     "go-out",
     (about) => `Lose the way in by ${allowedIn(about)} on the allow list`,
@@ -296,15 +306,16 @@ const SETUP_WORDS = [
   ["left", "No longer shared by"],
 ] as const;
 
+const givenText = ({ things = "", waited }: About) =>
+  waited === undefined
+    ? cutList(things)
+    : `${cutList(things)}. ${span(countIn(waited))} after the press`;
+
 const setupText = (about: About) => {
   const parts = SETUP_WORDS.flatMap(([key, words]) => {
     const said = about[key];
 
-    return said === undefined
-      ? []
-      : [
-          `${words} ${listed(said.replace(/,\+(?<more>\d+)$/u, ",$<more> more").split(","))}`,
-        ];
+    return said === undefined ? [] : [`${words} ${cutList(said)}`];
   });
 
   return parts.length === 0 ? null : parts.join(". ");
@@ -402,6 +413,10 @@ export const changeDetail = ({ about, action }: Change) => {
     return tokenText(about);
   }
 
+  if (about.things !== undefined) {
+    return givenText(about);
+  }
+
   if (about.setup !== undefined) {
     return setupText(about);
   }
@@ -449,6 +464,7 @@ const HUB_PAGES = new Map<string, Route>([
   ["add-person", PEOPLE_PAGE],
   ["add-setup", SETUPS_PAGE],
   ["ask-to-join", PEOPLE_PAGE],
+  ["cancel-wait", SETUPS_PAGE],
   ["change-agent-token", { kind: "settings", section: "agents" }],
   ["change-notice-place", NOTICES_PAGE],
   ["change-door", PEOPLE_PAGE],
@@ -458,6 +474,7 @@ const HUB_PAGES = new Map<string, Route>([
   ["come-in", PEOPLE_PAGE],
   ["connect-cloudflare", CLOUDFLARE_PAGE],
   ["disconnect-cloudflare", CLOUDFLARE_PAGE],
+  ["give", SETUPS_PAGE],
   ["go-out", PEOPLE_PAGE],
   ["refuse-request", PEOPLE_PAGE],
   ["remove-agent-token", { kind: "settings", section: "agents" }],
