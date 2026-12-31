@@ -112,7 +112,7 @@ const Trees = ({ machine, standing: { book, choices } }: BoxProps) => {
           ))
         : null}
       {trouble === null ? null : (
-        <li className="text-fg px-3 py-3 text-sm" role="alert">
+        <li className="text-fg p-3 text-sm" role="alert">
           {trouble}{" "}
           <button
             className={TEXT_LINK}

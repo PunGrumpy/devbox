@@ -132,6 +132,40 @@ const Dot = ({ part, toml }: Pick<PartProps, "part" | "toml">) => {
   );
 };
 
+interface PartNameProps extends Pick<PartProps, "part" | "toml"> {
+  controls: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}
+
+const PartName = ({
+  controls,
+  isOpen,
+  onToggle,
+  part,
+  toml,
+}: PartNameProps) => {
+  const isMark = part === "character";
+
+  return (
+    <button
+      aria-controls={isOpen ? controls : undefined}
+      aria-expanded={isOpen}
+      className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+      onClick={onToggle}
+      type="button"
+    >
+      {isMark ? null : <Dot part={part} toml={toml} />}
+      <span className="min-w-0 truncate">{PART_LABEL[part]}</span>
+      {isMark ? (
+        <Clipped className="text-muted ml-auto max-w-24 font-mono">
+          {visible(markOf(toml))}
+        </Clipped>
+      ) : null}
+    </button>
+  );
+};
+
 const Part = ({ onOpen, onWrite, open, part, toml }: PartProps) => {
   const id = useId();
   const isMark = part === "character";
@@ -145,23 +179,15 @@ const Part = ({ onOpen, onWrite, open, part, toml }: PartProps) => {
     >
       <div className={PART_ROW}>
         {opens ? (
-          <button
-            aria-controls={isOpen ? id : undefined}
-            aria-expanded={isOpen}
-            className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-            onClick={() => {
+          <PartName
+            controls={id}
+            isOpen={isOpen}
+            onToggle={() => {
               onOpen(isOpen ? null : part);
             }}
-            type="button"
-          >
-            {isMark ? null : <Dot part={part} toml={toml} />}
-            <span className="min-w-0 truncate">{PART_LABEL[part]}</span>
-            {isMark ? (
-              <Clipped className="text-muted ml-auto max-w-24 font-mono">
-                {visible(markOf(toml))}
-              </Clipped>
-            ) : null}
-          </button>
+            part={part}
+            toml={toml}
+          />
         ) : (
           <span
             className={`min-w-0 flex-1 truncate ${isOn ? "" : "text-muted"}`}
@@ -235,7 +261,7 @@ export const PromptControls = ({
         {file}
       </header>
       {toml === null || toml.trouble !== null ? (
-        <p className="text-muted px-2 py-2">
+        <p className="text-muted p-2">
           {toml === null
             ? "Its settings are in a file these dotfiles do not have. "
             : `Line ${toml.trouble} of its file is not right, so nothing here can change it. `}

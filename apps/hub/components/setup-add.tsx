@@ -475,9 +475,7 @@ export const SetupAdd = ({
 
   const list = () =>
     rows.length === 0 ? (
-      <p className="text-muted px-3 py-3">
-        {note ?? noneWords(kind, query, setup)}
-      </p>
+      <p className="text-muted p-3">{note ?? noneWords(kind, query, setup)}</p>
     ) : (
       <>
         <Rows
@@ -488,7 +486,7 @@ export const SetupAdd = ({
           rows={rows}
           setup={setup}
         />
-        {note === null ? null : <p className="text-muted px-3 py-3">{note}</p>}
+        {note === null ? null : <p className="text-muted p-3">{note}</p>}
       </>
     );
 

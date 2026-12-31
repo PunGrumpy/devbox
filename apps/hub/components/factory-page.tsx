@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { AllSaid, FactoryBar } from "@/components/factory-bar";
+import { FactoryBar } from "@/components/factory-bar";
 import { NeedsYou } from "@/components/factory-card";
 import type { IsSignedIn } from "@/components/factory-card";
 import { hub } from "@/components/factory-hub";
@@ -380,8 +380,8 @@ export const FactoryPage = memo(
           onLetGo={letGo}
           onLook={onLook}
           onToggle={toggle}
+          pieces={pieces}
           places={places}
-          said={<AllSaid pieces={pieces} />}
         />
         <span aria-hidden="true" className="factory-gauge" ref={gauge} />
         <NoFloor onAgain={onAgain} trouble={trouble} />
