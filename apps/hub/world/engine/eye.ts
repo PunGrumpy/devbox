@@ -103,7 +103,7 @@ export type Sight = Box | null;
  *
  * `ahead` is the camera as it will be once it is there, `left` how far it still has to go, and `step`
  * says whether it moved. `frame` has the whole of the world be `points`, and stays where it is while
- * they fill its view well.
+ * they fill its view well. From nearer by it keeps to a room of its own.
  */
 export const createEye = (lens: Lens) => {
   const camera = new PerspectiveCamera(lens.fov, 1, 1, 600);
@@ -118,12 +118,18 @@ export const createEye = (lens: Lens) => {
   let hull: readonly Vec3[] = [];
   let isHeld = false;
   let room: Room = { bottom: 0, left: 0, right: 0, top: 0 };
+  let nearRoom = room;
   let sight: Sight = null;
   let size = { high: 1, wide: 1 };
 
   const fit = (
     corners: readonly Vec3[],
-    { least, pitch, yaw }: { least: number; pitch: number; yaw: number }
+    {
+      free,
+      least,
+      pitch,
+      yaw,
+    }: { free: Room; least: number; pitch: number; yaw: number }
   ) => {
     const points = corners.map((corner) => new Vector3(...corner));
     const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -139,13 +145,13 @@ export const createEye = (lens: Lens) => {
     const slope = Math.tan((lens.fov * Math.PI) / 360) / half;
 
     const across = {
-      high: (size.wide / 2 - room.right) * slope,
-      low: -(size.wide / 2 - room.left) * slope,
+      high: (size.wide / 2 - free.right) * slope,
+      low: -(size.wide / 2 - free.left) * slope,
     };
 
     const along = {
-      high: (half - room.top) * slope,
-      low: -(half - room.bottom) * slope,
+      high: (half - free.top) * slope,
+      low: -(half - free.bottom) * slope,
     };
 
     const wide = reachOf(points, right, back, across);
@@ -176,12 +182,13 @@ export const createEye = (lens: Lens) => {
 
     if (sight !== null) {
       goal = fit(cornersOf(sight), {
+        free: nearRoom,
         least: NEAREST,
         pitch: lens.pitch * 0.95,
         yaw: yaw * 0.92,
       });
     } else if (hull.length > 0) {
-      goal = fit(hull, { least: 0, pitch: lens.pitch, yaw });
+      goal = fit(hull, { free: room, least: 0, pitch: lens.pitch, yaw });
     }
   };
 
@@ -318,9 +325,10 @@ export const createEye = (lens: Lens) => {
         })
       );
     },
-    resize: (wide: number, high: number, free: Room) => {
+    resize: (wide: number, high: number, free: Room, near = free) => {
       size = { high: Math.max(1, high), wide: Math.max(1, wide) };
       room = free;
+      nearRoom = near;
 
       for (const each of [camera, probe]) {
         each.aspect = size.wide / size.high;
