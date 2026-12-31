@@ -50,7 +50,7 @@ export const askGeometry = (atlas: PortAtlas) =>
       at: [0, 0.8, 0.079],
       shine: 0.9,
     });
-    m.box([0.1, 0.5, 0.07], PORT.bone, { at: [0, 0.06, -0.01] });
+    m.box([0.1, 0.62, 0.07], PORT.bone, { at: [0, 0.1, -0.3] });
   });
 
 /** The sandbags that whoever failed sits behind. */
