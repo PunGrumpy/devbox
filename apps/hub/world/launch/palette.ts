@@ -7,10 +7,10 @@ import type { Light } from "@/world/town/trade";
  */
 export const PORT = {
   amber: 0xff_c2_4a,
-  asphalt: both(0x84_89_8c, 0x44_4c_58),
+  asphalt: both(0x6e_78_80, 0x3c_46_54),
   bone: 0xf4_ef_e2,
   coal: 0x1f_29_35,
-  concrete: both(0xb0_ae_a6, 0x5e_68_78),
+  concrete: both(0x9c_a4_a6, 0x56_62_74),
   dirt: both(0x9a_74_52, 0x5a_4a_44),
   dirtDark: both(0x74_56_42, 0x42_38_38),
   glass: both(0xc4_e8_ee, 0xa4_dc_ea),
@@ -28,7 +28,7 @@ export const PORT = {
   steel: both(0xb4_be_c6, 0x94_a2_b2),
   steelDark: both(0x74_82_90, 0x54_62_74),
   suit: 0xf6_f4_ee,
-  wall: both(0xd8_d4_c8, 0x8c_98_a8),
+  wall: both(0xd6_d6_d0, 0x8c_98_a8),
   wallDark: both(0xbc_b8_ac, 0x70_7c_8e),
   white: 0xff_ff_ff,
 };

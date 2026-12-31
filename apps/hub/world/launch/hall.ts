@@ -9,7 +9,7 @@ import type { Motion, Piece } from "@/world/town/kit";
 const { PI } = Math;
 const DOOR = { high: 2.75, w: 3.1 } as const;
 const HALF = HALL.w / 2;
-const NAMED = both(0x35_4a_63, 0xff_f2_d8);
+const NAMED = both(0xff_ff_ff, 0xff_f2_d8);
 
 const blows: Motion = ({ idle }) => ({
   turn: [
@@ -92,23 +92,6 @@ const door = ({ lamp, m }: PortKit) => {
   lamp([0, d + 1], 3, PORT.lit, 0.6);
 };
 
-const telescope = (m: PortKit["m"]) => {
-  for (const turn of [0.2, 2.3, 4.4]) {
-    m.bar(
-      [Math.sin(turn) * 0.42, 0, Math.cos(turn) * 0.42],
-      [0, 0.94, 0],
-      0.04,
-      PORT.dirtDark
-    );
-  }
-
-  m.group({ at: [0, 1.04, 0], turn: [0.86, 0.95, 0] }, () => {
-    m.cyl(0.15, 1, PORT.bone, { at: [0, 0.16, 0], end: 0.19, sides: 10 });
-    m.cyl(0.21, 0.16, PORT.navy, { at: [0, 0.7, 0], sides: 10 });
-    m.cyl(0.08, 0.3, PORT.navy, { at: [0, -0.46, 0], sides: 8 });
-  });
-};
-
 const roof = ({ halo, m, mover }: PortKit) => {
   const top = HALL.high + 0.18;
 
@@ -122,9 +105,6 @@ const roof = ({ halo, m, mover }: PortKit) => {
     sides: 8,
   });
   halo([-1.75, top + 1.55, 0.5], 1.3, PORT.amber, 0.7);
-  m.group({ at: [-0.9, top, 1.9] }, () => {
-    telescope(m);
-  });
   mover(blows, [-1.75, top + 1.3, 0.5], () => {
     m.group({ turn: [0, 0, -PI / 2 - 0.16] }, () => {
       for (let band = 0; band < 4; band += 1) {

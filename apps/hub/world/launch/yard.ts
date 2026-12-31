@@ -20,15 +20,21 @@ export const RACK = {
   z: 4.15,
 } as const;
 
-/** The room one machine has: `w` where it is on, and `shut` where it is off. */
-export const LOT = { d: 6, shut: 3.5, w: 5.4 } as const;
+/** The room one machine has: where somebody is at it, where nobody is, and where it is off. Before the first of all there is one that is free. */
+export const LOTS = {
+  free: { d: 6.1, w: 6.6 },
+  off: { d: 2.4, w: 3.5 },
+  open: { d: 6.1, w: 6.6 },
+  quiet: { d: 3.5, w: 4.2 },
+} as const;
 
 /** Where the first row of bays begins, how far a row of bays or of the clean room alone is from the one behind it, and the ground at both sides. */
 export const ROWS = {
   back: 0.25,
   front: 0.1,
-  pitch: 8.8,
-  room: { first: 7.1, next: 6.4 },
+  pitch: 8.9,
+  short: 6.4,
+  room: { first: 7.5, next: 6.8 },
   side: 0.15,
 } as const;
 
@@ -39,7 +45,7 @@ export const ROAD = { wide: 1.5, z: 7.2 } as const;
 export const LANE = 1.95;
 
 /** The clean room, by how deep and high it is and how far its back is from that of its row. */
-export const ROOM = { d: 3.9, high: 2.5, off: 1.1, w: 4.5 } as const;
+export const ROOM = { d: 3.9, high: 2.5, off: 0.7, w: 4.5 } as const;
 
 /** The bench in the clean room: how high it is, and the room that a case takes on it. */
 export const BENCH = { columns: 5, high: 0.86, step: 0.78 } as const;
@@ -62,6 +68,13 @@ export const LIFT = [-0.25, -0.85] as const satisfies Vec2;
 /** Where the ground ends at the back on the right, with the great dish on it. */
 export const POINT = { d: 4.6, w: 2.7 } as const;
 
+/** The room that what lies about takes where nobody is at work. */
+export const THINGS = {
+  castle: { d: 1.2, w: 1.5 },
+  telescope: { d: 0.9, w: 0.9 },
+  tug: { d: 1.3, w: 3.9 },
+} as const;
+
 /** How large the ground is, and where its landmarks stand on it. */
 export interface Site {
   /** The sand, by its left end, how wide it is and how far to the front it goes. */
@@ -72,14 +85,22 @@ export interface Site {
   };
   readonly main: { readonly d: number; readonly w: number };
   readonly pad: { readonly x: number; readonly z: number };
+  /** What lies about where nobody is at work, by its middle. */
+  readonly things: readonly {
+    readonly id: keyof typeof THINGS;
+    readonly x: number;
+    readonly z: number;
+  }[];
   /** The clean room, by its back left corner. */
   readonly room: { readonly w: number; readonly x: number; readonly z: number };
 }
 
+/** Whether anybody is at a machine, or it is on and `quiet`, or `off`, or there is none yet. */
+export type BayKind = keyof typeof LOTS;
+
 /** The bay of one machine, by the middle of its back. */
 export interface Bay {
-  /** Whether the machine is off, or nobody has come yet. */
-  readonly kind: "free" | "off" | "open";
+  readonly kind: BayKind;
   readonly name: string;
   readonly x: number;
   readonly z: number;
@@ -92,24 +113,24 @@ export interface Yard extends Town {
 }
 
 /** How high the scaffold is that people work from. */
-export const SCAFFOLD = 0.24;
+export const SCAFFOLD = 0.2;
 
 /** Where what a bay builds stands, by the middle of the back of the bay. */
-export const CRADLE = 2.55;
+export const CRADLE = 2.7;
 
 /** Where those are who work: two on the scaffold behind what they build, and one at each end of it. */
 export const WORK = [
-  { x: -0.82, y: SCAFFOLD, yaw: 0.12, z: 1.36 },
-  { x: 0.82, y: SCAFFOLD, yaw: -0.12, z: 1.36 },
-  { x: -1.98, y: RUG, yaw: 0.62, z: 2.5 },
-  { x: 1.98, y: RUG, yaw: -0.9, z: 2.55 },
+  { x: -0.95, y: SCAFFOLD, yaw: 0.12, z: 1.5 },
+  { x: 0.95, y: SCAFFOLD, yaw: -0.12, z: 1.5 },
+  { x: -2.12, y: RUG, yaw: 0.62, z: 2.7 },
+  { x: 2.12, y: RUG, yaw: -0.9, z: 2.6 },
 ] as const satisfies readonly Pose[];
 
 /** Where those stand who wait, and in the last place whoever failed. */
 export const FRONT = [
-  { x: 0.3, y: RUG, yaw: 0, z: 5.2 },
-  { x: 1.95, y: RUG, yaw: 0, z: 5 },
-  { x: -1.45, y: RUG, yaw: 0, z: 4.95 },
+  { x: 0.2, y: RUG, yaw: 0, z: 5.4 },
+  { x: 1.96, y: RUG, yaw: 0, z: 5.2 },
+  { x: -1.68, y: RUG, yaw: 0, z: 5.1 },
 ] as const satisfies readonly Pose[];
 
 /** The middle of the bench in the clean room. */
@@ -121,21 +142,25 @@ export const petIn = ({ beach, main }: Site) =>
   [beach.x + beach.w - 0.8, main.d + 1.1] satisfies Vec2;
 
 const PET_ROOM = 1.3;
+const LEAD = 0.9;
 
 /** Where the two of a machine rest, by which pair they are. */
 export const restsFor = ({ beach, main }: Site, pair: number) => {
-  const wide = beach.w - PET_ROOM;
+  const wide = beach.w - PET_ROOM - LEAD;
   const across = Math.max(1, Math.floor(wide / SAND.pair));
   const row = Math.floor(pair / across);
   const step = wide / across;
-  const x = beach.x + ((pair % across) + 0.5) * step;
+  const x = beach.x + LEAD + ((pair % across) + 0.5) * step;
+
+  const turned = pair % 2 === 0 ? 0.3 : -0.42;
+  const z = main.d + SAND.first + 0.3 + row * SAND.d + (pair % 2) * 0.16;
 
   const on = (side: number) =>
     ({
-      x: x + side * 0.54,
+      x: x + side * 0.56,
       y: SAND.y,
-      yaw: side * -0.14,
-      z: main.d + SAND.first + 0.35 + row * SAND.d,
+      yaw: turned - side * 0.12,
+      z: z - side * Math.sin(turned) * 0.5,
     }) satisfies Pose;
 
   return [on(-1), on(1)] as const;
@@ -143,7 +168,7 @@ export const restsFor = ({ beach, main }: Site, pair: number) => {
 
 /** How wide the sand is for so many pairs who rest there, and how far to the front it goes. */
 export const beachFor = (pairs: number, most: number) => {
-  const across = Math.max(1, Math.floor((most - PET_ROOM) / SAND.pair));
+  const across = Math.max(1, Math.floor((most - PET_ROOM - LEAD) / SAND.pair));
   const rows = Math.max(1, Math.ceil(pairs / across));
 
   return { d: SAND.first + rows * SAND.d, w: most };

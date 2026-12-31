@@ -19,6 +19,7 @@ import { PART_IDS } from "@/world/launch/parts";
 import { buildPet } from "@/world/launch/pets";
 import type { PetId } from "@/world/launch/pets";
 import { pointPiece } from "@/world/launch/point";
+import { thingPieces } from "@/world/launch/things";
 import { WORDS } from "@/world/launch/words";
 import { petIn, SAND } from "@/world/launch/yard";
 import type { Yard } from "@/world/launch/yard";
@@ -54,6 +55,7 @@ export const piecesOf = (
     padPiece(yard),
     boardPiece(yard),
     ...restPieces(yard),
+    ...thingPieces(yard),
     ...yard.bays.map((bay) =>
       bayPiece(bay, {
         ink: BAYS[colours.get(bay.name) ?? "azure"],

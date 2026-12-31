@@ -51,9 +51,9 @@ const deck = (kit: PortKit) => {
     band(-0.02, y, PORT.amber);
   }
 
-  ground(outline, { ink: PORT.asphalt, y });
+  ground(outline, { ink: PORT.concrete, y });
   ground(around(half - 0.16, CUT - 0.06), {
-    ink: shade(PORT.asphalt, 0.94),
+    ink: shade(PORT.concrete, 1.08),
     y: y + 0.004,
   });
 
@@ -154,14 +154,14 @@ const top = ({ halo, m }: PortKit) => {
   const { high } = TOWER;
 
   m.box([0.9, 0.5, 0.9], PORT.navy, { at: [0, high + 0.25, 0], bevel: 0.04 });
-  m.cyl(0.05, 1.3, PORT.steel, { at: [0, high + 1.1, 0], sides: 6 });
+  m.cyl(0.05, 0.8, PORT.steel, { at: [0, high + 0.85, 0], sides: 6 });
   m.ball(0.13, PORT.amber, {
-    at: [0, high + 1.8, 0],
+    at: [0, high + 1.28, 0],
     rings: 5,
     shine: 1,
     sides: 9,
   });
-  halo([0, high + 1.8, 0], 1.8, PORT.amber, 0.8);
+  halo([0, high + 1.28, 0], 1.8, PORT.amber, 0.8);
 };
 
 const arms = ({ m }: PortKit) => {
@@ -209,7 +209,7 @@ export const padPiece = ({ site: { pad } }: Yard) =>
           rails(tower);
         });
         own.blot([TOWER.x, TOWER.z], [2.2, 2.2], 0.4, PAD.y);
-        own.pool([0.5, 0.6], 3.2, 0.7);
+        own.pool([0.4, 0.5], 4.2, 1);
       });
     },
     d: PAD.half * 2,

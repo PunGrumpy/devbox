@@ -10,7 +10,7 @@ export interface Puff {
 }
 
 const CLOUD = { count: 34, lasts: 2.4, lives: 3.2 } as const;
-const COLUMN = { count: 26, lives: 2.3, step: 0.62 } as const;
+const COLUMN = { count: 32, lives: 3.6, step: 0.54 } as const;
 const LANDING = { count: 16, lasts: 1.1, lives: 2 } as const;
 
 /** How many balls of smoke there are at the most. */
@@ -67,7 +67,7 @@ export const smokeAt = (gone: number, foot: Vec3, high: number) => {
     const age = gone - AT.lifts + 0.5 - (index / CLOUD.count) * CLOUD.lasts;
 
     if (age > 0 && age < CLOUD.lives) {
-      puffs.push(rolls(foot, index, age, { lives: CLOUD.lives, reach: 4.6 }));
+      puffs.push(rolls(foot, index, age, { lives: CLOUD.lives, reach: 3.7 }));
     }
   }
 
@@ -85,7 +85,7 @@ export const smokeAt = (gone: number, foot: Vec3, high: number) => {
           foot[2] + Math.sin(turn) * 0.22,
         ],
         size:
-          (0.5 + chance(index + 170) * 0.3) *
+          (0.58 + chance(index + 170) * 0.4) *
           grownAt(age / COLUMN.lives) *
           (1 + age * 0.2),
       });

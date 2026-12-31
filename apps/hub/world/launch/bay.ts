@@ -5,23 +5,30 @@ import { PARTS } from "@/world/launch/parts";
 import type { PartId } from "@/world/launch/parts";
 import { NAME } from "@/world/launch/plan";
 import { WORDS } from "@/world/launch/words";
-import { CRADLE, LOT, SCAFFOLD } from "@/world/launch/yard";
-import type { Bay } from "@/world/launch/yard";
+import { CRADLE, LOTS, SCAFFOLD } from "@/world/launch/yard";
+import type { Bay, BayKind } from "@/world/launch/yard";
 import { mix, shade } from "@/world/town/ink";
 import type { Piece } from "@/world/town/kit";
 import { layRug } from "@/world/town/rug";
 
-const RUG_UNDER = { d: 6, w: 5.1, x: 0, z: 3.05 };
-const SHELL = { b: 2.16, deep: 0.98 } as const;
-const HALVES = { free: 2.3, off: 1.72, open: 2.3 } as const;
+const RUG_UNDER = { d: 5.9, w: 5.5, x: 0, z: 3.1 };
+const APRON = { d: 3.1, w: 3.7, x: 0, z: 1.8 };
+const DEEP = 0.98;
+
+const SHELLS = {
+  free: { a: 2.5, b: 2.34 },
+  off: { a: 1.7, b: 1.92 },
+  open: { a: 2.5, b: 2.34 },
+  quiet: { a: 1.8, b: 1.96 },
+} as const satisfies Record<BayKind, { a: number; b: number }>;
 
 const plaque = (
   { m, written }: PortKit,
   name: string,
-  { ink, isLit, kind }: { ink: number; isLit: boolean; kind: Bay["kind"] }
+  { ink, isLit, kind }: { ink: number; isLit: boolean; kind: BayKind }
 ) => {
   const [x, y, z] = NAME[kind];
-  const wide = kind === "off" ? 2.5 : 2.8;
+  const wide = LOTS[kind].w > LOTS.quiet.w ? 2.9 : 2.5;
 
   m.box([wide, 0.7, 0.14], isLit ? PORT.bone : PORT.steelDark, {
     at: [x, y, z],
@@ -40,15 +47,14 @@ const plaque = (
   });
 };
 
-const shell = (kit: PortKit, kind: Bay["kind"]) => {
+const shell = (kit: PortKit, kind: BayKind) => {
   const { arch, blot, m } = kit;
-  const a = HALVES[kind];
-  const b = kind === "off" ? SHELL.b - 0.24 : SHELL.b;
+  const { a, b } = SHELLS[kind];
 
-  blot([0, SHELL.deep / 2 + 0.2], [a * 2 + 1.4, 2.4], 0.42);
-  arch({ a, b, from: 0, ink: PORT.wall, to: SHELL.deep });
+  blot([0, DEEP / 2 + 0.2], [a * 2 + 1.4, 2.4], 0.42);
+  arch({ a, b, from: 0, ink: PORT.wall, to: DEEP });
 
-  for (const at of [0.05, SHELL.deep - 0.06]) {
+  for (const at of [0.05, DEEP - 0.06]) {
     m.group({ at: [0, 0, at] }, () => {
       arch({
         a: a + 0.05,
@@ -85,22 +91,22 @@ const inside = (kit: PortKit, a: number, b: number) => {
   kit.arch({
     a: a - 0.14,
     b: b - 0.14,
-    from: SHELL.deep - 0.2,
+    from: DEEP - 0.2,
     glow: 0.95,
     ink: PORT.lit,
     thick: 0.07,
-    to: SHELL.deep - 0.08,
+    to: DEEP - 0.08,
   });
 };
 
 const scaffold = ({ m }: PortKit) => {
-  m.box([3, 0.1, 0.92], PORT.steel, {
-    at: [0, SCAFFOLD - 0.05, 1.34],
+  m.box([3.4, 0.1, 0.92], PORT.steel, {
+    at: [0, SCAFFOLD - 0.05, 1.48],
     front: PORT.amber,
   });
 
-  for (const x of [-1.42, 0, 1.42]) {
-    for (const z of [0.94, 1.74]) {
+  for (const x of [-1.6, 0, 1.6]) {
+    for (const z of [1.08, 1.88]) {
       m.box([0.09, SCAFFOLD - 0.08, 0.09], PORT.steelDark, {
         at: [x, (SCAFFOLD - 0.08) / 2, z],
       });
@@ -109,7 +115,7 @@ const scaffold = ({ m }: PortKit) => {
 
   for (const side of [-1, 1]) {
     m.box([0.5, 0.2, 0.5], PORT.steelDark, {
-      at: [side * 1.78, 0.14, 1.1],
+      at: [side * 1.96, 0.1, 1.2],
       bevel: 0.02,
     });
   }
@@ -117,8 +123,8 @@ const scaffold = ({ m }: PortKit) => {
 
 const bottles = ({ m }: PortKit) => {
   for (const [x, ink] of [
-    [2.08, PORT.amber],
-    [2.36, PORT.steel],
+    [2.3, PORT.amber],
+    [2.58, PORT.steel],
   ] as const) {
     m.lathe(
       [
@@ -145,7 +151,8 @@ const works = (kit: PortKit, name: string, ink: number, part: PartId) => {
     PARTS[part](own);
   });
   plaque(kit, name, { ink, isLit: true, kind: "open" });
-  kit.pool([0, 2.7], 3.3, 0.5);
+  kit.pool([0, 2.3], 3.1, 0.55);
+  kit.pool([0.3, 5], 3, 0.8);
 };
 
 const shut = (kit: PortKit, name: string) => {
@@ -159,13 +166,45 @@ const shut = (kit: PortKit, name: string) => {
     const wide = (a - 0.12) * (1 - (y / b) ** 2.6) ** 0.42;
 
     m.box([wide * 2, high - 0.03, 0.1], shade(PORT.steelDark, 1.06), {
-      at: [0, y, SHELL.deep - 0.12],
+      at: [0, y, DEEP - 0.12],
       bevel: 0.02,
     });
   }
 
-  m.box([0.5, 0.09, 0.08], PORT.navy, { at: [0, 0.4, SHELL.deep - 0.04] });
+  m.box([0.5, 0.09, 0.08], PORT.navy, { at: [0, 0.4, DEEP - 0.04] });
   plaque(kit, name, { ink: PORT.steelDark, isLit: false, kind: "off" });
+};
+
+const quiet = (kit: PortKit, name: string, ink: number) => {
+  const { m } = kit;
+  const { a, b } = shell(kit, "quiet");
+
+  inside(kit, a, b);
+  m.box([1.7, 0.1, 0.8], PORT.steel, {
+    at: [-0.3, 0.78, 1.7],
+    bevel: 0.02,
+    front: PORT.steelDark,
+  });
+
+  for (const side of [-1, 1]) {
+    m.box([0.1, 0.74, 0.7], PORT.navy, { at: [side * 0.7 - 0.3, 0.37, 1.7] });
+  }
+
+  m.box([0.52, 0.3, 0.34], PORT.orange, {
+    at: [-0.66, 0.98, 1.7],
+    bevel: 0.02,
+  });
+  m.bar([-0.8, 1.2, 1.7], [-0.52, 1.2, 1.7], 0.03, PORT.steelDark);
+  m.ball(0.27, PORT.white, { at: [0.1, 1.06, 1.72], rings: 7, sides: 14 });
+  m.ball(0.2, PORT.navyDark, {
+    at: [0.14, 1.06, 1.86],
+    rings: 6,
+    scale: [1, 0.9, 0.8],
+    sides: 12,
+  });
+  kit.blot([-0.3, 1.8], [2, 1.2], 0.4);
+  plaque(kit, name, { ink, isLit: true, kind: "quiet" });
+  kit.pool([0, 1.9], 2.2, 0.5);
 };
 
 const empty = (kit: PortKit) => {
@@ -194,17 +233,22 @@ export const bayPiece = (
   { kind, name, x, z }: Bay,
   { ink, part }: { readonly ink: number; readonly part: PartId }
 ) => {
-  const w = kind === "off" ? LOT.shut : LOT.w;
+  const { d, w } = LOTS[kind];
 
   return {
     build: (kit) => {
       shifted(kit, [x, 0, z], (own) => {
-        if (kind === "open") {
-          layRug(own, RUG_UNDER, {
+        if (kind === "open" || kind === "quiet") {
+          layRug(own, kind === "open" ? RUG_UNDER : APRON, {
             rim: ink,
             top: mix(PORT.concrete, ink, 0.2),
           });
+        }
+
+        if (kind === "open") {
           works(own, name, ink, part);
+        } else if (kind === "quiet") {
+          quiet(own, name, ink);
         } else if (kind === "off") {
           shut(own, name);
         } else {
@@ -212,9 +256,9 @@ export const bayPiece = (
         }
       });
     },
-    d: LOT.d,
     key: `bay:${name}:${kind}`,
     x: x - w / 2,
+    d,
     w,
     z,
   } satisfies Piece<PortKit>;

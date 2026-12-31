@@ -18,7 +18,7 @@ import {
   HALL,
   LANE,
   LIFT,
-  LOT,
+  LOTS,
   PAD,
   petIn,
   POINT,
@@ -27,12 +27,14 @@ import {
   ROAD,
   ROOM,
   ROWS,
+  SAND,
   SEA,
   TOWER,
   WORK,
 } from "@/world/launch/yard";
-import type { Bay, Site, Yard } from "@/world/launch/yard";
+import type { Bay, BayKind, Site, Yard } from "@/world/launch/yard";
 import { LENS } from "@/world/town/lens";
+import { lettersOn } from "@/world/town/pen";
 import { plate } from "@/world/town/places";
 import { isRoomFor, machinesOf } from "@/world/town/plan";
 import type { Lot } from "@/world/town/plan";
@@ -42,7 +44,6 @@ const NARROW = 0.9;
 const TIERS = 4;
 const CASE = 0.36;
 const GAP = 0.2;
-const DOOR = 1.9;
 const BARE = 0.45;
 const BEACH_FROM = 4.2;
 const SHORE = 1.1;
@@ -55,19 +56,22 @@ export const CLOCK = { high: 0.95, wide: 3.3, y: 3.95 } as const;
 export const signIn = () =>
   [HALL.x + HALL.w / 2, SIGN.y, HALL.z + HALL.d + 0.1] satisfies Vec3;
 
-const totalOf = (widths: readonly number[]) =>
-  widths.reduce((total, wide) => total + wide, 0);
+const totalOf = (kinds: readonly BayKind[]) =>
+  kinds.reduce((total, kind) => total + LOTS[kind].w, 0);
 
-const rowsOf = (widths: readonly number[], most: number, room: number) => {
-  const rows: number[][] = [];
+const deepOf = (kinds: readonly BayKind[]) =>
+  Math.max(0, ...kinds.map((kind) => LOTS[kind].d));
 
-  for (const wide of widths) {
+const rowsOf = (kinds: readonly BayKind[], most: number, room: number) => {
+  const rows: BayKind[][] = [];
+
+  for (const kind of kinds) {
     const last = rows.at(-1);
 
-    if (last === undefined || totalOf(last) + wide > most) {
-      rows.push([wide]);
+    if (last === undefined || totalOf([...last, kind]) > most) {
+      rows.push([kind]);
     } else {
-      last.push(wide);
+      last.push(kind);
     }
   }
 
@@ -78,72 +82,96 @@ const rowsOf = (widths: readonly number[], most: number, room: number) => {
   return rows;
 };
 
-const spread = (widths: readonly number[], [from, until]: Vec2, z: number) => {
-  const spare = (until - from - totalOf(widths)) / Math.max(1, widths.length);
+const spread = (kinds: readonly BayKind[], [from, until]: Vec2, z: number) => {
+  const spare = (until - from - totalOf(kinds)) / Math.max(1, kinds.length);
   let x = from;
 
-  return widths.map((wide) => {
-    const middle = x + (wide + spare) / 2;
+  return kinds.map((kind) => {
+    const { w } = LOTS[kind];
+    const middle = x + (w + spare) / 2;
 
-    x += wide + spare;
+    x += w + spare;
 
-    return { x: middle, z };
+    return { kind, z, x: middle };
   });
 };
 
-const backsOf = (rows: readonly (readonly number[])[]) => {
+const backsOf = (rows: readonly (readonly BayKind[])[]) => {
   let z: number = ROWS.back;
 
   return rows.map((row, at) => {
+    const isShort = at > 0 && deepOf(rows[at - 1] ?? []) < LOTS.open.d;
     const alone = at === 0 ? ROWS.room.first : ROWS.room.next;
+    const own = row.length > 0 ? ROWS.pitch : alone;
 
-    z += row.length > 0 ? ROWS.pitch : alone;
+    z += isShort ? ROWS.short : own;
 
     return z;
   });
 };
 
+const thingsIn = (
+  { beach, main }: Pick<Site, "beach" | "main">,
+  { last, pairs }: { last: readonly BayKind[] | undefined; pairs: number }
+) => {
+  const right = beach.x + beach.w;
+  const isWide = beach.w > (Math.max(1, pairs) + 1.4) * SAND.pair + 1;
+  const isBusy = last === undefined || last.includes("open");
+
+  return [
+    ...(isBusy ? [] : [{ id: "tug", x: 2.15, z: main.d - 0.9 } as const]),
+    ...(isWide
+      ? [{ id: "castle", x: right - 2.5, z: main.d + 1.1 } as const]
+      : []),
+    { id: "telescope", x: beach.x + 0.5, z: main.d + 0.6 } as const,
+  ];
+};
+
 const siteFor = (
-  widths: readonly number[],
+  kinds: readonly BayKind[],
   { back, columns, isOne }: { back: number; columns: number; isOne: boolean }
 ) => {
   const roomWide = ROOM.w + Math.max(0, columns - BENCH.columns) * BENCH.step;
   const start = HALL.x + HALL.w + ROWS.side;
-  const first = widths.slice(0, back);
+  const first = kinds.slice(0, back);
   const own = start + totalOf(first);
+  const widest = Math.max(...kinds.map((kind) => LOTS[kind].w));
 
   const w = isOne
     ? own + GAP + roomWide + LANE
-    : Math.max(own + ROWS.side, ROWS.side + LOT.w + GAP + roomWide + LANE);
+    : Math.max(own + ROWS.side, ROWS.side + widest + GAP + roomWide + LANE);
 
   const right = w - LANE;
 
   const rows = isOne
     ? []
-    : rowsOf(widths.slice(back), right - ROWS.side, roomWide);
+    : rowsOf(kinds.slice(back), right - ROWS.side, roomWide);
 
   const backs = backsOf(rows);
   const last = backs.at(-1) ?? ROWS.back;
-  const hasBays = (rows.at(-1) ?? first).length > 0;
 
   const besideRoad = isOne
     ? ROAD.z + ROAD.wide / 2 + 0.3
-    : last + (hasBays ? LOT.d : ROOM.off + ROOM.d + 0.4);
+    : last + Math.max(deepOf(rows.at(-1) ?? []), ROOM.off + ROOM.d + 0.4);
 
   const d = besideRoad + ROWS.front;
   const room = { w: roomWide, x: right - roomWide, z: last + ROOM.off };
   const pad = { x: w - PAD.side, z: d + PAD.front };
   const from = Math.min(BEACH_FROM, w * 0.3);
-  const open = widths.filter((wide) => wide === LOT.w).length;
+
+  const pairs = kinds.filter((kind) => kind === "open").length;
+
+  const beach = {
+    ...beachFor(pairs, pad.x - PAD.half - SHORE - from),
+    x: from,
+  };
 
   const site = {
+    beach,
     pad,
     room,
-    beach: {
-      ...beachFor(open, pad.x - PAD.half - SHORE - from),
-      x: from,
-    },
     main: { d, w },
+    things: thingsIn({ beach, main: { d, w } }, { pairs, last: rows.at(-1) }),
   } satisfies Site;
 
   const spots = [
@@ -157,7 +185,7 @@ const siteFor = (
     ),
   ];
 
-  const taken = totalOf(widths) + roomWide + (rows.length + 1) * LANE + HALL.w;
+  const taken = totalOf(kinds) + roomWide + (rows.length + 1) * LANE + HALL.w;
 
   return {
     site,
@@ -175,7 +203,7 @@ const hullOf = ({ beach, main, pad }: Site) =>
     [beach.x, DEEP, main.d + beach.d],
     [main.w + POINT.w, 0, POINT.d],
     [main.w + POINT.w - 1.2, 3.7, 1.4],
-    [pad.x + TOWER.x, TOWER.high + 0.8, pad.z + TOWER.z],
+    [pad.x + TOWER.x, TOWER.high + 1.6, pad.z + TOWER.z],
     [pad.x + PAD.half + 0.3, SEA, pad.z + 1.4],
     [pad.x + 1.2, DEEP, pad.z + PAD.half + 0.3],
     [pad.x - PAD.half, DEEP, pad.z + PAD.half + 0.2],
@@ -202,13 +230,13 @@ const sizeIn = (site: Site, ratio: number) => {
   return Math.min(ratio / (across ?? 1), 1 / (up ?? 1));
 };
 
-const laidOut = (widths: readonly number[], columns: number, ratio: number) => {
-  let best = siteFor(widths, { columns, back: widths.length, isOne: true });
+const laidOut = (kinds: readonly BayKind[], columns: number, ratio: number) => {
+  let best = siteFor(kinds, { columns, back: kinds.length, isOne: true });
   let most = 0;
 
-  for (let at = widths.length; at > 0; at -= 1) {
-    for (const isOne of at === widths.length ? [true, false] : [false]) {
-      const laid = siteFor(widths, { columns, isOne, back: at });
+  for (let at = kinds.length; at > 0; at -= 1) {
+    for (const isOne of at === kinds.length ? [true, false] : [false]) {
+      const laid = siteFor(kinds, { columns, isOne, back: at });
       const size = sizeIn(laid.site, ratio) * (1 - laid.bare * BARE);
 
       if (size > most) {
@@ -233,10 +261,13 @@ const boxAt = (
 
 /** Where the name of a machine is, by the middle of the back of its bay. */
 export const NAME = {
-  free: [0, 2.16, 1.02],
+  free: [0, 2.34, 1.02],
   off: [0, 1.92, 1.02],
-  open: [0, 2.16, 1.02],
-} as const satisfies Record<Bay["kind"], Vec3>;
+  open: [0, 2.34, 1.02],
+  quiet: [0, 1.96, 1.02],
+} as const satisfies Record<BayKind, Vec3>;
+
+const LETTERS = { high: 0.46, wide: 2.3 };
 
 const nameAt = ({ kind, x, z }: Bay) => {
   const [dx, y, dz] = NAME[kind];
@@ -246,7 +277,8 @@ const nameAt = ({ kind, x, z }: Bay) => {
 
 const placeOf = (bay: Bay) => {
   const [x, y, z] = nameAt(bay);
-  const front = bay.z + (bay.kind === "off" ? DOOR : LOT.d);
+  const { d, w } = LOTS[bay.kind];
+  const front = bay.z + d;
 
   return {
     anchors: [
@@ -259,14 +291,15 @@ const placeOf = (bay: Bay) => {
     ],
     box: boxAt(
       {
-        d: LOT.d,
-        w: bay.kind === "off" ? LOT.shut : LOT.w,
+        d,
+        w,
         x: bay.x,
-        z: bay.z + LOT.d / 2,
+        z: bay.z + d / 2,
       },
       2.6
     ),
     id: `machine:${bay.name}`,
+    sign: { at: [x, y, z], high: lettersOn(bay.name, LETTERS), wide: 2.6 },
   } satisfies Place;
 };
 
@@ -279,9 +312,9 @@ const stationsOf = (site: Site, hasBoard: boolean) => {
       ? [
           {
             anchors: [
-              { at: [RACK.x - 0.6, 0, RACK.z + 0.5], isFoot: true },
-              { at: [RACK.x + 0.8, 0, RACK.z + 0.5], isFoot: true },
-              { at: [HALL.x, 3, HALL.z + HALL.d] },
+              { at: [RACK.x - 1.2, 1.12, RACK.z + 0.3], isFoot: true },
+              { at: [RACK.x, 1.12, RACK.z + 0.3], isFoot: true },
+              { at: [RACK.x - 1.2, 1.3, RACK.z] },
             ],
             box: boxAt({ d: 1.8, w: RACK.w + 0.6, x: RACK.x, z: RACK.z }, 2.4),
             id: "board",
@@ -290,10 +323,9 @@ const stationsOf = (site: Site, hasBoard: boolean) => {
       : []),
     {
       anchors: [
-        { at: [x, 0, room.z + ROOM.d], isFoot: true },
-        { at: [x + room.w * 0.3, 0, room.z + ROOM.d], isFoot: true },
-        { at: [x, ROOM.high, z] },
+        { at: [x + room.w * 0.16, 0.9, z + 1.7], isFoot: true },
         { at: [x - room.w * 0.3, y, z + 0.5], isFoot: true },
+        { at: [x, ROOM.high, z] },
       ],
       box: boxAt(
         {
@@ -388,17 +420,17 @@ const lotOf = (
   { at, room, standing }: ReturnType<typeof machinesOf>[number],
   { kind, x, z }: Bay
 ) => {
-  const w = kind === "off" ? LOT.shut : LOT.w;
+  const { d, w } = LOTS[kind];
 
   return {
     at,
+    d,
     room,
     standing,
     w,
     z,
     benches: [],
     counter: 0,
-    d: LOT.d,
     mat: null,
     x: x - w / 2,
   } satisfies Lot;
@@ -415,28 +447,29 @@ const seatsAt = (site: Site, { x, z }: Bay, pair: number) => {
   } satisfies Seats;
 };
 
-const baysFor = (
-  machines: ReturnType<typeof machinesOf>,
-  spots: readonly { readonly x: number; readonly z: number }[]
-) =>
-  machines.length === 0
-    ? spots.map((spot) => ({ ...spot, kind: "free", name: "" }) satisfies Bay)
-    : spots.flatMap((spot, at) => {
-        const own = machines[at];
+const ORDER = { free: 0, off: 2, open: 0, quiet: 1 } as const;
 
-        return own === undefined
-          ? []
-          : [
-              {
-                ...spot,
-                kind: own.standing === "off" ? "off" : "open",
-                name: own.room.name,
-              } satisfies Bay,
-            ];
-      });
+const kindsOf = (scene: Scene) => {
+  const busy = new Set(scene.folks.map(({ machine }) => machine));
+
+  const kindOf = ({
+    room: { name },
+    standing,
+  }: ReturnType<typeof machinesOf>[number]) => {
+    if (standing === "off") {
+      return "off" as const;
+    }
+
+    return busy.has(name) ? ("open" as const) : ("quiet" as const);
+  };
+
+  return machinesOf(scene)
+    .map((machine) => ({ kind: kindOf(machine), machine }))
+    .toSorted((one, other) => ORDER[one.kind] - ORDER[other.kind]);
+};
 
 const freshFor = (scene: Scene, ratio: number) => {
-  const machines = machinesOf(scene);
+  const machines = kindsOf(scene);
 
   const lying = (stop: string) =>
     scene.parcels.filter(({ at }) => at === stop).length;
@@ -446,17 +479,17 @@ const freshFor = (scene: Scene, ratio: number) => {
     Math.ceil(lying("pull-request") / (TIERS * 2))
   );
 
-  const widths = machines.map(({ standing }) =>
-    standing === "off" ? LOT.shut : LOT.w
-  );
-
   const { site, spots } = laidOut(
-    widths.length === 0 ? [LOT.w] : widths,
+    machines.length === 0 ? ["free"] : machines.map(({ kind }) => kind),
     columns,
     ratio
   );
 
-  const bays = baysFor(machines, spots);
+  const bays = spots.map(
+    (spot, at) =>
+      ({ ...spot, name: machines[at]?.machine.room.name ?? "" }) satisfies Bay
+  );
+
   const named = bays.filter(({ name }) => name !== "");
   const open = named.filter(({ kind }) => kind === "open");
   const { beach, main, pad, room } = site;
@@ -508,7 +541,7 @@ const freshFor = (scene: Scene, ratio: number) => {
     lots: bays.flatMap((bay, at) => {
       const own = machines[at];
 
-      return own === undefined ? [] : [lotOf(own, bay)];
+      return own === undefined ? [] : [lotOf(own.machine, bay)];
     }),
     places: [...named.map(placeOf), ...stationsOf(site, scene.hasBoard)],
     road: { d: 0, w: main.w, x: main.w / 2, z: pad.z + PAD.half },

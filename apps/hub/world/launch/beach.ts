@@ -68,7 +68,7 @@ export const restPieces = ({ seats, site }: Yard) => {
         }
 
         if (pair === 0) {
-          standing(kit, [one.x - 0.78, one.z + 0.3], 0.3, box);
+          standing(kit, [(one.x + other.x) / 2 + 0.1, one.z + 0.86], 0.3, box);
         }
       },
       d: SAND.d,

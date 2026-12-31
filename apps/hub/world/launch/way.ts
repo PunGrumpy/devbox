@@ -2,12 +2,13 @@ import { smooth } from "@/world/engine/motion";
 import {
   HALL,
   LIFT,
-  LOT,
+  LOTS,
   PAD,
   RACK,
   ROCKET,
   ROOM,
   SAND,
+  THINGS,
   TOWER,
 } from "@/world/launch/yard";
 import type { Bay, Site, Yard } from "@/world/launch/yard";
@@ -26,11 +27,13 @@ const floorsOf = ({ beach, main, pad }: Site) =>
     { d: PAD.half * 2, w: PAD.half * 2 - 0.4, x: pad.x, z: pad.z - 0.2 },
   ] satisfies readonly Patch[];
 
+const DEPTHS = { free: 3.5, off: 1.6, open: 3.5, quiet: 2.4 } as const;
+
 const benchOf = ({ kind, x, z }: Bay) => ({
   x,
-  d: kind === "open" ? 3.4 : 1.6,
-  w: kind === "open" ? LOT.w - 0.5 : LOT.shut - 0.4,
-  z: z + (kind === "open" ? 1.7 : 0.8),
+  d: DEPTHS[kind],
+  w: LOTS[kind].w - 0.5,
+  z: z + DEPTHS[kind] / 2,
 });
 
 const thingsOf = ({ bays, site }: Pick<Yard, "bays" | "site">) => {
@@ -51,6 +54,7 @@ const thingsOf = ({ bays, site }: Pick<Yard, "bays" | "site">) => {
       z: room.z + ROOM.d / 2,
     },
     ...bays.map(benchOf),
+    ...site.things.map(({ id, x, z }) => ({ x, z, ...THINGS[id] })),
     { d: 1.2, w: 1.2, x: pad.x + TOWER.x, z: pad.z + TOWER.z },
     { d: 0.8, w: 0.8, x: pad.x + LIFT[0], z: pad.z + LIFT[1] },
     { d: 2.2, w: 2.2, x: pad.x + ROCKET[0], z: pad.z + ROCKET[1] },

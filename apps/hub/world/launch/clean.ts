@@ -104,11 +104,11 @@ export const cleanPiece = ({ site }: Yard) => {
         bench(own, w - 0.7, 0);
         vault(own, w);
         m.box([2.5, 0.44, 0.1], PORT.navy, {
-          at: [w / 2 - 1.45, WALL / 2 + 0.02, ROOM.d / 2 - 0.01],
+          at: [1.5 - w / 2, WALL / 2 + 0.02, ROOM.d / 2 - 0.01],
           bevel: 0.02,
         });
         written(WORDS.review, {
-          at: [w / 2 - 1.45, WALL / 2 + 0.03, ROOM.d / 2 + 0.05],
+          at: [1.5 - w / 2, WALL / 2 + 0.03, ROOM.d / 2 + 0.05],
           glow: 0.9,
           high: 0.42,
           ink: PORT.white,
