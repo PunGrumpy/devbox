@@ -12,7 +12,7 @@ const NARROW = 500;
 const EDGE = 8;
 const LEAST = 6;
 const READ = 12;
-const WEIGHS = { asks: 80, elsewhere: 0.12, head: 6, sign: 1.1, somebody: 0.5 };
+const WEIGHS = { asks: 80, elsewhere: 0.12, head: 6, sign: 1.1, somebody: 1.5 };
 
 const turnOf = ({ isCalling, isSpare }: Tag) =>
   Number(isSpare) - Number(isCalling);
