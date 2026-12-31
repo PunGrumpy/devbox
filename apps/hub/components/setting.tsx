@@ -31,7 +31,7 @@ export const SettingCard = ({
 );
 
 const ROW =
-  "flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm";
+  "dense flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm";
 
 interface SettingProps {
   /** What it does, or what it means, under its name. */

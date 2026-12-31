@@ -218,7 +218,7 @@ export const SetupHead = ({ onAdd, said, setup, setups }: SetupHeadProps) => {
           </p>
         ) : null}
       </div>
-      <div className="flex min-h-9 items-center gap-2 empty:hidden">
+      <div className="flex min-h-(--control) items-center gap-2 empty:hidden">
         {may("change-setup") && isShared ? (
           <button className={PRIMARY} onClick={onAdd} type="button">
             Add

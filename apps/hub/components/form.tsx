@@ -7,9 +7,11 @@ import { ChosenMark } from "@/components/mark";
 import { setAlarm } from "@/lib/alarm";
 import { timeLeft } from "@/lib/sheet";
 
+const FIELD_BOX =
+  "edge text-sm text-fg rounded-panel placeholder:text-muted w-full px-3 font-mono [--fill:var(--surface)] aria-invalid:[--edge-line:var(--destructive)]";
+
 /** A field of a form, on the surface, its edge in the failing colour while it is invalid. */
-export const FIELD =
-  "edge text-sm text-fg rounded-panel placeholder:text-muted w-full px-3 py-2 font-mono [--fill:var(--surface)] aria-invalid:[--edge-line:var(--destructive)]";
+export const FIELD = `${FIELD_BOX} h-(--control)`;
 
 /** Something a form just put in front of the person, which fades in from a little below its place. */
 export const ARRIVE =
@@ -134,7 +136,11 @@ export const Input = ({
           {...field}
         />
       ) : (
-        <textarea className={`${FIELD} resize-y`} rows={lines} {...field} />
+        <textarea
+          className={`${FIELD_BOX} resize-y py-2`}
+          rows={lines}
+          {...field}
+        />
       )}
       <div
         className={`grid grid-cols-1 text-xs *:[grid-area:1/1] ${gives && hint === undefined && !invalid ? "hidden" : ""}`}
