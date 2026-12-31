@@ -15,6 +15,12 @@ const MINUTES = 60;
 
 const QUIET_LOOKS = 10;
 
+const STARTING_LOOKS = 100;
+
+const RUNNING_LOOKS = 1000;
+
+const MOST_STARTING_MINUTES = 5;
+
 const untilQuiet: (
   machine: FakeMachine,
   before?: number,
@@ -26,6 +32,9 @@ const untilQuiet: (
     await untilQuiet(machine, length, length === before ? quiet + 1 : 0);
   }
 };
+
+const sameWaits = (now: readonly number[], then: readonly number[]) =>
+  now.length === then.length && now.every((ms, at) => ms === then[at]);
 
 const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
   m.binaries.add("apt-get");
@@ -49,21 +58,38 @@ const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
   writeFileSync(path.join(state, "hub-join"), "made-up-join-token-0123456789");
 
   const clocks = makeClocks(Date.parse("2026-12-02T10:00:00.000Z"));
-  let atRest = 0;
+  const frames = () => m.sockets.flatMap(({ sent }) => sent).length;
+  let rest: readonly number[] | undefined;
+  let restless = 0;
 
-  const settle = async () => {
-    const due = 2 * (Math.floor(clocks.steady() / 60_000) + 1);
+  const settle = async (looks: number) => {
+    const before = rest;
 
-    await poll(
-      () =>
-        clocks.asleep() >= atRest &&
-        m.sockets.flatMap(({ sent }) => sent).length >= due
-          ? true
-          : undefined,
-      1000,
-      1
-    );
+    const rests = () =>
+      before === undefined ? frames() >= 2 : sameWaits(clocks.waits(), before);
+
+    await poll(() => (rests() ? true : undefined), looks, 1);
     await untilQuiet(m);
+    rest = clocks.waits();
+    restless += before === undefined || sameWaits(rest, before) ? 0 : 1;
+  };
+
+  const started: (left: number) => Promise<void> = async (left) => {
+    const before = restless;
+
+    await clocks.pass(60_000, async () => {
+      await settle(STARTING_LOOKS);
+    });
+
+    if (restless !== before) {
+      if (left === 1) {
+        throw new Error(
+          `the daemon still starts things after ${MOST_STARTING_MINUTES} minutes`
+        );
+      }
+
+      await started(left - 1);
+    }
   };
 
   const written = () =>
@@ -82,14 +108,22 @@ const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
     )
   );
 
-  await settle();
-  await clocks.pass(60_000, settle);
-  atRest = clocks.asleep();
+  await settle(STARTING_LOOKS);
+  await started(MOST_STARTING_MINUTES);
 
   const before = written();
   m.calls.splice(0);
+  restless = 0;
 
-  await clocks.pass(minutes * 60_000, settle);
+  await clocks.pass(minutes * 60_000, async () => {
+    await settle(RUNNING_LOOKS);
+  });
+
+  if (restless > 0) {
+    throw new Error(
+      `${restless} times the daemon came to rest with other waits than before, so its ${minutes} minutes cannot be counted`
+    );
+  }
 
   const calls = new Map<string, number>();
 
