@@ -66,7 +66,7 @@ export const NewGets = ({
   return (
     <>
       {head(
-        <>
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
           {isBare ? null : (
             <button
               aria-disabled={isSame}
@@ -95,7 +95,7 @@ export const NewGets = ({
               />
             )}
           </Add>
-        </>
+        </div>
       )}
       {things.length === 0 ? null : (
         <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-3 text-sm sm:grid-cols-[3.5rem_minmax(0,1fr)]">
