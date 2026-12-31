@@ -25,6 +25,7 @@ export const PORT = {
   screen: 0x10_1a_26,
   sea: both(0x4c_a0_b0, 0x24_58_6c),
   seaDark: both(0x2f_7c_90, 0x16_3e_52),
+  smoke: both(0xb2_ba_be, 0xe8_ee_f6),
   steel: both(0xb4_be_c6, 0x94_a2_b2),
   steelDark: both(0x74_82_90, 0x54_62_74),
   suit: 0xf6_f4_ee,

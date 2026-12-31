@@ -1,7 +1,9 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   IcosahedronGeometry,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -19,6 +21,7 @@ import { highFor, RIDE } from "@/world/launch/rocket";
 import { PUFFS, smokeAt } from "@/world/launch/smoke";
 import { PAD, ROCKET } from "@/world/launch/yard";
 import type { Yard } from "@/world/launch/yard";
+import { inkAt } from "@/world/town/ink";
 import { withParts } from "@/world/town/mesher";
 
 const CORNERS = 6;
@@ -59,7 +62,7 @@ const wordsOf = (atlas: PortAtlas) => {
 export const withShow = (atlas: PortAtlas, openStage: () => Stage<Yard>) => {
   const smoke = new InstancedMesh(
     new IcosahedronGeometry(1, 1),
-    new MeshLambertMaterial({ color: PORT.white, flatShading: true }),
+    new MeshLambertMaterial({ flatShading: true }),
     PUFFS
   );
 
@@ -72,14 +75,19 @@ export const withShow = (atlas: PortAtlas, openStage: () => Stage<Yard>) => {
     })
   );
 
+  const tints = new InstancedBufferAttribute(new Float32Array(PUFFS * 3), 3);
   const stage = openStage();
   const matrix = new Matrix4();
+  const fire = new Color(PORT.amber);
+  const smoky = new Color();
+  const tint = new Color();
   let yard: Yard | null = null;
   let waits = false;
 
   smoke.name = "smoke";
   smoke.frustumCulled = false;
   smoke.count = 0;
+  smoke.instanceColor = tints;
   clock.name = "clock";
   stage.root.add(smoke, clock);
 
@@ -120,7 +128,11 @@ export const withShow = (atlas: PortAtlas, openStage: () => Stage<Yard>) => {
         return;
       }
 
-      for (const [index, { at, size }] of puffs.entries()) {
+      for (const [index, { at, heat, size }] of puffs.entries()) {
+        tint
+          .copy(smoky)
+          .lerp(fire, heat)
+          .toArray(tints.array, index * 3);
         smoke.setMatrixAt(
           index,
           matrix.makeScale(size, size, size).setPosition(...at)
@@ -128,6 +140,13 @@ export const withShow = (atlas: PortAtlas, openStage: () => Stage<Yard>) => {
       }
 
       smoke.instanceMatrix.needsUpdate = true;
+      tints.needsUpdate = true;
+    },
+    light: (night) => {
+      stage.light(night);
+      smoky
+        .setHex(inkAt(PORT.smoke, false))
+        .lerp(tint.setHex(inkAt(PORT.smoke, true)), night);
     },
     set: (scene, next) => {
       yard = next;

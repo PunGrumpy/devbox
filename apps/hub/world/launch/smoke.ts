@@ -3,21 +3,25 @@ import { AT, flownAt } from "@/world/launch/rocket";
 import { SEA } from "@/world/launch/yard";
 import { chance } from "@/world/town/kit";
 
-/** One ball of smoke, by its middle and how large it is. */
+/** One ball of smoke, by its middle, how large it is, and how much of the fire is on it, from 0 to 1. */
 export interface Puff {
   readonly at: Vec3;
+  readonly heat: number;
   readonly size: number;
 }
 
 const CLOUD = { count: 34, lasts: 2.4, lives: 3.2 } as const;
 const COLUMN = { count: 32, lives: 3.6, step: 0.54 } as const;
 const LANDING = { count: 16, lasts: 1.1, lives: 2 } as const;
+const COOLS = 0.75;
 
 /** How many balls of smoke there are at the most. */
 export const PUFFS = CLOUD.count + COLUMN.count + LANDING.count;
 
 const grownAt = (part: number) =>
   part <= 0 || part >= 1 ? 0 : Math.min(1, part * 5) * (1 - part ** 3);
+
+const heatAt = (age: number) => Math.max(0, 1 - age / COOLS);
 
 const rolls = (
   [x, , z]: Vec3,
@@ -31,6 +35,7 @@ const rolls = (
 
   return {
     size,
+    heat: heatAt(age),
     at: [
       x + Math.cos(turn) * out,
       SEA + 0.35 + size * 0.7 + age * 0.22,
@@ -84,6 +89,7 @@ export const smokeAt = (gone: number, foot: Vec3, high: number) => {
           foot[1] + y - age * 0.1,
           foot[2] + Math.sin(turn) * 0.22,
         ],
+        heat: heatAt(age),
         size:
           (0.58 + chance(index + 170) * 0.4) *
           grownAt(age / COLUMN.lives) *
