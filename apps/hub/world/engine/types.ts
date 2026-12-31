@@ -92,6 +92,7 @@ export interface Sign {
 export interface Place {
   /** Where its label may stand, the best first. */
   readonly anchors: readonly Anchor[];
+  /** All of it that one has to see from near by, which is also whoever waits for a person there. */
   readonly box: Box;
   readonly id: string;
   /** Not there where the world does not have its name. */
