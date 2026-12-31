@@ -9,7 +9,7 @@ import { sceneOf } from "@/world/scene";
 import { crowdOn, factsOf, taskOn } from "./support/facts";
 import { graphicsCard } from "./support/graphics-card";
 import { pointsOf, standingIn } from "./support/standing";
-import { house, port, works } from "./support/worlds";
+import { house, kitchen, port, works } from "./support/worlds";
 
 graphicsCard();
 
@@ -36,6 +36,7 @@ const VIEWS = [
 const CASES = [
   ["the headquarters", house] as const,
   ["the factory line", works] as const,
+  ["the restaurant", kitchen] as const,
   ["the launch site", port] as const,
 ].flatMap(([name, skin]) =>
   VIEWS.flatMap(([wide, high]) =>

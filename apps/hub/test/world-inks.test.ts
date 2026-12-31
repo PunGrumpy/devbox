@@ -34,7 +34,9 @@ const inksIn = (folder: string) => {
 };
 
 test("red and pink say in every world that somebody needs you or failed, and nothing else", () => {
-  const inks = ["town", "market", "hq", "factory", "launch"].flatMap(inksIn);
+  const inks = ["town", "market", "hq", "factory", "kitchen", "launch"].flatMap(
+    inksIn
+  );
 
   expect(inks.length).toBeGreaterThan(150);
   expect(NEEDS.every((ink) => isAlarm(inkAt(ink, true)))).toBe(true);

@@ -1,6 +1,7 @@
 import type { Skin } from "@/world/engine/types";
 import { factoryLine } from "@/world/factory";
 import { headquarters } from "@/world/hq";
+import { restaurant } from "@/world/kitchen";
 import { launchSite } from "@/world/launch";
 import { nightMarket } from "@/world/market";
 import type { Town } from "@/world/town/plan";
@@ -46,6 +47,9 @@ export const house = amongTowns(headquarters);
 /** The factory line, among the other worlds. */
 export const works = amongTowns(factoryLine);
 
+/** The restaurant, among the other worlds. */
+export const kitchen = amongTowns(restaurant);
+
 /** The launch site, among the other worlds. */
 export const port = amongTowns(launchSite);
 
@@ -54,5 +58,6 @@ export const SKINS = [
   ["the night market", nightMarket],
   ["the headquarters", house],
   ["the factory line", works],
+  ["the restaurant", kitchen],
   ["the launch site", port],
 ] as const;
