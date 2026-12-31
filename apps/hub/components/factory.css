@@ -749,6 +749,10 @@
       transition:
         opacity var(--speed-enter) var(--ease-out),
         mask-position var(--speed-enter) var(--ease-out);
+
+      @media (prefers-reduced-motion: reduce) {
+        transition-property: opacity;
+      }
     }
 
     [data-beside] &[data-whole] > canvas {
@@ -1007,7 +1011,7 @@
     inset: 0;
     display: grid;
     place-content: center;
-    animation: factory-says var(--speed-enter) 400ms backwards;
+    animation: factory-says var(--speed-enter) var(--ease-out) 400ms backwards;
   }
 
   @keyframes factory-says {
