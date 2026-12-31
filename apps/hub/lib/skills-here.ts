@@ -1,6 +1,8 @@
 import { countText, listed } from "@/lib/count";
 import { countWords } from "@/lib/host";
 import type { Machine, SkillsHere } from "@/lib/machines";
+import type { SkillsList } from "@/lib/skills-list";
+import { plainLine } from "@/lib/skills-look";
 
 const NAMED = 3;
 
@@ -33,6 +35,12 @@ export const accountName = (
 ) =>
   [...accounts, ...(copying?.rest ?? [])].find((each) => each.id === id)
     ?.name ?? (id === "claudeAgent" ? "Claude Code" : id);
+
+/** What a person calls each account of `list`, in its order and each on one line. */
+export const namesIn = (
+  { accounts }: Pick<SkillsList, "accounts">,
+  machine: Pick<Machine, "accounts" | "copying">
+) => accounts.map((id) => plainLine(accountName(machine, id)));
 
 const unseenWords = (machine: Machine, { unlisted, unseen }: SkillsHere) => {
   const missing = Object.entries(unseen).toSorted(([, a], [, b]) => b - a);

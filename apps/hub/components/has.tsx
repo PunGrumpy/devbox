@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
 
 import { Add } from "@/components/add-button";
+import { Added } from "@/components/has-added";
 import { hub } from "@/components/has-hub";
 import { Fold, Things } from "@/components/has-parts";
 import type { TakeOff } from "@/components/has-parts";
@@ -45,9 +46,12 @@ import {
   ticksOf,
 } from "@/lib/setup";
 import type { SetupState } from "@/lib/setup";
+import type { SkillRef } from "@/lib/skills";
 import { skillsFromWords, skillsHereWords } from "@/lib/skills-here";
 
 const NO_CHOICE: readonly HereSkill[] = [];
+
+const NO_REFS: readonly SkillRef[] = [];
 
 const UpdateIt = ({ name }: { name: string }) => {
   const { RunOn } = hub();
@@ -373,6 +377,15 @@ const Foot = ({ acts, hints, machine, state }: FootProps) => {
   );
 };
 
+const refsIn = (ticks: readonly Tick[]) =>
+  ticks.flatMap((tick) => (tick.kind === "skills" ? [tick.id] : []));
+
+const refsThere = (added: readonly SkillRef[], machine: Machine) => {
+  const chosen = new Set(chosenSpec(machine)?.skills);
+
+  return added.filter((ref) => chosen.has(ref));
+};
+
 export interface HasProps {
   hub: DaemonHub | null;
   hubKey: string | null;
@@ -399,6 +412,7 @@ export const HasPanel = ({
   const { CARD, EmptyCard, Frame, FocusNext, PANEL } = hub();
   const { apply, dispatch, state } = setup;
   const add = useRef<HTMLButtonElement>(null);
+  const [added, setAdded] = useState(NO_REFS);
   const ticks = ticksOf(state, chosenSpec(machine));
   const { name } = machine;
   const isOff = machine.state === "offline";
@@ -472,6 +486,7 @@ export const HasPanel = ({
   };
 
   const withIt = withItWords(state);
+  const there = isWorking(state) ? NO_REFS : refsThere(added, machine);
 
   const takeOff = {
     onTakeOff: (tick) => {
@@ -493,6 +508,7 @@ export const HasPanel = ({
                 machine={machine}
                 machines={machines}
                 onAdd={(picked) => {
+                  setAdded([...added, ...refsIn(picked)]);
                   change(picked.filter((tick) => !isIn(ticks, tick)));
                 }}
                 onClose={onClose}
@@ -536,6 +552,7 @@ export const HasPanel = ({
           machine={machine}
           state={state}
         />
+        {there.length === 0 ? null : <Added machine={machine} refs={there} />}
       </div>
     </Frame>
   );
