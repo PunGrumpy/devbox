@@ -1,4 +1,5 @@
-import type { Connections, Holder, Untold } from "@/lib/connections";
+import type { Connections, Holder } from "@/lib/connections";
+import type { Untold } from "@/lib/connections-untold";
 import { countText, listed } from "@/lib/count";
 import { withheldSentence } from "@/lib/host";
 import { span } from "@/lib/machines";

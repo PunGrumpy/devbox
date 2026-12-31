@@ -2,12 +2,8 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
-import {
-  installsWords,
-  searchSkills,
-  SearchFailedError,
-  typedRef,
-} from "@/lib/skill-search";
+import { installsWords, typedRef } from "@/lib/skill-found";
+import { searchSkills, SearchFailedError } from "@/lib/skill-search";
 
 import { refOf } from "./support/skills";
 

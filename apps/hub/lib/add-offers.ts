@@ -7,7 +7,7 @@ import { isOther, whyNotOther } from "@/lib/other-tools";
 import type { OthersPlace, WhyNotOther } from "@/lib/other-tools";
 import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
 import { calledOf, repoWords, thingKey } from "@/lib/setups-view";
-import { installsWords, typedRef } from "@/lib/skill-search";
+import { installsWords, typedRef } from "@/lib/skill-found";
 import type { FoundSkill } from "@/lib/skill-search";
 import { skillOf, skillRefOf } from "@/lib/skills";
 import { ranked, ranker } from "@/lib/word-rank";

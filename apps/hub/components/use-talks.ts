@@ -5,9 +5,9 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { untoldOf } from "@/lib/connections";
 import { connectionsStore, getServerAnswers } from "@/lib/connections-store";
 import type { Answer } from "@/lib/connections-store";
+import { untoldOf } from "@/lib/connections-untold";
 import { rowsOf } from "@/lib/talk-words";
 import type { TalkRow } from "@/lib/talk-words";
 import { tailnetText, talksOf } from "@/lib/talks";
