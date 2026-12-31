@@ -1,4 +1,4 @@
-import { THING_KINDS } from "@devbox/machine/setup.ts";
+import { THING_KINDS, WAIT_STATES } from "@devbox/machine/setup.ts";
 import type {
   SetupAsked,
   SetupEdit,
@@ -58,7 +58,18 @@ const Setup = Schema.Struct({
     Schema.Struct({ ...Id, ...Said, machine: Schema.String, want: Want })
   ),
   machines: Schema.Array(Schema.Struct({ ...Said, name: Schema.String })),
-  waits: Schema.Tuple([]),
+  waits: Schema.Array(
+    Schema.Struct({
+      ...Said,
+      id: Schema.String,
+      machine: Schema.String,
+      state: Schema.Literals(WAIT_STATES),
+      things: Schema.Array(Schema.Struct(Id)),
+      tries: Schema.Number,
+      trouble: Schema.NullOr(Schema.String),
+      until: Schema.String,
+    })
+  ),
   files: Schema.NullOr(
     Schema.Struct({
       ...Said,
@@ -262,6 +273,7 @@ const TABLES = [
   "setup_keep",
   "setup_machine",
   "setup_change",
+  "setup_wait",
 ];
 
 /** Every row of every table a setup is kept in. */

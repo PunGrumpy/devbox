@@ -2,6 +2,7 @@ import { SkillsList } from "@devbox/machine/skills-list.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
 import { Schema } from "effect";
 
+import type { HubEnv } from "../../src/hub/worker.ts";
 import { durableObject, ORIGIN } from "./durable-object.ts";
 import { reporting, SIGNER } from "./hubs.ts";
 import { readJson } from "./json.ts";
@@ -42,9 +43,9 @@ const HUB_KEY = SIGNER.privateKey.export({ format: "pem", type: "pkcs8" });
  * The hub in a Durable Object at `at`, whose page is open with `cookie`. `read` gives what the page reads of
  * a machine's skills, and `settledWith` has machines answer until the hub waits for nothing.
  */
-export const skillHub = (cookie: string, at: number) => {
+export const skillHub = (cookie: string, at: number, secrets: HubEnv = {}) => {
   let clock = at;
-  const hub = durableObject({ HUB_KEY }, () => clock);
+  const hub = durableObject({ HUB_KEY, ...secrets }, () => clock);
 
   const page = async (method: string, pathname: string, body = "") =>
     await hub.send(method, pathname, { cookie, origin: ORIGIN }, body);

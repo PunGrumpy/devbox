@@ -194,7 +194,8 @@ const SIGN_IN = Result.getSuccess(
   })
 );
 
-const INVENTORY = {
+/** What a devboxd says of its machine that has nothing. */
+export const INVENTORY = {
   root: true,
   disks: [],
   swap: null,
