@@ -257,14 +257,9 @@
   /* All cards have the same lines but for the second one of a title, so that going from one to the next
      moves nothing by more than that. */
   .factory-asked {
-    display: -webkit-box;
     margin-top: 0.5rem;
-    overflow: hidden;
     font-size: 1rem;
     line-height: 1.5rem;
-    overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
   }
 
   .factory-facts {
@@ -285,19 +280,16 @@
     margin-left: auto;
   }
 
-  /* Always two lines, which hold all but the longest names. The row of the work has those whole. */
+  /* Always two lines, which hold all but the longest names. */
   .factory-words {
-    display: -webkit-box;
     min-height: 2lh;
     margin-top: 0.75rem;
-    overflow: hidden;
-    overflow-wrap: anywhere;
     text-wrap: pretty;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
 
     @container (width < 16rem) {
-      display: block;
+      .two-lines {
+        display: block;
+      }
     }
   }
 
@@ -720,23 +712,28 @@
     }
 
     /* From near the world reaches past the floor, and is gone long before the panel, so that no edge
-       shows. The mask is wider than the canvas by its fade, which lies outside of it in the whole view. */
+       shows. The mask is wider than the canvas by its fade, which lies outside of it in the whole view.
+       A road or a rail reaches past the floor there too, so a short fade always stays. */
     [data-beside] &:not([data-full]) > canvas {
-      mask: linear-gradient(
-          to left,
-          transparent 1rem,
-          rgb(0 0 0 / 20%) 3rem,
-          rgb(0 0 0 / 80%) 8rem,
-          #000 10rem
-        )
-        100% 0 / calc(100% + 10rem) 100% no-repeat;
+      mask:
+        linear-gradient(
+            to left,
+            transparent 1rem,
+            rgb(0 0 0 / 20%) 3rem,
+            rgb(0 0 0 / 80%) 8rem,
+            #000 10rem
+          )
+          100% 0 / calc(100% + 10rem) 100% no-repeat intersect,
+        linear-gradient(to left, transparent, #000 2.5rem);
       transition:
         opacity var(--speed-enter) var(--ease-out),
         mask-position var(--speed-enter) var(--ease-out);
     }
 
     [data-beside] &[data-whole] > canvas {
-      mask-position: 0 0;
+      mask-position:
+        0 0,
+        0 0;
     }
 
     [data-beside] &[data-cut] > canvas {
@@ -1020,7 +1017,7 @@
 
         > :has(> .factory-work),
         > .factory-accounts {
-          order: 1;
+          order: 2;
         }
 
         .factory-world {

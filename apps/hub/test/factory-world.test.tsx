@@ -272,6 +272,16 @@ const canFillScreen = (canFill: boolean) => {
   });
 };
 
+const onScreen = async (filled: Element | null) => {
+  Object.defineProperty(document, "fullscreenElement", {
+    configurable: true,
+    value: filled,
+  });
+  await settledStep(() => {
+    document.dispatchEvent(new Event("fullscreenchange"));
+  });
+};
+
 describe("the floor's own tools", () => {
   test("are only those that can work here, each with a name and a key", async () => {
     canFillScreen(true);
@@ -301,6 +311,19 @@ describe("the floor's own tools", () => {
     expect(find(".factory-world")?.dataset.bare).toBe("");
     await press("Show labels");
     expect(find(".factory-world")?.dataset.bare).toBeUndefined();
+  });
+
+  test("take the keyboard to the way out of the full screen, and back to the way in", async () => {
+    canFillScreen(true);
+    await showOpen();
+    await settledStep(() => {
+      button("Full screen")?.focus();
+    });
+    await onScreen(find(".factory-world"));
+    expect(document.activeElement?.textContent).toBe("Leave full screen");
+    await onScreen(null);
+    expect(document.activeElement).toBe(button("Full screen") ?? null);
+    canFillScreen(false);
   });
 
   test("hold still what moves by itself and say so, while the camera still glides", async () => {

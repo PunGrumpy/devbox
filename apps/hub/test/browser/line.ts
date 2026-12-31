@@ -1,5 +1,6 @@
 const OVER = "[role=dialog], [role=menu], [role=listbox], dialog";
 const TRACK = "[role=radiogroup]";
+const AFLOAT = ".factory-name";
 const SQUARE = new Set(["0px", "4px", "6px"]);
 const LOWEST_PX = 20;
 const HIGHEST_PX = 48;
@@ -45,10 +46,15 @@ const areBeside = (one: Element, other: Element) => {
 
 const heightOf = (element: Element) => element.getBoundingClientRect().height;
 
-/** The buttons, fields and menus that stand beside each other at two heights. */
+/**
+ * The buttons, fields and menus that stand beside each other at two heights. A name over the Factory's
+ * floor is beside nothing: it stands where the world has what it names.
+ */
 export const uneven = (elements: readonly Element[]) => {
+  const inPlace = elements.filter((element) => !element.matches(AFLOAT));
+
   const controls = [
-    ...new Set(elements.map((element) => element.closest(TRACK) ?? element)),
+    ...new Set(inPlace.map((element) => element.closest(TRACK) ?? element)),
   ].filter(isControl);
 
   return controls.flatMap((one, index) =>

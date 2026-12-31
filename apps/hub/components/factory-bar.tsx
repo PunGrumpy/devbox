@@ -148,7 +148,7 @@ const isBetween = (said: readonly string[], at: number) =>
   at > 0 && at < said.length - 1;
 
 const NearSaid = ({ near, onLetGo }: { near: Near; onLetGo: () => void }) => {
-  const { ChevronIcon, PageLink } = hub();
+  const { ChevronIcon, Clipped, PageLink } = hub();
 
   return (
     <span className="factory-near">
@@ -160,7 +160,7 @@ const NearSaid = ({ near, onLetGo }: { near: Near; onLetGo: () => void }) => {
         <ChevronIcon className="size-3 -rotate-90" />
         <span>Floor</span>
       </PageLink>
-      <span className={`truncate ${near.place === null ? "text-fg" : ""}`}>
+      <Clipped className={near.place === null ? "text-fg" : ""}>
         {near.said.map((part, at) => (
           <span
             className={isBetween(near.said, at) ? "max-sm:hidden" : ""}
@@ -169,7 +169,7 @@ const NearSaid = ({ near, onLetGo }: { near: Near; onLetGo: () => void }) => {
             {at === 0 ? part : `, ${part}`}
           </span>
         ))}
-      </span>
+      </Clipped>
     </span>
   );
 };
