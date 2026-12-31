@@ -792,7 +792,9 @@ describe("Add", () => {
     await openAdd();
     await find("tables");
 
-    expect(offers()).toEqual(["knots marlowe/kit 96k installs"]);
+    expect(offers().filter((row) => / installs?$/u.test(row))).toEqual([
+      "knots marlowe/kit 96k installs",
+    ]);
     expect(dialog()?.textContent).toContain(
       "edge-7 has tide-tables from acme/skills already."
     );

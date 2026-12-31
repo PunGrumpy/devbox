@@ -25,6 +25,18 @@ const rankIn = (word: string, first: string, names: readonly string[]) => {
   return names.some((name) => name.startsWith(word)) ? 3 : 4;
 };
 
+const IN_WORD = /[\p{L}\p{N}]/u;
+
+const beginsIn = (word: string, about: string) => {
+  let at = about.indexOf(word);
+
+  while (at > 0 && IN_WORD.test(about.charAt(at - 1))) {
+    at = about.indexOf(word, at + 1);
+  }
+
+  return at !== -1;
+};
+
 const rankOf = (
   word: string,
   first: string,
@@ -35,13 +47,13 @@ const rankOf = (
     return rankIn(word, first, names);
   }
 
-  return about.includes(word) ? 5 : NOT_THERE;
+  return beginsIn(word, about) ? 5 : NOT_THERE;
 };
 
 /**
  * How well a thing answers `query`, the best first from 0, or null where one of its words is nowhere
  * in it. A whole name is better than the start of one, that is better than a part, and a word that
- * only the sentence has comes last.
+ * only the sentence has, from the start of one of its own, comes last.
  */
 export const ranker = (query: string) => {
   const words = foundAs(query)
