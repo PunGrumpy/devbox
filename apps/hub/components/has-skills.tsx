@@ -13,23 +13,38 @@ import {
 } from "react";
 import type { FocusEvent, ReactNode, RefObject } from "react";
 
+import { AsideAnswer, SkillMenu, TakenOff } from "@/components/has-aside";
+import type { Asides } from "@/components/has-aside";
 import { hub } from "@/components/has-hub";
 import { LinkAct, LinkLines, LinkSaid } from "@/components/has-link";
 import type { Links } from "@/components/has-link";
 import { skillPart } from "@/components/has-own";
-import { Cell, Face, GRID, Note, OffMenu, Opens } from "@/components/has-parts";
+import {
+  Cell,
+  Face,
+  GRID,
+  LINE_OF_FACT,
+  Note,
+  OffMenu,
+  Opens,
+  SHOW_THEM,
+} from "@/components/has-parts";
 import type { Head, TakeOff } from "@/components/has-parts";
 import type { Opened } from "@/components/has-skill";
+import type { useAsides } from "@/components/use-asides";
 import { useLeaving } from "@/components/use-leaving";
 import { isSamePlace, useLinks } from "@/components/use-links";
 import { useOneStop } from "@/components/use-one-stop";
 import type { StopAt } from "@/components/use-one-stop";
+import { askWords, withoutGone } from "@/lib/aside-words";
+import type { AsideRow } from "@/lib/aside-words";
 import { countText } from "@/lib/count";
 import type { HereSkill } from "@/lib/has";
 import type { Machine } from "@/lib/machines";
 import { remember } from "@/lib/same";
-import { linkable, linkWayOf, NO_WAY } from "@/lib/skill-link";
-import type { Linkable, LinkWay } from "@/lib/skill-link";
+import { asideWayOf, linkable, linkWayOf, waysSaid } from "@/lib/skill-link";
+import type { Linkable, SkillWay } from "@/lib/skill-link";
+import { stopsNear } from "@/lib/skill-spots";
 import { ownerOf, repoOf, skillOf } from "@/lib/skills";
 import { accountName, unreadWords } from "@/lib/skills-here";
 import { nextAskMs, skillsAnswerSchema, SOON_MS } from "@/lib/skills-list";
@@ -227,8 +242,8 @@ const lookIn = ({ list, others }: SkillsAnswer, machine: Machine) =>
 
 const NO_LINKS: Linkable = { count: 0, lines: [], linked: 0, why: null };
 
-const linkIn = ({ list }: SkillsAnswer, machine: Machine) =>
-  list === null ? NO_LINKS : linkAt(list, namesIn(list, machine));
+const linkIn = (list: SkillsList, machine: Machine) =>
+  linkAt(list, namesIn(list, machine));
 
 const Repo = ({ repo }: { repo: string }) => {
   const { Clipped } = hub();
@@ -325,6 +340,7 @@ const Some = <Row,>({ children, keyOf, of, rows, what }: SomeProps<Row>) => {
 };
 
 interface Acts {
+  readonly asides: Asides;
   readonly chosen: ReadonlyMap<string, HereSkill>;
   readonly head: Head;
   readonly onOpen: (skill: Pick<LookSkill, "name" | "title">) => void;
@@ -340,6 +356,7 @@ interface SkillProps extends Acts {
 
 const Skill = ({
   accounts,
+  asides,
   chosen,
   hasRepo,
   head,
@@ -380,14 +397,26 @@ const Skill = ({
           </Clipped>
         </span>
       </button>
-      <OffMenu
-        head={head}
-        label={offWords(ours?.ref ?? null)}
-        name={title}
-        stop={stopAt(`menu ${name}`)}
-        takeOff={takeOff}
-        tick={ours?.tick ?? null}
-      />
+      {asides.can === "no" ? (
+        <OffMenu
+          head={head}
+          label={offWords(ours?.ref ?? null)}
+          name={title}
+          stop={stopAt(`menu ${name}`)}
+          takeOff={takeOff}
+          tick={ours?.tick ?? null}
+        />
+      ) : (
+        <SkillMenu
+          asides={asides}
+          head={head}
+          name={name}
+          ours={ours}
+          stop={stopAt(`menu ${name}`)}
+          takeOff={takeOff}
+          title={title}
+        />
+      )}
     </Cell>
   );
 };
@@ -543,9 +572,6 @@ const linkedWords = ({ lines, linked }: Linkable) => {
     : `${many} linked for ${countText(whose.length)} accounts.`;
 };
 
-const LINE_OF_FACT =
-  "flex min-h-11 flex-wrap items-center justify-end gap-x-4 px-4 py-2 text-sm";
-
 interface ShowThemProps {
   count: number;
   filter: SkillFilter;
@@ -558,7 +584,7 @@ const ShowThem = ({ count, filter, onFilter, which }: ShowThemProps) => {
 
   return (
     <button
-      className="text-muted hover:text-fg relative h-7 shrink-0 cursor-pointer rounded-full px-2 text-sm transition-[color] duration-(--speed-quick) last:-mr-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+      className={SHOW_THEM}
       onClick={() => {
         onFilter(isOn ? "all" : which);
       }}
@@ -644,14 +670,26 @@ const Unseen = ({
 };
 
 interface FactsProps extends Pick<ShowThemProps, "filter" | "onFilter"> {
+  asides: Asides;
   link: Linkable;
   links: Links;
+  list: SkillsList;
   look: SkillsLook;
+  now: number;
 }
 
 const factsIn = remember((look: SkillsLook) => factsOf(look));
 
-const Facts = ({ filter, link, links, look, onFilter }: FactsProps) => {
+const Facts = ({
+  asides,
+  filter,
+  link,
+  links,
+  list,
+  look,
+  now,
+  onFilter,
+}: FactsProps) => {
   const facts = factsIn(look);
   const unseen = facts.find((fact) => fact.filter === "unseen") ?? null;
 
@@ -663,7 +701,9 @@ const Facts = ({ filter, link, links, look, onFilter }: FactsProps) => {
     (fact) => look.groups !== null && !(hasPress && fact.filter === "unseen")
   );
 
-  return shown.length === 0 && !hasPress ? null : (
+  const hasAside = asides.rows.length > 0 || (list.asideLeft ?? 0) > 0;
+
+  return shown.length === 0 && !hasPress && !hasAside ? null : (
     <ul className="divide-line border-line divide-y border-y">
       {hasPress ? (
         <Unseen
@@ -688,6 +728,7 @@ const Facts = ({ filter, link, links, look, onFilter }: FactsProps) => {
           />
         </li>
       ))}
+      <TakenOff asides={asides} list={list} now={now} />
     </ul>
   );
 };
@@ -745,10 +786,12 @@ interface LookProps extends Acts {
   box: RefObject<HTMLElement | null>;
   link: Linkable;
   links: Links;
+  list: SkillsList;
   look: SkillsLook;
+  now: number;
 }
 
-const Look = ({ box, link, links, look, ...acts }: LookProps) => {
+const Look = ({ box, link, links, list, look, now, ...acts }: LookProps) => {
   const { ListBar, NoneShown, TEXT_LINK, ToolSearch } = hub();
   const { accounts, counts, groups, skills } = look;
   const kept = useFocusKept(box);
@@ -776,11 +819,15 @@ const Look = ({ box, link, links, look, ...acts }: LookProps) => {
       tabIndex={-1}
       {...kept}
     >
+      <AsideAnswer asides={acts.asides} className="px-4 py-2 text-sm" />
       <Facts
+        asides={acts.asides}
         filter={filter}
         link={link}
         links={links}
+        list={list}
         look={look}
+        now={now}
         onFilter={setFilter}
       />
       {groups === null ? null : (
@@ -801,7 +848,7 @@ const Look = ({ box, link, links, look, ...acts }: LookProps) => {
           <ToolSearch label="Search skills" onChange={setTyped} value={typed} />
         </ListBar>
       )}
-      {groups === null || isNarrow ? (
+      {skills.length > 0 && (groups === null || isNarrow) ? (
         <div className={`px-3 pb-3 ${groups === null ? "pt-1" : "pt-3"}`}>
           {found.length === 0 ? (
             <NoneShown
@@ -970,7 +1017,7 @@ interface SaidProps {
   look: SkillsLook | null;
   machine: Machine;
   now: number;
-  way: LinkWay;
+  way: Pick<SkillWay, "said">;
 }
 
 const Said = ({ answer, look, machine, now, way }: SaidProps) => {
@@ -1011,20 +1058,6 @@ const Said = ({ answer, look, machine, now, way }: SaidProps) => {
   );
 };
 
-const stopsIn = (box: HTMLElement | null, name: string) => {
-  const own = `about ${name}`;
-
-  const stops = [
-    ...(box?.querySelectorAll<HTMLElement>("[data-stop^='about ']") ?? []),
-  ].map(({ dataset }) => dataset.stop ?? "");
-
-  const at = stops.indexOf(own);
-
-  return at === -1
-    ? [own]
-    : [...stops.slice(at), ...stops.slice(0, at).toReversed()];
-};
-
 const useOpened = (box: RefObject<HTMLElement | null>, isWanted: boolean) => {
   const { again, ask: askPart, follow, getServerState, getState } = skillPart();
   const part = useSyncExternalStore(follow, getState, getServerState);
@@ -1049,7 +1082,7 @@ const useOpened = (box: RefObject<HTMLElement | null>, isWanted: boolean) => {
     part,
     onOpen: useCallback(
       ({ name, title }: Pick<Opened, "name" | "title">) => {
-        setOpened({ name, title, near: stopsIn(box.current, name) });
+        setOpened({ name, title, near: stopsNear(box.current, "about", name) });
 
         if (hasFailed) {
           void again();
@@ -1060,6 +1093,65 @@ const useOpened = (box: RefObject<HTMLElement | null>, isWanted: boolean) => {
   };
 };
 
+type Pressing = ReturnType<typeof useAsides>;
+
+const notYet = (
+  missing: readonly HereSkill[],
+  { gone, isBehind }: Pressing,
+  list: SkillsList | null
+) => (list !== null && isBehind ? withoutGone(missing, gone, list) : missing);
+
+const hasLook = ({ skills }: SkillsLook, { rows, said }: Asides) =>
+  skills.length > 0 || rows.length > 0 || said !== null;
+
+const NO_ANSWER = { list: null, state: "asking" } as const;
+
+const NO_ROWS: readonly AsideRow[] = [];
+
+const later = ({ can }: SkillWay, other: { readonly sending: unknown }) =>
+  can === "now" && other.sending !== null ? "soon" : can;
+
+const useAsideActs = (
+  { press, said, sending }: Pressing,
+  can: SkillWay["can"],
+  { box, rows: answer }: Asked,
+  look: SkillsLook | null,
+  { machine, machines }: Pick<SkillsHereProps, "machine" | "machines">
+) =>
+  useMemo(() => {
+    const list = answer?.list ?? null;
+
+    return {
+      can,
+      said,
+      sending,
+      onPress: (pressed, near) => {
+        if (list !== null) {
+          void press(
+            list,
+            pressed,
+            near ?? stopsNear(box.current, "about", pressed.name)
+          );
+        }
+      },
+      rows: list?.aside ?? NO_ROWS,
+      wordsFor: (name) => {
+        const told = list?.skills.find((each) => each.name === name);
+
+        return answer === null || told === undefined || look === null
+          ? ""
+          : askWords(told, answer, look.accounts, machines, machine.name);
+      },
+    } satisfies Asides;
+  }, [answer, box, can, look, machine.name, machines, press, said, sending]);
+
+const Coming = ({ name }: { name: string }) => (
+  <div className="px-3 pt-1 pb-3">
+    <span className="sr-only">{`Asking the hub which skills ${name} has.`}</span>
+    <span className="skeleton block h-44 w-full" />
+  </div>
+);
+
 interface SkillsHereProps {
   asked: Asked;
   chosen: readonly HereSkill[];
@@ -1068,6 +1160,7 @@ interface SkillsHereProps {
   machine: Machine;
   machines: readonly Machine[];
   now: number;
+  pressing: Pressing;
   takeOff: TakeOff | null;
 }
 
@@ -1080,6 +1173,7 @@ export const SkillsHere = ({
   machine,
   machines,
   now,
+  pressing,
   takeOff,
 }: SkillsHereProps) => {
   const { FocusNext } = hub();
@@ -1089,16 +1183,22 @@ export const SkillsHere = ({
   useNews(asked, isOpen, machine.skills?.rev ?? null);
 
   const look = answer === null ? null : lookIn(answer, machine);
-  const way = answer === null ? NO_WAY : linkWayOf(answer, machine);
-  const { answers, press, sending } = useLinks(name, refresh);
+  const list = answer?.list ?? null;
+  const linkWay = linkWayOf(answer ?? NO_ANSWER, machine);
+  const asideWay = asideWayOf(answer ?? NO_ANSWER, machine);
+  const linking = useLinks(name, refresh);
+  const { answers, press, sending } = linking;
+
+  const asides = useAsideActs(pressing, later(asideWay, linking), asked, look, {
+    machine,
+    machines,
+  });
 
   const links = {
     answers,
     sending,
-    can: way.can,
+    can: later(linkWay, pressing),
     onPress: (pressed) => {
-      const list = answer?.list ?? null;
-
       if (list !== null && look !== null) {
         void press(list, look.accounts, pressed);
       }
@@ -1119,33 +1219,31 @@ export const SkillsHere = ({
     <>
       <FocusNext away={why !== null} next={head} />
       {why === null ? null : <Again onAgain={refresh} why={why} />}
-      {answer === null && why === null ? (
-        <div className="px-3 pt-1 pb-3">
-          <span className="sr-only">{`Asking the hub which skills ${name} has.`}</span>
-          <span className="skeleton block h-44 w-full" />
-        </div>
-      ) : null}
+      {answer === null && why === null ? <Coming name={name} /> : null}
       {answer === null ? null : (
         <Said
           answer={answer}
           look={look}
           machine={machine}
           now={now}
-          way={way}
+          way={{ said: waysSaid(name, linkWay, asideWay) }}
         />
       )}
-      {look === null || look.skills.length === 0 ? null : (
+      {list !== null && look !== null && hasLook(look, asides) ? (
         <Look
+          asides={asides}
           box={box}
           chosen={rows}
           head={head}
-          link={answer === null ? NO_LINKS : linkIn(answer, machine)}
+          link={linkIn(list, machine)}
           links={links}
+          list={list}
           look={look}
+          now={now}
           onOpen={onOpen}
           takeOff={takeOff}
         />
-      )}
+      ) : null}
       {opened !== null && part.kind === "failed" ? (
         <p className={LINE} role="alert">
           {`${opened.title} did not open. Press it again.`}
@@ -1154,6 +1252,7 @@ export const SkillsHere = ({
       {opened !== null && answer !== null && part.kind === "there" ? (
         <part.part
           answer={answer}
+          asides={asides}
           box={box}
           chosen={rows}
           key={opened.name}
@@ -1168,7 +1267,7 @@ export const SkillsHere = ({
         />
       ) : null}
       <Chosen
-        chosen={missing}
+        chosen={notYet(missing, pressing, list)}
         head={head}
         takeOff={takeOff}
         words={missingWords(name, look)}
