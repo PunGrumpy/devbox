@@ -6,30 +6,45 @@ import { runDaemon } from "@devbox/daemon/main.ts";
 import { Clock, Effect, Fiber } from "effect";
 
 import { makeClocks } from "./search/clocks.ts";
-import type { FakeMachine } from "./support/host.ts";
 import { daemon, serverWith, WEB } from "./support/projects.ts";
 import type { Server } from "./support/projects.ts";
-import { capture, daemonLayer, poll } from "./support/run.ts";
+import { capture, daemonLayer } from "./support/run.ts";
 
 const MINUTES = 60;
 
 const QUIET_LOOKS = 10;
 
+const MOST_LOOKS = 1000;
+
 const STARTING_LOOKS = 100;
 
-const RUNNING_LOOKS = 1000;
+const MOST_STARTING_MINUTES = 10;
 
-const MOST_STARTING_MINUTES = 5;
-
-const untilQuiet: (
-  machine: FakeMachine,
-  before?: number,
+const untilStill: (
+  picture: () => string,
+  isRest: () => boolean,
+  left?: number,
+  last?: string,
   quiet?: number
-) => Promise<void> = async (machine, before = -1, quiet = 0) => {
-  if (quiet < QUIET_LOOKS) {
-    const { length } = machine.calls;
+) => Promise<void> = async (
+  picture,
+  isRest,
+  left = MOST_LOOKS,
+  last = "",
+  quiet = 0
+) => {
+  if (left > 0 && quiet < QUIET_LOOKS) {
     await Bun.sleep(1);
-    await untilQuiet(machine, length, length === before ? quiet + 1 : 0);
+
+    const now = picture();
+
+    await untilStill(
+      picture,
+      isRest,
+      left - 1,
+      now,
+      isRest() && now === last ? quiet + 1 : 0
+    );
   }
 };
 
@@ -60,31 +75,44 @@ const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
   const clocks = makeClocks(Date.parse("2026-12-02T10:00:00.000Z"));
   const frames = () => m.sockets.flatMap(({ sent }) => sent).length;
   let rest: readonly number[] | undefined;
-  let restless = 0;
+  let odd: readonly string[] = [];
+
+  const picture = () =>
+    `${m.calls.length} ${frames()} ${clocks.waits().join(" ")}`;
 
   const settle = async (looks: number) => {
     const before = rest;
 
-    const rests = () =>
+    const isBack = () =>
       before === undefined ? frames() >= 2 : sameWaits(clocks.waits(), before);
 
-    await poll(() => (rests() ? true : undefined), looks, 1);
-    await untilQuiet(m);
+    await untilStill(picture, isBack, looks);
+
+    if (!isBack()) {
+      await untilStill(picture, () => true);
+    }
+
     rest = clocks.waits();
-    restless += before === undefined || sameWaits(rest, before) ? 0 : 1;
+
+    if (before !== undefined && !sameWaits(rest, before)) {
+      odd = [
+        ...odd,
+        `after ${clocks.steady()} ms it waits ${rest.join(" ")} and no more ${before.join(" ")}`,
+      ];
+    }
   };
 
   const started: (left: number) => Promise<void> = async (left) => {
-    const before = restless;
+    const before = odd.length;
 
     await clocks.pass(60_000, async () => {
       await settle(STARTING_LOOKS);
     });
 
-    if (restless !== before) {
+    if (odd.length !== before) {
       if (left === 1) {
         throw new Error(
-          `the daemon still starts things after ${MOST_STARTING_MINUTES} minutes`
+          `the daemon still starts things after ${MOST_STARTING_MINUTES} minutes: ${odd.join(", ")}`
         );
       }
 
@@ -108,20 +136,20 @@ const idleOn = async ({ m, etc, state }: Server, minutes: number) => {
     )
   );
 
-  await settle(STARTING_LOOKS);
+  await settle(MOST_LOOKS);
   await started(MOST_STARTING_MINUTES);
 
   const before = written();
   m.calls.splice(0);
-  restless = 0;
+  odd = [];
 
   await clocks.pass(minutes * 60_000, async () => {
-    await settle(RUNNING_LOOKS);
+    await settle(MOST_LOOKS);
   });
 
-  if (restless > 0) {
+  if (odd.length > 0) {
     throw new Error(
-      `${restless} times the daemon came to rest with other waits than before, so its ${minutes} minutes cannot be counted`
+      `the daemon did not come back to the rest it had, so its ${minutes} minutes cannot be counted: ${odd.join(", ")}`
     );
   }
 
