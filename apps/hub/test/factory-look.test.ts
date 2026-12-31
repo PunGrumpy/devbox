@@ -112,6 +112,7 @@ describe("how the Factory is drawn", () => {
     expect(PRESETS.map(({ look }) => presetOf(look))).toEqual([
       "headquarters",
       "night-market",
+      "launch-site",
     ]);
     expect(presetOf({ ...MARKET, light: "night" })).toBeNull();
     expect(presetOf(OWN)).toBeNull();
