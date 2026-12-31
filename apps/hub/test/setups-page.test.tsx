@@ -483,6 +483,21 @@ describe("Add", () => {
   });
 });
 
+const openEarly = async () => {
+  const { desk, laptop, mini } = fresh();
+
+  page.has([half(desk), half(laptop), whole(mini)]);
+
+  const id = await page.make(shared([desk, laptop]));
+
+  location.hash = `#/setups/${id}/join?machine=${mini}`;
+  await page.open(location.hash, { as: "viewer" });
+  expect(page.said()).toContain("Everyday");
+  expect(dialog()).toBeUndefined();
+
+  return { id, mini };
+};
+
 describe("who shares it", () => {
   test("another machine joins with what it has kept beside, and gets what it lacks", async () => {
     const { desk, laptop, mini } = fresh();
@@ -507,6 +522,76 @@ describe("who shares it", () => {
     expect(page.copies().map(({ to, tools }) => [to, tools])).toEqual([
       [mini, ["rust"]],
     ]);
+  });
+
+  describe("the question of an address, when it can only be asked late", () => {
+    test("comes to a person who has pressed nothing", async () => {
+      const { mini } = await openEarly();
+
+      await page.open(location.hash, { as: "owner" });
+
+      expect(dialog()).toContain(`Add ${mini}`);
+    });
+
+    test.each([
+      ["a key", () => new KeyboardEvent("keydown", { key: "Tab" })],
+      ["the page", () => new PointerEvent("pointerdown")],
+    ])("leaves a person who pressed %s where they are", async (_, pressed) => {
+      const { id } = await openEarly();
+      const link = document.querySelector<HTMLElement>("#content a");
+
+      window.dispatchEvent(pressed());
+      link?.focus();
+      await page.open(location.hash, { as: "owner" });
+
+      expect(dialog()).toBeUndefined();
+      expect(document.activeElement).toBe(link);
+      expect(location.hash).toBe(`#/setups/${id}`);
+    });
+
+    test("does not come by way of an address that leads to it either, once a person pressed something", async () => {
+      const { desk, laptop, mini } = fresh();
+
+      page.has([half(desk), half(laptop), whole(mini)]);
+      location.hash = `#/setups/new?machine=${mini}`;
+      await page.follow();
+      window.dispatchEvent(new PointerEvent("pointerdown"));
+
+      const id = await page.make(shared([desk, laptop]));
+
+      await page.hears();
+      await page.follow();
+      expect(location.hash).toBe(`#/setups/${id}`);
+      expect(dialog()).toBeUndefined();
+    });
+
+    test("comes after a key that is only held, or that does nothing alone", async () => {
+      const { mini } = await openEarly();
+
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", repeat: true })
+      );
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Meta" }));
+      await page.open(location.hash, { as: "owner" });
+
+      expect(dialog()).toContain(`Add ${mini}`);
+    });
+
+    test("still comes to the press that asks for it, and stays through the next ones", async () => {
+      const { id, mini } = await openEarly();
+
+      window.dispatchEvent(new PointerEvent("pointerdown"));
+      await page.open(location.hash, { as: "owner" });
+      await page.follow();
+      window.dispatchEvent(new PointerEvent("pointerdown"));
+      location.hash = `#/setups/${id}/join?machine=${mini}`;
+      await page.follow();
+      expect(dialog()).toContain(`Add ${mini}`);
+
+      window.dispatchEvent(new PointerEvent("pointerdown"));
+      await page.follow();
+      expect(dialog()).toContain(`Add ${mini}`);
+    });
   });
 
   test("a machine leaves with all it has, once a person agreed", async () => {
