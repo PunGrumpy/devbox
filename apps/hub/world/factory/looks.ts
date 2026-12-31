@@ -40,8 +40,8 @@ export const LOOKS = {
     look(WOOD.walnut, CLOTH.sand, BLUE, 1),
   ],
   cap: [
-    look(WOOD.oak, CLOTH.forest, 0x8c_80_60, 1),
-    look(WOOD.birch, CLOTH.slate, 0x5c_6c_78, 0.96),
+    look(WOOD.oak, CLOTH.forest, 0xb8_88_4c, 1),
+    look(WOOD.birch, CLOTH.slate, 0x8c_60_44, 0.96),
   ],
   goggles: [
     look(WOOD.birch, CLOTH.petrol, WORKS.brass, 1),

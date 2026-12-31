@@ -3,6 +3,7 @@ import { BELT, beltAt, CHUTE } from "@/world/factory/floor";
 import type { WorksKit } from "@/world/factory/kit";
 import { WORKS } from "@/world/factory/palette";
 import { chuteMiddle } from "@/world/factory/plan";
+import { WORDS } from "@/world/factory/words";
 import type { Piece } from "@/world/town/kit";
 
 const { PI } = Math;
@@ -91,7 +92,7 @@ const hopper = ({ m }: WorksKit) => {
   );
 };
 
-const foot = ({ blot, m }: WorksKit) => {
+const foot = ({ blot, m, written }: WorksKit) => {
   const wide = CHUTE.tray + 0.5;
 
   blot([X, Z], [3.6, 3.2], 0.5);
@@ -111,6 +112,21 @@ const foot = ({ blot, m }: WorksKit) => {
 
   m.box([wide, 0.02, 0.98], WORKS.steel, {
     at: [X + wide / 2 - 0.1, BELT.high - 0.03, beltAt(0)],
+  });
+  m.box([1.76, 0.46, 0.08], WORKS.yellow, {
+    at: [X + 0.86, BELT.high - 0.34, beltAt(0) + 0.66],
+    bevel: 0.02,
+  });
+  m.box([1.66, 0.36, 0.02], WORKS.greenDeep, {
+    at: [X + 0.86, BELT.high - 0.34, beltAt(0) + 0.7],
+  });
+  written(WORDS.board, {
+    at: [X + 0.86, BELT.high - 0.34, beltAt(0) + 0.72],
+    glow: 0.7,
+    high: 0.36,
+    ink: WORKS.cream,
+    isOneLine: true,
+    most: 1.5,
   });
 };
 

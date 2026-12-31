@@ -1,7 +1,7 @@
 import type { Choices } from "@/lib/factory-look";
 import { coloursFor } from "@/world/colours";
 import { seedOf } from "@/world/engine/motion";
-import type { Room } from "@/world/engine/types";
+import type { Room, Vec2 } from "@/world/engine/types";
 import type { Inks } from "@/world/factory/acts";
 import { beltPieces } from "@/world/factory/belt";
 import { cellPiece } from "@/world/factory/cell";
@@ -11,6 +11,7 @@ import type { Hall } from "@/world/factory/floor";
 import { hallPieces } from "@/world/factory/hall";
 import { shifted } from "@/world/factory/kit";
 import type { WorksKit } from "@/world/factory/kit";
+import { breathes } from "@/world/factory/motions";
 import { PAINT_IDS, PAINTS } from "@/world/factory/palette";
 import { buildPet, warmSack } from "@/world/factory/pets";
 import type { PetId } from "@/world/factory/pets";
@@ -39,11 +40,32 @@ export const inksOf = (rooms: readonly Room[], paint: Choices["paint"]) => {
   ) satisfies Inks;
 };
 
-/** All that stands still in `hall`, with the machines in the colours of `inks`, as a person has it. */
-export const piecesOf = (hall: Hall, inks: Inks, { pet, sign }: Wants) => {
-  const [x, z] = petIn(hall.site);
+const housed = (kit: WorksKit, pet: Exclude<PetId, "none">) => {
+  warmSack(kit);
+  kit.mover(breathes, [0, 0.27, 0], () => {
+    kit.m.group({ size: 1.6 }, () => {
+      buildPet[pet](kit, [0, 0, 0]);
+    });
+  });
+};
 
-  return [
+const petPiece = (pet: Exclude<PetId, "none">, [x, z]: Vec2) =>
+  ({
+    build: (kit) => {
+      shifted(kit, [x, 0, z], (own) => {
+        housed(own, pet);
+      });
+    },
+    d: 1,
+    key: `pet:${pet}`,
+    w: 1.2,
+    x: x - 0.6,
+    z: z - 0.5,
+  }) satisfies Piece<WorksKit>;
+
+/** All that stands still in `hall`, with the machines in the colours of `inks`, as a person has it. */
+export const piecesOf = (hall: Hall, inks: Inks, { pet, sign }: Wants) =>
+  [
     ...hallPieces(hall, sign),
     ...wallPieces(hall),
     chutePiece(),
@@ -56,24 +78,5 @@ export const piecesOf = (hall: Hall, inks: Inks, { pet, sign }: Wants) => {
     ...trackPieces(hall),
     talliesPiece(hall),
     platePiece(hall),
-    ...(pet === "none"
-      ? []
-      : [
-          {
-            build: (kit) => {
-              shifted(kit, [x, 0, z], (own) => {
-                warmSack(own);
-                own.m.group({ at: [0, 0.27, 0], size: 1.6 }, () => {
-                  buildPet[pet](own, [0, 0, 0]);
-                });
-              });
-            },
-            d: 1,
-            key: `pet:${pet}`,
-            w: 1.2,
-            x: x - 0.6,
-            z: z - 0.5,
-          } satisfies Piece<WorksKit>,
-        ]),
+    ...(pet === "none" ? [] : [petPiece(pet, petIn(hall.site))]),
   ] satisfies readonly Piece<WorksKit>[];
-};

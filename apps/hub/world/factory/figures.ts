@@ -85,20 +85,21 @@ const WEARS = {
 
     onHead(made, TILT, () => {
       m.ball(1, look.extra, {
-        at: [0, 0.27, -0.02],
+        at: [0, 0.27, 0.01],
         rings: 6,
-        scale: [0.39, 0.13, 0.4],
+        scale: [0.41, 0.17, 0.42],
         sides: 14,
+        turn: [0.16, 0, 0],
       });
-      m.ball(1, shade(look.extra, 0.76), {
-        at: [0, 0.25, 0.32],
+      m.ball(1, shade(look.extra, 0.6), {
+        at: [0, 0.2, 0.38],
         rings: 4,
-        scale: [0.24, 0.035, 0.14],
-        sides: 10,
-        turn: [0.25, 0, 0],
+        scale: [0.27, 0.035, 0.17],
+        sides: 12,
+        turn: [0.42, 0, 0],
       });
       m.ball(0.045, shade(look.extra, 0.76), {
-        at: [0, 0.4, -0.02],
+        at: [0, 0.44, -0.02],
         rings: 3,
         sides: 6,
       });
@@ -194,7 +195,7 @@ const WEARS = {
             arc: PI,
             isFlat: true,
             isOpen: true,
-            turn: [PI / 2, 0, PI / 2],
+            turn: [0, PI / 2, PI / 2],
           }
         );
       });

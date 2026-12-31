@@ -33,6 +33,8 @@ export const crewOf = (app: string) => CAST.get(app) ?? "beard";
 /** Who lives in the factory. */
 export const PETS = [
   { id: "cat", name: "Works cat" },
+  { id: "dog", name: "Sausage dog" },
+  { id: "goose", name: "Goose" },
   { id: "none", name: "Nobody" },
 ] as const;
 

@@ -38,3 +38,9 @@ export const stamps = (deep: number) =>
     off: [0, -Math.min(1, Math.max(0, kick)) * deep, 0],
     turn: STILL,
   })) satisfies Motion;
+
+/** Goes in and out as slowly as whoever sleeps. */
+export const breathes = (({ idle }) => ({
+  size: [1, 1 + 0.025 * Math.sin(idle * 1.7), 1],
+  turn: STILL,
+})) satisfies Motion;
