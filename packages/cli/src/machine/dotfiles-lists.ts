@@ -14,7 +14,7 @@ import {
   sameRef,
   skillsFlagValue,
 } from "@devbox/machine/skill-refs.ts";
-import { readTool, toolName } from "@devbox/machine/tool-list.ts";
+import { readTool, toolName } from "@devbox/machine/tool-read.ts";
 import { normalizeTools } from "@devbox/machine/tools.ts";
 import { Effect, Option, Result } from "effect";
 

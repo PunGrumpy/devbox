@@ -35,7 +35,7 @@ import {
   skillsBefore,
 } from "@devbox/machine/skills.ts";
 import { isListedTool, TOOL_IDS } from "@devbox/machine/tool-list.ts";
-import type { ToolId } from "@devbox/machine/tool-list.ts";
+import type { ToolId } from "@devbox/machine/tool-read.ts";
 import {
   chooseTools,
   normalizeTools,

@@ -44,7 +44,7 @@ import {
   rexParts,
 } from "@devbox/machine/rex.ts";
 import type { RexFailed } from "@devbox/machine/rex.ts";
-import type { ToolId } from "@devbox/machine/tool-list.ts";
+import type { ToolId } from "@devbox/machine/tool-read.ts";
 import { Effect, Option } from "effect";
 import type { FileSystem } from "effect";
 

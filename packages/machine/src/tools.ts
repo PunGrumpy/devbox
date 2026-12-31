@@ -22,14 +22,9 @@ import { Output } from "./output.ts";
 import { exists } from "./paths.ts";
 import { miseDataDir } from "./settings.ts";
 import { MAX_OTHER_TOOLS_CHARS } from "./tool-id.ts";
-import {
-  isListedTool,
-  readTool,
-  TOOL_IDS,
-  toolName,
-  toolSpec,
-} from "./tool-list.ts";
-import type { ToolId } from "./tool-list.ts";
+import { isListedTool, TOOL_IDS } from "./tool-list.ts";
+import { readTool, toolName, toolSpec } from "./tool-read.ts";
+import type { ToolId } from "./tool-read.ts";
 
 export const TOOL_REGISTRY: Registry<ToolId> = {
   noun: "tool",
