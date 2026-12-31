@@ -147,9 +147,12 @@ export const FRONT = [
 export const benchIn = ({ room: { w, x, z } }: Site) =>
   [x + w / 2, BENCH.high, z + ROOM.d / 2] satisfies Vec3;
 
-/** Where the pet is, on the sand by the sea. */
+/** Where the pet is, on the sand by the sea, with nobody who rests before it. */
 export const petIn = ({ beach, main }: Site) =>
-  [beach.x + beach.w - 0.8, main.d + 1.1] satisfies Vec2;
+  [
+    beach.x + beach.w - 0.8,
+    main.d + 1.1 + (beach.rows - 1) * SAND.d,
+  ] satisfies Vec2;
 
 const PET_ROOM = 1.3;
 const LEAD = 0.9;
