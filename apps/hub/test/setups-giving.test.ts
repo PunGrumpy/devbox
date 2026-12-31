@@ -4,9 +4,9 @@ import { setImmediate as settled } from "node:timers/promises";
 import type { CopyAsk } from "@/lib/copy-ask";
 import { isCopying } from "@/lib/copying";
 import type { CopyAsked, Copying } from "@/lib/copying";
-import type { Machine } from "@/lib/machines";
 import { asksFor, restartsBy } from "@/lib/setups-give";
 import { createGiving } from "@/lib/setups-giving";
+import type { SetupMachine } from "@/lib/setups-lists";
 import { tell, withThings } from "@/lib/setups-takers";
 import type { Giving } from "@/lib/setups-takers";
 import { thingKey } from "@/lib/setups-view";
@@ -15,6 +15,7 @@ import { refsOf } from "@/lib/skills";
 import { seeded } from "../../../packages/cli/test/search/search";
 import type { Random } from "../../../packages/cli/test/search/search";
 import {
+  folderOf,
   item,
   keep,
   setupOf,
@@ -89,7 +90,7 @@ describe("the requests that bring things", () => {
 });
 
 interface Has {
-  readonly machines: readonly Machine[];
+  readonly machines: readonly SetupMachine[];
   readonly setups: readonly Setup[] | null;
 }
 
@@ -183,7 +184,7 @@ const listing = (
     over
   );
 
-const bare = (name: string, over: Partial<Machine> = {}) =>
+const bare = (name: string, over: Partial<SetupMachine> = {}) =>
   setUp(name, { apps: ["t3"] }, over);
 
 const FLEET = [bare("mini"), bare("laptop")] as const;
@@ -282,6 +283,34 @@ describe("what a person presses for", () => {
     });
   });
 
+  test("sends a skill that waited, while nobody can tell the folder by then", async () => {
+    const queue = queueOf(EVERY);
+
+    queue.press("mini", [GO]);
+    queue.press("mini", [REX, SKILL]);
+    queue.becomes({
+      machines: [bare("mini", { folder: null, notTold: "coming" })],
+    });
+    await queue.end("mini", true);
+
+    expect(sent(queue)[1]).toEqual(["mini", [thingKey(REX), thingKey(SKILL)]]);
+  });
+
+  test("sends no skill that waited, once another by its name is there", async () => {
+    const queue = queueOf(EVERY);
+
+    queue.press("mini", [GO]);
+    queue.press("mini", [REX, SKILL]);
+    queue.becomes({
+      machines: [
+        bare("mini", { folder: folderOf(["another-kit/skills@review"]) }),
+      ],
+    });
+    await queue.end("mini", true);
+
+    expect(sent(queue)[1]).toEqual(["mini", [thingKey(REX)]]);
+  });
+
   test("sends no thing twice that the machine has not reported yet", async () => {
     const queue = queueOf(EVERY);
 
@@ -349,6 +378,8 @@ const changed = (random: Random, { machines, setups }: Has) => {
         nth === at
           ? {
               ...each,
+              folder: null,
+              notTold: each.state === "online" ? "off" : "reading",
               state: each.state === "online" ? "offline" : "online",
             }
           : each

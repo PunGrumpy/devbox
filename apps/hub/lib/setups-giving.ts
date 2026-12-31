@@ -2,10 +2,10 @@ import { copyingStore, isCopying } from "@/lib/copying";
 import type { Machine } from "@/lib/machines";
 import { requestSetups } from "@/lib/setups";
 import { asksFor } from "@/lib/setups-give";
+import { machinesNow } from "@/lib/setups-lists-store";
 import { stillGoing } from "@/lib/setups-takers";
 import type { Giving, Told } from "@/lib/setups-takers";
 import { namesIt, thingKey } from "@/lib/setups-view";
-import { getHubState } from "@/lib/store";
 
 import type { Setup } from "../../../packages/machine/src/setup";
 
@@ -133,7 +133,7 @@ export const createGiving = ({ copying, machines, setups }: Fleet) => {
 
 export const { handOut } = createGiving({
   copying: copyingStore,
-  machines: () => getHubState().snapshot?.machines ?? [],
+  machines: machinesNow,
   setups: async () => {
     const answer = await requestSetups();
 

@@ -2,11 +2,18 @@ import { z } from "zod";
 
 import type { Account, Machine } from "@/lib/machines";
 import { requestSetups } from "@/lib/setups";
+import type { SetupMachine } from "@/lib/setups-lists";
 
 import type { Random } from "../../../../packages/cli/test/search/search";
-import { thing, unsaid } from "../../../../packages/cli/test/support/setups";
+import {
+  folderOf,
+  thing,
+  unsaid,
+  withFetched,
+} from "../../../../packages/cli/test/support/setups";
 import { accountOf } from "../../../../packages/machine/src/setup";
 import type {
+  FolderHere,
   Setup,
   SetupAsked,
   SetupEdit,
@@ -67,6 +74,58 @@ export const thingsFor = (random: Random) =>
     ),
   ] satisfies readonly Thing[];
 
+const OTHERS = [
+  { name: "review", source: null },
+  { name: "tidy-css", source: "another-kit/skills" },
+  { name: "invoice-words", source: null },
+] as const;
+
+const TROUBLES: readonly Partial<FolderHere>[] = [
+  { knowsSources: false },
+  { left: 3 },
+  { unread: 1 },
+];
+
+const folderFor = (random: Random, refs: readonly string[]) => {
+  const kept = refs.filter(() => random.int(6) > 0);
+  const whole = folderOf(kept);
+  const names = new Set(whole.skills.map(({ name }) => name));
+
+  const own = OTHERS.flatMap((skill) =>
+    !names.has(skill.name) && random.int(5) === 0
+      ? [{ ...skill, broken: null }]
+      : []
+  );
+
+  const trouble =
+    random.int(8) === 0 ? TROUBLES[random.int(TROUBLES.length)] : undefined;
+
+  const folder = { ...whole, ...trouble } satisfies FolderHere;
+
+  return {
+    ...folder,
+    skills: [...whole.skills, ...own]
+      .map((skill) => ({
+        ...skill,
+        hashes: [random.int(5) === 0 ? "b" : "a"],
+        source: folder.knowsSources ? skill.source : null,
+      }))
+      .toSorted((a, b) => (a.name < b.name ? -1 : 1)),
+  } satisfies FolderHere;
+};
+
+/** `machine` with another folder than it had, by the skills it chose. */
+export const refolded = (random: Random, machine: SetupMachine) =>
+  machine.folder === null
+    ? machine
+    : ({
+        ...machine,
+        folder: folderFor(
+          random,
+          (machine.chosen?.skills ?? []).filter((ref) => ref !== null)
+        ),
+      } satisfies SetupMachine);
+
 const machineFor = (random: Random, name: string) => {
   const apps = some(random, APPS);
   const accounts = accountsFor(random);
@@ -86,20 +145,34 @@ const machineFor = (random: Random, name: string) => {
     }
   );
 
-  const made: Machine = neverRan ? unsaid(has) : has;
+  const said: SetupMachine = neverRan ? unsaid(has) : has;
+
+  const made: SetupMachine =
+    random.int(8) === 0
+      ? { ...said, folder: null, notTold: "old-devbox" }
+      : refolded(random, said);
 
   const away = {
     ...made,
+    folder: null,
     installed: null,
+    notTold: "off",
     runs: null,
     spoke: null,
     state: "offline",
-  } satisfies Machine;
+  } satisfies SetupMachine;
 
   const { accounts: _, ...unheard } = away;
   const silent = { ...unheard, chosen: null };
 
-  return random.pick([made, made, made, made, away, silent]) satisfies Machine;
+  return random.pick([
+    made,
+    made,
+    made,
+    made,
+    away,
+    silent,
+  ]) satisfies SetupMachine;
 };
 
 /** Some machines of a fleet, each with some of what the others have, and one now and then that is off. */
@@ -114,7 +187,7 @@ const knownIn = <Id extends string>(
 ) => all.filter((id) => ids.includes(id));
 
 /** `machine` once it took `things`: an account signed out, and nothing off. */
-export const taken = (machine: Machine, things: readonly ThingId[]) => {
+export const taken = (machine: SetupMachine, things: readonly ThingId[]) => {
   const ids = (kind: ThingKind) =>
     things.flatMap((each) => (each.kind === kind ? [each.id] : []));
 
@@ -138,13 +211,19 @@ export const taken = (machine: Machine, things: readonly ThingId[]) => {
     accounts: [...(accounts ?? []), ...added],
     apps: had.apps,
     chosen: had.chosen,
+    folder:
+      machine.folder === null
+        ? null
+        : withFetched(machine.folder, ids("skill")),
     installed: installed === null ? null : had.installed,
     t3: had.t3 ?? machine.t3,
-  } satisfies Machine;
+  } satisfies SetupMachine;
 
   const isSaid = accounts !== undefined || has.t3 !== null;
 
-  return (isSaid || added.length > 0 ? has : unsaid(has)) satisfies Machine;
+  return (
+    isSaid || added.length > 0 ? has : unsaid(has)
+  ) satisfies SetupMachine;
 };
 
 const madeSchema = z.object({ id: z.string() });

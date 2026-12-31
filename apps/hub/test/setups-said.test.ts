@@ -2,7 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { z } from "zod";
 
-import type { Machine } from "@/lib/machines";
+import type { SetupMachine } from "@/lib/setups-lists";
 import { setupsStore } from "@/lib/setups-store";
 import { calledOf, viewOf } from "@/lib/setups-view";
 
@@ -18,7 +18,7 @@ import type {
 } from "../../../packages/machine/src/setup";
 import { question } from "./support/buttons";
 import { setUp } from "./support/copying";
-import { fleetFor, taken, thingsFor } from "./support/setups-fleet";
+import { fleetFor, refolded, taken, thingsFor } from "./support/setups-fleet";
 import { setupsPage } from "./support/setups-page";
 import { offline } from "./support/setups-pair";
 import { settle, step } from "./support/step";
@@ -39,7 +39,7 @@ interface Said {
 }
 
 interface Fleet {
-  readonly machines: readonly Machine[];
+  readonly machines: readonly SetupMachine[];
   readonly setup: Setup | null;
 }
 
@@ -126,7 +126,7 @@ const isListed = (all: readonly string[] | undefined, id: string) =>
   all?.some((each) => each.toLowerCase() === id.toLowerCase()) === true;
 
 const saysItHas =
-  ({ accounts = [], chosen, runs, t3 }: Machine) =>
+  ({ accounts = [], chosen, folder, t3 }: SetupMachine) =>
   ({ id, kind }: ThingId) =>
     ({
       account: isListed(
@@ -136,11 +136,14 @@ const saysItHas =
       agent: isListed(chosen?.agents, id),
       app: id === "t3" ? t3 !== null : isListed(chosen?.apps, id),
       skill:
-        runs?.at(0)?.status !== "failed" && isListed(chosen?.skills ?? [], id),
+        folder?.skills.some(
+          ({ broken, name, source }) =>
+            broken === null && isListed([`${source}@${name}`, `${source}`], id)
+        ) === true,
       tool: isListed(chosen?.tools, id),
     })[kind];
 
-const BEHIND = /^(?<count>\d{1,3}) things? behind$/u;
+const BEHIND = /^(?<count>\d{1,3}) things? behind(?:\. .+)?$/u;
 
 const textIn = (row: Element, selector: string) =>
   row.querySelector(selector)?.textContent ?? "";
@@ -462,7 +465,7 @@ const waiting = {
   status: "failed",
   tail: ["Error: there is no terminal to ask on, so T3 Code runs on as it was"],
   what: "copy",
-} satisfies NonNullable<Machine["runs"]>[number];
+} satisfies NonNullable<SetupMachine["runs"]>[number];
 
 let nth = 0;
 
@@ -477,14 +480,14 @@ const freshFleet = (random: Random) => {
       name: `${machine.name}-${nth}`,
       runs: isWaiting && random.int(3) === 0 ? [waiting] : machine.runs,
       spoke: random.int(9) === 0 ? "untrusted" : machine.spoke,
-    } satisfies Machine;
+    } satisfies SetupMachine;
   });
 };
 
 const askedFor = (
   random: Random,
   from: keyof typeof FROM,
-  machines: readonly Machine[]
+  machines: readonly SetupMachine[]
 ) => {
   const names = machines.map(({ name }) => name);
   const count = 1 + random.int(names.length);
@@ -512,22 +515,22 @@ const askedFor = (
 
 interface World {
   readonly id: string | null;
-  machines: readonly Machine[];
-  readonly whole: ReadonlyMap<string, Machine>;
+  machines: readonly SetupMachine[];
+  readonly whole: ReadonlyMap<string, SetupMachine>;
 }
 
-const oneOf = (random: Random, first: readonly Machine[], world: World) =>
+const oneOf = (random: Random, first: readonly SetupMachine[], world: World) =>
   pickOf(random, first.length > 0 && random.int(3) > 0 ? first : world.machines)
     ?.name ?? "";
 
 const T3 = setUp("any", { apps: ["t3"] }).t3;
 
-const replaced = (random: Random, { name }: Machine) =>
+const replaced = (random: Random, { name }: SetupMachine) =>
   random.pick([
     setUp(name, { apps: ["t3"] }),
     unsaid(setUp(name, { apps: ["t3"] }, { t3: null })),
     setUp(name),
-  ]) satisfies Machine;
+  ]) satisfies SetupMachine;
 
 const running = (random: Random) => ({
   ...waiting,
@@ -538,12 +541,13 @@ const running = (random: Random) => ({
   what: random.pick(["apply", "copy", "install"]),
 });
 
-const changed = (random: Random, machine: Machine) =>
-  random.pick<() => Machine>([
+const changed = (random: Random, machine: SetupMachine) =>
+  random.pick<() => SetupMachine>([
     () => offline(machine),
     () => offline(machine),
     () => taken(machine, thingsFor(random)),
     () => taken(machine, thingsFor(random)),
+    () => refolded(random, machine),
     () => replaced(random, machine),
     () => ({ ...machine, t3: machine.t3 === null ? T3 : null }),
     () => ({ ...machine, runs: [running(random)] }),
@@ -603,7 +607,7 @@ const changeSetup = async (random: Random, world: World) => {
 
   const [setup] = await page.kept();
 
-  const isOutside = (machine: Machine) =>
+  const isOutside = (machine: SetupMachine) =>
     setup?.machines.every((each) => each.name !== machine.name) === true;
 
   const joins = { join: [oneOf(random, machines.filter(isOutside), world)] };
@@ -641,7 +645,7 @@ const changeSome = async (random: Random, world: World) => {
   });
 };
 
-const ableTo = (machine: Machine) =>
+const ableTo = (machine: SetupMachine) =>
   ({
     ...machine,
     installed: {
@@ -651,7 +655,7 @@ const ableTo = (machine: Machine) =>
     runs: machine.runs ?? [],
     spoke: "trusted",
     state: "online",
-  }) satisfies Machine;
+  }) satisfies SetupMachine;
 
 type Copy = ReturnType<typeof page.copies>[number];
 
@@ -739,8 +743,8 @@ const tried = async (
   counted: (count: number) => void
 ) => {
   const machines = freshFleet(random);
-  let shown: readonly Machine[] = machines;
-  let heard: readonly Machine[] = machines;
+  let shown: readonly SetupMachine[] = machines;
+  let heard: readonly SetupMachine[] = machines;
   let isChanged = false;
 
   page.has(machines);

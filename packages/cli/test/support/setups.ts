@@ -44,17 +44,18 @@ export const folderOf = (
   ({
     knowsSources: true,
     left: 0,
-    skills: refs
-      .map((ref) => {
-        const [source = "", name = "review"] = ref.split("@");
+    skills: [
+      ...new Map(
+        refs.toReversed().map((ref) => {
+          const [source = "", name = "review"] = ref.split("@");
 
-        return { name, broken: null, source: source.toLowerCase() };
-      })
-      .filter(
-        ({ name }, nth, all) =>
-          all.findIndex((other) => other.name === name) === nth
-      )
-      .toSorted((a, b) => (a.name < b.name ? -1 : 1)),
+          return [
+            name,
+            { name, broken: null, source: source.toLowerCase() },
+          ] as const;
+        })
+      ).values(),
+    ].toSorted((a, b) => (a.name < b.name ? -1 : 1)),
     unread: 0,
     ...rest,
   }) satisfies FolderHere;
@@ -134,11 +135,8 @@ export const setupOf = (
     machines: machines.map((name) => ({ ...SAID, name })),
   }) satisfies Setup;
 
-const withSkills = (folder: MachineHere["folder"], refs: readonly string[]) => {
-  if (folder === null || folder === undefined) {
-    return folder;
-  }
-
+/** `folder` once `refs` were fetched into it, each in the place of a skill by its name. */
+export const withFetched = (folder: FolderHere, refs: readonly string[]) => {
   const fetched = folderOf(refs).skills;
   const names = new Set(fetched.map(({ name }) => name));
 
@@ -180,7 +178,10 @@ export const given = (machine: MachineHere, things: readonly ThingId[]) => {
       agents: [...(installed?.agents ?? []), ...ids("agent")],
       tools: [...(installed?.tools ?? []), ...ids("tool")],
     },
-    folder: withSkills(machine.folder, ids("skill")),
+    folder:
+      machine.folder === null || machine.folder === undefined
+        ? machine.folder
+        : withFetched(machine.folder, ids("skill")),
     runs: [],
     accounts: [...(accounts ?? []), ...added],
   } satisfies MachineHere;

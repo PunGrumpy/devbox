@@ -1,16 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Copying } from "@/lib/copying";
-import type { Machine } from "@/lib/machines";
 import {
+  broughtBy,
   canUpdate,
   lineOf,
   lineWords,
   manyNamed,
   restartWords,
 } from "@/lib/setups-lines";
+import type { SetupMachine } from "@/lib/setups-lists";
+import { notesOn, viewOf } from "@/lib/setups-view";
 
 import {
+  folderOf,
   item,
   setupOf,
   unsaid,
@@ -32,12 +35,13 @@ const KEYS = new Set(["tool/go"]);
 const OFF = {
   chosen: null,
   installed: null,
+  notTold: "off",
   runs: null,
   state: "offline",
-} satisfies Partial<Machine>;
+} satisfies Partial<SetupMachine>;
 
 const saidOf = (
-  machine: Machine,
+  machine: SetupMachine,
   things: readonly SetupItem[],
   copying: Copying | null = null
 ) => {
@@ -52,7 +56,7 @@ const saidOf = (
   return [lineWords(line, "3d ago"), canUpdate(line)] as const;
 };
 
-const mini = (over: Partial<Machine> = {}) =>
+const mini = (over: Partial<SetupMachine> = {}) =>
   setUp("mini", { apps: ["t3"] }, over);
 
 const stopped = (waits: boolean, why: string | null) =>
@@ -78,7 +82,7 @@ describe("the line of a machine", () => {
       { hasMore: false, keys: new Set(), phase: "asking" },
     ],
     [
-      "Has it. The hub hears so in a minute",
+      "Took it. The hub hears what it has in a minute",
       false,
       [GO],
       {},
@@ -120,7 +124,7 @@ describe("the line of a machine", () => {
     string,
     boolean,
     readonly SetupItem[],
-    Partial<Machine>,
+    Partial<SetupMachine>,
     Copying | null,
   ])[])("says %p", (words, takesUpdate, things, over, copying) => {
     expect(saidOf(mini(over), things, copying)).toEqual([words, takesUpdate]);
@@ -160,6 +164,269 @@ describe("the line of a machine", () => {
     });
 
     expect(lineWords(line, null)).toBe("Not on this hub any more");
+  });
+});
+
+const REVIEW = "acme-tools/agent-skills@review";
+const PLAN = "acme-tools/agent-skills@plan";
+const KIT = "studio-kit/skills";
+
+const NOW = Date.parse("2026-12-02T10:00:00Z");
+
+const skillLine = (
+  refs: readonly string[],
+  over: Partial<SetupMachine>,
+  {
+    copying = null,
+    followed,
+    others = [],
+  }: {
+    readonly copying?: Copying | null;
+    readonly followed?: Copying;
+    readonly others?: readonly SetupMachine[];
+  } = {}
+) => {
+  const machine = mini(over);
+  const machines = [machine, ...others];
+  const names = machines.map(({ name }) => name);
+
+  const setup = setupOf(
+    names,
+    refs.map((ref) => item("skill", ref))
+  );
+
+  const [standings] = standingsOf(setup, machines);
+
+  if (standings === undefined) {
+    throw new Error("nobody judged mini");
+  }
+
+  const line = lineOf({
+    brought: broughtBy(followed, copying),
+    notes: notesOn(viewOf(setup, machines), "mini"),
+    now: NOW,
+    copying,
+    machine,
+    standings,
+  });
+
+  return [lineWords(line, "3d ago"), canUpdate(line)] as const;
+};
+
+const withText = (refs: readonly string[], text: string) => {
+  const folder = folderOf(refs);
+
+  return {
+    ...folder,
+    skills: folder.skills.map((skill) => ({ ...skill, hashes: [text] })),
+  };
+};
+
+const unsourced = (refs: readonly string[]) => {
+  const folder = folderOf(refs, { knowsSources: false });
+
+  return {
+    ...folder,
+    skills: folder.skills.map((skill) => ({ ...skill, source: null })),
+  };
+};
+
+const ended = (run: string) =>
+  ({
+    at: null,
+    keys: new Set<string>(),
+    phase: "ended",
+    run,
+  }) satisfies Copying;
+
+const OLDER = "2026-11-28T10:00:00Z";
+
+describe("the skills in the line of a machine", () => {
+  test.each([
+    ["Has it all", false, { folder: folderOf([REVIEW, PLAN]) }],
+    ["1 thing behind", true, { folder: folderOf([REVIEW]) }],
+    ["2 things behind", true, { folder: folderOf([]) }],
+    [
+      "Has it all",
+      false,
+      {
+        folder: folderOf([], {
+          skills: [
+            { broken: null, name: "garden", source: null },
+            ...folderOf([PLAN, REVIEW]).skills,
+          ],
+        }),
+      },
+    ],
+    [
+      "Has another review",
+      false,
+      {
+        folder: folderOf([], {
+          skills: [
+            ...folderOf([PLAN]).skills,
+            { broken: null, name: "review", source: null },
+          ],
+        }),
+      },
+    ],
+    [
+      "2 things behind",
+      true,
+      {
+        folder: folderOf([], {
+          skills: folderOf([PLAN, REVIEW]).skills.map((skill) => ({
+            ...skill,
+            broken: "no-file",
+          })),
+        }),
+      },
+    ],
+    [
+      "It cannot say where its skills are from",
+      false,
+      { folder: unsourced([REVIEW, PLAN]) },
+    ],
+    [
+      "Some of its folders cannot be read",
+      false,
+      { folder: folderOf([PLAN], { unread: 1 }) },
+    ],
+    [
+      "It has more skills than its list holds",
+      false,
+      { folder: folderOf([PLAN], { left: 4 }) },
+    ],
+    [
+      "The hub is reading its skills",
+      false,
+      { folder: null, notTold: "reading" },
+    ],
+    [
+      "Its devbox is too old to say its skills",
+      false,
+      { folder: null, notTold: "old-devbox" },
+    ],
+    [
+      "The hub could not read its skills, and tries again",
+      false,
+      { folder: null, notTold: "trouble" },
+    ],
+    [
+      "Its devboxd does not let the hub read its skills",
+      false,
+      { folder: null, notTold: "not-allowed" },
+    ],
+    ["Offline, seen 3d ago", false, OFF],
+    [
+      "Offline, seen 3d ago. Its list from 4d ago has every skill",
+      false,
+      {
+        ...OFF,
+        last: { folder: folderOf([REVIEW, PLAN]), readAt: OLDER },
+      },
+    ],
+    [
+      "Offline, seen 3d ago. Its list from 4d ago lacks 1 skill",
+      false,
+      { ...OFF, last: { folder: folderOf([PLAN]), readAt: OLDER } },
+    ],
+    [
+      "Offline, seen 3d ago. Its list from 4d ago does not hold all of them",
+      false,
+      {
+        ...OFF,
+        last: { folder: folderOf([PLAN], { left: 2 }), readAt: OLDER },
+      },
+    ],
+    [
+      "Offline, seen 3d ago. Its list from 4d ago does not say where its skills are from",
+      false,
+      {
+        ...OFF,
+        last: { folder: unsourced([REVIEW, PLAN]), readAt: OLDER },
+      },
+    ],
+  ] satisfies readonly (readonly [string, boolean, Partial<SetupMachine>])[])(
+    "say %p",
+    (words, takesUpdate, over) => {
+      expect(skillLine([REVIEW, PLAN], over)).toEqual([words, takesUpdate]);
+    }
+  );
+
+  test("count what is behind beside why there may be more", () => {
+    const over = {
+      apps: [],
+      chosen: { agents: [], apps: ["rex"], skills: [], tools: [] },
+      folder: null,
+      notTold: "reading",
+    } satisfies Partial<SetupMachine>;
+
+    const [standings] = standingsOf(
+      setupOf(["mini"], [REX, item("skill", REVIEW)]),
+      [mini(over)]
+    );
+
+    if (standings === undefined) {
+      throw new Error("nobody judged mini");
+    }
+
+    expect(
+      lineWords(lineOf({ copying: null, machine: mini(over), standings }), null)
+    ).toBe("1 thing behind. The hub is reading its skills");
+  });
+
+  test("have another text on one machine of three, which still has it all", () => {
+    const others = ["desk-1", "laptop"].map((name) =>
+      setUp(name, {}, { folder: withText([REVIEW], "a") })
+    );
+
+    expect(
+      skillLine([REVIEW], { folder: withText([REVIEW], "b") }, { others })
+    ).toEqual(["Has it all. 1 skill has another text", false]);
+    expect(
+      skillLine([REVIEW], { folder: withText([REVIEW], "a") }, { others })
+    ).toEqual(["Has it all", false]);
+  });
+
+  test("are fewer of a whole repo than on another machine", () => {
+    const others = [
+      setUp(
+        "desk-1",
+        {},
+        {
+          folder: folderOf([`${KIT}@motion`, `${KIT}@tidy`, `${KIT}@type`]),
+        }
+      ),
+    ];
+
+    expect(
+      skillLine([KIT], { folder: folderOf([`${KIT}@tidy`]) }, { others })
+    ).toEqual([`Lacks 2 skills of ${KIT} that others have`, false]);
+    expect(skillLine([KIT], { folder: folderOf([`${KIT}@tidy`]) })).toEqual([
+      "Has it all",
+      false,
+    ]);
+  });
+
+  test("did not come by an update that ended well", () => {
+    const followed = {
+      keys: new Set([`skill/${REVIEW}`]),
+      phase: "done",
+      run: "1",
+    } satisfies Copying;
+
+    const over = { folder: folderOf([]) };
+
+    expect(
+      skillLine([REVIEW], over, { copying: ended("1"), followed })
+    ).toEqual(["The update ended, and review did not come by it", true]);
+    expect(
+      skillLine([REVIEW], over, {
+        copying: ended("2"),
+        followed,
+      })
+    ).toEqual(["1 thing behind", true]);
   });
 });
 

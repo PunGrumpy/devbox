@@ -75,6 +75,15 @@ export const leadOf = (
     : null;
 };
 
+/** Whether an address shows which skills a machine has, so that the page needs their lists. */
+export const showsSkills = (route: SetupsRoute, isList: boolean) => {
+  if (route.kind === "setup") {
+    return route.part !== "changes";
+  }
+
+  return route.kind === "setup-form" || (route.kind === "setups" && !isList);
+};
+
 const APART = new Set([DEVBOX_ID, NEW_SET]);
 
 /**

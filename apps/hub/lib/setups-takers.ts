@@ -16,7 +16,7 @@ import {
 import type {
   MachineStandings,
   Setup,
-  Stand,
+  Standing,
   Thing,
 } from "../../../packages/machine/src/setup";
 
@@ -194,8 +194,10 @@ const NOBODY_LACKS = "Every machine that can have it has it already.";
 
 const PICK_AGAIN = "Pick again which machine gets it first.";
 
-const isWithin = (stand: Stand | null) =>
-  stand?.answer === "missing" || stand?.answer === "on-its-way";
+const mayLack = ({ stand, thing }: Standing) =>
+  stand === null
+    ? thing.kind === "skill"
+    : stand.answer === "missing" || stand.answer === "on-its-way";
 
 interface Judged extends Lacking {
   readonly isReady: boolean;
@@ -367,7 +369,9 @@ const NOTHING: ReadonlySet<string> = new Set();
 /**
  * What of `givings` still goes, by `setup` as the hub keeps it by now and by what `machines` report.
  * It only takes away: a machine that left or is not ready, a thing it has by now or that is no longer
- * for it, and a restart that nothing left in it needs. `brought` holds the keys of what the machine
+ * for it, and a restart that nothing left in it needs. A skill goes on where nobody can tell the
+ * folder just now, as when the page left or the hub reads the new list, since the machine lacked it
+ * when a person pressed. `brought` holds the keys of what the machine
  * just took, which it may not have reported yet.
  */
 export const stillGoing = (
@@ -384,13 +388,15 @@ export const stillGoing = (
 
     const own = all.find((each) => isMachine(each.machine, giving.machine));
 
-    const things = (own?.standings ?? []).flatMap(({ stand, thing }) =>
-      isWithin(stand) &&
-      namesIt(giving.things, thing) &&
-      !brought.has(thingKey(thing))
+    const things = (own?.standings ?? []).flatMap((standing) => {
+      const { thing } = standing;
+
+      return mayLack(standing) &&
+        namesIt(giving.things, thing) &&
+        !brought.has(thingKey(thing))
         ? [thing]
-        : []
-    );
+        : [];
+    });
 
     if (
       machine === null ||

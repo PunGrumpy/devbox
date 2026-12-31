@@ -2,7 +2,11 @@ import { notReady } from "@/lib/copy-setup";
 import type { NoCopy } from "@/lib/copy-setup";
 import { isCopying } from "@/lib/copying";
 import type { Copying } from "@/lib/copying";
-import type { Machine } from "@/lib/machines";
+import { countWords } from "@/lib/host";
+import { lastWords, unsureOf, unsureWords } from "@/lib/setups-folder";
+import type { Note, Unsure } from "@/lib/setups-folder";
+import type { SetupMachine } from "@/lib/setups-lists";
+import { calledOf, thingKey } from "@/lib/setups-view";
 
 import {
   MAX_SETUP_MACHINES,
@@ -15,17 +19,30 @@ import type {
 
 type NotBlocked = "busy" | "offline" | "role";
 
-type Plain = "all" | "gone" | "offline" | "reporting";
+type Plain = "gone" | "reporting";
 
 /**
  * How a machine stands with its setup, which is one line on the page and at most one button. `held`
  * was tried and did not end well: `waits` says that it stopped before it would have ended the agent
- * sessions open there, for a person to say yes. `reporting` has it all, and the machine has not said
- * so yet. `silent` lacks nothing that anybody can tell: it said some of what it has, or none of it.
+ * sessions open there, for a person to say yes. `reporting` took what it lacked, and the machine has
+ * not said so yet. `unsure` lacks nothing that anybody can tell, and nobody can tell all its skills.
+ * `silent` is that for the other things: it said some of what it has, or none of it. `in-the-way` has
+ * another skill by the name of one in the setup, which a press would write over. `fewer` has skills of
+ * each whole repo, and another machine has more of them.
  */
 export type MachineLine =
   | { readonly kind: Plain }
-  | { readonly kind: "behind"; readonly things: readonly Thing[] }
+  | {
+      readonly kind: "all";
+      /** How many skills have another text there than on the other machines. */
+      readonly texts: number;
+    }
+  | {
+      readonly kind: "behind";
+      readonly things: readonly Thing[];
+      /** Why it may lack more, or null where that is all. */
+      readonly unsure: Unsure | null;
+    }
   | {
       readonly behind: number;
       readonly kind: "blocked";
@@ -33,8 +50,18 @@ export type MachineLine =
     }
   | { readonly behind: number; readonly kind: "busy" }
   | { readonly count: number; readonly kind: "getting" }
+  | { readonly count: number; readonly kind: "fewer"; readonly repo: string }
+  | { readonly kind: "in-the-way"; readonly things: readonly Thing[] }
+  | {
+      readonly kind: "offline";
+      /** What its last list says of the skills of the setup, or null without one. */
+      readonly last: string | null;
+    }
+  | { readonly kind: "unsure"; readonly why: Unsure }
   | {
       readonly kind: "held";
+      /** Whether the update ended well and these skills did not come by it. */
+      readonly isEmpty?: boolean;
       readonly things: readonly Thing[];
       readonly waits: boolean;
       readonly why: string | null;
@@ -55,52 +82,130 @@ const heldBy = (copying: Copying | null) => {
     : null;
 };
 
+/** A thing on one machine, with what it has of it that the others have not. */
+interface Noted {
+  readonly note: Note;
+  readonly thing: Thing;
+}
+
 interface Asked {
+  /** The keys of what the last copy was to bring, where this page followed it and it ended well. */
+  readonly brought?: ReadonlySet<string> | undefined;
   readonly copying: Copying | null;
   /** The machine as the hub lists it, or null where it does not. */
-  readonly machine: Machine | null;
+  readonly machine: SetupMachine | null;
+  readonly notes?: readonly Noted[];
+  readonly now?: number;
   readonly standings: MachineStandings;
 }
 
-/** How a machine that shares a setup stands, by what stands in the way first. */
-export const lineOf = ({ copying, machine, standings }: Asked) => {
-  if (machine === null) {
-    return { kind: "gone" } satisfies MachineLine;
-  }
+const NOTHING: ReadonlySet<string> = new Set();
 
-  if (isCopying(copying)) {
-    return { count: copying.keys.size, kind: "getting" } satisfies MachineLine;
-  }
+/**
+ * What the copy that this page followed was to bring, once the machine says that it ended well, or
+ * undefined before that. `copying` is what `copyingTo` makes of it and of the machine.
+ */
+export const broughtBy = (
+  followed: Copying | undefined,
+  copying: Copying | null
+) =>
+  followed?.phase === "done" &&
+  copying?.phase === "ended" &&
+  copying.run === followed.run
+    ? followed.keys
+    : undefined;
 
-  const why = notReady(machine);
+const unknownSkills = ({ standings }: MachineStandings) =>
+  standings.flatMap(({ stand, thing }) =>
+    stand === null && thing.kind === "skill" ? [thing] : []
+  );
 
-  if (why === "offline") {
-    return { kind: "offline" } satisfies MachineLine;
-  }
+const cannotFor = (
+  { standings }: MachineStandings,
+  why: "another-account" | "another-skill"
+) =>
+  standings.flatMap(({ stand, thing }) =>
+    stand?.answer === "cannot" && stand.why === why ? [thing] : []
+  );
 
-  const things = missingOn(standings);
+const behindOf = (
+  { brought = NOTHING, copying, machine }: Asked,
+  things: readonly Thing[],
+  unsure: Unsure | null
+) => {
+  const why = machine === null ? null : notReady(machine);
   const behind = things.length;
 
-  if (copying?.phase === "done") {
-    return { kind: "reporting" } satisfies MachineLine;
+  if (why === "busy") {
+    return { behind, kind: "busy" } satisfies MachineLine;
   }
 
-  if (behind > 0) {
-    if (why === "busy") {
-      return { behind, kind: "busy" } satisfies MachineLine;
-    }
-
-    if (why !== null) {
-      return { behind, why, kind: "blocked" } satisfies MachineLine;
-    }
-
-    const held = heldBy(copying);
-
-    return held === null
-      ? ({ kind: "behind", things } satisfies MachineLine)
-      : ({ ...held, things, kind: "held" } satisfies MachineLine);
+  if (why !== null && why !== "offline") {
+    return { behind, why, kind: "blocked" } satisfies MachineLine;
   }
 
+  const held = heldBy(copying);
+
+  if (held !== null) {
+    return { ...held, things, kind: "held" } satisfies MachineLine;
+  }
+
+  const isEmpty = things.every(
+    (thing) => thing.kind === "skill" && brought.has(thingKey(thing))
+  );
+
+  return isEmpty
+    ? ({
+        kind: "held",
+        waits: false,
+        why: null,
+        isEmpty,
+        things,
+      } satisfies MachineLine)
+    : ({ kind: "behind", things, unsure } satisfies MachineLine);
+};
+
+const fewerIn = (notes: readonly Noted[]) => {
+  const fewer = notes.flatMap(({ note, thing }) =>
+    note.kind === "fewer" ? [{ count: note.of - note.has, repo: thing.id }] : []
+  );
+
+  return fewer.toSorted((a, b) => b.count - a.count).at(0);
+};
+
+const unsureLine = (machine: SetupMachine, unsure: Unsure) => {
+  const why = notReady(machine);
+
+  return (
+    why === "silent" || why === "untrusted" || why === "not-set-up"
+      ? { why, behind: 0, kind: "blocked" }
+      : { kind: "unsure", why: unsure }
+  ) satisfies MachineLine;
+};
+
+const restOf = ({ standings }: MachineStandings, notes: readonly Noted[]) => {
+  const said = standings.filter(({ stand }) => stand !== null);
+  const fewer = fewerIn(notes);
+
+  if (said.length < standings.length) {
+    return { kind: "silent", saidSome: said.length > 0 } satisfies MachineLine;
+  }
+
+  return (
+    fewer === undefined
+      ? {
+          kind: "all",
+          texts: notes.filter(({ note }) => note.kind === "text").length,
+        }
+      : { ...fewer, kind: "fewer" }
+  ) satisfies MachineLine;
+};
+
+const nothingBehind = (
+  standings: MachineStandings,
+  machine: SetupMachine,
+  { notes, unsure }: { notes: readonly Noted[]; unsure: Unsure | null }
+) => {
   const accounts = standings.standings.flatMap(({ stand, thing }) =>
     stand?.answer === "sign-in" ? [thing] : []
   );
@@ -109,21 +214,54 @@ export const lineOf = ({ copying, machine, standings }: Asked) => {
     return { accounts, kind: "sign-in" } satisfies MachineLine;
   }
 
-  const others = standings.standings.flatMap(({ stand, thing }) =>
-    stand?.answer === "cannot" && stand.why === "another-account" ? [thing] : []
-  );
+  const others = cannotFor(standings, "another-account");
 
   if (others.length > 0) {
     return { accounts: others, kind: "another" } satisfies MachineLine;
   }
 
-  const said = standings.standings.filter(({ stand }) => stand !== null);
+  if (unsure !== null) {
+    return unsureLine(machine, unsure);
+  }
 
-  return (
-    said.length === standings.standings.length
-      ? { kind: "all" }
-      : { kind: "silent", saidSome: said.length > 0 }
-  ) satisfies MachineLine;
+  const inTheWay = cannotFor(standings, "another-skill");
+
+  return inTheWay.length > 0
+    ? ({ kind: "in-the-way", things: inTheWay } satisfies MachineLine)
+    : restOf(standings, notes);
+};
+
+/** How a machine that shares a setup stands, by what stands in the way first. */
+export const lineOf = (asked: Asked) => {
+  const { copying, machine, notes = [], now = 0, standings } = asked;
+
+  if (machine === null) {
+    return { kind: "gone" } satisfies MachineLine;
+  }
+
+  if (isCopying(copying)) {
+    return { count: copying.keys.size, kind: "getting" } satisfies MachineLine;
+  }
+
+  const unknown = unknownSkills(standings);
+
+  if (machine.state === "offline") {
+    return {
+      kind: "offline",
+      last: lastWords(machine, unknown, now),
+    } satisfies MachineLine;
+  }
+
+  if (copying?.phase === "done") {
+    return { kind: "reporting" } satisfies MachineLine;
+  }
+
+  const things = missingOn(standings);
+  const unsure = unknown.length === 0 ? null : unsureOf(machine);
+
+  return things.length > 0
+    ? behindOf(asked, things, unsure)
+    : nothingBehind(standings, machine, { notes, unsure });
 };
 
 /** Whether one press brings the machine what it lacks. */
@@ -132,8 +270,22 @@ export const canUpdate = (
 ): line is Extract<MachineLine, { kind: "behind" | "held" }> =>
   line.kind === "behind" || line.kind === "held";
 
-const behindWords = (count: number) =>
-  `${count} ${count === 1 ? "thing" : "things"} behind`;
+const allWords = ({ texts }: Extract<MachineLine, { kind: "all" }>) =>
+  texts === 0
+    ? "Has it all"
+    : `Has it all. ${countWords(texts, "skill has", "skills have")} another text`;
+
+const behindWords = ({
+  things,
+  unsure,
+}: Extract<MachineLine, { kind: "behind" }>) => {
+  const words = `${countWords(things.length, "thing")} behind`;
+
+  return unsure === null ? words : `${words}. ${unsureWords(unsure)}`;
+};
+
+const anotherWords = (names: readonly string[], many: string) =>
+  names.length === 1 ? `Has another ${names[0]}` : `${names.length} ${many}`;
 
 const withBehind = (words: string, count: number) =>
   count === 0 ? words : `${words}. ${count} behind`;
@@ -145,31 +297,51 @@ const BLOCKED = {
   untrusted: "Takes nothing from this hub",
 } satisfies Record<Extract<MachineLine, { kind: "blocked" }>["why"], string>;
 
-const heldWords = ({ waits, why }: Extract<MachineLine, { kind: "held" }>) =>
-  waits
+const heldWords = ({
+  isEmpty = false,
+  things,
+  waits,
+  why,
+}: Extract<MachineLine, { kind: "held" }>) => {
+  const [first] = things;
+
+  if (isEmpty && first !== undefined) {
+    const what =
+      things.length === 1 ? calledOf(first) : `${things.length} skills`;
+
+    return `The update ended, and ${what} did not come by it`;
+  }
+
+  return waits
     ? "Waits to restart T3 Code. Agent sessions are open."
     : (why ?? "It stopped, and said nothing.");
+};
 
-const signInWords = (count: number) =>
-  `${count} ${count === 1 ? "account" : "accounts"} to sign in`;
+const offlineWords = (
+  { last }: Extract<MachineLine, { kind: "offline" }>,
+  seen: string | null
+) => {
+  const words = seen === null ? "Offline" : `Offline, seen ${seen}`;
+
+  return last === null ? words : `${words}. ${last}`;
+};
 
 /** What a machine's line says. `seen` is when it last answered, or null where nobody knows. */
 export const lineWords = (line: MachineLine, seen: string | null) => {
   switch (line.kind) {
     case "all": {
-      return "Has it all";
+      return allWords(line);
     }
 
     case "another": {
-      const [first] = line.accounts;
-
-      return line.accounts.length === 1 && first !== undefined
-        ? `Has another ${first.name}`
-        : `${line.accounts.length} accounts are other ones`;
+      return anotherWords(
+        line.accounts.map(({ name }) => name),
+        "accounts are other ones"
+      );
     }
 
     case "behind": {
-      return behindWords(line.things.length);
+      return behindWords(line);
     }
 
     case "blocked": {
@@ -180,10 +352,14 @@ export const lineWords = (line: MachineLine, seen: string | null) => {
       return withBehind("Setting itself up", line.behind);
     }
 
+    case "fewer": {
+      return `Lacks ${countWords(line.count, "skill")} of ${line.repo} that others have`;
+    }
+
     case "getting": {
       return line.count === 0
         ? "Getting what it lacks"
-        : `Getting ${line.count} ${line.count === 1 ? "thing" : "things"}`;
+        : `Getting ${countWords(line.count, "thing")}`;
     }
 
     case "gone": {
@@ -194,22 +370,30 @@ export const lineWords = (line: MachineLine, seen: string | null) => {
       return heldWords(line);
     }
 
+    case "in-the-way": {
+      return anotherWords(line.things.map(calledOf), "skills are other ones");
+    }
+
     case "offline": {
-      return seen === null ? "Offline" : `Offline, seen ${seen}`;
+      return offlineWords(line, seen);
     }
 
     case "reporting": {
-      return "Has it. The hub hears so in a minute";
+      return "Took it. The hub hears what it has in a minute";
     }
 
     case "sign-in": {
-      return signInWords(line.accounts.length);
+      return `${countWords(line.accounts.length, "account")} to sign in`;
     }
 
     case "silent": {
       return line.saidSome
         ? "Has not said all of what it has"
         : "Does not say what it has";
+    }
+
+    case "unsure": {
+      return unsureWords(line.why);
     }
 
     default: {

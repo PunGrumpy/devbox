@@ -1,8 +1,10 @@
 import type { Machine } from "@/lib/machines";
 import type { Spec } from "@/lib/recipe";
+import type { SetupMachine } from "@/lib/setups-lists";
 import { refsOf } from "@/lib/skills";
 
 import {
+  folderOf,
   NEVER_RAN,
   unsaid,
 } from "../../../../packages/cli/test/support/setups";
@@ -41,42 +43,49 @@ const t3 = {
 } satisfies Machine["t3"];
 
 /**
- * A machine whose devbox can copy, that chose `lists` and has them all, changed by `over`. One without
- * T3 Code never had it.
+ * A machine whose devbox can copy, that chose `lists` and has them all, the skills in its folder,
+ * changed by `over`. One without T3 Code never had it.
  */
 export const setUp = (
   name: string,
   { agents = [], apps = [], skills = [], tools = [] }: Partial<Lists> = {},
-  over: Partial<Machine> = {}
+  over: Partial<SetupMachine> = {}
 ) => {
-  const made = machine(name, {
-    ...NEVER_RAN,
-    accounts: [],
-    apps: apps.flatMap((id) =>
-      id === "t3" ? [] : [{ id, running: true, version: null }]
-    ),
-    chosen: {
-      agents: [...agents],
-      apps: [...apps],
-      skills: refsOf(skills),
-      tools: [...tools],
-    },
-    installed: { agents: [...agents], tools: [...tools] },
-    runs: [],
-    t3: apps.includes("t3") ? t3 : null,
+  const isOff = over.state === "offline";
+
+  const made = {
+    folder: isOff ? null : folderOf(skills),
+    last: null,
+    notTold: isOff ? "off" : null,
+    ...machine(name, {
+      ...NEVER_RAN,
+      accounts: [],
+      apps: apps.flatMap((id) =>
+        id === "t3" ? [] : [{ id, running: true, version: null }]
+      ),
+      chosen: {
+        agents: [...agents],
+        apps: [...apps],
+        skills: refsOf(skills),
+        tools: [...tools],
+      },
+      installed: { agents: [...agents], tools: [...tools] },
+      runs: [],
+      t3: apps.includes("t3") ? t3 : null,
+    }),
     ...over,
-  });
+  } satisfies SetupMachine;
 
   const isNew =
     made.t3 === null && !apps.includes("t3") && over.accounts === undefined;
 
-  const said: Machine = isNew ? unsaid(made) : made;
+  const said: SetupMachine = isNew ? unsaid(made) : made;
 
   return said;
 };
 
 /** The machine most copies here start from: two agents, two apps, two tools, two skills, three accounts. */
-export const edge = (over: Partial<Machine> = {}) =>
+export const edge = (over: Partial<SetupMachine> = {}) =>
   setUp(
     "edge-7",
     {

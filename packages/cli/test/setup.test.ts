@@ -822,15 +822,18 @@ const anyFolder = (random: Random) =>
       });
 
 const anyMachine = (random: Random, name: string) => {
-  const machine = machineHere(name, {
+  const has = machineHere(name, {
     kind: random.pick(["mac", "computer"]),
     t3: random.chance(0.8) ? {} : null,
     agents: some(random, AGENTS),
     apps: some(random, ["t3", "rex", "herdr"]),
     tools: some(random, ["go", "rust"]),
     skillRefs: some(random, REFS),
-    ...(random.chance(0.4) ? { folder: anyFolder(random) } : {}),
   });
+
+  const machine = random.chance(0.4)
+    ? { ...has, folder: anyFolder(random) }
+    : has;
 
   const accounts = some(random, IDS)
     .filter((id) => id !== "Claude_A" || random.chance(0.3))

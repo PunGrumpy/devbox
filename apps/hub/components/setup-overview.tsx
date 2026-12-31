@@ -13,8 +13,11 @@ import { Alone, Found } from "@/components/setup-found";
 import { Listed } from "@/components/setup-rows";
 import { useStillRows } from "@/components/still-rows";
 import { firstOf } from "@/lib/dotfiles-files";
+import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
+import { stayWords } from "@/lib/setups-folder";
+import type { SetupMachine } from "@/lib/setups-lists";
 import { ALL, pickedRows, shownOptions } from "@/lib/setups-picking";
 import type { Picking } from "@/lib/setups-picking";
 import { setupsStore } from "@/lib/setups-store";
@@ -132,7 +135,7 @@ const KindList = ({
 };
 
 interface SetupOverviewProps {
-  machines: readonly Machine[];
+  machines: readonly SetupMachine[];
   /** Opens the question that adds something of a kind. */
   onAdd: (kind: ThingKind) => void;
   onPick: (picking: Picking) => void;
@@ -185,7 +188,16 @@ export const SetupOverview = ({
       ref={box}
       tabIndex={-1}
     >
-      <Found machines={machines} rows={found} setup={setup} />
+      <Found
+        machines={machines}
+        rows={found}
+        setup={setup}
+        stays={stayWords(
+          setup.machines.flatMap(
+            ({ name }) => machineNamed(machines, name) ?? []
+          )
+        )}
+      />
       {rows.length === 0 ? (
         <EmptyCard>
           Nothing is in this setup yet.

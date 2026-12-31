@@ -1,4 +1,4 @@
-import { holdsWords, isOdd, oddPlaces } from "@/lib/setups-view";
+import { holdsWords, isNoted, isOdd, oddPlaces } from "@/lib/setups-view";
 import type { ThingRow } from "@/lib/setups-view";
 
 import type { ThingKind } from "../../../packages/machine/src/setup";
@@ -25,7 +25,8 @@ const isShown = (row: ThingRow, shown: Shown) => {
 };
 
 const isOddOn = (row: ThingRow, machine: string) =>
-  [...oddPlaces(row).values()].some((names) => names.includes(machine));
+  [...oddPlaces(row).values()].some((names) => names.includes(machine)) ||
+  row.places.some((place) => place.machine === machine && isNoted(place));
 
 /** What a person can choose the list to show, with how many each has. */
 export const shownOptions = (rows: readonly ThingRow[], isShared: boolean) => {

@@ -16,10 +16,10 @@ import { NextMachine } from "@/components/setup-second";
 import { SetupHead } from "@/components/setup-top";
 import { SETUP_GRID, SETUP_MAIN, SETUP_SIDE } from "@/components/setups-frame";
 import { useSettledSignIns, useSigningIns } from "@/components/sign-in";
-import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import { router } from "@/lib/route";
 import type { Route } from "@/lib/route";
+import type { SetupMachine } from "@/lib/setups-lists";
 import { ALL } from "@/lib/setups-picking";
 import { SETUP_TAB_LABEL } from "@/lib/setups-tabs";
 import type { SetupTab } from "@/lib/setups-tabs";
@@ -78,7 +78,7 @@ const tabsOf = ({ files, id }: Setup) => [
 ];
 
 interface OverviewProps {
-  machines: readonly Machine[];
+  machines: readonly SetupMachine[];
   now: number;
   onAdd: (kind: ThingKind) => void;
   setup: Setup;
@@ -117,7 +117,7 @@ const Overview = ({
             setPicking({ on, query: "", shown: "differs" });
           }}
           setup={setup}
-          standings={view.standings}
+          view={view}
           trust={trust}
         >
           <NextMachine machines={machines} setup={setup} setups={setups} />
@@ -138,7 +138,7 @@ const Overview = ({
 };
 
 interface SetupPageProps {
-  machines: readonly Machine[];
+  machines: readonly SetupMachine[];
   now: number;
   route: Extract<Route, { kind: "dotfiles" | "setup" }>;
   setup: Setup;

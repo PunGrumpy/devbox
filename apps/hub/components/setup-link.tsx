@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState, useSyncExternalStore } from "react";
 
+import { Coming } from "@/components/bones";
 import { Input } from "@/components/form";
 import { BusyLabel, PANEL, PRIMARY, Section } from "@/components/frame";
 import { ChevronIcon } from "@/components/icons";
@@ -21,6 +22,7 @@ import { useOneStop } from "@/components/use-one-stop";
 import type { Machine } from "@/lib/machines";
 import { useMay } from "@/lib/my-role";
 import { router } from "@/lib/route";
+import { stayWords, unheardWords } from "@/lib/setups-folder";
 import {
   chipWords,
   fillingOf,
@@ -35,6 +37,7 @@ import type { Linked, LinkGroup } from "@/lib/setups-form";
 import { handOut } from "@/lib/setups-giving";
 import { answered } from "@/lib/setups-link";
 import type { Answers, Linking } from "@/lib/setups-link";
+import type { SetupMachine } from "@/lib/setups-lists";
 import { freeName, nameToAsk, nameWhyNot } from "@/lib/setups-name";
 import { setupsStore } from "@/lib/setups-store";
 import { setupOf } from "@/lib/setups-view";
@@ -206,7 +209,7 @@ const Alike = ({
 interface SideProps {
   into: Setup | null;
   linked: Linked;
-  picked: readonly Machine[];
+  picked: readonly SetupMachine[];
   setups: readonly Setup[];
 }
 
@@ -267,8 +270,18 @@ const Side = (props: SideProps) => {
   const { share, sharing } = useShare(props);
   const isSending = sharing.kind === "sending";
   const problem = into === null ? nameWhyNot(typed, null, setups) : undefined;
-  const isReady = picked.length > 0 && problem === undefined;
-  const { ends } = linked.told;
+
+  const {
+    told: { ends },
+    tooMany,
+  } = linked;
+
+  const isReady =
+    picked.length > 0 && problem === undefined && tooMany === null;
+
+  const staying = [stayWords(picked), unheardWords(picked)].filter(
+    (words) => words !== null
+  );
 
   return (
     <form
@@ -307,7 +320,17 @@ const Side = (props: SideProps) => {
           ))}
         </ul>
       )}
+      {staying.map((words) => (
+        <p className="text-muted text-sm wrap-anywhere" key={words}>
+          {words}
+        </p>
+      ))}
       <p className="text-muted text-sm">Nothing comes off any machine.</p>
+      {tooMany === null ? null : (
+        <p className="text-sm">
+          <Refusal>{tooMany}</Refusal>
+        </p>
+      )}
       {ends === null ? null : (
         <p className="flex items-start gap-2 text-sm">
           <SeverityMark severity="warning" />
@@ -338,7 +361,7 @@ const Side = (props: SideProps) => {
 interface SetupLinkProps {
   /** The setup that only keeps files until now and takes the machines, or null for a new one. */
   into: Setup | null;
-  machines: readonly Machine[];
+  machines: readonly SetupMachine[];
   /** The machines it opens with, where an address names them. */
   named?: readonly string[];
   setups: readonly Setup[];
@@ -381,6 +404,10 @@ export const SetupLink = ({
   };
 
   const [first] = picked;
+
+  if (machines.some(({ notTold }) => notTold === "coming")) {
+    return <Coming what="which skills your machines have" />;
+  }
 
   return (
     <div className={SETUP_GRID}>

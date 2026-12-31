@@ -20,6 +20,7 @@ import { putShelf } from "../../dev/shelves";
 import { button } from "./buttons";
 import type { Asked } from "./live-page";
 import { livePage, snapshotOf } from "./live-page";
+import { reporting, skillsSent } from "./skills-sent";
 import { settle, step } from "./step";
 import { typeIn } from "./type-in";
 
@@ -203,7 +204,7 @@ export const setupsPage = (width = 1440, height = 900) => {
     }
 
     if (path === "/api/machines") {
-      const snapshot = snapshotOf(machines, [], role);
+      const snapshot = snapshotOf(machines.map(reporting), [], role);
 
       return {
         body: JSON.stringify({
@@ -221,6 +222,14 @@ export const setupsPage = (width = 1440, height = 900) => {
     const { act, name } =
       /^\/api\/machines\/(?<name>[^/]+)\/(?<act>[^/]+)$/u.exec(path)?.groups ??
       {};
+
+    if (act === "skills") {
+      const sent = skillsSent(machines, decodeURIComponent(name ?? ""));
+
+      return sent === null
+        ? refused(404, "No machine has that name.")
+        : { body: JSON.stringify(sent), status: 200 };
+    }
 
     if (act === "log") {
       return reply(200, logOf(ends.get(name ?? "") ?? "done"));
@@ -252,7 +261,7 @@ export const setupsPage = (width = 1440, height = 900) => {
       void refreshAfterChange();
     });
     await settle();
-    await show(address, has, [], "signed-in", as);
+    await show(address, has.map(reporting), [], "signed-in", as);
     await settle();
   };
 
@@ -335,6 +344,8 @@ export const setupsPage = (width = 1440, height = 900) => {
     meanwhile: (run: () => Promise<void>) => {
       meanwhile = run;
     },
+    listsAsked: () =>
+      asked.filter(({ path }) => path.endsWith("/skills")).length,
     make: async (setup: SetupAsked) => {
       const { body, status } = await askSetups(
         "POST",
