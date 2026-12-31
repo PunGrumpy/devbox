@@ -153,6 +153,7 @@ import {
   removeDroppedSkills,
   removeDroppedTools,
 } from "./setup.ts";
+import { settleAside } from "./take-aside.ts";
 
 export class UpFailed extends Schema.TaggedError<UpFailed>()("UpFailed", {
   message: Schema.String,
@@ -1597,6 +1598,8 @@ export const up = Command.make("up", upFlags, (given) =>
 
     const listsIn = yield* listsDir(was, served.data);
     const agentsSeen = yield* agentsIn(served.data);
+
+    yield* settleAside(home, listsIn, true);
 
     const lists = yield* pickingOnlyWhenTyped(
       chooseLists(flags, given.remove, { home, data: listsIn }),

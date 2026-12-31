@@ -1535,7 +1535,27 @@ const skillsRemove = (
   return ok();
 };
 
+const npxForgets = (m: Machine, [box = "", name = ""]: readonly string[]) => {
+  const lock = realpathSync(path.join(box, "state", "skills"));
+
+  if (lock !== realpathSync(path.join(m.home, ".agents"))) {
+    return fail(1, "fake npx skills: no such lock");
+  }
+
+  withLock(m, (skills) => {
+    skills.delete(name);
+  });
+
+  m.skillLock.delete(name);
+
+  return ok();
+};
+
 const npx: Tool = (m, args, _stdin, env) => {
+  if (args.includes("devbox-forget")) {
+    return npxForgets(m, args.slice(args.indexOf("devbox-forget") + 1));
+  }
+
   if (args[1] !== "skills") {
     return;
   }

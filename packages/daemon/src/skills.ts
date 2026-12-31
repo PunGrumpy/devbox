@@ -1,4 +1,6 @@
+import type { Host } from "@devbox/machine/host.ts";
 import type { Output } from "@devbox/machine/output.ts";
+import type { AsideAsk, AsideTold } from "@devbox/machine/skill-aside.ts";
 import type { LinkAsk, LinkTold } from "@devbox/machine/skill-link.ts";
 import type { SkillsAsk, SkillsPage } from "@devbox/machine/skills-list.ts";
 import type { SkillsHere } from "@devbox/machine/vitals.ts";
@@ -16,8 +18,14 @@ export type NotLinked =
   | "unwritten";
 
 /**
- * Reads the folders this machine's agents take their skills from. Only `link` changes them, and only
- * by links. It is the command line's, since that is what knows every Claude home. One reader serves
+ * Why no skill moved, beyond what also stops a link: something else has its name there now, the disk
+ * said no, or it said no halfway, so that some is still to be undone.
+ */
+export type NotMoved = NotLinked | "taken" | "failed" | "halfway";
+
+/**
+ * Reads the folders this machine's agents take their skills from. `link` changes them only by links,
+ * and `aside`, `settle` and `forget` only for a skill that a press takes off or puts back. It is the command line's, since that is what knows every Claude home. One reader serves
  * one process: it keeps what it read, so that the next read opens only what changed.
  */
 export interface SkillsReader {
@@ -42,6 +50,23 @@ export interface SkillsReader {
     never,
     FileSystem.FileSystem | Output
   >;
+  /** Takes one skill off, or puts one back. */
+  readonly aside: (
+    home: string,
+    asked: AsideAsk
+  ) => Effect.Effect<
+    Result.Result<AsideTold, NotMoved>,
+    never,
+    FileSystem.FileSystem | Output
+  >;
+  /** Finishes a press that was cut off, and once a day deletes what was taken off 30 days ago. */
+  readonly settle: (
+    home: string
+  ) => Effect.Effect<void, never, FileSystem.FileSystem | Output>;
+  /** Has `npx skills` forget what was taken off, which takes a while, and says whether it did. */
+  readonly forget: (
+    home: string
+  ) => Effect.Effect<boolean, never, FileSystem.FileSystem | Host | Output>;
 }
 
 /** The most bytes of a report that say which skills there are. */

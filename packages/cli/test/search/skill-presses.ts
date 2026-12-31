@@ -1,89 +1,26 @@
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  rmSync,
-  symlinkSync,
-} from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
-import { absolutePath } from "@devbox/machine/paths.ts";
-import type { LinkAct, LinkAsk } from "@devbox/machine/skill-link.ts";
-import { normalizeRefs } from "@devbox/machine/skill-refs.ts";
+import type { LinkAct } from "@devbox/machine/skill-link.ts";
 import type { SkillsList } from "@devbox/machine/skills-list.ts";
-import {
-  currentSkills,
-  recordChosenSkills,
-  skillLinksFile,
-  skillsFile,
-  skillsJson,
-} from "@devbox/machine/skills.ts";
-import { writeWhole } from "@devbox/machine/write-whole.ts";
-import { Effect, Option, Result } from "effect";
-import { constVoid } from "effect/Function";
 
-import { isFolder, itself, orNull } from "../../src/clean/folder.ts";
-import {
-  installAddedSkills,
-  linkAddedSkills,
-  postStart,
-  removeDroppedSkills,
-} from "../../src/machine/setup.ts";
-import { newSkillsReader } from "../../src/machine/skills-here.ts";
-import { write } from "../support/files.ts";
-import { makeMachine } from "../support/host.ts";
+import { itself, orNull } from "../../src/clean/folder.ts";
 import { linkedByOldDevbox } from "../support/old-skill-links.ts";
-import { runWith } from "../support/run.ts";
-import {
-  sharedSkills,
-  withClaudeHomes,
-  writeSkill,
-} from "../support/skill-homes.ts";
 import { pressAsk } from "../support/skill-presses.ts";
+import { saysAt } from "../support/skills-aside.ts";
 import { firstBroken } from "./search.ts";
 import type { Random, Search } from "./search.ts";
-
-const CHOSEN = ["one", "two"] as const;
-const OWN = ["kettle", "tea", "pot", "harbour"] as const;
-const NAMES = [...CHOSEN, ...OWN] as const;
-
-const HOMES = {
-  claudeAgent: ".claude",
-  claudeAgent_client: ".claude-client",
-  claudeAgent_work: ".claude-work",
-  spare: ".claude-spare",
-} as const;
-
-const ACCOUNTS = [
-  "claudeAgent",
-  "claudeAgent_client",
-  "claudeAgent_work",
-  "spare",
-] as const;
-
-const DIRS = ["shared", ...ACCOUNTS] as const;
-
-const PUTS = [
-  "skill",
-  "skill",
-  "skill",
-  "file",
-  "link",
-  "link to the client's",
-  "broken link",
-  "alias",
-  "nothing",
-  "nothing",
-] as const;
-
-const CHOICES: readonly [readonly string[], ...(readonly string[])[]] = [
-  [],
-  ["one"],
-  ["one", "two"],
-  ["two"],
-  ["all"],
-];
+import {
+  ACCOUNTS,
+  CHOICES,
+  CHOSEN,
+  DIRS,
+  HOMES,
+  NAMES,
+  PUTS,
+  World,
+} from "./skills-world.ts";
+import type { Put } from "./skills-world.ts";
 
 type Step =
   | {
@@ -96,12 +33,7 @@ type Step =
   | { readonly do: "up"; readonly skills: readonly string[] }
   | { readonly do: "start" }
   | { readonly do: "old devbox" }
-  | {
-      readonly do: "put";
-      readonly what: (typeof PUTS)[number];
-      readonly name: string;
-      readonly dir: (typeof DIRS)[number];
-    }
+  | ({ readonly do: "put" } & Put)
   | { readonly do: "move skills"; readonly dir: (typeof ACCOUNTS)[number] };
 
 const some = <A>(random: Random, from: readonly A[]) =>
@@ -146,260 +78,13 @@ const DOES = [
   "move skills",
 ] as const;
 
-const saysAt = (file: string) => {
-  const there = itself(file);
-
-  if (there === null) {
-    return null;
-  }
-
-  if (there.isSymbolicLink()) {
-    return `link ${readlinkSync(file)}`;
-  }
-
-  return there.isDirectory() ? "folder" : `file ${readFileSync(file, "utf-8")}`;
-};
-
-const treeOf = (dir: string) => {
-  const tree = new Map<string, string>();
-  const left = [dir];
-
-  for (const each of left) {
-    for (const name of isFolder(each) ? readdirSync(each) : []) {
-      const file = path.join(each, name);
-      tree.set(file, saysAt(file) ?? "");
-      left.push(file);
-    }
-  }
-
-  return tree;
-};
-
-class World {
-  readonly m = makeMachine({ userBus: true });
-  readonly reader = newSkillsReader();
-  readonly pressed = new Map<string, string>();
-  readonly theirs = new Map<string, string>();
-  readonly outside = path.join(this.m.base, "outside");
-  chosen: readonly string[] = [];
-
-  constructor() {
-    this.m.repos.set("acme/skills", [...CHOSEN]);
-
-    withClaudeHomes(
-      this.m,
-      Object.fromEntries(
-        Object.entries(HOMES).flatMap(([id, dir]) =>
-          id === "spare" ? [] : [[id, path.join(this.m.home, dir)] as const]
-        )
-      )
-    );
-
-    write(path.join(this.m.home, HOMES.spare, ".claude.json"), "{}");
-
-    write(
-      path.join(this.m.home, ".config/devbox/agents.json"),
-      '{"agents":["claude"]}\n'
-    );
-
-    writeSkill(sharedSkills(this.m), "kettle");
-    writeSkill(sharedSkills(this.m), "tea");
-    writeSkill(this.outside, "elsewhere");
-    writeSkill(this.dir("claudeAgent"), "pot");
-    writeSkill(this.dir("claudeAgent_client"), "harbour");
-  }
-
-  dir(of: (typeof DIRS)[number]) {
-    return of === "shared"
-      ? sharedSkills(this.m)
-      : path.join(this.m.home, HOMES[of], "skills");
-  }
-
-  tree() {
-    return new Map([
-      ...treeOf(path.join(this.m.home, ".agents")),
-      ...ACCOUNTS.flatMap((id) => [...treeOf(this.dir(id))]),
-      ...treeOf(this.outside),
-      [
-        skillLinksFile(this.m.home),
-        saysAt(skillLinksFile(this.m.home)) ?? "none",
-      ],
-    ]);
-  }
-
-  async list() {
-    const { value } = await runWith(
-      this.m,
-      this.reader.page(this.m.home, { from: 0, rev: null })
-    );
-
-    return Option.getOrThrow(value);
-  }
-
-  async link(asked: LinkAsk) {
-    const { value } = await runWith(
-      this.m,
-      this.reader.link(this.m.home, asked)
-    );
-
-    return Result.match(value, {
-      onFailure: (why) => why,
-      onSuccess: () => null,
-    });
-  }
-
-  private readAgain() {
-    for (const name of CHOSEN) {
-      const file = path.join(this.dir("claudeAgent"), name, "SKILL.md");
-
-      if (orNull(() => readFileSync(file, "utf-8")) === `# ${name}\n`) {
-        writeSkill(this.dir("claudeAgent"), name);
-      }
-    }
-  }
-
-  async up() {
-    const { home } = this.m;
-    const data = absolutePath(home);
-    const config = { data, baseDir: absolutePath(path.join(home, ".t3")) };
-
-    const refs = normalizeRefs(
-      this.chosen.map((skill) => ({
-        repo: "acme/skills",
-        skill: skill === "all" ? null : skill,
-      }))
-    );
-
-    const { err } = await runWith(
-      this.m,
-      Effect.gen(function* () {
-        const before = yield* currentSkills(home);
-        yield* recordChosenSkills(home, { before, chosen: refs });
-        yield* writeWhole(skillsFile(home), skillsJson({ refs, dropped: [] }));
-        const all = { ...config, setup: true };
-        yield* installAddedSkills(all, home, ["claude-code"], refs, false);
-
-        yield* removeDroppedSkills(
-          all,
-          home,
-          ["claude-code"],
-          { before, chosen: refs },
-          false
-        );
-
-        yield* linkAddedSkills(all, home, true, false);
-      })
-    );
-
-    this.readAgain();
-
-    return err;
-  }
-
-  async start() {
-    const data = absolutePath(this.m.home);
-
-    await runWith(
-      this.m,
-      postStart(
-        {
-          data,
-          baseDir: absolutePath(path.join(data, ".t3")),
-          host: "0.0.0.0",
-          port: 3773,
-          publicUrl: Option.none(),
-          setup: true,
-          workspace: data,
-        },
-        data
-      )
-    );
-
-    this.readAgain();
-  }
-
-  put({ dir, name, what }: Extract<Step, { readonly do: "put" }>) {
-    const into = this.dir(dir);
-    const file = path.join(into, name);
-    const isChosen = CHOSEN.some((each) => each === name);
-
-    if (
-      (isChosen && dir === "claudeAgent") ||
-      itself(into)?.isSymbolicLink() === true
-    ) {
-      return;
-    }
-
-    rmSync(file, { force: true, recursive: true });
-    mkdirSync(into, { recursive: true });
-
-    for (const each of this.theirs.keys()) {
-      if (each === file || each.startsWith(`${file}/`)) {
-        this.theirs.delete(each);
-      }
-    }
-
-    const puts = {
-      alias: () => {
-        symlinkSync(`${sharedSkills(this.m)}/../skills/${name}`, file);
-      },
-      "broken link": () => {
-        symlinkSync(path.join(this.m.base, "nowhere"), file);
-      },
-      file: () => {
-        write(file, "a note");
-      },
-      link: () => {
-        symlinkSync(path.join(this.outside, "elsewhere"), file);
-      },
-      "link to the client's": () => {
-        symlinkSync(path.join(this.dir("claudeAgent_client"), "harbour"), file);
-      },
-      nothing: constVoid,
-      skill: () => {
-        writeSkill(into, name, `${name} of ${dir}`);
-      },
-    } satisfies Record<typeof what, () => void>;
-
-    puts[what]();
-    const says = saysAt(file);
-
-    if (says !== null) {
-      this.theirs.set(file, says);
-    }
-
-    if (says === "folder") {
-      for (const [each, saysThere] of treeOf(file)) {
-        this.theirs.set(each, saysThere);
-      }
-    }
-  }
-
-  moveSkills(dir: (typeof ACCOUNTS)[number]) {
-    const into = this.dir(dir);
-
-    if (dir === "claudeAgent" || itself(into) !== null) {
-      return;
-    }
-
-    const to = path.join(this.outside, dir);
-    mkdirSync(to, { recursive: true });
-    symlinkSync(to, into);
-    this.theirs.set(into, `link ${to}`);
-  }
-
-  homeOf(file: string) {
-    return ACCOUNTS.find((id) => this.dir(id) === path.dirname(file));
-  }
-}
-
 const isFolderAt = (file: string) => {
   const there = orNull(() => readdirSync(file));
 
   return there !== null;
 };
 
-const changesTheirs = (world: World) => {
+export const changesTheirs = (world: World) => {
   for (const [file, says] of world.theirs) {
     if (saysAt(file) !== says) {
       return "devbox changed what a person made";
@@ -409,7 +94,7 @@ const changesTheirs = (world: World) => {
   return null;
 };
 
-const missesPressed = (world: World) => {
+export const missesPressed = (world: World) => {
   for (const [file, to] of world.pressed) {
     const isTheirs = itself(file) !== null && world.theirs.has(file);
     const isMoved = itself(path.dirname(file))?.isSymbolicLink() === true;
@@ -430,7 +115,7 @@ const linksIn = (tree: ReadonlyMap<string, string>) =>
     )
   );
 
-const isSameTree = (
+export const isSameTree = (
   a: ReadonlyMap<string, string>,
   b: ReadonlyMap<string, string>
 ) => a.size === b.size && [...a].every(([file, says]) => b.get(file) === says);
@@ -519,7 +204,7 @@ const doneWrong = (
   );
 };
 
-const presses = async (world: World, step: Press) => {
+export const presses = async (world: World, step: Press) => {
   const list = await world.list();
   const names = namedIn(list, step.skills);
 
@@ -571,7 +256,7 @@ const presses = async (world: World, step: Press) => {
     : "the same press twice is not that press once";
 };
 
-const setsUp = async (world: World, skills: readonly string[]) => {
+export const setsUp = async (world: World, skills: readonly string[]) => {
   const had = [...world.pressed].filter(([, to]) => isFolderAt(to));
   world.chosen = skills;
   await world.up();
