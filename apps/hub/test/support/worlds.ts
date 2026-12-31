@@ -45,7 +45,7 @@ export const house = amongTowns(headquarters);
 /** The factory line, among the other worlds. */
 export const works = amongTowns(factoryLine);
 
-/** Each world, with those that are not on the page yet. */
+/** Each world a person can open. */
 export const SKINS = [
   ["the night market", nightMarket],
   ["the headquarters", house],
