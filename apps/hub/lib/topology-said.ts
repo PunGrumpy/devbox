@@ -109,6 +109,13 @@ export const saidOf = (
     reachedText(site, thing),
   ]);
 
+/**
+ * How many things on the map have trouble. Needs a look counts otherwise, by what there is to do, so
+ * the map does not take its words.
+ */
+export const troubleText = (count: number) =>
+  `${countText(count)} with trouble`;
+
 /** What is wrong with the things that an icon for more of them hides, or null where nothing is. */
 export const hiddenTrouble = (
   { things }: Pick<Graph, "things">,
@@ -119,7 +126,7 @@ export const hiddenTrouble = (
   return troubles.length === 0
     ? null
     : {
-        text: `${countText(troubles.length)} ${troubles.length === 1 ? "needs" : "need"} a look`,
+        text: troubleText(troubles.length),
         tone: troubles.includes("failed")
           ? ("failed" as const)
           : ("look" as const),
