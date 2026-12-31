@@ -1,0 +1,160 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { InstancedMesh, Ray, Sphere, Vector3 } from "three";
+
+import { createEye } from "@/world/engine/eye";
+import type { Pose, Vec2 } from "@/world/engine/types";
+import { saidAt } from "@/world/launch/clock";
+import { AT, RIDE } from "@/world/launch/rocket";
+import { PUFFS, smokeAt } from "@/world/launch/smoke";
+import { PAD, ROCKET } from "@/world/launch/yard";
+import { sceneOf, walksOf } from "@/world/scene";
+
+import { crowdOn, factsOf } from "./support/facts";
+import { graphicsCard } from "./support/graphics-card";
+import { runOf } from "./support/runs";
+import { atWork, thread } from "./support/work";
+import { port } from "./support/worlds";
+
+graphicsCard();
+
+const HIGH = 30;
+const OFTEN = 0.1;
+const ROOM = { bottom: 24, left: 24, right: 24, top: 24 };
+
+const VIEWS = [
+  [1000, 720],
+  [342, 300],
+  [600, 900],
+] as const;
+
+const FLEETS = [1, 2, 3, 5, 8, 12];
+
+const TIMES = Array.from(
+  { length: Math.ceil(RIDE.away / OFTEN) + 1 },
+  (_, index) => index * OFTEN
+);
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+const saidWhile = (waits: boolean) => {
+  const said = TIMES.map((time) =>
+    saidAt({ rideFrom: 0, time: time + RIDE.boards }, waits)
+  );
+
+  return said.filter((each, index) => each !== said[index - 1]);
+};
+
+describe("the clock of the launch site", () => {
+  test.each([
+    [true, "HOLD"],
+    [false, "READY"],
+  ] as const)(
+    "says while nothing is on its way whether anybody waits: %p is %s",
+    (waits, word) => {
+      const before = Number.NEGATIVE_INFINITY;
+
+      expect(saidAt({ rideFrom: before, time: 4 }, waits)).toBe(word);
+    }
+  );
+
+  test("counts down to the lift-off and up to the landing, once, and is then as before", () => {
+    const said = saidWhile(true);
+    const [from, landed] = [said.indexOf("LIFT-OFF"), said.indexOf("LANDED")];
+    const down = said.slice(0, from).map((each) => Number(each.slice(1)));
+
+    const up = said
+      .slice(from + 1, landed)
+      .map((each) => Number(each.slice(1)));
+
+    expect(down).toEqual(down.map((_, index) => index - down.length));
+    expect(down.length).toBeGreaterThan(2);
+    expect(up).toEqual(up.map((_, index) => (up[0] ?? 0) + index));
+    expect(said.slice(landed)).toEqual(["LANDED", "HOLD"]);
+  });
+});
+
+const TOPS = [0.2, 1, 1.8, 2.6];
+const SIDES = [-0.45, 0, 0.45];
+
+const bodyAt = ({ x, y, z }: Pose) =>
+  TOPS.flatMap((high) => SIDES.map((off) => new Vector3(x + off, y + high, z)));
+
+const hiddenIn = (count: number, [wide, high]: Vec2) => {
+  const scene = sceneOf(factsOf(crowdOn(count, count * 12)));
+  const { bay, seats } = port.plan(scene, wide / high, null);
+  const eye = createEye(port.lens);
+
+  eye.resize(wide, high, ROOM);
+  eye.look(null);
+  eye.cut();
+
+  const from = eye.camera.position;
+  const foot = [bay.x + ROCKET[0], PAD.y, bay.z + ROCKET[1]] as const;
+
+  const people = [...seats.values()].flatMap(({ bench, front, rest }) =>
+    [...bench, ...front, ...rest].flatMap(bodyAt)
+  );
+
+  const rays = people.map((point) => ({
+    far: point.distanceTo(from),
+    ray: new Ray(from, point.clone().sub(from).normalize()),
+  }));
+
+  const at = new Vector3();
+
+  return TIMES.flatMap((time) =>
+    smokeAt(time, foot, HIGH).filter((puff) => {
+      const ball = new Sphere(new Vector3(...puff.at), puff.size);
+
+      return rays.some(({ far, ray }) => {
+        const met = ray.intersectSphere(ball, at);
+
+        return met !== null && met.distanceTo(from) < far;
+      });
+    })
+  );
+};
+
+const factsWith = (state: "merged" | "open") =>
+  factsOf([
+    atWork("edge-1", [
+      thread("a", { pullRequest: { number: 7, state }, status: "idle" }),
+    ]),
+  ]);
+
+describe("the smoke of a launch", () => {
+  test.each(FLEETS)("stands before nobody on %i machines", (count) => {
+    expect(VIEWS.flatMap((view) => hiddenIn(count, view))).toEqual([]);
+  });
+
+  test("comes with the fire, is never more than it has balls for, and is gone in the end", () => {
+    const counts = TIMES.map(
+      (time) => smokeAt(time, [0, PAD.y, 0], HIGH).length
+    );
+
+    expect(Math.max(...counts)).toBeGreaterThan(20);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(PUFFS);
+    expect(counts.slice(0, Math.floor((AT.lifts - 0.6) / OFTEN))).not.toContain(
+      1
+    );
+    expect(counts.at(-1)).toBe(0);
+  });
+
+  test("is not there for a person who asks for less motion", () => {
+    const [had, has] = [factsWith("open"), factsWith("merged")];
+    const run = runOf(port, had, { isStill: true });
+
+    run.show(sceneOf(has), { walks: walksOf(had.pieces, has.pieces) });
+    run.step(AT.lifts + 1);
+    run.draw(AT.lifts + 1);
+
+    const smoke = run.root.getObjectByName("smoke");
+
+    run.close();
+
+    expect(smoke instanceof InstancedMesh ? smoke.count : Number.NaN).toBe(0);
+  });
+});
