@@ -182,6 +182,8 @@ export interface MachineHere {
     readonly tools: readonly string[];
     readonly skills: readonly string[] | null;
     readonly skillRefs?: readonly string[] | undefined;
+    /** True from a devbox that takes a tool outside its own list. */
+    readonly anyTool?: boolean | undefined;
   } | null;
   readonly installed: {
     readonly agents: readonly string[];
@@ -205,6 +207,17 @@ export interface MachineHere {
   readonly settingUp?: boolean | undefined;
 }
 
+/**
+ * devbox has no build of it for a Mac, another account has its id there, it is an account and the
+ * machine has no T3 Code to keep it in, nor gets one from the list, or it is a tool that the devbox
+ * there is too old to take.
+ */
+export type WhyCannot =
+  | "another-account"
+  | "no-mac-build"
+  | "no-t3"
+  | "old-devbox";
+
 /** How one thing stands on one machine. */
 export type Stand =
   | {
@@ -226,11 +239,7 @@ export type Stand =
     }
   | {
       readonly answer: "cannot";
-      /**
-       * devbox has no build of it for a Mac, another account has its id there, or it is an account
-       * and the machine has no T3 Code to keep it in, nor gets one from the list.
-       */
-      readonly why: "no-mac-build" | "another-account" | "no-t3";
+      readonly why: WhyCannot;
     }
   | {
       /** The machine has it, and the list does not. */
@@ -253,6 +262,21 @@ export interface MachineStandings {
 }
 
 const LINUX_ONLY: ReadonlySet<string> = new Set(["rex", "orca"]);
+
+/** The tools that every devbox takes. A test keeps them equal to `TOOL_IDS`. */
+export const OWN_TOOLS: ReadonlySet<string> = new Set([
+  "node",
+  "python",
+  "uv",
+  "go",
+  "rust",
+  "deno",
+  "pnpm",
+  "java",
+  "zig",
+  "terraform",
+  "kubectl",
+]);
 
 const SHARED_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
 
@@ -356,6 +380,18 @@ const listed = (
     : lacking(machine, isChosen);
 };
 
+const toolStand = (
+  machine: MachineHere,
+  id: string,
+  { anyTool, tools }: NonNullable<MachineHere["chosen"]>
+) => {
+  const stand = listed(machine, id, tools, machine.installed?.tools ?? null);
+
+  return stand.answer === "missing" && anyTool !== true && !OWN_TOOLS.has(id)
+    ? ({ answer: "cannot", why: "old-devbox" } satisfies Stand)
+    : stand;
+};
+
 const appStand = (
   machine: MachineHere,
   id: string,
@@ -454,7 +490,7 @@ const reported = (
   }
 
   if (kind === "tool") {
-    return listed(machine, id, chosen.tools, installed?.tools ?? null);
+    return toolStand(machine, id, chosen);
   }
 
   return kind === "app"

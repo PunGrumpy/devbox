@@ -14,7 +14,14 @@ import { driftOf, isSettingUp } from "@/lib/drift";
 import { countWords } from "@/lib/host";
 import { osOf } from "@/lib/machines";
 import type { Account, Machine } from "@/lib/machines";
-import { AGENTS, APPS, TOOLS } from "@/lib/recipe";
+import { takesOthers } from "@/lib/other-tools";
+import {
+  AGENTS,
+  APPS,
+  isListedTool,
+  toolName,
+  toolsInOrder,
+} from "@/lib/recipe";
 import type { AgentId, AppId, Spec, Tick, ToolId } from "@/lib/recipe";
 import { may } from "@/lib/roles";
 import { covers, repoOf, skillOf } from "@/lib/skills";
@@ -252,8 +259,15 @@ const toolStand = ({ leftOut, to }: Onto, id: ToolId, key: string) => {
   const drift = driftOf(to);
   const isMissing = drift?.missing.tools.includes(id) === true;
 
-  return to.chosen?.tools.includes(id) === true && !isMissing
-    ? HERE
+  if (to.chosen?.tools.includes(id) === true && !isMissing) {
+    return HERE;
+  }
+
+  return !isListedTool(id) && !takesOthers(to)
+    ? ({
+        kind: "cannot",
+        why: `${to.name} runs an older devbox, which takes only the tools on devbox's own list. Update devbox there first.`,
+      } satisfies Stand)
     : gets(
         { id, kind: "tools" },
         key,
@@ -262,26 +276,19 @@ const toolStand = ({ leftOut, to }: Onto, id: ToolId, key: string) => {
       );
 };
 
-const toolRows = (between: Between) => {
-  const has = new Set(between.from.chosen?.tools);
-
-  return TOOLS.flatMap(({ id, name }) => {
-    if (!has.has(id)) {
-      return [];
-    }
-
+const toolRows = (between: Between) =>
+  toolsInOrder(between.from.chosen?.tools ?? []).map((id) => {
     const key = `tools/${id}`;
 
     return {
       key,
-      name,
       kind: "tools",
       mark: id,
+      name: toolName(id),
       of: null,
       stand: toolStand(between, id, key),
     } satisfies CopyRow;
   });
-};
 
 const lastRunFailed = (machine: Machine) => {
   const newest = newestRun(machine);
@@ -591,15 +598,14 @@ const staysOf = ({ from, to }: Between) => {
       from.accounts?.some((account) => account.id === id) !== true
   ).length;
 
-  const chose = new Set<string>([
-    ...chosen.agents,
-    ...chosen.apps,
-    ...chosen.tools,
-  ]);
+  const chose = new Set<string>([...chosen.agents, ...chosen.apps]);
 
   return [
-    ...[...AGENTS, ...APPS, ...TOOLS].flatMap(({ id, name }) =>
+    ...[...AGENTS, ...APPS].flatMap(({ id, name }) =>
       chose.has(id) && !has.has(id) ? [name] : []
+    ),
+    ...toolsInOrder(chosen.tools).flatMap((id) =>
+      has.has(id) ? [] : [toolName(id)]
     ),
     ...(skills === 0 ? [] : [countWords(skills, "skill")]),
     ...(accounts === 0 ? [] : [countWords(accounts, "account")]),
@@ -690,7 +696,10 @@ export const oneCopy = (tick: OneTick, to: Machine) => {
     key,
     kind: tick.kind,
     mark: tick.id,
-    name: nameOf([...AGENTS, ...APPS, ...TOOLS], tick.id),
+    name:
+      tick.kind === "tools"
+        ? toolName(tick.id)
+        : nameOf([...AGENTS, ...APPS], tick.id),
     of: null,
     stand: oneStand(tick, to, key),
   };

@@ -6,6 +6,7 @@ import {
   linked,
   linkOf,
   missingOn,
+  OWN_TOOLS,
   standingsOf,
 } from "@devbox/machine/setup.ts";
 import type {
@@ -17,6 +18,7 @@ import type {
   Stand,
   ThingId,
 } from "@devbox/machine/setup.ts";
+import { TOOL_IDS } from "@devbox/machine/tool-list.ts";
 
 import { seeded } from "./search/search.ts";
 import type { Random } from "./search/search.ts";
@@ -58,6 +60,12 @@ const run = (what: string, status: string) => ({
 const WORK = "claudeAgent:claude_work";
 
 const signedOut = (id: string) => ({ ...account(id), signedIn: false });
+
+const takesAny = ({ chosen, ...rest }: MachineHere) =>
+  ({
+    ...rest,
+    chosen: chosen === null ? null : { ...chosen, anyTool: true },
+  }) satisfies MachineHere;
 
 type Case = readonly [
   what: string,
@@ -108,6 +116,24 @@ const CASES: readonly Case[] = [
     "one that an update does not bring",
     item("tool", "go"),
     machineHere("mini", run("update", "running")),
+    { answer: "missing" },
+  ],
+  [
+    "a tool of mise's on a machine whose devbox is older",
+    item("tool", "ripgrep"),
+    machineHere("mini"),
+    { answer: "cannot", why: "old-devbox" },
+  ],
+  [
+    "a tool of mise's that a person put on such a machine",
+    item("tool", "ripgrep"),
+    machineHere("mini", { tools: ["ripgrep"] }),
+    HAS,
+  ],
+  [
+    "a tool of mise's on a machine that takes any",
+    item("tool", "ripgrep"),
+    takesAny(machineHere("mini")),
     { answer: "missing" },
   ],
   [
@@ -283,6 +309,10 @@ test("an account without a name goes by its id", () => {
       ({ thing: { id, name } }) => [id, name]
     )
   ).toContainEqual([WORK, "claude_work"]);
+});
+
+test("the tools that every devbox takes are the ones on its own list", () => {
+  expect([...OWN_TOOLS].toSorted()).toEqual([...TOOL_IDS].toSorted());
 });
 
 describe("how a thing in the list stands on a machine", () => {
