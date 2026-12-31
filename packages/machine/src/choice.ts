@@ -1,6 +1,13 @@
 import path from "node:path";
 
-import { Effect, FileSystem, Option, Result, Schema } from "effect";
+import {
+  Array as Arr,
+  Effect,
+  FileSystem,
+  Option,
+  Result,
+  Schema,
+} from "effect";
 
 import { UsageError } from "./errors.ts";
 import { Output } from "./output.ts";
@@ -15,12 +22,38 @@ export interface Registry<Id extends string> {
   readonly nameOf: (id: Id) => string;
   /** A list to suggest when there is no terminal to pick on, such as `claude,codex`. */
   readonly example: string;
+  /**
+   * For a registry that takes more than `ids`: the id a word names, or why it names none, as the end
+   * of a sentence that starts with the word.
+   */
+  readonly read?: (word: string) => Result.Result<Id, string>;
 }
 
-const isIn =
-  <Id extends string>(registry: Registry<Id>) =>
-  (word: string): word is Id =>
-    registry.ids.some((id) => id === word);
+const readWord = <Id extends string>(registry: Registry<Id>, word: string) => {
+  const known = registry.ids.find((id) => id === word);
+
+  if (known !== undefined) {
+    return Result.succeed(known);
+  }
+
+  return registry.read === undefined || word === ""
+    ? Result.fail<string | null>(null)
+    : Result.mapError(registry.read(word), (why): string | null => why);
+};
+
+/** Each id once: the registry's own in display order, then any others by the alphabet. */
+export const inOrder = <Id extends string>(
+  registry: Registry<Id>,
+  ids: Iterable<Id>
+) => {
+  const wanted = new Set(ids);
+  const own = registry.ids.filter((id) => wanted.has(id));
+
+  return [
+    ...own,
+    ...[...wanted].filter((id) => !registry.ids.includes(id)).toSorted(),
+  ];
+};
 
 /**
  * `pick`, `none`, or a comma list of ids. The failure starts with "Expected", so Effect's CLI prints
@@ -38,19 +71,30 @@ export const parseIdsFlag = <Id extends string>(
     return Result.succeed<"pick" | readonly Id[]>([]);
   }
 
-  const expected = `Expected pick, none, or a comma list of ${registry.ids.join(", ")}.`;
-  const words = text.split(",").map((word) => word.trim());
-  const bad = words.find((word) => !isIn(registry)(word));
+  const others =
+    registry.read === undefined ? "" : ", or another name mise has";
+  const expected = `Expected pick, none, or a comma list of ${registry.ids.join(", ")}${others}.`;
+  const ids: Id[] = [];
 
-  if (bad !== undefined) {
-    return Result.fail(
-      bad === ""
-        ? `${expected} One ${registry.noun} name is empty.`
-        : `${expected} devbox has no ${registry.noun} "${bad}".`
-    );
+  for (const word of text.split(",").map((each) => each.trim())) {
+    const read = readWord(registry, word);
+
+    if (Result.isFailure(read)) {
+      if (word === "") {
+        return Result.fail(`${expected} One ${registry.noun} name is empty.`);
+      }
+
+      return Result.fail(
+        read.failure === null
+          ? `${expected} devbox has no ${registry.noun} "${word}".`
+          : `${expected} "${word}" ${read.failure}.`
+      );
+    }
+
+    ids.push(read.success);
   }
 
-  return Result.succeed<"pick" | readonly Id[]>(words.filter(isIn(registry)));
+  return Result.succeed<"pick" | readonly Id[]>(ids);
 };
 
 const keyOf = <Id extends string>(registry: Registry<Id>) =>
@@ -93,7 +137,8 @@ export const readSavedIds = <Id extends string>(
       return Option.none<readonly Id[]>();
     }
 
-    const unknown = words.value.filter((word) => !isIn(registry)(word));
+    const read = words.value.map((word) => readWord(registry, word));
+    const unknown = words.value.filter((_, i) => read[i]?._tag === "Failure");
 
     if (unknown.length > 0) {
       yield* out.warn(
@@ -101,7 +146,9 @@ export const readSavedIds = <Id extends string>(
       );
     }
 
-    return Option.some<readonly Id[]>(words.value.filter(isIn(registry)));
+    return Option.some<readonly Id[]>(
+      read.flatMap((one) => (Result.isSuccess(one) ? [one.success] : []))
+    );
   });
 
 export const pickIds = <Id extends string>(
@@ -114,7 +161,7 @@ export const pickIds = <Id extends string>(
 
     return yield* out.pick(
       question,
-      registry.ids.map((id) => ({
+      inOrder(registry, [...registry.ids, ...ticked]).map((id) => ({
         title: registry.nameOf(id),
         value: id,
         selected: ticked.includes(id),
@@ -159,10 +206,7 @@ const recordInstalled = <Id extends string>(
     const fs = yield* FileSystem.FileSystem;
     const file = installedFile(registry, data);
 
-    const content = idsJson(
-      registry,
-      registry.ids.filter((id) => kept.includes(id))
-    );
+    const content = idsJson(registry, inOrder(registry, kept));
 
     const current = yield* fs.readFileString(file).pipe(Effect.option);
 

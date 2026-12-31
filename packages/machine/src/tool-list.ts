@@ -1,4 +1,11 @@
-/** Languages and tools mise installs. The order is the display order and the order of tools.json. */
+import { Brand, Result } from "effect";
+
+import { notATool } from "./tool-id.ts";
+
+/**
+ * The languages and tools devbox has a name and a tested version for. The order is the display order
+ * and the order of tools.json. A machine takes any other tool of mise's registry too.
+ */
 export const TOOLS = [
   { id: "node", name: "Node.js", mise: "node@lts" },
   { id: "python", name: "Python", mise: "python@latest" },
@@ -17,21 +24,37 @@ export const TOOLS = [
   { id: "kubectl", name: "kubectl", mise: "kubectl@latest" },
 ] as const;
 
-export type ToolId = (typeof TOOLS)[number]["id"];
+export type ListedToolId = (typeof TOOLS)[number]["id"];
 
-export const TOOL_IDS: readonly ToolId[] = TOOLS.map((tool) => tool.id);
+/** A tool outside `TOOLS`, by the name mise's registry has for it. Only `readTool` makes one. */
+export type OtherToolId = Brand.Branded<string, "OtherToolId">;
 
-const toolOf = (id: ToolId) => {
-  const tool = TOOLS.find((candidate) => candidate.id === id);
+const OtherToolId = Brand.nominal<OtherToolId>();
 
-  if (tool === undefined) {
-    throw new Error(`devbox does not know the tool ${id}`);
+export type ToolId = ListedToolId | OtherToolId;
+
+export const TOOL_IDS: readonly ListedToolId[] = TOOLS.map((tool) => tool.id);
+
+const listed = (id: string) => TOOLS.find((tool) => tool.id === id);
+
+export const isListedTool = (id: string): id is ListedToolId =>
+  listed(id) !== undefined;
+
+/** The tool a word from outside names, or why it names none, as `notATool` says it. */
+export const readTool = (word: string) => {
+  if (isListedTool(word)) {
+    return Result.succeed<ToolId>(word);
   }
 
-  return tool;
+  const why = notATool(word);
+
+  return why === undefined
+    ? Result.succeed<ToolId>(OtherToolId(word))
+    : Result.fail(why);
 };
 
-export const toolName = (id: ToolId) => toolOf(id).name;
+/** A tool outside `TOOLS` goes by its id, which mise's registry gives it. */
+export const toolName = (id: ToolId) => listed(id)?.name ?? id;
 
 /** What `mise use` installs, such as `node@lts`. */
-export const toolSpec = (id: ToolId) => toolOf(id).mise;
+export const toolSpec = (id: ToolId) => listed(id)?.mise ?? `${id}@latest`;
