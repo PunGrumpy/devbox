@@ -786,7 +786,7 @@ const relaying = (relayed: Relayed, edge: Edge, by: Option.Option<Asker>) => {
     }
   );
 
-  return relayed.action === "link"
+  return relayed.action === "link" || relayed.action === "aside"
     ? withListAfter(replied, edge.listSkills(relayed.name))
     : replied;
 };

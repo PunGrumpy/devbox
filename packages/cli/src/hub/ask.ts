@@ -168,6 +168,11 @@ const ACTIONS: Readonly<Record<Action, Run>> = {
       spokeAnswers("link")(machine, context, fields),
       context.listSkills(machine)
     ),
+  aside: (machine, context, fields) =>
+    withListAfter(
+      spokeAnswers("aside")(machine, context, fields),
+      context.listSkills(machine)
+    ),
   "remove-database": spokeAnswers("remove-database"),
   connections: spokeAnswers("connections"),
   tunnel: (machine, context) =>
