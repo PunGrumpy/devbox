@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { Later } from "@/components/later";
 import { PageTabs, TabPanel } from "@/components/page-tabs";
 import { SaidContext } from "@/components/setup-acts";
-import { SetupAdd } from "@/components/setup-add";
+import { setupAddPart } from "@/components/setup-add-part";
 import { SetupChanges } from "@/components/setup-changes";
 import { SetupFiles } from "@/components/setup-files";
 import { SetupJoin } from "@/components/setup-join";
@@ -209,13 +210,18 @@ export const SetupPage = ({
         ) : null}
       </TabPanel>
       {adding !== null && isShared ? (
-        <SetupAdd
-          kind={adding}
-          machines={machines}
-          onClose={() => {
-            setAdding(null);
+        <Later
+          coming={<span hidden />}
+          name="Add"
+          part={setupAddPart}
+          props={{
+            machines,
+            setup,
+            kind: adding,
+            onClose: () => {
+              setAdding(null);
+            },
           }}
-          setup={setup}
         />
       ) : null}
       {isJoining && isShared && may("change-setup") ? (
