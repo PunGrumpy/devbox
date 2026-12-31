@@ -15,7 +15,7 @@ import {
 } from "@devbox/machine/sign-in.ts";
 import type { SignInFailure, SignInState } from "@devbox/machine/sign-in.ts";
 import type { Fields } from "@devbox/machine/signed.ts";
-import { Effect, Fiber, Option } from "effect";
+import { Effect, Fiber, Option, Schedule } from "effect";
 
 import {
   CLAUDE_LINK,
@@ -193,6 +193,28 @@ describe("what the machine takes from an agent", () => {
     await signingInOn(m, (hub) =>
       Effect.gen(function* () {
         expect(yield* hub.state(start)).toEqual(failed(why));
+        yield* gone(m, WORK);
+      })
+    );
+  });
+
+  test("a second link after the first was shown ends it", async () => {
+    const m = machineToSignInOn([{ ...WORK, mode: "later-link" }]);
+
+    await signingInOn(m, (hub) =>
+      Effect.gen(function* () {
+        expect(yield* hub.state(start)).toMatchObject({ link: CLAUDE_LINK });
+        setMode(m, WORK, "usual");
+
+        const ended = yield* hub.state(look).pipe(
+          Effect.repeat({
+            schedule: Schedule.spaced(10),
+            until: (state) => !("at" in state && state.at === "waiting"),
+          }),
+          Effect.timeoutOption(2000)
+        );
+
+        expect(ended).toEqual(Option.some(failed("wrong-link")));
         yield* gone(m, WORK);
       })
     );
