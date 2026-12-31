@@ -8,7 +8,7 @@ import { fleetAgentsView } from "@/lib/agents";
 import type { FleetAgent } from "@/lib/agents";
 import { pieceTitle, workIn } from "@/lib/factory";
 import type { Piece, WorkFilter, WorkLine } from "@/lib/factory";
-import { piecesAt, placeIn } from "@/lib/factory-places";
+import { placeIn, saidOf } from "@/lib/factory-places";
 import type { FloorPlace } from "@/lib/factory-places";
 import { isTailscaleOnly } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
@@ -53,17 +53,15 @@ export const nearOf = (
   if (place !== null) {
     return {
       place,
-      count: piecesAt(place, pieces).length,
-      name: place.name,
+      said: saidOf(place, pieces),
     } satisfies Near;
   }
 
   return line === null
     ? null
     : ({
-        count: null,
-        name: pieceTitle(line.piece),
         place: null,
+        said: [pieceTitle(line.piece)],
       } satisfies Near);
 };
 
