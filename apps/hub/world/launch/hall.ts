@@ -2,12 +2,15 @@ import type { PortKit } from "@/world/launch/kit";
 import { shifted } from "@/world/launch/kit";
 import { PORT } from "@/world/launch/palette";
 import { CLOCK, SIGN, signIn } from "@/world/launch/plan";
+import { WORDS } from "@/world/launch/words";
 import { HALL, RACK } from "@/world/launch/yard";
 import { both, shade } from "@/world/town/ink";
 import type { Motion, Piece } from "@/world/town/kit";
+import { linesOf } from "@/world/town/pen";
 
 const { PI } = Math;
 const DOOR = { high: 2.75, w: 3.1 } as const;
+const HEADER = { high: 0.46, up: 0.78 } as const;
 const HALF = HALL.w / 2;
 const NAMED = both(0xff_ff_ff, 0xff_f2_d8);
 
@@ -126,18 +129,18 @@ const roof = ({ halo, m, mover }: PortKit) => {
   });
 };
 
-const wordsOf = (sign: string) => {
+const cut = (sign: string) => {
   const words = sign.trim().split(/\s+/u);
   const middle = Math.ceil(words.length / 2);
 
-  return words.length < 2
-    ? [sign.trim()]
+  return words.length === 1
+    ? linesOf(sign.trim())
     : [words.slice(0, middle).join(" "), words.slice(middle).join(" ")];
 };
 
 const front = ({ lamp, m, written }: PortKit, sign: string) => {
   const z = HALL.d + 0.1;
-  const lines = wordsOf(sign);
+  const lines = cut(sign);
   const high = lines.length === 1 ? 1.5 : 1.28;
 
   for (const [index, words] of lines.entries()) {
@@ -185,7 +188,7 @@ export const hallPiece = (sign: string) =>
 /** The rack before the hall, with a case on it for all that waits on the Board. */
 export const rackPiece = () =>
   ({
-    build: ({ blot, m }) => {
+    build: ({ blot, m, written }) => {
       const { d, tier, tiers, w, x, z } = RACK;
 
       blot([x, z], [w + 0.7, d + 0.8], 0.45);
@@ -199,15 +202,32 @@ export const rackPiece = () =>
 
       for (const across of [-1, 1]) {
         for (const deep of [-1, 1]) {
-          m.box([0.1, tier * tiers + 0.18, 0.1], PORT.navy, {
+          const high = tier * tiers + (deep < 0 ? HEADER.up : 0.18);
+
+          m.box([0.1, high, 0.1], PORT.navy, {
             at: [
               x + across * (w / 2 - 0.02),
-              (tier * tiers + 0.18) / 2,
+              high / 2,
               z + deep * (d / 2 - 0.03),
             ],
           });
         }
       }
+
+      const [y, back] = [tier * tiers + HEADER.up - 0.2, z - d / 2 + 0.03];
+
+      m.box([w + 0.1, HEADER.high, 0.1], PORT.navy, {
+        at: [x, y, back],
+        bevel: 0.03,
+      });
+      written(WORDS.board, {
+        at: [x, y, back + 0.06],
+        high: 0.52,
+        ink: PORT.white,
+        isOneLine: true,
+        most: w - 0.5,
+        shine: 0.5,
+      });
     },
     d: RACK.d,
     key: "board",

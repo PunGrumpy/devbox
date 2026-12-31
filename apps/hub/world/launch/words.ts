@@ -1,5 +1,7 @@
 /** Every word on a sign of the launch site, in one place. */
 export const WORDS = {
+  /** Over the rack with what waits on the Board. */
+  board: "Payloads",
   /** Over the bay that nobody has yet. */
   free: "Free bay",
   /** On the big clock while anybody waits. */
