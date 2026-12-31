@@ -25,12 +25,17 @@ export const CODEX_CODE = "A1B2-C3D4E";
 /** The code the made-up claude takes. */
 export const GOOD_CODE = "made-up-code_0123#made-up-state-4567";
 
-/** How a made-up agent behaves instead of printing its link and waiting. */
+/**
+ * How a made-up agent behaves instead of printing its link and waiting. `two-links` writes both at
+ * once: a shell that prints them line by line, as the one of macOS does, may have the first read
+ * alone. `later-link` prints its second once its mode is another.
+ */
 export type Mode =
   | "colours"
   | "early"
   | "elsewhere"
   | "endless"
+  | "later-link"
   | "never"
   | "no-command"
   | "own-way-out"
@@ -66,7 +71,14 @@ esac
 printf 'Opening browser to sign in…\\nIf the browser didn’t open, visit:\\n'
 case "$mode" in
   elsewhere) echo "https://claude.ai.example.com/oauth/authorize?z-1" ;;
-  two-links) printf '%s\\n%s-other\\n' "${CLAUDE_LINK}" "${CLAUDE_LINK}" ;;
+  two-links) cat <<LINKS ;;
+${CLAUDE_LINK}
+${CLAUDE_LINK}-other
+LINKS
+  later-link)
+    echo "${CLAUDE_LINK}"
+    while [ "$(cat "$home/mode" 2>/dev/null)" = later-link ]; do sleep 0.01; done
+    echo "${CLAUDE_LINK}-other" ;;
   colours) printf '\\033[1m\\033]8;;https://example.com\\033\\\\\\033[34m%s\\033[0m\\033]8;;\\033\\\\\\r\\n' "${CLAUDE_LINK}" ;;
   *) printf 'https://claude.ai/oauth/auth'; sleep 0.03; echo '${CLAUDE_LINK.slice("https://claude.ai/oauth/auth".length)}' ;;
 esac

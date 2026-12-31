@@ -4,7 +4,12 @@ import { createHeap } from "@/lib/cheapest";
 import { drawnLine } from "@/lib/topology-line";
 import { nearestTo } from "@/lib/topology-near";
 import { pxOf } from "@/lib/topology-room";
-import { captionsOf, isClipped, unseenText } from "@/lib/topology-said";
+import {
+  captionsOf,
+  isClipped,
+  troubleText,
+  unseenText,
+} from "@/lib/topology-said";
 import { cutTo, fontsOf, guessed, linesOf } from "@/lib/topology-text";
 
 import { seeded } from "../../../packages/cli/test/search/search";
@@ -152,6 +157,12 @@ describe("the words of the map", () => {
     expect(unseenText(0)).toBeNull();
     expect(unseenText(1)).toBe("Pick a thing to see 1 more line");
     expect(unseenText(3)).toBe("Pick a thing to see 3 more lines");
+  });
+
+  test("count the trouble in words of the map alone, since Needs a look counts otherwise", () => {
+    expect(troubleText(1)).toBe("1 with trouble");
+    expect(troubleText(44)).toBe("44 with trouble");
+    expect(troubleText(1200)).toBe("1,200 with trouble");
   });
 });
 
