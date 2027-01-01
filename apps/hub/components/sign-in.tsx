@@ -223,7 +223,7 @@ export const SignInActs = ({
   const called = `${name} on ${machine.name}`;
 
   return (
-    <span className="flex shrink-0 items-center">
+    <span className="flex max-w-full shrink-0 flex-wrap items-center">
       <CommandButton
         called={called}
         isOpen={isCommandOpen}

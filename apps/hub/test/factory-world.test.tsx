@@ -111,13 +111,16 @@ describe("the world on the Factory page", () => {
     await until(isWorldOpen);
 
     expect(placesOf()).toEqual([
-      ["edge-1 4 2 waiting or failed", "#/agents?machine=edge-1"],
       [
-        "ห้องทดลอง 0 Offline.",
+        "edge-1, 4 pieces of work, 2 waiting or failed",
+        "#/agents?machine=edge-1",
+      ],
+      [
+        "ห้องทดลอง, 0 pieces of work Offline.",
         `#/agents?machine=${encodeURIComponent("ห้องทดลอง")}`,
       ],
-      ["Pull request 1", "#/agents?at=pull-request"],
-      ["Merged 0", "#/agents?at=merged"],
+      ["Pull request, 1 piece of work", "#/agents?at=pull-request"],
+      ["Merged, 0 pieces of work", "#/agents?at=merged"],
     ]);
     expect(marked("calls")).toEqual(["machine:edge-1"]);
     expect(marked("spare")).toEqual(["machine:ห้องทดลอง"]);
@@ -147,6 +150,16 @@ describe("the world on the Factory page", () => {
     });
     expect(find(".factory-back")).toBeNull();
     expect(find('[aria-expanded="true"][data-row]')).toBeNull();
+  });
+
+  test("says the whole of a row's place where the row opens, since the row may cut it", async () => {
+    await show();
+    await until(isWorldOpen);
+    expect(find(".factory-whole")).toBeNull();
+    await settledStep(() => {
+      find("[data-row]")?.click();
+    });
+    expect(said(".factory-whole")).toBe("devbox on edge-1");
   });
 
   test("shows a place from near, and Escape goes back with the keyboard at its name", async () => {
@@ -292,6 +305,8 @@ describe("the floor's own tools", () => {
       ["Full screen", "W"],
       ["Take a tour", "T"],
     ]);
+    expect(find('fieldset[aria-label="Floor"]')).not.toBeNull();
+    expect(find('[role="toolbar"]')).toBeNull();
     canFillScreen(false);
     await leave();
     await showOpen([atWork("edge-1", [thread("1")])]);
@@ -458,7 +473,7 @@ test("another world and back keeps what a person chose in each", async () => {
 const hourAgo = new Date(Date.parse(READ_AT) - 60 * 60 * 1000).toISOString();
 
 const placeOf = (name: string) =>
-  placesOf().find(([says = ""]) => says.startsWith(`${name} `))?.[0];
+  placesOf().find(([says = ""]) => says.startsWith(`${name}, `))?.[0];
 
 describe("the names over the world", () => {
   test("say why the hub hears of no agent on a machine, and what its accounts have left", async () => {
@@ -470,9 +485,11 @@ describe("the names over the world", () => {
       machine("edge-7", { accounts: namedAccounts(Date.parse(READ_AT)) }),
     ]);
     await until(isWorldOpen);
-    expect(placeOf("edge-1")).toBe("edge-1 1");
-    expect(placeOf("edge-4")).toBe("edge-4 0");
-    expect(placeOf("edge-5")).toBe("edge-5 0 Offline, last seen 1h ago.");
+    expect(placeOf("edge-1")).toBe("edge-1, 1 piece of work");
+    expect(placeOf("edge-4")).toBe("edge-4, 0 pieces of work");
+    expect(placeOf("edge-5")).toBe(
+      "edge-5, 0 pieces of work Offline, last seen 1h ago."
+    );
     expect(placeOf("edge-6")).toContain(
       "Its devbox is too old to say which agents run."
     );

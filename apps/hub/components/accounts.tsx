@@ -60,7 +60,7 @@ const Limit = ({
     <Clipped className="text-muted min-w-13">{label}</Clipped>
     <span
       aria-hidden="true"
-      className="bg-line h-1 overflow-hidden rounded-full"
+      className="bg-line h-1 overflow-hidden rounded-full @max-[13rem]:hidden"
     >
       <span
         className={`block h-full rounded-full ${isNearlyUsed ? "bg-destructive" : "bg-fg/70"}`}
@@ -70,7 +70,7 @@ const Limit = ({
     <span className="text-right tabular-nums">
       {percent === null ? <Unknown /> : `${percent}%`}
     </span>
-    <span className="text-muted text-right whitespace-nowrap tabular-nums">
+    <span className="text-muted text-right whitespace-nowrap tabular-nums @max-[13rem]:col-span-full @max-[13rem]:text-left">
       {resets}
     </span>
   </li>
@@ -80,7 +80,7 @@ const Limits = ({ limits }: Pick<FleetAccount, "limits">) =>
   limits.length === 0 ? (
     <p className="text-muted text-xs">T3 Code reports no limit for it.</p>
   ) : (
-    <ul className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)_4ch_5rem] gap-x-2 gap-y-3">
+    <ul className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)_4ch_5rem] gap-x-2 gap-y-3 @max-[13rem]:grid-cols-[minmax(0,1fr)_auto]">
       {limits.map((limit) => (
         <Limit key={limit.label} limit={limit} />
       ))}
@@ -117,7 +117,7 @@ const SignedOut = ({
   return (
     <>
       <div
-        className="flex min-h-7 items-center justify-between gap-2"
+        className="flex min-h-7 flex-wrap items-center justify-between gap-2"
         data-open={isOpen ? "" : undefined}
       >
         <p className="text-xs">Not signed in</p>

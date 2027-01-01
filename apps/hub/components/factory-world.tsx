@@ -158,13 +158,22 @@ const Name = memo(
         onPointerLeave={letGo}
       >
         <PlaceGlyph at={at} />
-        <span className="truncate">{name}</span>{" "}
-        <span className="text-muted shrink-0 tabular-nums">{count}</span>{" "}
-        {needs === 0 ? null : (
-          <span className="factory-asks tabular-nums">
-            {needs}
-            <span className="sr-only"> waiting or failed</span>
+        <span className="truncate">{name}</span>
+        <span className="sr-only">, </span>
+        <span className="text-muted shrink-0 tabular-nums">
+          {count}
+          <span className="sr-only">
+            {count === 1 ? " piece of work" : " pieces of work"}
           </span>
+        </span>
+        {needs === 0 ? null : (
+          <>
+            <span className="sr-only">, </span>
+            <span className="factory-asks tabular-nums">
+              {needs}
+              <span className="sr-only"> waiting or failed</span>
+            </span>
+          </>
         )}{" "}
         {says === null ? null : <span className="factory-aside">{says}</span>}{" "}
         {accounts === "" ? null : (
