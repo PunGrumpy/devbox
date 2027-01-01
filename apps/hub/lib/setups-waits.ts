@@ -72,9 +72,11 @@ export const waitingWords = (
     return `${name} gets none of this before somebody presses again.`;
   }
 
+  const what = waits.some(standsStill) ? "what the hub still tries" : "this";
+
   return isOff
-    ? `${name} is offline. It gets this when it is back, and no agent session ends for it.`
-    : `${name} gets this by itself, and no agent session ends for it.`;
+    ? `${name} is offline. It gets ${what} when it is back, and no agent session ends for it.`
+    : `${name} gets ${what} by itself, and no agent session ends for it.`;
 };
 
 interface Pressing extends About {

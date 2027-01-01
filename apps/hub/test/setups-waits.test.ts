@@ -107,8 +107,18 @@ describe("a row of what waits", () => {
   test.each<readonly [string, readonly SetupWait[], boolean]>([
     [
       "mini is offline. It gets this when it is back, and no agent session ends for it.",
+      [wait(), wait({ tries: 1, trouble: "It said no." })],
+      true,
+    ],
+    [
+      "mini is offline. It gets what the hub still tries when it is back, and no agent session ends for it.",
       [wait(), wait({ state: "stopped" })],
       true,
+    ],
+    [
+      "mini gets what the hub still tries by itself, and no agent session ends for it.",
+      [wait({ state: "needs-restart" }), wait()],
+      false,
     ],
     [
       "mini gets this by itself, and no agent session ends for it.",
