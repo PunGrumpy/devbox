@@ -646,7 +646,7 @@
     }
   }
 
-  /* The world has no frame: it stands on the page, over a faint grid that is gone before its edges. */
+  /* The world has no frame: it stands on the page. */
   .factory-world {
     position: relative;
     height: clamp(22.5rem, 68cqi, min(38.75rem, 100svh - 8.5rem));
@@ -674,19 +674,6 @@
     &:fullscreen {
       height: 100%;
       background: var(--page);
-    }
-
-    &::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background:
-        linear-gradient(var(--grid) 1px, transparent 1px) center / 3rem 3rem,
-        linear-gradient(90deg, var(--grid) 1px, transparent 1px) center / 3rem
-          3rem;
-      mask: radial-gradient(closest-side, #000 60%, transparent);
-
-      --grid: color-mix(in srgb, var(--fg) 8%, transparent);
     }
 
     > canvas {
