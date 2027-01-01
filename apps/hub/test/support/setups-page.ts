@@ -7,6 +7,7 @@ import { setupsPart } from "@/components/setups-part";
 import type { Machine } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 import { requestSetups } from "@/lib/setups";
+import { requestLists, withFolders } from "@/lib/setups-lists";
 import { setupsStore } from "@/lib/setups-store";
 import { signingInStore } from "@/lib/signing-in";
 import { refreshAfterChange } from "@/lib/store";
@@ -14,9 +15,11 @@ import { refreshAfterChange } from "@/lib/store";
 import type {
   SetupAsked,
   SetupEdit,
+  SetupWait,
 } from "../../../../packages/machine/src/setup";
+import type { CopyLists } from "../../dev/setup-waits";
 import { setupsRoute } from "../../dev/setups";
-import { putShelf } from "../../dev/shelves";
+import { putShelf, rowsOf, shelfIn } from "../../dev/shelves";
 import { button } from "./buttons";
 import type { Asked } from "./live-page";
 import { livePage, snapshotOf } from "./live-page";
@@ -65,6 +68,12 @@ const signInSchema = z.object({
   account: z.string(),
   act: z.string(),
   code: z.string().optional(),
+});
+
+const giveSchema = z.object({
+  machines: z.array(z.string()),
+  restart: z.boolean(),
+  things: z.array(z.object({ id: z.string(), kind: z.string() })),
 });
 
 const madeSchema = z.object({ id: z.string() });
@@ -152,10 +161,12 @@ const asSent = ({ chosen, ...machine }: Machine) => ({
 /**
  * The page of setups in a window, before the fake hub's own keeping of them, with machines that take
  * copies and sign-ins. `instead` answers in the place of all of these, `make` keeps a setup before
- * the page opens, and `saves` is what the page asked the hub to keep, in order. `elsewhere` is a
+ * the page opens, and `saves` is what the page asked the hub to keep, in order. `gives` is what it asked
+ * the hub to give, and `copies` is what the hub sent to a machine by that. `elsewhere` is a
  * change of another owner, which the page hears of with `hears`. `meanwhile` runs once, before the
- * hub answers what the page asks it to keep next, `justAfter` once the hub kept that and before the
- * page hears of it, and `hasNow` is what the machines report by then.
+ * hub answers what the page asks it to keep next or anything it asks along with that, `justAfter` once the hub kept that and before the
+ * page hears of it, and `hasNow` is what the machines report by then. `waits` puts what the hub keeps
+ * for the machines of a setup.
  */
 export const setupsPage = (width = 1440, height = 900) => {
   let at = "";
@@ -164,10 +175,28 @@ export const setupsPage = (width = 1440, height = 900) => {
   let instead = answersNone;
   let meanwhile = nobody;
   let justAfter = nobody;
+  let changed: Promise<unknown> = Promise.resolve();
   let asked: AskedAt[] = [];
+  let copied: (CopyLists & { readonly to: string })[] = [];
   const ends = new Map<string, CopyEnd>();
 
+  const listed = async () => {
+    const shown = machines.map(reporting);
+
+    const lists = await requestLists(shown, async (path) => {
+      await Promise.resolve();
+
+      return Response.json(
+        skillsSent(machines, decodeURIComponent(path.split("/").at(-2) ?? ""))
+      );
+    });
+
+    return withFolders(shown, lists.ok ? lists.value : null);
+  };
+
   const askSetups = async (method: string, path: string, body = "") => {
+    const has = await listed();
+
     const response = await setupsRoute(
       new NativeRequest(`https://hub.example.com${path}`, {
         body: body === "" ? undefined : body,
@@ -178,7 +207,16 @@ export const setupsPage = (width = 1440, height = 900) => {
         .slice(SETUPS.length)
         .split("/")
         .filter((part) => part !== ""),
-      machines.map(({ name }) => name)
+      has.map(({ name }) => name),
+      {
+        copy: async (to, lists) => {
+          await Promise.resolve();
+          copied.push({ ...lists, to });
+
+          return { run: RUN };
+        },
+        machines: () => has,
+      }
     );
 
     return { body: await response.text(), status: response.status };
@@ -194,7 +232,8 @@ export const setupsPage = (width = 1440, height = 900) => {
 
       meanwhile = nobody;
       justAfter = nobody;
-      await before();
+      changed = Promise.all([changed, before()]);
+      await changed;
 
       const answer = await askSetups(method, path, body);
 
@@ -235,19 +274,15 @@ export const setupsPage = (width = 1440, height = 900) => {
       return reply(200, logOf(ends.get(name ?? "") ?? "done"));
     }
 
-    if (act === "copy") {
-      return reply(202, { asked: true, run: RUN });
-    }
-
     return act === "sign-in"
       ? signInAnswer(signInSchema.parse(JSON.parse(body)).act)
       : null;
   };
 
-  const { leave, show } = livePage(width, height, async (path, sent) => {
-    asked.push({ ...sent, path });
+  const { leave, show } = livePage(width, height, async (path, ask) => {
+    asked.push({ ...ask, path });
 
-    return (await instead({ ...sent, path })) ?? (await answered(path, sent));
+    return (await instead({ ...ask, path })) ?? (await answered(path, ask));
   });
 
   const open = async (
@@ -284,6 +319,7 @@ export const setupsPage = (width = 1440, height = 900) => {
     await leave();
     putShelf("empty", { machines: new Map(), sets: [] });
     asked = [];
+    copied = [];
     ends.clear();
     instead = answersNone;
     meanwhile = nobody;
@@ -299,16 +335,7 @@ export const setupsPage = (width = 1440, height = 900) => {
     open,
     press,
     copies: () =>
-      asked.flatMap(({ body, path }) =>
-        path.endsWith("/copy")
-          ? [
-              {
-                ...copySchema.parse(JSON.parse(body)),
-                to: path.split("/").at(-2),
-              },
-            ]
-          : []
-      ),
+      copied.map(({ to, ...lists }) => ({ ...copySchema.parse(lists), to })),
     elsewhere: async (id: string, edit: SetupEdit) => {
       const { status } = await askSetups(
         "PUT",
@@ -319,6 +346,12 @@ export const setupsPage = (width = 1440, height = 900) => {
       return status === 200;
     },
     find: named,
+    gives: () =>
+      asked.flatMap(({ body, path }) =>
+        path.startsWith(SETUPS) && path.endsWith("/give")
+          ? [giveSchema.parse(JSON.parse(body))]
+          : []
+      ),
     has: (next: readonly Machine[]) => {
       machines = next;
     },
@@ -362,10 +395,28 @@ export const setupsPage = (width = 1440, height = 900) => {
     said: () => document.querySelector("main")?.textContent ?? "",
     saves: () =>
       asked.flatMap(({ body, method, path }) =>
-        path.startsWith(SETUPS) && method !== "GET"
+        path.startsWith(SETUPS) && method !== "GET" && !path.endsWith("/give")
           ? [{ method, path, sent: sentIn(body) }]
           : []
       ),
+    waits: (id: string, ...waits: readonly SetupWait[]) => {
+      const shelf = shelfIn("empty");
+
+      putShelf("empty", {
+        ...shelf,
+        sets: shelf.sets.map((each) =>
+          each.id === id
+            ? {
+                ...each,
+                setup: {
+                  ...rowsOf(each),
+                  waits: waits.map((wait) => ({ ...wait, run: null })),
+                },
+              }
+            : each
+        ),
+      });
+    },
     signIns: () =>
       asked.flatMap(({ body, path }) =>
         path.endsWith("/sign-in")

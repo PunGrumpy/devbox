@@ -20,6 +20,7 @@ import type { Choice } from "@/components/more-menu";
 import { PageLink } from "@/components/page-link";
 import { Clipped } from "@/components/popover";
 import { useEdit } from "@/components/setup-acts";
+import { SetupWaits } from "@/components/setup-waits";
 import { useOneStop } from "@/components/use-one-stop";
 import type { StopAt } from "@/components/use-one-stop";
 import { ENROLL_CAVEAT } from "@/lib/commands";
@@ -45,6 +46,7 @@ import { trustLine } from "@/lib/setups-trust";
 import type { Trust } from "@/lib/setups-trust";
 import { notesOn } from "@/lib/setups-view";
 import type { SetupView } from "@/lib/setups-view";
+import { GIVE_LATER, waitsFor } from "@/lib/setups-waits";
 
 import type { Setup } from "../../../packages/machine/src/setup";
 
@@ -131,6 +133,10 @@ const LineMark = ({
       return <SeverityMark severity="warning" />;
     }
 
+    case "waiting": {
+      return line.trouble === null ? null : <SeverityMark severity="warning" />;
+    }
+
     default: {
       return line satisfies never;
     }
@@ -145,6 +151,8 @@ const updateLabel = (line: Updatable) => {
   return line.waits ? "Go on" : "Try again";
 };
 
+const asksOf = (told: Told) => (told.waits.length > 0 ? told.words : told.ends);
+
 const useGiving = (setup: Setup) => {
   const { attach, element } = useAnchor();
 
@@ -158,7 +166,7 @@ const useGiving = (setup: Setup) => {
     askProps: {
       anchor: element,
       confirmLabel: asking?.confirm ?? "Update",
-      message: asking?.told.ends ?? "",
+      message: asking === null ? "" : (asksOf(asking.told) ?? ""),
       onCancel: () => {
         setAsking(null);
       },
@@ -166,7 +174,7 @@ const useGiving = (setup: Setup) => {
         setAsking(null);
 
         if (asking !== null) {
-          handOut(asking.told, setup);
+          void handOut(asking.told, setup);
         }
       },
       open: asking !== null,
@@ -174,8 +182,8 @@ const useGiving = (setup: Setup) => {
     press: (told: Told, confirm: string) => {
       if (asking !== null) {
         setAsking(null);
-      } else if (told.ends === null) {
-        handOut(told, setup);
+      } else if (asksOf(told) === null) {
+        void handOut(told, setup);
       } else {
         setAsking({ confirm, told });
       }
@@ -314,6 +322,7 @@ interface MachineRowProps extends Row {
   trust: Trust;
   now: number;
   onSee: (machine: string) => void;
+  onSeeWaits: () => void;
   setup: Setup;
   stopAt: StopAt;
 }
@@ -338,11 +347,15 @@ const useLeave = (setup: Setup, name: string) => {
   };
 };
 
-type ActKind = "how" | "sign-in" | "update" | "update-devbox";
+type ActKind = "how" | "see" | "sign-in" | "update" | "update-devbox";
 
 const actOf = (line: MachineLine, may: ReturnType<typeof useMay>) => {
   if (canUpdate(line)) {
-    return may("copy") ? ("update" satisfies ActKind) : null;
+    return may("give") ? ("update" satisfies ActKind) : null;
+  }
+
+  if (line.kind === "waiting" || (line.kind === "offline" && line.waits > 0)) {
+    return "see" satisfies ActKind;
   }
 
   if (line.kind === "sign-in" || line.kind === "another") {
@@ -391,6 +404,7 @@ interface ActProps {
   machine: Machine | null;
   machines: readonly Machine[];
   name: string;
+  onSeeWaits: () => void;
   setup: Setup;
   stop: Stop;
 }
@@ -401,6 +415,7 @@ const Act = ({
   machine,
   machines,
   name,
+  onSeeWaits,
   setup,
   stop,
 }: ActProps) => {
@@ -408,6 +423,20 @@ const Act = ({
 
   if (act === "how" && line.kind === "blocked" && machine !== null) {
     return <How trust={trust} machine={machine} stop={stop} why={line.why} />;
+  }
+
+  if (act === "see") {
+    return (
+      <button
+        {...stop}
+        aria-label={`See what waits for ${name}`}
+        className={SMALL_ACTION}
+        onClick={onSeeWaits}
+        type="button"
+      >
+        See
+      </button>
+    );
   }
 
   if (act === "update-devbox") {
@@ -466,6 +495,7 @@ const MachineRow = ({
   name,
   now,
   onSee,
+  onSeeWaits,
   setup,
   stopAt,
 }: MachineRowProps) => {
@@ -476,6 +506,14 @@ const MachineRow = ({
     setup,
     name
   );
+
+  const giving = useGiving(setup);
+  const act = actOf(line, may);
+
+  const later =
+    line.kind === "offline" && may("give")
+      ? tell(setup, machines, { now, on: [name] })
+      : null;
 
   const seen = machine === null ? null : lastSeen(machine, now);
   const words = lineWords(line, seen);
@@ -488,6 +526,22 @@ const MachineRow = ({
           label: `Open ${name}`,
           onSelect: () => {
             router.navigate({ name, kind: "machine", tab: "overview" });
+          },
+        },
+    act === "see" || waitsFor(setup, name).length === 0
+      ? null
+      : {
+          key: "waits",
+          label: "See what waits",
+          onSelect: onSeeWaits,
+        },
+    later === null || later.waits.length === 0
+      ? null
+      : {
+          key: "give",
+          label: GIVE_LATER,
+          onSelect: () => {
+            giving.press(later, "Give it then");
           },
         },
     setup.machines.length < 2 || machine === null
@@ -532,17 +586,24 @@ const MachineRow = ({
         machine={machine}
         machines={machines}
         name={name}
+        onSeeWaits={onSeeWaits}
         setup={setup}
         stop={stopAt(`${name} act`)}
         trust={trust}
       />
       <MoreMenu
-        asking={isAsking}
+        asking={isAsking || giving.askProps.open}
         busy={isSending}
         choices={choices}
         name={name}
-        onTakeBack={cancel}
-        ref={attach}
+        onTakeBack={() => {
+          cancel();
+          giving.askProps.onCancel();
+        }}
+        ref={(button) => {
+          attach(button);
+          giving.attach(button);
+        }}
         stop={stopAt(`${name} more`)}
       />
       {why === null ? null : (
@@ -559,6 +620,7 @@ const MachineRow = ({
         open={isAsking}
         sending={isSending}
       />
+      <Ask {...giving.askProps} />
     </li>
   );
 };
@@ -641,6 +703,8 @@ export const SetupMachines = ({
 }: SetupMachinesProps) => {
   const may = useMay();
   const rows = useLines(view, machines, now);
+  const [seeing, setSeeing] = useState<string | null>(null);
+  const seen = rows.find(({ name }) => name === seeing);
 
   const { onKeyDownCapture, stopAt } = useOneStop(
     rows.flatMap((row) => stopsOf(row, may))
@@ -649,7 +713,7 @@ export const SetupMachines = ({
   return (
     <Section
       action={
-        may("copy") ? (
+        may("give") ? (
           <UpdateAll machines={machines} rows={rows} setup={setup} />
         ) : null
       }
@@ -667,11 +731,25 @@ export const SetupMachines = ({
             machines={machines}
             now={now}
             onSee={onSee}
+            onSeeWaits={() => {
+              setSeeing(row.name);
+            }}
             setup={setup}
             stopAt={stopAt}
           />
         ))}
       </ul>
+      {seen === undefined ? null : (
+        <SetupWaits
+          isOff={seen.line.kind === "offline"}
+          label={canUpdate(seen.line) ? updateLabel(seen.line) : null}
+          name={seen.name}
+          onClose={() => {
+            setSeeing(null);
+          }}
+          setup={setup}
+        />
+      )}
       {children === undefined ? null : (
         <div className="mt-3 flex flex-col gap-3">{children}</div>
       )}

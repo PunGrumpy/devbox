@@ -6,6 +6,7 @@ import type {
   Setup,
   SetupItem,
   SetupKeep,
+  SetupWait,
   Thing,
   ThingId,
   ThingKind,
@@ -25,6 +26,24 @@ export const item = (
 
 export const keep = (machine: string, { id, kind }: ThingId, want: Want) =>
   ({ ...SAID, id, kind, machine, want }) satisfies SetupKeep;
+
+/** What a person pressed for and `machine` does not have yet. */
+export const waitOf = (
+  machine: string,
+  things: readonly ThingId[],
+  rest: Partial<SetupWait> = {}
+) =>
+  ({
+    ...SAID,
+    id: "w1",
+    until: "2027-01-12T08:00:00.000Z",
+    tries: 0,
+    trouble: null,
+    state: "waits",
+    ...rest,
+    machine,
+    things: things.map(({ id, kind }) => ({ id, kind })),
+  }) satisfies SetupWait;
 
 /** An account someone is signed in to, which has the number `sameAs` or nothing that tells it apart. */
 export const account = (id: string, sameAs?: number, name = id) =>

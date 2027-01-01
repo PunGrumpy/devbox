@@ -1,8 +1,9 @@
-import type { Thing } from "../../../packages/machine/src/setup";
+import type { Thing, ThingId } from "../../../packages/machine/src/setup";
 import { behind, lacking, machine, T3OS, toolsOf } from "./copies";
 import type { Lists } from "./copies";
 import type { Dataset } from "./datasets";
 import type { FakeMachine } from "./fake-hub";
+import type { FakeWait } from "./setup-waits";
 import type { FakeAccount } from "./t3-work";
 
 const COLORS = ["#2563eb", "#16a34a", "#db2777", "#d97706", "#7c3aed"];
@@ -505,6 +506,12 @@ export interface FirstSetup {
   readonly machines: readonly string[];
   readonly name: string;
   readonly things: readonly Item[];
+  /** What waits for a machine, the oldest press first, as it was when the fake hub starts. */
+  readonly waits?: readonly (readonly [
+    machine: string,
+    things: readonly ThingId[],
+    over: Partial<FakeWait>,
+  ])[];
 }
 
 const accountItem = ({ color, driver, id, name }: Account) =>
@@ -514,6 +521,8 @@ const accountItem = ({ color, driver, id, name }: Account) =>
     id: `${driver}:${id}`,
     about: color ?? null,
   }) satisfies Item;
+
+const skillItem = (id: string) => ({ id, kind: "skill" }) satisfies ThingId;
 
 const itemsOf = (
   { agents, apps, skillRefs, tools }: Lists,
@@ -576,6 +585,28 @@ const FIRST_SETUPS = new Map<Dataset, readonly FirstSetup[]>([
           "busy-1",
           "gone-1",
         ],
+        waits: [
+          [
+            "away-1",
+            [skillItem(MOTION), skillItem(PR_STORY)],
+            {
+              state: "stopped",
+              tries: 2,
+              trouble: "devbox could not fetch studio-kit/skills.",
+            },
+          ],
+          [
+            "away-1",
+            [{ id: "opencode", kind: "agent" }],
+            { state: "needs-restart" },
+          ],
+          ["away-1", [{ id: "zig", kind: "tool" }], { state: "no-owner" }],
+          [
+            "away-1",
+            [skillItem(TIDY)],
+            { tries: 1, trouble: "away-1 did not say that it started." },
+          ],
+        ],
       },
     ],
   ],
@@ -590,6 +621,10 @@ const FIRST_SETUPS = new Map<Dataset, readonly FirstSetup[]>([
           ["studio", { kind: "app", id: "board" }, "not"],
         ],
         machines: ["desk-1", "laptop", "studio", "mini"],
+        waits: [
+          ["mini", [skillItem(MOTION), skillItem(PR_STORY)], {}],
+          ["mini", [skillItem(TIDY)], {}],
+        ],
       },
     ],
   ],

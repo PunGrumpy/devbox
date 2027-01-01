@@ -1,6 +1,8 @@
 import { z } from "zod";
 
+import { snapshotSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
+import { requestLists, withFolders } from "@/lib/setups-lists";
 
 import { accessRoute, askRoute, standingIn } from "./access";
 import { agentTokensRoute } from "./agent-tokens";
@@ -29,6 +31,7 @@ import { refuse } from "./refuse";
 import { repoReply } from "./repo";
 import { setupFleet } from "./setup-fleets";
 import { withFolderOf } from "./setup-folders";
+import type { CopyLists } from "./setup-waits";
 import { leaveSetups, setupsRoute } from "./setups";
 import { signInOp, withNumbers, withSignIns } from "./sign-ins";
 import {
@@ -2240,13 +2243,70 @@ const slowDotfiles = async (request: Request, ...path: string[]) => {
   return await dotfilesRoute(request, ...path);
 };
 
+const setupMachinesOf = async (request: Request) => {
+  const now = shownNow(request);
+  const { data } = snapshotSchema.safeParse(now);
+  const shown = data?.machines ?? [];
+
+  const lists = await requestLists(shown, async (path) => {
+    await Promise.resolve();
+
+    return skillsReply(
+      request,
+      now.machines,
+      decodeURIComponent(path.split("/").at(-2) ?? "")
+    );
+  });
+
+  return withFolders(shown, lists.ok ? lists.value : null, !lists.ok);
+};
+
+const runSchema = z.object({ run: z.string() });
+
+const refusalSchema = z.object({ error: z.string() });
+
+const copyFor = async (request: Request, name: string, lists: CopyLists) => {
+  const dataset = datasetOf(request);
+
+  const machine = shownNow(request).machines.find((each) => each.name === name);
+
+  if (machine === undefined) {
+    return { why: `${name} did not answer.` };
+  }
+
+  const response = await copyOp(
+    new Request(request.url, { body: JSON.stringify(lists), method: "POST" }),
+    {
+      machine,
+      place: `${dataset}/${name}`,
+      startRun: ({ code = 0, lines }) => ({
+        id: startRun(demoNameOf(dataset, name), "copy", { code, lines }),
+        takesMs: lines.length * LINE_MS,
+      }),
+    }
+  );
+
+  const said: unknown = await response.json();
+  const run = runSchema.safeParse(said);
+
+  return run.success
+    ? { run: run.data.run }
+    : { why: refusalSchema.parse(said).error };
+};
+
 const slowSetups = async (request: Request, ...path: string[]) => {
   await later(SLOW_MS / 2);
+
+  const listed = await setupMachinesOf(request);
 
   return await setupsRoute(
     request,
     path,
-    shownNow(request).machines.map(({ name }) => name)
+    listed.map(({ name }) => name),
+    {
+      copy: async (name, lists) => await copyFor(request, name, lists),
+      machines: () => listed,
+    }
   );
 };
 

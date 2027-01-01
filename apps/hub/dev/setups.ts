@@ -25,6 +25,8 @@ import { datasetOf } from "./datasets";
 import type { Dataset } from "./datasets";
 import { DEVBOX_SET } from "./dotfiles-sets";
 import { refuse } from "./refuse";
+import { gave, lookedAt } from "./setup-waits";
+import type { Fleet } from "./setup-waits";
 import {
   isListed,
   isSameName,
@@ -37,6 +39,7 @@ import {
 import type { Kept, Rows } from "./shelves";
 
 const HTTP_CREATED = 201;
+const HTTP_ACCEPTED = 202;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_METHOD_NOT_ALLOWED = 405;
@@ -92,6 +95,12 @@ const changingSchema = z.strictObject({
   name: z.string().optional(),
 });
 
+const givingSchema = z.strictObject({
+  machines: machinesSchema.min(1),
+  restart: z.boolean(),
+  things: many(z.object(idFields)).min(1),
+});
+
 type Added = z.infer<typeof addedSchema>;
 
 type Changing = z.infer<typeof changingSchema>;
@@ -106,6 +115,8 @@ const KEEP =
 const MAKING = `Send {"name": "<name>", "machines": ["<name>"], "things": [${THING}], "keeps": [${KEEP}]}. An account also has a "name", and its colour as "about" or none.`;
 
 const CHANGING = `Send only what changes: {"add": [${THING}], "drop": [${THING}], "keep": [${KEEP}, or null to take it back], "join": ["<name>"], "leave": ["<name>"], "name": "<name>"}.`;
+
+const GIVING = `Send {"machines": ["<name>"], "things": [${THING}], "restart": false}, or true where a person agreed that T3 Code restarts.`;
 
 const NAME_TAKEN =
   "This hub has a setup or dotfiles with that name already. Pick another name.";
@@ -327,6 +338,7 @@ const did = (kept: Kept, edit: Edit, others: readonly Kept[]) => {
   const after: Rows = {
     machines,
     changes: rows.changes,
+    waits: rows.waits?.filter(({ machine }) => !isLeaving(machine)),
     keeps:
       keep.length === 0 && leave.length === 0
         ? rows.keeps
@@ -381,7 +393,7 @@ const did = (kept: Kept, edit: Edit, others: readonly Kept[]) => {
 
 const shown = (kept: Kept) => {
   const [newest] = kept.versions;
-  const { keeps, machines, things } = rowsOf(kept);
+  const { keeps, machines, things, waits = [] } = rowsOf(kept);
 
   return {
     keeps,
@@ -401,7 +413,7 @@ const shown = (kept: Kept) => {
           },
     id: kept.id,
     name: kept.name,
-    waits: [],
+    waits: waits.map(({ run: _, ...wait }) => wait),
   } satisfies Setup;
 };
 
@@ -596,7 +608,7 @@ const stopped = (dataset: Dataset, kept: Kept) => {
             {
               ...kept,
               setup: noted(
-                { ...rows, keeps: [], machines: [] },
+                { ...rows, keeps: [], machines: [], waits: [] },
                 { by: BY, machines: leave, what: { leave, shares: false } }
               ),
             },
@@ -626,6 +638,111 @@ const changesOf = ({ url }: Request, kept: Kept) => {
   });
 };
 
+const putWaits = (dataset: Dataset, kept: Kept, waits: Rows["waits"]) => {
+  const shelf = shelfIn(dataset);
+
+  putShelf(dataset, {
+    ...shelf,
+    sets: shelf.sets.map((each) =>
+      each.id === kept.id
+        ? { ...each, setup: { ...rowsOf(each), waits } }
+        : each
+    ),
+  });
+};
+
+let turn: Promise<unknown> = Promise.resolve();
+
+const inTurn = async <T>(act: () => Promise<T>) => {
+  const before = turn;
+  const { promise, resolve } = Promise.withResolvers<null>();
+
+  turn = promise;
+
+  try {
+    await before;
+
+    return await act();
+  } finally {
+    resolve(null);
+  }
+};
+
+const looking = async (dataset: Dataset, fleet: Fleet) => {
+  await Promise.all(
+    shelfIn(dataset).sets.map(async (kept) => {
+      const { waits = [] } = rowsOf(kept);
+
+      if (waits.length > 0) {
+        putWaits(dataset, kept, await lookedAt(waits, shown(kept), fleet));
+      }
+    })
+  );
+};
+
+const giving = async (request: Request, id: string, fleet: Fleet) => {
+  checkedId(id);
+
+  const asked = await bodyOf(request, givingSchema, GIVING);
+  const bad = asked.things.find((each) => !isFit(each));
+
+  if (bad !== undefined) {
+    throw notFit(WHY[bad.kind]);
+  }
+
+  const dataset = datasetOf(request);
+  const kept = setupIn(request, id);
+  const setup = shown(kept);
+
+  const things = setup.things.flatMap(({ id: thing, kind, state }) =>
+    state === "in" &&
+    asked.things.some((each) => isSameThing(each, { id: thing, kind }))
+      ? [{ id: thing, kind }]
+      : []
+  );
+
+  if (things.length === 0) {
+    return refuse(
+      HTTP_CONFLICT,
+      "Nothing of that is in this setup any more. Look at it again, then press."
+    );
+  }
+
+  const { answer, waits } = await gave(
+    { ...asked, things },
+    rowsOf(kept).waits ?? [],
+    { fleet, setup, by: BY }
+  );
+
+  putWaits(dataset, kept, waits);
+
+  const [first] = answer.refused;
+
+  return first !== undefined && answer.refused.length === asked.machines.length
+    ? Response.json({ ...answer, error: first.why }, { status: HTTP_CONFLICT })
+    : Response.json(answer, { status: HTTP_ACCEPTED });
+};
+
+const cancelled = (request: Request, id: string, wait: string) => {
+  checkedId(id);
+
+  const dataset = datasetOf(request);
+  const kept = shelfIn(dataset).sets.find((each) => each.id === id);
+  const waits = kept === undefined ? [] : (rowsOf(kept).waits ?? []);
+  const left = waits.filter((each) => each.id !== wait);
+
+  if (kept === undefined || left.length === waits.length) {
+    return refuse(
+      HTTP_NOT_FOUND,
+      "Nothing with that id waits any more. The machine may have it by now."
+    );
+  }
+
+  putWaits(dataset, kept, left);
+
+  return Response.json({ id: wait });
+};
+
 const only = (request: Request, ...methods: readonly string[]) => {
   if (!methods.includes(request.method)) {
     throw new RefusedError(
@@ -637,13 +754,20 @@ const only = (request: Request, ...methods: readonly string[]) => {
 
 const answered = async (
   request: Request,
-  [id, part]: readonly string[],
-  names: readonly string[]
+  [id, part, wait]: readonly string[],
+  names: readonly string[],
+  fleet: Fleet
 ) => {
   const { method } = request;
 
   if (id === undefined) {
     only(request, "GET", "POST");
+
+    if (method === "GET") {
+      await inTurn(async () => {
+        await looking(datasetOf(request), fleet);
+      });
+    }
 
     return method === "POST"
       ? await making(request, names)
@@ -652,12 +776,28 @@ const answered = async (
         });
   }
 
-  if (part !== undefined) {
+  if (part === "give" && wait === undefined) {
+    only(request, "POST");
+
+    return await inTurn(async () => await giving(request, id, fleet));
+  }
+
+  if (part === "waits" && wait !== undefined) {
+    only(request, "DELETE");
+
+    return await inTurn(
+      async () => await Promise.resolve(cancelled(request, id, wait))
+    );
+  }
+
+  if (part === "changes" && wait === undefined) {
     only(request, "GET");
 
-    return part === "changes"
-      ? changesOf(request, setupIn(request, id))
-      : refuse(HTTP_NOT_FOUND, "Nothing is here.");
+    return changesOf(request, setupIn(request, id));
+  }
+
+  if (part !== undefined) {
+    return refuse(HTTP_NOT_FOUND, "Nothing is here.");
   }
 
   only(request, "PUT", "DELETE");
@@ -667,17 +807,23 @@ const answered = async (
     : await changing(request, id, names);
 };
 
+const NO_FLEET: Fleet = {
+  copy: async () => await Promise.resolve({ why: "Nobody is there." }),
+  machines: () => [],
+};
+
 /**
  * The setups of the dataset `request` asks for, by the rules the hub has and in its words. `names` are
- * the machines the hub lists. They are in memory, so a change lasts until the fake hub stops.
+ * the machines the hub lists, and `fleet` has what each reports and takes. They are in memory, so a change lasts until the fake hub stops.
  */
 export const setupsRoute = async (
   request: Request,
   path: readonly string[],
-  names: readonly string[]
+  names: readonly string[],
+  fleet = NO_FLEET
 ) => {
   try {
-    return await answered(request, path, names);
+    return await answered(request, path, names, fleet);
   } catch (error) {
     if (error instanceof RefusedError) {
       return refuse(error.status, error.message);

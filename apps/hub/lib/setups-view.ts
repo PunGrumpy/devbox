@@ -14,6 +14,7 @@ import type {
   MachineHere,
   MachineStandings,
   Setup,
+  SetupWait,
   Stand,
   Thing,
   ThingId,
@@ -126,6 +127,10 @@ export const kindWords = (things: readonly ThingId[]) => {
     ? words.join("")
     : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 };
+
+/** Whether the hub gives nothing more of what somebody pressed for, before somebody presses again. */
+export const standsStill = ({ state }: Pick<SetupWait, "state">) =>
+  state === "stopped" || state === "needs-restart" || state === "no-owner";
 
 /** How a thing stands on one machine that shares the setup. */
 export interface Place {

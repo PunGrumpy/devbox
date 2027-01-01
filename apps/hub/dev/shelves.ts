@@ -21,11 +21,13 @@ import { shelfOf } from "./dotfiles-sets";
 import type { Named, Shelf } from "./dotfiles-sets";
 import { firstSetups } from "./setup-fleets";
 import type { FirstSetup } from "./setup-fleets";
+import type { FakeWait } from "./setup-waits";
 
 /** What a hub keeps of a setup beside its name and its files. */
 export type Rows = Pick<Setup, "keeps" | "machines" | "things"> & {
   /** The newest first. */
   readonly changes: readonly SetupChange[];
+  readonly waits?: readonly FakeWait[];
 };
 
 /** Dotfiles by their name, which are a setup too. One made on the page may have no version yet. */
@@ -75,6 +77,7 @@ const seeded = ({ lists, versions }: Named) => {
       ...tools.map((id) => ({ ...plainThing("tool", id), ...said })),
       ...skills.map((id) => ({ ...plainThing("skill", id), ...said })),
     ],
+    waits: [],
   } satisfies Rows;
 };
 
@@ -112,7 +115,27 @@ const hoursAgo = (hours: number) =>
 const plain = ({ about, id, kind, name }: Thing) =>
   ({ about, id, kind, name }) satisfies Thing;
 
-const made = ({ keeps, machines, name, things }: FirstSetup) => {
+const DAY = 24;
+
+const waiting = (
+  [machine, things, over]: NonNullable<FirstSetup["waits"]>[number],
+  nth: number
+) =>
+  ({
+    at: hoursAgo(50 - nth * 7),
+    by: nth % 2 === 0 ? JO : MINT,
+    id: String(nth + 1).padStart(12, "0"),
+    machine,
+    run: null,
+    state: "waits",
+    things,
+    tries: 0,
+    trouble: null,
+    until: hoursAgo(50 - nth * 7 - 14 * DAY),
+    ...over,
+  }) satisfies FakeWait;
+
+const made = ({ keeps, machines, name, things, waits = [] }: FirstSetup) => {
   const items = things.map(
     (thing) =>
       ({
@@ -198,6 +221,7 @@ const made = ({ keeps, machines, name, things }: FirstSetup) => {
       name: machine,
     })),
     things: items,
+    waits: waits.map(waiting),
   } satisfies Rows;
 };
 

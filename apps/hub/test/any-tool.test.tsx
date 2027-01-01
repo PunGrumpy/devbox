@@ -8,17 +8,12 @@ import { snapshotSchema } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { toggled, toolName } from "@/lib/recipe";
 import { applyRequestOf, chosenSpec } from "@/lib/setup";
-import { asksFor } from "@/lib/setups-give";
 import { linkingOf } from "@/lib/setups-link";
 import { tell } from "@/lib/setups-takers";
 import { cannotWords, viewOf } from "@/lib/setups-view";
 import { getsOf, runOf, startSheet } from "@/lib/sheet";
 
-import {
-  item,
-  setupOf,
-  thing,
-} from "../../../packages/cli/test/support/setups";
+import { item, setupOf } from "../../../packages/cli/test/support/setups";
 import { button, press, question, agree } from "./support/buttons";
 import { setUp } from "./support/copying";
 import { livePage } from "./support/live-page";
@@ -245,8 +240,8 @@ describe("such a tool on another machine", () => {
     expect(told.words).toBe(
       "newer gets it now. older runs an older devbox and lacks ripgrep until devbox is updated there."
     );
-    expect(asksFor([thing("tool", "ripgrep")], false)).toMatchObject([
-      { tools: ["ripgrep"] },
+    expect(told.now[0]?.things).toMatchObject([
+      { id: "ripgrep", kind: "tool" },
     ]);
   });
 

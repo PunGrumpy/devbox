@@ -1,142 +1,133 @@
-import { copyingStore, isCopying } from "@/lib/copying";
+import { copyingStore } from "@/lib/copying";
 import type { Machine } from "@/lib/machines";
-import { requestSetups } from "@/lib/setups";
-import { asksFor } from "@/lib/setups-give";
+import type { OpOutcome } from "@/lib/ops";
 import { machinesNow } from "@/lib/setups-lists-store";
+import { setupsStore } from "@/lib/setups-store";
 import { stillGoing } from "@/lib/setups-takers";
 import type { Giving, Told } from "@/lib/setups-takers";
-import { namesIt, thingKey } from "@/lib/setups-view";
+import { thingKey } from "@/lib/setups-view";
 
-import type { Setup } from "../../../packages/machine/src/setup";
-
-interface Waiting extends Giving {
-  readonly setupId: string;
-}
+import type {
+  GiveAnswer,
+  GiveAsked,
+  Setup,
+} from "../../../packages/machine/src/setup";
 
 interface Fleet {
   readonly copying: Pick<
     typeof copyingStore,
-    "getCopyings" | "start" | "subscribe"
+    "expect" | "forgetRefused" | "letGo" | "refuse" | "went"
   >;
+  readonly give: typeof setupsStore.give;
   readonly machines: () => readonly Machine[];
-  readonly setups: () => Promise<readonly Setup[] | null>;
 }
 
-const inOne = (machine: string, givings: readonly Giving[]) =>
-  ({
-    machine,
-    restart: givings.some(({ restart }) => restart),
-    things: givings.flatMap(({ things }, nth) =>
-      things.filter(
-        (thing) =>
-          !givings.slice(0, nth).some((before) => namesIt(before.things, thing))
-      )
-    ),
-  }) satisfies Giving;
+const keysOf = ({ things }: Giving) => things.map(thingKey);
+
+const alikeIn = (givings: readonly Giving[]) =>
+  [
+    ...Map.groupBy(givings, (giving) =>
+      JSON.stringify([giving.restart, keysOf(giving).toSorted()])
+    ).values(),
+  ].flatMap((alike) => {
+    const [first] = alike;
+
+    return first === undefined
+      ? []
+      : [
+          {
+            alike,
+            asked: {
+              machines: alike.map(({ machine }) => machine),
+              restart: first.restart,
+              things: first.things.map(({ id, kind }) => ({ id, kind })),
+            } satisfies GiveAsked,
+          },
+        ];
+  });
+
+const isMachine = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+const saidOf = (outcome: OpOutcome<GiveAnswer>, to: string) => {
+  if (!outcome.ok) {
+    return { run: null, why: outcome.signedOut ? null : outcome.message };
+  }
+
+  const { refused, started } = outcome.value;
+
+  return {
+    run: started.find(({ machine }) => isMachine(machine, to))?.run ?? null,
+    why: refused.find(({ machine }) => isMachine(machine, to))?.why ?? null,
+  };
+};
 
 /**
- * Gives machines what a person pressed for, as copies. A machine takes one at a time, so what is
- * pressed for while it is at one waits, and goes in one copy once that ended well, as far as the hub
- * still has it so by then. Nothing goes after one that did not: the machine's line says so, and lacks
- * the rest for the next press. `handOut` takes the setup as the hub answered it, or as the page has it
+ * Has the hub give machines what a person pressed for. The hub keeps it from then on, so the page can
+ * close, and the page only follows what starts at once. A request names one list of things and says once
+ * whether T3 Code may restart, so machines that get other things, or where the page said something else
+ * of that, go in another one. `handOut` takes the setup as the hub answered it, or as the page has it
  * where the press asks the hub for no change, and that can only take away from what the page said.
  */
-export const createGiving = ({ copying, machines, setups }: Fleet) => {
-  const waiting = new Map<string, readonly Waiting[]>();
-  const turning = new Set<string>();
-  let leave: (() => void) | null = null;
+export const createGiving = ({ copying, give, machines }: Fleet) => {
+  const send = async (
+    id: string,
+    asked: GiveAsked,
+    alike: readonly Giving[],
+    isNow: ReadonlySet<string>
+  ) => {
+    const brings = alike.map((giving) => ({
+      keys: keysOf(giving),
+      to: giving.machine,
+    }));
 
-  const start = ({ machine, restart, things }: Giving) => {
-    copying.start({
-      asks: asksFor(things, restart),
-      keys: things.map(thingKey),
-      to: machine,
-    });
-  };
-
-  const stopHere = () => {
-    if (waiting.size === 0) {
-      leave?.();
-      leave = null;
-    }
-  };
-
-  const takeTurn = async (machine: string, brought: ReadonlySet<string>) => {
-    const kept = await setups();
-    const givings = waiting.get(machine) ?? [];
-    const copyings = copying.getCopyings();
-
-    turning.delete(machine);
-
-    if (isCopying(copyings.get(machine))) {
-      return;
-    }
-
-    waiting.delete(machine);
-
-    const giving = inOne(
-      machine,
-      givings.flatMap(({ setupId, ...each }) => {
-        const setup = kept?.find(({ id }) => id === setupId);
-
-        return setup === undefined
-          ? []
-          : stillGoing([each], setup, machines(), copyings, brought);
-      })
+    const followed = new Set(
+      brings.flatMap((bring) =>
+        isNow.has(bring.to) && copying.expect(bring) ? [bring.to] : []
+      )
     );
 
-    if (giving.things.length > 0) {
-      start(giving);
-    }
+    const outcome = await give(id, asked);
 
-    stopHere();
-  };
+    for (const bring of brings) {
+      const { to } = bring;
+      const { run, why } = saidOf(outcome, to);
 
-  const goOn = () => {
-    for (const machine of waiting.keys()) {
-      const now = copying.getCopyings().get(machine);
-
-      if (now?.phase === "done") {
-        if (!turning.has(machine)) {
-          turning.add(machine);
-          void takeTurn(machine, now.keys);
-        }
-      } else if (!isCopying(now)) {
-        waiting.delete(machine);
+      if (why !== null) {
+        copying.refuse(bring, why);
+      } else if (!followed.has(to)) {
+        copying.forgetRefused(to);
+      } else if (run === null) {
+        copying.letGo(to);
+      } else {
+        copying.went(bring, run);
       }
     }
-
-    stopHere();
   };
 
   return {
-    handOut: ({ now }: Pick<Told, "now">, setup: Setup) => {
-      const copyings = copying.getCopyings();
+    handOut: async (
+      { now, waits }: Pick<Told, "now" | "waits">,
+      setup: Setup
+    ) => {
+      const isNow = new Set(now.map(({ machine }) => machine));
 
-      for (const giving of stillGoing(now, setup, machines(), copyings)) {
-        const { machine } = giving;
-        const before = waiting.get(machine);
+      const givings = stillGoing(
+        [...now, ...waits.map((each) => ({ ...each, restart: false }))],
+        setup,
+        machines()
+      );
 
-        if (before === undefined && !isCopying(copyings.get(machine))) {
-          start(giving);
-        } else {
-          waiting.set(machine, [
-            ...(before ?? []),
-            { ...giving, setupId: setup.id },
-          ]);
-          leave ??= copying.subscribe(goOn);
-        }
-      }
+      await Promise.all(
+        alikeIn(givings).map(async ({ alike, asked }) => {
+          await send(setup.id, asked, alike, isNow);
+        })
+      );
     },
   };
 };
 
 export const { handOut } = createGiving({
   copying: copyingStore,
+  give: setupsStore.give,
   machines: machinesNow,
-  setups: async () => {
-    const answer = await requestSetups();
-
-    return answer.ok ? answer.value.setups : null;
-  },
 });

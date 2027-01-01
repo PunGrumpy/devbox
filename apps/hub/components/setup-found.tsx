@@ -43,7 +43,7 @@ interface Question {
 
 const questionOf = (thing: Thing, { machines, setup }: AboutProps) => {
   const told = tell(withThings(setup, [thing]), machines, { things: [thing] });
-  const count = told.now.length + told.later.length;
+  const count = told.now.length + told.waits.length + told.later.length;
   const repo = repoIn(thing);
 
   const words = [
@@ -85,7 +85,7 @@ const AddToAll = ({
     const next = await send(adding(setup, [thing]), `Added ${called}`);
 
     if (next !== null) {
-      handOut(told, next);
+      void handOut(told, next);
     }
   };
 

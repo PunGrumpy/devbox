@@ -34,6 +34,7 @@ interface Said {
   readonly counts?: ReadonlyMap<string, number>;
   readonly ends: readonly string[];
   readonly gets: readonly string[];
+  readonly later: readonly string[];
   readonly isLoose?: boolean;
   readonly holds: (machine: string, things: readonly ThingId[]) => boolean;
 }
@@ -50,7 +51,12 @@ interface Pressing {
 
 type Way = (random: Random, fleet: Fleet) => Promise<Pressing | null>;
 
-const NOBODY = { ends: [], gets: [], holds: () => false } satisfies Said;
+const NOBODY = {
+  ends: [],
+  gets: [],
+  holds: () => false,
+  later: [],
+} satisfies Said;
 
 const pickOf = <Item>(random: Random, all: readonly Item[]) =>
   all[random.int(all.length)];
@@ -99,6 +105,14 @@ const getsIn = (text: string) =>
         /^(?<names>.+?) gets? (?:it|them) now\.$/u.exec(sentence)?.groups?.names
       )
     );
+
+const LATER =
+  /^(?<names>.+?) (?:is|are) (?:offline|busy), and gets? what (?:it lacks|they lack) /u;
+
+const laterIn = (text: string) =>
+  text
+    .split(/(?<=\.) /u)
+    .flatMap((sentence) => namesIn(LATER.exec(sentence)?.groups?.names));
 
 const within = (all: readonly ThingId[]) => (things: readonly ThingId[]) =>
   things.every((thing) => all.some((each) => isSameThing(each, thing)));
@@ -170,7 +184,13 @@ const holdsAdded = (_: string, things: readonly ThingId[]) => {
   return added.success && within(added.data.add)(things);
 };
 
-const byQuestion = ({ counts, gets, holds, isLoose }: Partial<Said>) =>
+const byQuestion = ({
+  counts,
+  gets,
+  holds,
+  isLoose,
+  later = [],
+}: Partial<Said>) =>
   ({
     press: async () => {
       await click(lastButton(question()));
@@ -184,6 +204,7 @@ const byQuestion = ({ counts, gets, holds, isLoose }: Partial<Said>) =>
         ends: endsIn(text),
         gets: gets ?? getsIn(text),
         holds: holds ?? holdsAdded,
+        later: [...later, ...laterIn(text)],
       };
     },
   }) satisfies Pressing;
@@ -245,7 +266,12 @@ const addDialog: Way = async (random) => {
     said: () => {
       const text = textOf("dialog[open] [aria-live=polite] p");
 
-      return { ends: endsIn(text), gets: getsIn(text), holds: holdsAdded };
+      return {
+        ends: endsIn(text),
+        gets: getsIn(text),
+        holds: holdsAdded,
+        later: laterIn(text),
+      };
     },
   };
 };
@@ -277,10 +303,13 @@ const byLabel = (
 
       const names = says.exec(nameOf(button))?.groups?.names ?? "";
       const isCount = /^\d+ machines$/u.test(names);
+      const named = isCount ? placesInMenu() : namesIn(names);
+      const isLater = nameOf(button).endsWith(" later");
 
       return {
         ends: [],
-        gets: isCount ? placesInMenu() : namesIn(names),
+        gets: isLater ? [] : named,
+        later: isLater ? named : [],
         holds: holds(fleet),
         isLoose: isLoose || isCount,
       };
@@ -293,10 +322,11 @@ const isCalled = (thing: Thing) => (_: string, things: readonly ThingId[]) =>
       kind === thing.kind && calledOf({ ...thing, id }) === calledOf(thing)
   );
 
-const inMenu = (answer: NonNullable<Stand>["answer"], says: RegExp) =>
+const inMenu = (answer: NonNullable<Stand>["answer"] | null, says: RegExp) =>
   (async (random, { machines, setup }) => {
     const rows = (setup === null ? [] : viewOf(setup, machines).rows).filter(
-      ({ places }) => places.some(({ stand }) => stand?.answer === answer)
+      ({ places }) =>
+        places.some(({ stand }) => (stand?.answer ?? null) === answer)
     );
 
     const agents = rows.filter(({ thing: { kind } }) => kind === "agent");
@@ -360,13 +390,23 @@ const byLine = (says: RegExp) =>
               counts,
               gets,
               ends: [],
+              later: [],
               holds: withoutWhatItHas(fleet, counts),
             };
       },
     };
   }) satisfies Way;
 
+const WAITS_FOR = /when it is back|once it is done|It is busy/u;
+
 const formSays = (rows: string, says: RegExp, text: string) => {
+  const later = [...document.querySelectorAll(rows)].flatMap(
+    ({ children: [name, words] }) =>
+      name !== undefined && WAITS_FOR.test(words?.textContent ?? "")
+        ? [name.textContent]
+        : []
+  );
+
   const what = new Map(
     [...document.querySelectorAll(rows)].flatMap(
       ({ children: [name, words] }) =>
@@ -382,8 +422,9 @@ const formSays = (rows: string, says: RegExp, text: string) => {
   );
 
   return {
+    later,
     ends: endsIn(text),
-    gets: [...what.keys()],
+    gets: [...what.keys()].filter((name) => !later.includes(name)),
     holds: (machine, things) => countedIn(what.get(machine) ?? "")(things),
   } satisfies Said;
 };
@@ -446,6 +487,11 @@ const WAYS = [
     "Give it now",
     "everybody",
     inMenu("missing", /^Give it to (?<names>.+) now$/u),
+  ],
+  [
+    "Give it later",
+    "everybody",
+    inMenu(null, /^Give it to (?<names>.+) later$/u),
   ],
   [
     "Update",
@@ -684,25 +730,48 @@ const isFor = (
 
 const beyond = (
   copies: readonly Copy[],
-  { ends, gets, holds }: Said,
+  { ends, gets, holds, later }: Said,
   { machines, setup }: Fleet
 ) =>
   copies.flatMap((copy) => {
-    const { restart, to = "" } = copy;
+    const { restart, to } = copy;
     const things = thingsIn(copy);
 
     return [
-      gets.includes(to) ? null : `nobody read that ${to} gets something`,
+      gets.includes(to) || later.includes(to)
+        ? null
+        : `nobody read that ${to} gets something`,
       restart && !ends.includes(to)
         ? `nobody read of a restart on ${to}`
         : null,
-      holds(to, things) ? null : `${to} gets more than it said`,
+      later.includes(to) || holds(to, things)
+        ? null
+        : `${to} gets more than it said`,
       machines.some(({ name, state }) => name === to && state === "online")
         ? null
         : `${to} is off`,
       isFor(setup, to, things) ? null : `it is not for ${to} any more`,
     ].filter((each) => each !== null);
   });
+
+const keptBeyond = (
+  waits: Setup["waits"],
+  { gets, holds, later }: Said,
+  { setup }: Fleet
+) =>
+  waits.flatMap(({ machine, things }) =>
+    [
+      gets.includes(machine) || later.includes(machine)
+        ? null
+        : `nobody read that something waits for ${machine}`,
+      later.includes(machine) || holds(machine, things)
+        ? null
+        : `more waits for ${machine} than it said`,
+      isFor(setup, machine, things)
+        ? null
+        : `what waits is not for ${machine} any more`,
+    ].filter((each) => each !== null)
+  );
 
 const inOrder = (names: readonly (string | undefined)[]) =>
   names
@@ -733,6 +802,13 @@ const short = (
     }),
   ].filter((each) => each !== null);
 };
+
+const forgotten = ({ later }: Said, waits: Setup["waits"]) =>
+  later.flatMap((name) =>
+    waits.some(({ machine }) => machine === name)
+      ? []
+      : [`it said that ${name} gets it later, and keeps nothing`]
+  );
 
 const sentBy = new Set<string>();
 
@@ -790,6 +866,11 @@ const tried = async (
     const words = said(seen);
     const before = page.copies().length;
     const saves = page.saves().length;
+    const listed = await page.kept();
+
+    const waited = new Set(
+      listed.flatMap(({ waits }) => waits.map(({ id: at }) => at))
+    );
 
     await press();
     await settle(12);
@@ -804,13 +885,20 @@ const tried = async (
             id === null ? each.name === "Everyday" : each.id === id
           ) ?? null);
 
-    counted(copies.length);
+    const news = kept
+      .flatMap(({ waits }) => waits)
+      .filter((wait) => !waited.has(wait.id));
+
+    counted(copies.length + news.length);
 
     return {
       words,
       broken: [
         ...beyond(copies, words, { machines: heard, setup }),
-        ...(isChanged || question() !== null ? [] : short(copies, words)),
+        ...keptBeyond(news, words, { machines: heard, setup }),
+        ...(isChanged || question() !== null
+          ? []
+          : [...short(copies, words), ...forgotten(words, news)]),
       ],
     };
   };

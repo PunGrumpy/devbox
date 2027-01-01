@@ -2,7 +2,9 @@ import { createListStore, LIST_POLL_MS } from "@/lib/list-store";
 import type { OpOutcome } from "@/lib/ops";
 import { refreshWithPage } from "@/lib/part-refresh";
 import {
+  requestCancel,
   requestEdit,
+  requestGive,
   requestSetups,
   requestShare,
   requestStop,
@@ -10,6 +12,8 @@ import {
 import { markSignedOut } from "@/lib/store";
 
 import type {
+  GiveAnswer,
+  GiveAsked,
   Setup,
   SetupAsked,
   SetupEdit,
@@ -28,7 +32,12 @@ interface MadeSetup {
 
 /** What the hub is asked for, which a test puts its own in the place of. */
 interface Requests {
+  readonly cancel: (id: string, wait: string) => Promise<OpOutcome<MadeSetup>>;
   readonly edit: (id: string, edit: SetupEdit) => Promise<OpOutcome<Setup>>;
+  readonly give: (
+    id: string,
+    asked: GiveAsked
+  ) => Promise<OpOutcome<GiveAnswer>>;
   readonly list: () => Promise<OpOutcome<SetupsAnswer>>;
   readonly share: (asked: SetupAsked) => Promise<OpOutcome<MadeSetup>>;
   readonly stop: (id: string) => Promise<OpOutcome<MadeSetup>>;
@@ -53,7 +62,7 @@ const withOnTop = (
  * the hub lists it by then, or with null where the hub does not say.
  */
 export const createSetupsStore = (
-  { edit, list, share, stop }: Requests,
+  { cancel, edit, give, list, share, stop }: Requests,
   onSignedOut: () => void,
   { page, pollMs = LIST_POLL_MS }: Parameters<typeof createListStore>[2] = {}
 ) => {
@@ -138,6 +147,13 @@ export const createSetupsStore = (
   };
 
   return {
+    cancel: async (id: string, wait: string) => {
+      const outcome = minded(await cancel(id, wait));
+
+      await heard.refresh();
+
+      return outcome;
+    },
     catchUp: heard.catchUp,
     edit: async (id: string, asked: SetupEdit) => {
       const outcome = minded(await edit(id, asked));
@@ -149,6 +165,13 @@ export const createSetupsStore = (
       return outcome;
     },
     getServerState: () => ASKING,
+    give: async (id: string, asked: GiveAsked) => {
+      const outcome = minded(await give(id, asked));
+
+      void heard.refresh();
+
+      return outcome;
+    },
     getState: () => state,
     refresh: heard.refresh,
     share: async (asked: SetupAsked) => {
@@ -194,7 +217,9 @@ export type SetupsStore = ReturnType<typeof createSetupsStore>;
 
 export const setupsStore = createSetupsStore(
   {
+    cancel: requestCancel,
     edit: requestEdit,
+    give: requestGive,
     list: requestSetups,
     share: requestShare,
     stop: requestStop,

@@ -54,8 +54,11 @@ export const dayHeads = (snapshot: Sampled) =>
 
 const DATE = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" });
 
+/** A day on the person's own clock, such as `Dec 3`. */
+export const dayOf = (ms: number) => DATE.format(ms);
+
 /** A day and a time of day on the person's own clock, such as `Dec 3 14:00`. */
-export const dayTime = (ms: number) => `${DATE.format(ms)} ${clockTime(ms)}`;
+export const dayTime = (ms: number) => `${dayOf(ms)} ${clockTime(ms)}`;
 
 const HOUR_MS = 3_600_000;
 

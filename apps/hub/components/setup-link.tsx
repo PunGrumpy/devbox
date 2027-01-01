@@ -251,7 +251,7 @@ const useShare = ({ into, linked }: SideProps) => {
       setSharing({ kind: "idle" });
 
       if (setup !== null) {
-        handOut(linked.told, setup);
+        void handOut(linked.told, setup);
       }
 
       if (isHere()) {
@@ -273,7 +273,7 @@ const Side = (props: SideProps) => {
   const problem = into === null ? nameWhyNot(typed, null, setups) : undefined;
 
   const {
-    told: { ends },
+    told: { again, ends },
     tooMany,
   } = linked;
 
@@ -327,6 +327,9 @@ const Side = (props: SideProps) => {
         </p>
       ))}
       <p className="text-muted text-sm">Nothing comes off any machine.</p>
+      {again === null ? null : (
+        <p className="text-muted text-sm wrap-anywhere">{again}</p>
+      )}
       {tooMany === null ? null : (
         <p className="text-sm">
           <Refusal>{tooMany}</Refusal>

@@ -14,12 +14,12 @@ import {
   fresh,
   half,
   offline,
+  SKILL,
   THINGS,
   whole,
   work,
   WORK,
 } from "./support/setups-pair";
-import { settledStep } from "./support/step";
 
 const page = setupsPage();
 
@@ -111,7 +111,7 @@ describe("a press gives what the page said, and no more", () => {
     ]);
   });
 
-  test("when a machine that was off is back before the press", async () => {
+  test("when a machine that was off is back before the press, and no session ends there", async () => {
     const { desk, laptop } = fresh();
 
     const id = await openShared([whole(desk), offline(half(laptop))], {
@@ -120,14 +120,29 @@ describe("a press gives what the page said, and no more", () => {
 
     await page.press("Add Codex to all");
     expect(question()?.textContent).toContain(
-      `${laptop} has not said what it has, and gets nothing now.`
+      `${laptop} is offline, and gets what it lacks when it is back, until `
+    );
+    expect(question()?.textContent).toContain(
+      `If T3 Code on ${laptop} has to restart for Codex, that waits for one more press.`
     );
 
     await page.open(`#/setups/${id}`, { has: [whole(desk), half(laptop)] });
     await agree();
 
     expect(page.saves()).toHaveLength(1);
+    expect(page.gives()).toEqual([
+      {
+        machines: [laptop],
+        restart: false,
+        things: [{ id: "codex", kind: "agent" }],
+      },
+    ]);
     expect(went()).toEqual([]);
+
+    await page.hears();
+    expect(page.said()).toContain(
+      `${laptop}Waits for a yes to restart T3 Code`
+    );
   });
 
   test("when another owner has a machine join before a person says yes", async () => {
@@ -225,34 +240,39 @@ test("a press shares nothing that another owner took out of the list before it",
 });
 
 describe("a new setup shares what the hub lists by then", () => {
-  const { desk, laptop } = fresh();
+  type Change = readonly [
+    string,
+    (laptop: string) => SetupEdit,
+    readonly (readonly string[])[],
+  ];
 
-  const get = (...tools: string[]) => [{ ...codexTo(laptop), tools }];
-
-  const CHANGES: readonly (readonly [string, SetupEdit, readonly unknown[]])[] =
+  test.each<Change>([
     [
-      [
-        "once a tool is taken out",
-        { drop: [{ id: "go", kind: "tool" }] },
-        get(),
-      ],
-      ["once a machine is taken out", { leave: [laptop] }, []],
-      ["while nobody changed it", {}, get("go")],
-    ];
+      "once a tool is taken out",
+      () => ({ drop: [{ id: "go", kind: "tool" }] }),
+      [[]],
+    ],
+    ["once a machine is taken out", (laptop) => ({ leave: [laptop] }), []],
+    ["while nobody changed it", () => ({}), [["go"]]],
+  ])("%s", async (_, edit, gets) => {
+    const { desk, laptop } = fresh();
 
-  test.each(CHANGES)("%s", async (_, edit, gets) => {
     await page.open("#/setups", { has: [whole(desk), half(laptop)] });
     page.justAfter(async () => {
       const [made] = await page.kept();
 
-      await page.elsewhere(made?.id ?? "", edit);
+      await page.elsewhere(made?.id ?? "", edit(laptop));
     });
     await page.submit("Share on 2 machines");
 
-    expect<readonly unknown[]>(went()).toEqual(gets);
+    expect(went()).toEqual(
+      gets.map((tools) => ({ ...codexTo(laptop), tools: [...tools] }))
+    );
   });
 
   test("and nothing while the hub does not say", async () => {
+    const { desk, laptop } = fresh();
+
     await page.open("#/setups", { has: [whole(desk), half(laptop)] });
     page.justAfter(async () => {
       await Promise.resolve();
@@ -301,64 +321,58 @@ describe("the machine that gets it first", () => {
   });
 });
 
-const pressTwice = async () => {
+test("a press on a machine at its first copy goes to the hub at once, which gives it after that one", async () => {
   const { desk, laptop } = fresh();
-  const id = await openShared([whole(desk), half(laptop)]);
 
+  await openShared([whole(desk), half(laptop)]);
   page.ends.set(laptop, "going");
   jest.useFakeTimers();
   await page.press(`Update ${laptop}`);
   await agree();
   await page.press("Add to Tools");
   await page.tick("Rust");
+
+  expect(told()).toContain(
+    `${laptop} is busy, and gets what it lacks once it is done.`
+  );
+
   await page.press("Add to 2 machines");
 
-  return { id, laptop };
-};
+  expect(
+    page
+      .gives()
+      .map(({ machines, things }) => [machines, things.map(({ id }) => id)])
+  ).toEqual([
+    [[laptop], ["codex", "go", SKILL]],
+    [[desk, laptop], ["rust"]],
+  ]);
+  expect(went().map(({ to, tools }) => [to, tools])).toEqual([
+    [laptop, ["go"]],
+    [desk, ["rust"]],
+  ]);
+});
 
-const toolsOn = (machine: string) =>
-  went().flatMap(({ to, tools }) => (to === machine ? [tools] : []));
+test("a press that asks for a restart asks for none on a machine that is off", async () => {
+  const { desk, laptop, mini } = fresh();
 
-describe("what waits for a machine at its copy", () => {
-  const itEnds = async (laptop: string, left = 20) => {
-    page.ends.set(laptop, "done");
-    await settledStep(() => {
-      jest.advanceTimersByTime(1000);
-    });
-
-    if (left > 1) {
-      await itEnds(laptop, left - 1);
-    }
-  };
-
-  test("goes once that ended", async () => {
-    const { laptop } = await pressTwice();
-
-    expect(toolsOn(laptop)).toEqual([["go"]]);
-
-    await itEnds(laptop);
-    expect(toolsOn(laptop)).toEqual([["go"], ["rust"]]);
+  await openShared([whole(desk), half(laptop), offline(half(mini))], {
+    things: without("codex"),
   });
+  await page.press("Add Codex to all");
 
-  test("does not go to a machine that left the setup meanwhile", async () => {
-    const { id, laptop } = await pressTwice();
+  expect(question()?.textContent).toContain(
+    `restarts T3 Code on ${laptop}, which ends the agent sessions open in it.`
+  );
 
-    await page.elsewhere(id, { leave: [laptop] });
-    await itEnds(laptop);
+  await agree();
 
-    expect(toolsOn(laptop)).toEqual([["go"]]);
-  });
-
-  test("does not go where it was left out meanwhile", async () => {
-    const { id, laptop } = await pressTwice();
-
-    await page.elsewhere(id, {
-      keep: [{ id: "rust", kind: "tool", machine: laptop, want: "not" }],
-    });
-    await itEnds(laptop);
-
-    expect(toolsOn(laptop)).toEqual([["go"]]);
-  });
+  expect(
+    page.gives().map(({ machines, restart }) => [machines, restart])
+  ).toEqual([
+    [[laptop], true],
+    [[mini], false],
+  ]);
+  expect(went()).toEqual([codexTo(laptop)]);
 });
 
 test.each(["member", "viewer"] as const)(
