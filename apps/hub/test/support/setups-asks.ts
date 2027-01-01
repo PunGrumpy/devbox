@@ -83,8 +83,29 @@ const NOT_CHANGED: readonly Json[] = [
   { keep: [{ id: "go", kind: "tool", machine: "edge-7", want: "not" }] },
 ];
 
+const given = (over: Readonly<Record<string, Json>> = {}) => ({
+  machines: ["desk-1"],
+  restart: false,
+  things: [{ id: "rex", kind: "app" }],
+  ...over,
+});
+
+const NOT_GIVEN: readonly Json[] = [
+  null,
+  {},
+  given({ machines: [] }),
+  given({ things: [] }),
+  given({ restart: "no" }),
+  given({ things: [{ id: "clippy", kind: "app" }] }),
+  given({ things: [{ id: "go", kind: "tool" }] }),
+  given({ machines: ["laptop"] }),
+  given({ machines: ["nobody"] }),
+];
+
 const TIME = /"at":\s*"[^"]+"/gu;
 const ROW = /"id":\s*"\d{1,6}"/gu;
+const UNTIL = /"until":\s*"[^"]+"/gu;
+const WAIT = /"wait":\s*"(?<id>[0-9a-f]{12})"/gu;
 const BY = /"by":\s*"[^"]+"/gu;
 
 const idSchema = z.object({
@@ -129,6 +150,7 @@ const inOrder = (body: Json) => {
 const saidOf = (ids: ReadonlyMap<string, string>, body: string) => {
   let text = body
     .replaceAll(TIME, '"at":"made"')
+    .replaceAll(UNTIL, '"until":"later"')
     .replaceAll(BY, '"by":"who"')
     .replaceAll(ROW, '"id":"row"');
 
@@ -207,6 +229,11 @@ export const askForSetups = async (
   const told: { readonly body: Json; readonly status: number }[] = [];
   const ids = new Map<string, string>();
 
+  const waits = new Map<
+    string,
+    { readonly name: string; readonly of: string }
+  >();
+
   const asked = async (method: string, path: string, body?: Json) => {
     const reply = await ask(method, path, body);
 
@@ -217,7 +244,19 @@ export const askForSetups = async (
       ids.set(id, `setup-${ids.size + 1}`);
     }
 
-    told.push({ body: saidOf(ids, reply.body), status: reply.status });
+    for (const { groups } of reply.body.matchAll(WAIT)) {
+      waits.set(groups?.id ?? "", {
+        name: `wait-${waits.size + 1}`,
+        of: path.split("/")[3] ?? "",
+      });
+    }
+
+    const names = new Map([
+      ...ids,
+      ...[...waits].map(([wait, { name }]) => [wait, name] as const),
+    ]);
+
+    told.push({ body: saidOf(names, reply.body), status: reply.status });
 
     return id;
   };
@@ -258,11 +297,50 @@ export const askForSetups = async (
     async () => await asked("PUT", `${SETUPS}/devbox`, null),
     async () => await asked("DELETE", `${SETUPS}/devbox`),
     async () => await asked("GET", `${SETUPS}/0123456789ab/changes`),
+    async () => await asked("GET", `${SETUPS}/${first}/give`),
+    async () => await asked("POST", `${SETUPS}/0123456789ab/give`, given()),
+    async () => await asked("POST", `${SETUPS}/devbox/give`, given()),
+    async () => await asked("GET", `${SETUPS}/${first}/waits/0123456789ab`),
+    async () => await asked("DELETE", `${SETUPS}/${first}/waits/0123456789ab`),
+    async () => await asked("DELETE", `${SETUPS}/${first}/waits`),
+    async () =>
+      await asked("PUT", `${SETUPS}/${first}`, {
+        add: [{ id: "rex", kind: "app" }],
+      }),
   ]);
+
+  await inTurn(
+    NOT_GIVEN.map(
+      (body) => async () => await asked("POST", `${SETUPS}/${first}/give`, body)
+    )
+  );
+
+  await asked("POST", `${SETUPS}/${first}/give`, given());
+
+  const giveOrTakeBack = async (id: string) => {
+    const [wait, of] = random.pick([
+      ["0123456789ab", id] as const,
+      ...[...waits].map(([each, { of: setup }]) => [each, setup] as const),
+    ]);
+
+    return random.int(3) === 0
+      ? await asked("DELETE", `${SETUPS}/${of}/waits/${wait}`)
+      : await asked("POST", `${SETUPS}/${id}/give`, {
+          machines: [random.pick(["desk-1", "laptop", "LAPTOP"])],
+          restart: random.int(2) === 0,
+          things: [random.pick(THINGS), random.pick(THINGS)].map(
+            ({ id: thing, kind }) => ({ id: thing, kind })
+          ),
+        });
+  };
 
   const turn = async () => {
     const known = [...ids.keys()];
     const id = random.pick([known[0] ?? "", ...known]);
+
+    if (random.int(4) === 0) {
+      return await giveOrTakeBack(id);
+    }
 
     if (random.int(12) === 0) {
       return await asked("POST", SETUPS, firstIn(random));
