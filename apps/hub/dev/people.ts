@@ -310,7 +310,11 @@ const setupsAsk = (method: string, part: string) => {
     return part === "changes" ? "setup-changes" : "setups";
   }
 
-  return SETUPS_ASKS.get(method);
+  if (part === "give") {
+    return "give";
+  }
+
+  return part === "waits" ? "cancel-wait" : SETUPS_ASKS.get(method);
 };
 
 const HUB_ASKS = new Map<string, Ask>([

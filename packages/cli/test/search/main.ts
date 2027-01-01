@@ -27,6 +27,7 @@ import { runs } from "./runs.ts";
 import { searching } from "./search.ts";
 import type { Look } from "./search.ts";
 import { settingUp } from "./setting-up.ts";
+import { setupWaits } from "./setup-waits.ts";
 import { signed } from "./signed.ts";
 import { skillAsides } from "./skill-asides.ts";
 import { skillFolders } from "./skill-folders.ts";
@@ -78,6 +79,7 @@ const SEARCHES = new Map<string, Look>([
   ["skill-lists", searching(skillLists)],
   ["skill-presses", searching(skillPresses)],
   ["skill-asides", searching(skillAsides)],
+  ["setup-waits", searching(setupWaits)],
 ]);
 
 process.exit(await runSearch(SEARCHES));

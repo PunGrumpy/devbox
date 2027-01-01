@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { Http } from "@devbox/machine/http.ts";
 import {
   MAX_SETUP_ACCOUNTS,
   MAX_SETUP_BYTES,
@@ -7,7 +8,7 @@ import {
   MAX_SETUP_MACHINES,
   MAX_SETUP_SKILLS,
 } from "@devbox/machine/setup.ts";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 
 import { LISTED_TOOLS } from "../src/hub/mcp-tools.ts";
 import { answerSetups } from "../src/hub/setups-answer.ts";
@@ -17,6 +18,7 @@ import { SIGNED_IN, SIGNED_OUT } from "./support/callers.ts";
 import { noDotfiles } from "./support/dotfiles-store.ts";
 import { durableObject, ORIGIN, pageCookie } from "./support/durable-object.ts";
 import { githubSettings, signedInCookie } from "./support/github.ts";
+import { NO_GIVER } from "./support/giving.ts";
 import { makeMachine } from "./support/host.ts";
 import { KNOWN_MACHINE } from "./support/hubs.ts";
 import { readJson } from "./support/json.ts";
@@ -593,10 +595,18 @@ describe("an agent's token", () => {
     { ask: "add-setup", name: "Mine", first: {} },
     { ask: "change-setup", id: GONE, edit: {} },
     { ask: "remove-setup", id: GONE },
+    {
+      ask: "give",
+      id: GONE,
+      asked: { machines: ["edge-7"], things: [], restart: false },
+    },
+    { ask: "cancel-wait", id: GONE, wait: GONE },
   ] satisfies SetupsAsk[])("gets nothing of $ask", async (ask) => {
     const reply = await Effect.runPromise(
       answerSetups(ask, {
         dotfiles: noDotfiles(),
+        give: NO_GIVER,
+        atomically: (write) => write(),
         record: emptyRecord(),
         people: nobody(),
         by: Option.some({
@@ -615,7 +625,7 @@ describe("an agent's token", () => {
         }),
         now: () => 0,
         machines: () => [],
-      })
+      }).pipe(Effect.provide(Layer.succeed(Http, makeMachine().http)))
     );
 
     expect(reply.status).toBe(403);

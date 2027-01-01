@@ -57,11 +57,14 @@ import {
   nextSampleAt,
   passOverHalf,
   passOverHost,
+  servedNow,
   storageOf,
   tick,
 } from "./sample.ts";
 import { sealerOf } from "./sealed.ts";
 import { settingsOf } from "./settings.ts";
+import { newGiver } from "./setup-give.ts";
+import { overSocket } from "./setup-send.ts";
 import { isSetups } from "./setups-ask.ts";
 import { newSkillsAsker, PAGE_MS } from "./skill-lists.ts";
 import type { Notice } from "./watch.ts";
@@ -372,11 +375,12 @@ export class Hub {
     }
 
     const sealer = sealerOf(env.HUB_STORE_KEY);
+    const signer = Option.getOrNull(signerOf(env.HUB_KEY));
+    const dotfiles = dotfilesIn(database, sealer);
+    const record = recordIn(database);
     this.#gate = gateOf(signIn, people);
     this.#edge = {
-      signer: Option.getOrNull(signerOf(env.HUB_KEY)),
       noticePlaces: noticePlacesIn(sql, vaultOf(sealer)),
-      dotfiles: dotfilesIn(database, sealer),
       tokens: agentTokensIn(sql, now),
       settings: settingsOf(env, "cloudflare"),
       kv: this.#kv,
@@ -393,11 +397,27 @@ export class Hub {
           this.#end(socket, 1000, "This machine left the hub.");
         }
       },
+      give: newGiver({
+        atomically: database.atomically,
+        setups: dotfiles.setups,
+        skillLists: kv,
+        send: overSocket(
+          () => this.#calls,
+          (name) => this.#open(tagOf(name)),
+          signer,
+          now
+        ),
+        now,
+        people,
+        record,
+      }),
       github: signIn,
       tunnels: Semaphore.makeUnsafe(1),
-      record: recordIn(database),
+      record,
+      dotfiles,
       people,
       sealer,
+      signer,
       now,
     };
     this.#toldUnsaved = this.#read(() => unsavedAt(this.#kv), null);
@@ -525,11 +545,18 @@ export class Hub {
         });
         this.#state.waitUntil(this.#keepAlarm());
         socket.send(meant.reply);
-        void this.#askSkills(
+
+        const report = meant.attachment.latest?.report;
+
+        const asked = this.#askSkills(
           socket,
           meant.attachment,
-          meant.attachment.latest?.report.skills?.rev
+          report?.skills?.rev
         );
+
+        if (report?.workspace === undefined) {
+          this.#giveAfter(asked, meant.attachment.name);
+        }
       } else {
         this.#end(socket, TOO_LONG_FRAME.code, TOO_LONG_FRAME.reason);
       }
@@ -545,7 +572,10 @@ export class Hub {
       this.#stored(() => {
         keepHalf(this.#kv, attachment.value.name, meant.half, meant.receivedAt);
       });
-      void this.#askSkills(socket, attachment.value, meant.half.skills?.rev);
+      this.#giveAfter(
+        this.#askSkills(socket, attachment.value, meant.half.skills?.rev),
+        attachment.value.name
+      );
     } else if (meant.kind === "half-passed-over") {
       this.#stored(() => {
         passOverHalf(this.#kv, attachment.value.name, meant.why);
@@ -619,6 +649,31 @@ export class Hub {
     await kept;
   }
 
+  #giveAfter(asked: Promise<void>, name: string) {
+    const { attachments, give, kv, now, signer } = this.#edge;
+
+    const given = async () => {
+      await asked;
+      await Effect.runPromise(
+        give
+          .look({
+            name,
+            machines: () =>
+              servedNow(kv, attachments(), now(), signer).machines,
+          })
+          .pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                console.error(error);
+              })
+            )
+          )
+      );
+    };
+
+    this.#state.waitUntil(given());
+  }
+
   #end(socket: HubSocket, code: number, reason: string) {
     this.#calls.drop(socket);
     socket.close(code, reason);
@@ -689,6 +744,10 @@ export class Hub {
     this.#read(() => {
       writeCleared(this.#edge.record, (name) => storageOf(this.#kv, name), now);
     }, null);
+
+    this.#stored(() => {
+      this.#edge.dotfiles.setups.waits.expire(now);
+    });
 
     if (notices.length > 0) {
       this.#state.waitUntil(tell(this.#env, this.#edge.noticePlaces, notices));

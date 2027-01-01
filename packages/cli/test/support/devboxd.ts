@@ -25,6 +25,8 @@ import type { RecordBook } from "../../src/hub/record.ts";
 import { Calls } from "../../src/hub/relay.ts";
 import type { Line } from "../../src/hub/relay.ts";
 import { keepHost, tick } from "../../src/hub/sample.ts";
+import { newGiver } from "../../src/hub/setup-give.ts";
+import { overSocket, toSpoke } from "../../src/hub/setup-send.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { SIGNED_IN } from "./callers.ts";
 import { noDotfiles } from "./dotfiles-store.ts";
@@ -192,7 +194,8 @@ const SIGN_IN = Result.getSuccess(
   })
 );
 
-const INVENTORY = {
+/** What a devboxd says of its machine that has nothing. */
+export const INVENTORY = {
   root: true,
   disks: [],
   swap: null,
@@ -289,6 +292,18 @@ export const workerOver = ({
     },
   };
 
+  const linesOf = (name: string) => (name === KNOWN_MACHINE ? [line] : []);
+
+  const give = newGiver({
+    people,
+    record,
+    atomically: (write) => write(),
+    now: Date.now,
+    setups: dotfiles.setups,
+    skillLists: kv,
+    send: overSocket(() => calls, linesOf, SIGNER, Date.now),
+  });
+
   const ask: AskHub = async (method, url, asking) => {
     const answered = await Effect.runPromise(
       answerRequest(requestOf(method, url, asking), {
@@ -299,13 +314,14 @@ export const workerOver = ({
         record,
         noticePlaces,
         dotfiles,
+        give,
+        linesOf,
         github: SIGN_IN,
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
         attachments: () => [reporting(Date.now(), KNOWN_MACHINE, has, chosen)],
         listSkills: () => Effect.void,
-        linesOf: (name) => (name === KNOWN_MACHINE ? [line] : []),
         close: constVoid,
         atomically: (write) => write(),
         tunnels: Semaphore.makeUnsafe(1),
@@ -373,6 +389,16 @@ export const machineOver = ({
         : post(url, message, timeoutMs),
   } satisfies Http["Service"];
 
+  const give = newGiver({
+    people,
+    record,
+    atomically: (write) => write(),
+    now: Date.now,
+    setups: dotfiles.setups,
+    skillLists: kv,
+    send: toSpoke(SIGNER, 3782),
+  });
+
   const ask: AskHub = async (method, url, asking) => {
     const now = Date.now();
 
@@ -396,6 +422,7 @@ export const machineOver = ({
             record,
             noticePlaces,
             dotfiles,
+            give,
             agentTokens: tokens,
             github: SIGN_IN,
             secrets: SIGNER,
@@ -405,10 +432,17 @@ export const machineOver = ({
             t3Port: 3773,
             tunnels: Semaphore.makeUnsafe(1),
             by: askerOf(asking?.caller ?? SIGNED_IN),
-            machines: [
-              { chosen, name: KNOWN_MACHINE, dotfiles: has },
-              ...others.map((name) => ({ name, chosen: null })),
-            ],
+            atomically: (write) => write(),
+            machines: snapshotAt(now, chosen).machines.flatMap((machine) => [
+              { ...machine, dotfiles: has },
+              ...others.map((name) => ({
+                ...machine,
+                name,
+                chosen: null,
+                spoke: null,
+                state: "offline" as const,
+              })),
+            ]),
           }).pipe(
             Effect.provide(Layer.merge(Layer.succeed(Http, http), noStore))
           )

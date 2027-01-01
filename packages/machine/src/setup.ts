@@ -62,15 +62,38 @@ export interface KeepAsked extends ThingId {
 
 export interface SetupKeep extends KeepAsked, Said {}
 
-/** What a person said yes to for a machine that was off. No hub keeps one yet. */
+/** The most presses that wait for one machine. */
+export const MAX_SETUP_WAITS = 20;
+
+/** How long a hub tries to give a machine what a person pressed for. */
+export const SETUP_WAIT_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * How what a person pressed for goes on: it waits for its machine, a request for some of it is on its
+ * way, two tries changed nothing, what is left has T3 Code restart, or who pressed is no owner any
+ * more. The last three stay as they are until somebody presses again.
+ */
+export const WAIT_STATES = [
+  "waits",
+  "going",
+  "stopped",
+  "needs-restart",
+  "no-owner",
+] as const;
+
+export type WaitState = (typeof WAIT_STATES)[number];
+
+/** What a person pressed for and a machine does not have yet. */
 export interface SetupWait extends Said {
   readonly id: string;
   readonly machine: string;
   readonly things: readonly ThingId[];
   readonly until: string;
+  /** How many tries in a row changed nothing. */
   readonly tries: number;
   /** The machine's own words when it said no, or null. */
   readonly trouble: string | null;
+  readonly state: WaitState;
 }
 
 export interface SetupMachine extends Said {
@@ -133,6 +156,35 @@ export interface SetupEdit {
   readonly join?: readonly string[];
   readonly leave?: readonly string[];
   readonly name?: string;
+}
+
+/** What `POST /api/setups/<id>/give` takes. */
+export interface GiveAsked {
+  readonly machines: readonly string[];
+  /** Exactly what the person saw. A machine gets no other thing by it, whatever the setup holds later. */
+  readonly things: readonly ThingId[];
+  /**
+   * Whether the person agreed that T3 Code restarts on a machine that gets it now. A machine that gets
+   * it later is asked not to, whatever this says.
+   */
+  readonly restart: boolean;
+}
+
+/** What `POST /api/setups/<id>/give` answers, each machine in one of the lists. */
+export interface GiveAnswer {
+  /** The machines that took a first request, with its run where they named one. */
+  readonly started: readonly {
+    readonly machine: string;
+    readonly run: string | null;
+  }[];
+  readonly waits: readonly {
+    readonly machine: string;
+    readonly wait: string;
+  }[];
+  readonly refused: readonly {
+    readonly machine: string;
+    readonly why: string;
+  }[];
 }
 
 /** One line of the log of a setup: what a request changed, without what was so already. */
@@ -428,6 +480,32 @@ const isBusy = (machine: MachineHere) => {
     machine.settingUp === true ||
     (newest?.status === "running" && newest.what !== "install")
   );
+};
+
+/**
+ * Whether `devbox up` restarts T3 Code on `machine` to give it `thing`, which ends the agent sessions
+ * open there: for an agent it installs, since T3 Code looks for agents as it starts, and for Board,
+ * whose address its agents are given.
+ */
+export const restartsT3 = (
+  {
+    chosen,
+    installed,
+    t3,
+  }: {
+    readonly t3: object | null;
+    readonly chosen: { readonly apps: readonly string[] } | null;
+    readonly installed: { readonly agents: readonly string[] } | null;
+  },
+  { id, kind }: ThingId
+) => {
+  if (t3 === null || chosen?.apps.includes(T3.id) !== true) {
+    return false;
+  }
+
+  return kind === "agent"
+    ? installed?.agents.includes(id) !== true
+    : kind === "app" && id === "board";
 };
 
 const HAS = { answer: "has", as: null, isOff: false } satisfies Stand;

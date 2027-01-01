@@ -1,6 +1,7 @@
 import { nameTrouble } from "@devbox/machine/dotfiles.ts";
 import { MAX_SETUP_KEEPS, THING_KINDS } from "@devbox/machine/setup.ts";
 import type {
+  GiveAsked,
   KeepAsked,
   SetupEdit,
   Thing,
@@ -22,10 +23,14 @@ const ONE_PATH = /^\/api\/setups\/(?<id>[^/]+)$/u;
 
 const CHANGES_PATH = /^\/api\/setups\/(?<id>[^/]+)\/changes$/u;
 
+const GIVE_PATH = /^\/api\/setups\/(?<id>[^/]+)\/give$/u;
+
+const WAIT_PATH = /^\/api\/setups\/(?<id>[^/]+)\/waits\/(?<wait>[^/]+)$/u;
+
+const PATHS = [ONE_PATH, CHANGES_PATH, GIVE_PATH, WAIT_PATH];
+
 export const isSetups = (pathname: string) =>
-  pathname === SETUPS_PATH ||
-  ONE_PATH.test(pathname) ||
-  CHANGES_PATH.test(pathname);
+  pathname === SETUPS_PATH || PATHS.some((path) => path.test(pathname));
 
 const MOST_THINGS = 1000;
 const MOST_ID = 200;
@@ -80,6 +85,14 @@ const Changing = Schema.fromJsonString(
   })
 );
 
+const Giving = Schema.fromJsonString(
+  Schema.Struct({
+    machines: Machines,
+    things: many(Schema.Struct(Id)),
+    restart: Schema.Boolean,
+  })
+);
+
 export type SetupsChange =
   | {
       readonly ask: "add-setup";
@@ -93,8 +106,22 @@ export type SetupsChange =
     }
   | { readonly ask: "remove-setup"; readonly id: string };
 
+/** A press for some things of a setup, and one that takes such a press back. */
+export type GivingAsk =
+  | {
+      readonly ask: "give";
+      readonly id: string;
+      readonly asked: GiveAsked;
+    }
+  | {
+      readonly ask: "cancel-wait";
+      readonly id: string;
+      readonly wait: string;
+    };
+
 export type SetupsAsk =
   | SetupsChange
+  | GivingAsk
   | { readonly ask: "setups" }
   | {
       readonly ask: "setup-changes";
@@ -107,7 +134,14 @@ export const isSetupsAsk = asksOf<SetupsAsk>(
   "setup-changes",
   "add-setup",
   "change-setup",
-  "remove-setup"
+  "remove-setup",
+  "give",
+  "cancel-wait"
+);
+
+export const NO_WAIT = refuse(
+  404,
+  "Nothing with that id waits any more. The machine may have it by now."
 );
 
 export const NO_SETUP = refuse(404, "This hub has no setup with that id.");
@@ -120,6 +154,8 @@ const KEEP =
 const MAKING = `Send {"name": "<name>", "machines": ["<name>"], "things": [${THING}], "keeps": [${KEEP}]}. An account also has a "name", and its colour as "about" or none.`;
 
 const CHANGING = `Send only what changes: {"add": [${THING}], "drop": [${THING}], "keep": [${KEEP}, or null to take it back], "join": ["<name>"], "leave": ["<name>"], "name": "<name>"}.`;
+
+const GIVING = `Send {"machines": ["<name>"], "things": [${THING}], "restart": false}, or true where a person agreed that T3 Code restarts.`;
 
 const NOT_FIT = 422;
 
@@ -231,6 +267,54 @@ const oneAsk = (request: HubRequest, raw: string) => {
       });
 };
 
+const giveAsk = (request: HubRequest, raw: string) => {
+  if (request.method !== "POST") {
+    return refuse(405, "Use POST.", { allow: "POST" });
+  }
+
+  const known = idIn(raw);
+
+  if (Option.isNone(known)) {
+    return NO_SETUP;
+  }
+
+  return Result.match(sentIn(request, Giving, GIVING), {
+    onFailure: (refused) => refused,
+    onSuccess: (asked) => {
+      if (asked.machines.length === 0 || asked.things.length === 0) {
+        return refuse(400, GIVING);
+      }
+
+      const why = thingsTrouble(asked.things);
+
+      return why === null
+        ? ({ asked, ask: "give", id: known.value } satisfies SetupsAsk)
+        : notFit(why);
+    },
+  });
+};
+
+const waitAsk = ({ method }: HubRequest, raw: string, rawWait: string) => {
+  if (method !== "DELETE") {
+    return refuse(405, "Use DELETE.", { allow: "DELETE" });
+  }
+
+  const known = idIn(raw);
+  const wait = idIn(rawWait);
+
+  if (Option.isNone(known)) {
+    return NO_SETUP;
+  }
+
+  return Option.isNone(wait)
+    ? NO_WAIT
+    : ({
+        ask: "cancel-wait",
+        id: known.value,
+        wait: wait.value,
+      } satisfies SetupsAsk);
+};
+
 const ROW_ID = /^[1-9]\d{0,14}$/u;
 
 const changesAsk = ({ method, url }: HubRequest, raw: string) => {
@@ -260,8 +344,19 @@ export const setupsAsk = (request: HubRequest) => {
   const changesOf = CHANGES_PATH.exec(pathname)?.groups?.id;
   const id = ONE_PATH.exec(pathname)?.groups?.id;
 
+  const givesOf = GIVE_PATH.exec(pathname)?.groups?.id;
+  const wait = WAIT_PATH.exec(pathname)?.groups;
+
   if (changesOf !== undefined) {
     return changesAsk(request, changesOf);
+  }
+
+  if (givesOf !== undefined) {
+    return giveAsk(request, givesOf);
+  }
+
+  if (wait?.id !== undefined && wait.wait !== undefined) {
+    return waitAsk(request, wait.id, wait.wait);
   }
 
   return id === undefined ? listAsk(request) : oneAsk(request, id);

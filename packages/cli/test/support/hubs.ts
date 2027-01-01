@@ -30,6 +30,7 @@ import type { Attachment } from "../../src/hub/sample.ts";
 import { HubStore } from "../../src/hub/store.ts";
 import { keyFrom } from "../search/keys.ts";
 import { noDotfiles } from "./dotfiles-store.ts";
+import { NO_GIVER } from "./giving.ts";
 import { readJson } from "./json.ts";
 import { memoryKv } from "./kv.ts";
 import { nobody } from "./people.ts";
@@ -247,6 +248,7 @@ export const workerHub = (
         github: Option.none(),
         noticePlaces: noNoticePlaces(),
         dotfiles: noDotfiles(),
+        give: NO_GIVER,
         settings: NOTHING_SET,
         signer: SIGNER,
         sealer: Option.none(),
@@ -323,7 +325,9 @@ export const machineHub = (
       noticePlaces: noNoticePlaces(),
       dotfiles: noDotfiles(),
       by: askerOf(request.caller),
-      machines: [{ name: KNOWN_MACHINE, chosen: null }],
+      give: NO_GIVER,
+      atomically: (write) => write(),
+      machines: snapshot.machines,
       secrets: SIGNER,
       skillLists: memoryKv(),
       listSkills: () => Effect.void,

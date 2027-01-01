@@ -347,7 +347,7 @@ The machine reports each project with what it was last set to, in `spec`, so a c
 
 ## Ask for a setup
 
-A setup is what machines share under one name: lists of agents, apps, tools, skills and accounts, and the [files](dotfiles.md) saved under the same name. The hub keeps it. These requests change the lists and nothing on a machine. [The page](setups.md) asks a machine for what it lacks in a request of its own. An agent's token gets none of them.
+A setup is what machines share under one name: lists of agents, apps, tools, skills and accounts, and the [files](dotfiles.md) saved under the same name. The hub keeps it. Only `give` has the hub send a machine something. An agent's token gets none of these requests.
 
 | Request | Who | What it does | Answer |
 | --- | --- | --- | --- |
@@ -356,6 +356,8 @@ A setup is what machines share under one name: lists of agents, apps, tools, ski
 | `PUT /api/setups/<id>` | An owner | Changes what the body names, and leaves the rest | 200, the setup as it is now |
 | `GET /api/setups/<id>/changes` | Everybody | Says who changed what, 50 at a time and the newest first. `?before=<before>` gives the ones before them | 200 `{"changes": [...], "before"}` |
 | `DELETE /api/setups/<id>` | An owner | Stops sharing. Each machine keeps what it has, and the files keep their versions | 200 `{"id"}` |
+| `POST /api/setups/<id>/give` | An owner | Gives machines what the body names, now or [when they are back](#what-waits-for-a-machine) | 202 `{"started", "waits", "refused"}` |
+| `DELETE /api/setups/<id>/waits/<wait>` | An owner | Takes back what waits for a machine | 200 `{"id"}`, or 404 once nothing waits |
 
 ```json
 {
@@ -381,6 +383,33 @@ A setup is what machines share under one name: lists of agents, apps, tools, ski
 - **A machine** is in one setup at most. When it leaves, what was kept for it alone is forgotten. When it joins the hub again under a new name, it stays in its setup under that name, and `/changes` has both as `renamed`. When that name stands in another setup already, it leaves its own, and both setups say so.
 
 A setup holds 64 accounts and 100 skills, 50 machines share one, and a hub has 20 with the dotfiles counted in. A change that does not fit what is there answers 409, and one that names something no machine can have answers 422. Either way nothing is saved, and the answer says why. The [record](#see-who-asked-for-what) names the setup and the ids of what changed, and never the name of an account, since that may be an email.
+
+### What waits for a machine
+
+```json
+{
+  "machines": ["edge-7", "build-2"],
+  "things": [{ "kind": "agent", "id": "codex" }],
+  "restart": false
+}
+```
+
+`give` writes down one press for each machine: which things, who pressed and when. A machine that is on gets its part at once. For the others the press waits for 14 days, and `waits` in `GET /api/setups` lists it. `refused` says why a machine gets nothing, such as one that takes nothing from this hub. When every machine is refused, the answer is 409.
+
+Nothing the hub signed is kept. Each time a machine reports, the hub looks at what waits for it, checks these five things in this order, and signs a new request for what is left:
+
+1. The 14 days are not over, and nobody took the press back.
+2. Who pressed is still an owner.
+3. The machine still shares the setup, trusts this hub and allows `workspace`.
+4. Each thing is still in the setup, is missing on the machine, and is not left out there.
+5. The machine does nothing else now.
+
+- **One request at a time.** The hub writes down that it sends before it does, so two reports at once, or a hub that starts again in between, send nothing twice. When no answer came, it waits until the request can no longer be used and looks at what the machine has.
+- **No restart.** `"restart": true` counts only for a machine that takes its part at once. A press that waited never restarts T3 Code. What needs a restart stays in the list with the `state` `needs-restart` until somebody presses again.
+- **Two tries.** When two tries in a row change nothing, the `state` is `stopped` and `trouble` has the machine's own words.
+- **A press by somebody who is no owner any more** stands still as `no-owner`. Another owner can press for the same things, and the newest press stands for them.
+
+20 presses wait for one machine at most. The record has a `give` row for the press, and a `given` row under the same person once the machine has it, with `waited` in milliseconds.
 
 ## Ask for a database
 

@@ -586,7 +586,8 @@ const COPY_TOO_LONG = refuse(
   "That is more than one copy takes. Copy fewer accounts or skills at once."
 );
 
-const copyFields = (body: string, machine: ToolsAt) =>
+/** The fields of the copy that `body` asks for, or the reply that refuses it. */
+export const copyFields = (body: string, machine: ToolsAt) =>
   Option.match(Schema.decodeUnknownOption(Copying)(body, STRICT), {
     onNone: () => Result.fail(COPY_REFUSED),
     onSome: ({ accounts, restart, skills, ...ids }) => {

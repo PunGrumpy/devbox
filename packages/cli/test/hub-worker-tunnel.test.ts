@@ -32,6 +32,7 @@ import {
 } from "./support/cloudflare.ts";
 import type { Call, FakeCloudflare } from "./support/cloudflare.ts";
 import { noDotfiles } from "./support/dotfiles-store.ts";
+import { NO_GIVER } from "./support/giving.ts";
 import { readJson } from "./support/json.ts";
 import { dashedHubKey } from "./support/keys.ts";
 import { memoryKv } from "./support/kv.ts";
@@ -180,6 +181,7 @@ const hubOf = ({
     linesOf: (name) => (name === "edge-8" ? [] : [line]),
     close: () => {},
     atomically: (write) => write(),
+    give: NO_GIVER,
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),

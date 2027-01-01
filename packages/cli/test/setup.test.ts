@@ -468,6 +468,7 @@ describe("how a thing in the list stands on a machine", () => {
       until: "2027-01-12T08:00:00.000Z",
       tries: 0,
       trouble: null,
+      state: "waits",
     };
 
     const setup = setupOf(["mini"], [item("agent", "codex")], {

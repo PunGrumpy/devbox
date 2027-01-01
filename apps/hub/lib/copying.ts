@@ -1,12 +1,16 @@
 import { requestApply, requestCopy } from "@/lib/actions";
 import type { ActionOutcome } from "@/lib/actions";
 import { newestRun } from "@/lib/activity";
-import { waitsForRestart, whyStopped } from "@/lib/copy-ask";
 import { followRun } from "@/lib/follow-run";
 import type { requestLog } from "@/lib/install";
 import { machineNamed } from "@/lib/machines";
 import type { Machine } from "@/lib/machines";
 import { markSignedOut, until } from "@/lib/store";
+
+import {
+  waitsForRestart,
+  whyStopped,
+} from "../../../packages/machine/src/run-tail";
 
 type Keys = ReadonlySet<string>;
 

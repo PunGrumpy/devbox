@@ -8,6 +8,7 @@ import type { Caller } from "../../src/hub/login.ts";
 import { Calls } from "../../src/hub/relay.ts";
 import { SIGNED_IN, SIGNED_OUT } from "./callers.ts";
 import { noDotfiles } from "./dotfiles-store.ts";
+import { NO_GIVER } from "./giving.ts";
 import { readJson } from "./json.ts";
 import { memoryKv } from "./kv.ts";
 import { nobody } from "./people.ts";
@@ -50,6 +51,7 @@ export const hubOnCloudflare = () => {
       closed.push(name);
     },
     atomically: (write) => write(),
+    give: NO_GIVER,
     tunnels: Semaphore.makeUnsafe(1),
     record: emptyRecord(),
     people: nobody(),

@@ -6,6 +6,7 @@ import {
   AccountToAdd,
   parseAccounts,
 } from "@devbox/machine/accounts.ts";
+import { waitsForRestart, whyStopped } from "@devbox/machine/run-tail.ts";
 import { Option, Result, Schema } from "effect";
 
 import {
@@ -14,8 +15,6 @@ import {
   copyAsks,
   isAccountId,
   signInCommand,
-  waitsForRestart,
-  whyStopped,
 } from "../../../apps/hub/lib/copy-ask.ts";
 import type { CopyAsk } from "../../../apps/hub/lib/copy-ask.ts";
 import { AGENTS, APPS, TOOLS } from "../../../apps/hub/lib/recipe.ts";

@@ -28,6 +28,7 @@ import { runs } from "./search/runs.ts";
 import { foundBy, seeded, seedsFrom } from "./search/search.ts";
 import type { Search } from "./search/search.ts";
 import { settingUp } from "./search/setting-up.ts";
+import { setupWaits } from "./search/setup-waits.ts";
 import { signed } from "./search/signed.ts";
 import { skillFolders } from "./search/skill-folders.ts";
 import { skillLists } from "./search/skill-lists.ts";
@@ -295,5 +296,9 @@ describe("whatever happens in between", () => {
 
   test("the hub holds exactly the skills of a machine, or says that it does not know", async () => {
     expect(await foundBy(skillLists, [1, 2, 21, 40])).toEqual([]);
+  });
+
+  test("a machine gets what an owner pressed for, once, and nothing else later", async () => {
+    expect(await foundBy(setupWaits, [1, 2, 22, 367])).toEqual([]);
   });
 });

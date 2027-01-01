@@ -18,6 +18,8 @@ import { DEVBOX_SET } from "./devbox-dotfiles.ts";
 import type { HubDatabase } from "./record.ts";
 import { didOf, isNothing } from "./setup-edit.ts";
 import type { Did, NamedEdit } from "./setup-edit.ts";
+import { WAIT_TABLES, waitsIn } from "./setup-waits.ts";
+import type { Waits } from "./setup-waits.ts";
 
 export const SETUP_TABLES = [
   `CREATE TABLE IF NOT EXISTS setup_item (
@@ -56,6 +58,7 @@ export const SETUP_TABLES = [
     machines TEXT NOT NULL
   )`,
   "CREATE INDEX IF NOT EXISTS setup_change_of ON setup_change (set_id, id)",
+  ...WAIT_TABLES,
 ];
 
 const Kind = Schema.Literals(THING_KINDS);
@@ -234,6 +237,8 @@ export interface Setups {
   readonly lists: (id: string, machine: string | null) => DotLists;
   /** Whether a machine shares it. */
   readonly isShared: (id: string) => boolean;
+  /** What people pressed for that a machine has not got yet. It goes with the machine and the setup. */
+  readonly waits: Waits;
 }
 
 /** What `setupsIn` does inside a write that somebody else began. */
@@ -269,6 +274,8 @@ const machinesOf = ({ join, keep, leave }: Did) => [
 
 /** The setups of a hub, whose names are rows of `dotfiles_set`. `sql` makes the tables first. */
 export const setupsIn = ({ atomically, sql }: HubDatabase) => {
+  const { rows: waitRows, waits } = waitsIn(sql, atomically);
+
   const names = () =>
     namesIn(sql("SELECT id, name FROM dotfiles_set ORDER BY made_at, id"));
 
@@ -361,6 +368,7 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
     for (const name of did.leave) {
       sql("DELETE FROM setup_machine WHERE machine = ?", name);
       sql("DELETE FROM setup_keep WHERE machine = ?", name);
+      waitRows.leave(name);
     }
 
     for (const name of did.join) {
@@ -417,6 +425,8 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
     for (const table of ["item", "keep", "machine", "change"]) {
       sql(`DELETE FROM setup_${table} WHERE set_id = ?`, id);
     }
+
+    waitRows.stop(id);
   };
 
   const edit = (id: string, asked: NamedEdit, said: Said) =>
@@ -448,6 +458,7 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
   const setups = {
     all,
     edit,
+    waits,
     make: (id: string, name: string, first: NamedEdit, said: Said) =>
       atomically(() => {
         const others = all();
@@ -511,6 +522,12 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
             }
           }
 
+          if (isSharing) {
+            waitRows.leave(name);
+          } else {
+            waitRows.rename(name, to);
+          }
+
           const renamed = { from: name, to };
 
           note(
@@ -548,6 +565,7 @@ export const setupsIn = ({ atomically, sql }: HubDatabase) => {
           const left = held.machines.map(({ name }) => name);
           sql("DELETE FROM setup_machine WHERE set_id = ?", id);
           sql("DELETE FROM setup_keep WHERE set_id = ?", id);
+          waitRows.stop(id);
           note(id, { leave: left, shares: false }, left, said);
         }
 
