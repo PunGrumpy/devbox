@@ -1,16 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { setImmediate as settled } from "node:timers/promises";
 
-import type { CopyAsk } from "@/lib/copy-ask";
-import { isCopying } from "@/lib/copying";
-import type { CopyAsked, Copying } from "@/lib/copying";
-import { asksFor, restartsBy } from "@/lib/setups-give";
+import { createCopying } from "@/lib/copying";
+import type { Copying } from "@/lib/copying";
+import type { OpOutcome } from "@/lib/ops";
 import { createGiving } from "@/lib/setups-giving";
 import type { SetupMachine } from "@/lib/setups-lists";
-import { tell, withThings } from "@/lib/setups-takers";
+import { restartsBy, tell, withThings } from "@/lib/setups-takers";
 import type { Giving } from "@/lib/setups-takers";
 import { thingKey } from "@/lib/setups-view";
-import { refsOf } from "@/lib/skills";
 
 import { seeded } from "../../../packages/cli/test/search/search";
 import type { Random } from "../../../packages/cli/test/search/search";
@@ -21,12 +19,14 @@ import {
   setupOf,
   thing,
 } from "../../../packages/cli/test/support/setups";
-import {
-  isSameThing,
-  missingOn,
-  standingsOf,
+import { isSameThing, standingsOf } from "../../../packages/machine/src/setup";
+import type {
+  GiveAnswer,
+  GiveAsked,
+  Setup,
+  Thing,
+  ThingId,
 } from "../../../packages/machine/src/setup";
-import type { Setup, Thing } from "../../../packages/machine/src/setup";
 import { edge, setUp } from "./support/copying";
 import { fleetFor, NAMES, taken, thingsFor } from "./support/setups-fleet";
 
@@ -40,42 +40,8 @@ const WORK = {
   about: "#7c3aed",
 };
 
-describe("the requests that bring things", () => {
-  test("name each by the list it goes in, and an account by its id there", () => {
-    expect(asksFor([GO, REX, CODEX, SKILL, WORK], false)).toEqual([
-      {
-        accounts: [
-          {
-            color: "#7c3aed",
-            driver: "claudeAgent",
-            id: "claudeAgent_work",
-            name: "Work",
-          },
-        ],
-        agents: ["codex"],
-        apps: ["rex"],
-        restart: false,
-        skills: [...refsOf(["acme/skills@review"])],
-        tools: ["go"],
-      },
-    ]);
-  });
-
-  test("are none for what this page cannot copy", () => {
-    expect(
-      asksFor(
-        [
-          thing("tool", "npm:not-a-tool"),
-          thing("skill", "not-a-ref"),
-          thing("account", "cursor:cursor_1"),
-          thing("account", "claudeAgent:claude"),
-        ],
-        false
-      )
-    ).toEqual([]);
-  });
-
-  test("say what restarts T3 Code where it runs, and nothing where it does not", () => {
+describe("what restarts T3 Code", () => {
+  test("is named where it runs, and nothing where it does not", () => {
     const { chosen } = edge();
 
     const without = edge({
@@ -91,82 +57,84 @@ describe("the requests that bring things", () => {
 
 interface Has {
   readonly machines: readonly SetupMachine[];
-  readonly setups: readonly Setup[] | null;
+  readonly setups: readonly Setup[];
 }
 
-const queueOf = (has: Has) => {
+type Press = Partial<Pick<Giving, "restart">> & {
+  readonly later?: readonly Giving[];
+};
+
+type Answer = OpOutcome<GiveAnswer>;
+
+const NOTHING_GIVEN = {
+  refused: [],
+  started: [],
+  waits: [],
+} satisfies GiveAnswer;
+
+const given = (answer: Partial<GiveAnswer>) =>
+  ({ ok: true, value: { ...NOTHING_GIVEN, ...answer } }) satisfies Answer;
+
+const away = {
+  message: "The hub is away.",
+  ok: false,
+  signedOut: false,
+} satisfies Answer;
+
+const startsAll = ({ machines }: Pick<GiveAsked, "machines">) =>
+  given({
+    started: machines.map((machine) => ({ machine, run: `run-${machine}` })),
+  });
+
+const pageOf = (has: Has, answer: (asked: GiveAsked) => Answer = startsAll) => {
   let now = has;
-  const started: (CopyAsked<CopyAsk> & { readonly has: Has })[] = [];
-  const copyings = new Map<string, Copying>();
-  const listeners = new Set<() => void>();
+  const asked: (GiveAsked & { readonly has: Has })[] = [];
 
-  const say = (to: string, copying: Copying) => {
-    copyings.set(to, copying);
-
-    for (const listener of listeners) {
-      listener();
-    }
-  };
+  const copying = createCopying<never>({
+    copy: () => {
+      throw new Error("the page asks no machine by itself");
+    },
+    onSignedOut: () => {
+      throw new Error("nobody signed out");
+    },
+    read: async () => await Promise.withResolvers<never>().promise,
+    refresh: () => {},
+  });
 
   const { handOut } = createGiving({
-    copying: {
-      getCopyings: () => copyings,
-      start: (asked) => {
-        if (isCopying(copyings.get(asked.to))) {
-          throw new Error("the machine is at a copy already");
-        }
+    copying,
+    give: async (_, sent) => {
+      asked.push({ ...sent, has: now });
+      await settled();
 
-        started.push({ ...asked, has: now });
-        say(asked.to, {
-          hasMore: false,
-          keys: new Set(asked.keys),
-          phase: "asking",
-        });
-      },
-      subscribe: (listener) => {
-        listeners.add(listener);
-
-        return () => {
-          listeners.delete(listener);
-        };
-      },
+      return answer(sent);
     },
     machines: () => now.machines,
-    setups: async () => {
-      await Promise.resolve();
-
-      return now.setups;
-    },
   });
 
   return {
+    asked,
+    copying,
     handOut,
-    started,
     becomes: (next: Partial<Has>) => {
       now = { ...now, ...next };
     },
-    end: async (to: string, isWell: boolean) => {
-      const keys = copyings.get(to)?.keys ?? new Set();
-
-      say(
-        to,
-        isWell
-          ? { keys, phase: "done", run: "1" }
-          : { keys, phase: "stopped", run: "1", waits: false, why: null }
-      );
-      await settled();
-    },
-    getCopyings: () => copyings,
-    listens: () => listeners.size,
     now: () => now,
-    press: (
+    phase: (to: string) => copying.getCopyings().get(to)?.phase ?? null,
+    press: async (
       machine: string,
       things: readonly Thing[],
-      { restart = false, setup = now.setups?.[0] } = {}
+      { later = [], restart = false }: Press = {}
     ) => {
-      if (setup !== undefined) {
-        handOut({ now: [{ machine, restart, things }] }, setup);
-      }
+      const [setup = listing([])] = now.setups;
+
+      await handOut(
+        {
+          now: [{ machine, restart, things }],
+          waits: later.map((each) => ({ ...each, why: "off" as const })),
+        },
+        setup
+      );
     },
   };
 };
@@ -191,53 +159,136 @@ const FLEET = [bare("mini"), bare("laptop")] as const;
 
 const EVERY = { machines: FLEET, setups: [listing(ALL)] } satisfies Has;
 
-const sent = ({ started }: Pick<ReturnType<typeof queueOf>, "started">) =>
-  started.map(({ keys, to }) => [to, keys] as const);
+const sent = ({ asked }: Pick<ReturnType<typeof pageOf>, "asked">) =>
+  asked.map(({ machines, restart, things }) => ({
+    machines,
+    restart,
+    things: things.map(thingKey),
+  }));
+
+const waiting = (machine: string) =>
+  given({ waits: [{ machine, wait: "w1" }] });
+
+const keys = (...things: readonly Thing[]) => things.map(thingKey);
 
 describe("what a person presses for", () => {
-  test("goes at once, and what follows waits for the first to end and goes in one", async () => {
-    const queue = queueOf(EVERY);
+  test("goes to the hub at once, while an earlier one still runs there", async () => {
+    const page = pageOf(EVERY, ({ machines: [machine = ""], things }) =>
+      things.length === 1
+        ? startsAll({ machines: [machine] })
+        : waiting(machine)
+    );
 
-    queue.press("mini", [GO]);
-    queue.press("mini", [REX, WORK]);
-    queue.press("mini", [REX, SKILL], { restart: true });
-    queue.press("laptop", [GO]);
-    expect(sent(queue)).toEqual([
-      ["mini", [thingKey(GO)]],
-      ["laptop", [thingKey(GO)]],
+    await page.press("mini", [GO]);
+    await page.press("mini", [REX, WORK]);
+
+    expect(sent(page)).toEqual([
+      { machines: ["mini"], restart: false, things: keys(GO) },
+      { machines: ["mini"], restart: false, things: keys(REX, WORK) },
     ]);
-
-    await queue.end("mini", true);
-    expect(queue.started[2]?.keys).toEqual([REX, WORK, SKILL].map(thingKey));
-    expect(queue.started[2]?.asks.map(({ restart }) => restart)).toEqual([
-      true,
-    ]);
-
-    await queue.end("mini", true);
-    expect(queue.started).toHaveLength(3);
-    expect(queue.listens()).toBe(0);
+    expect(page.copying.getCopyings().get("mini")).toMatchObject({
+      keys: new Set(keys(GO)),
+      phase: "going",
+      run: "run-mini",
+    });
   });
 
-  test("does not follow one that did not end well", async () => {
-    const queue = queueOf(EVERY);
+  test("goes in one request for the machines that get the same, and in another where T3 Code may restart", async () => {
+    const page = pageOf({
+      machines: [...FLEET, bare("desk"), bare("away")],
+      setups: [listing(ALL, {}, ["mini", "laptop", "desk", "away"])],
+    });
 
-    queue.press("mini", [GO]);
-    queue.press("mini", [REX]);
-    await queue.end("mini", false);
+    const [setup = listing([])] = page.now().setups;
 
-    expect(queue.started).toHaveLength(1);
-    expect(queue.listens()).toBe(0);
+    await page.handOut(
+      {
+        now: [
+          { machine: "mini", restart: false, things: [GO, REX] },
+          { machine: "laptop", restart: false, things: [REX, GO] },
+          { machine: "desk", restart: true, things: [GO, REX] },
+        ],
+        waits: [{ machine: "away", things: [GO], why: "off" }],
+      },
+      setup
+    );
+
+    expect(
+      page.asked.map(({ machines, restart }) => [machines, restart])
+    ).toEqual([
+      [["mini", "laptop"], false],
+      [["desk"], true],
+      [["away"], false],
+    ]);
   });
 
-  test.each([
-    ["a machine that left the setup", { setups: [listing(ALL, {}, [])] }],
-    ["a setup that the hub keeps no more", { setups: [] }],
-    ["a hub that does not say what it keeps", { setups: null }],
-    ["a machine that is not on the hub any more", { machines: [] }],
+  test("names each thing by its kind and id, and no more", async () => {
+    const page = pageOf(EVERY);
+
+    await page.press("mini", [WORK]);
+
+    expect(page.asked[0]?.things).toEqual([{ id: WORK.id, kind: WORK.kind }]);
+  });
+
+  test("never lets T3 Code restart on a machine that gets it later", async () => {
+    const page = pageOf(EVERY);
+
+    await page.press("mini", [CODEX], {
+      later: [{ machine: "laptop", restart: true, things: [CODEX] }],
+      restart: true,
+    });
+
+    expect(
+      page.asked.map(({ machines, restart }) => [machines, restart])
+    ).toEqual([
+      [["mini"], true],
+      [["laptop"], false],
+    ]);
+  });
+
+  test.each<readonly [string, Copying["phase"] | null, Answer]>([
     [
-      "a machine that is off by then",
-      { machines: [bare("mini", { spoke: null, state: "offline" })] },
+      "goes on where the hub started it",
+      "going",
+      startsAll({ machines: ["mini"] }),
     ],
+    ["stands in no copy where the hub keeps it", null, waiting("mini")],
+    [
+      "is let go of where the machine names no run",
+      null,
+      given({ started: [{ machine: "mini", run: null }] }),
+    ],
+    [
+      "says why where the hub refuses the machine",
+      "refused",
+      given({
+        refused: [{ machine: "MINI", why: "mini is not in this setup." }],
+      }),
+    ],
+    ["says why where the hub refuses it all", "refused", away],
+  ])("%s", async (_, phase, answer) => {
+    const page = pageOf(EVERY, () => answer);
+
+    await page.press("mini", [GO]);
+
+    expect(page.phase("mini")).toBe(phase);
+  });
+
+  test("asks nothing of the hub where nothing is left of it", async () => {
+    const page = pageOf({
+      machines: [setUp("mini", { apps: ["t3", "rex"] })],
+      setups: [listing(ALL)],
+    });
+
+    await page.press("mini", [REX]);
+
+    expect(page.asked).toEqual([]);
+    expect(page.phase("mini")).toBeNull();
+  });
+
+  test.each<readonly [string, Partial<Has>]>([
+    ["a machine that left the setup", { setups: [listing(ALL, {}, [])] }],
+    ["a machine that is not on the hub any more", { machines: [] }],
     [
       "a thing that was taken out of the setup",
       {
@@ -254,111 +305,45 @@ describe("what a person presses for", () => {
       "a thing that the machine has by then",
       { machines: [setUp("mini", { apps: ["t3", "rex"] })] },
     ],
-  ] satisfies readonly (readonly [string, Partial<Has>])[])(
-    "sends nothing more that waited to %s",
-    async (_, by) => {
-      const queue = queueOf(EVERY);
+  ])("never asks for %s", async (_, by) => {
+    const page = pageOf({ ...EVERY, ...by });
 
-      queue.press("mini", [GO]);
-      queue.press("mini", [REX], { restart: true });
-      queue.becomes(by);
-      await queue.end("mini", true);
+    await page.press("mini", [REX], { restart: true });
 
-      expect(sent(queue)).toEqual([["mini", [thingKey(GO)]]]);
-      expect(queue.listens()).toBe(0);
-    }
-  );
-
-  test("sends no restart that only a thing it has by then needed", async () => {
-    const queue = queueOf(EVERY);
-
-    queue.press("mini", [GO]);
-    queue.press("mini", [REX, SKILL], { restart: true });
-    queue.becomes({ setups: [listing([GO, SKILL])] });
-    await queue.end("mini", true);
-
-    expect(queue.started[1]).toMatchObject({
-      asks: [{ apps: [], restart: false }],
-      keys: [thingKey(SKILL)],
-    });
+    expect(page.asked).toEqual([]);
   });
 
-  test("sends a skill that waited, while nobody can tell the folder by then", async () => {
-    const queue = queueOf(EVERY);
+  test("asks for no restart that only a thing it has by then needed", async () => {
+    const page = pageOf({ ...EVERY, setups: [listing([GO, SKILL])] });
 
-    queue.press("mini", [GO]);
-    queue.press("mini", [REX, SKILL]);
-    queue.becomes({
-      machines: [bare("mini", { folder: null, notTold: "coming" })],
-    });
-    await queue.end("mini", true);
+    await page.press("mini", [REX, SKILL], { restart: true });
 
-    expect(sent(queue)[1]).toEqual(["mini", [thingKey(REX), thingKey(SKILL)]]);
-  });
-
-  test("sends no skill that waited, once another by its name is there", async () => {
-    const queue = queueOf(EVERY);
-
-    queue.press("mini", [GO]);
-    queue.press("mini", [REX, SKILL]);
-    queue.becomes({
-      machines: [
-        bare("mini", { folder: folderOf(["another-kit/skills@review"]) }),
-      ],
-    });
-    await queue.end("mini", true);
-
-    expect(sent(queue)[1]).toEqual(["mini", [thingKey(REX)]]);
-  });
-
-  test("sends no thing twice that the machine has not reported yet", async () => {
-    const queue = queueOf(EVERY);
-
-    queue.press("mini", [GO]);
-    queue.press("mini", [GO, WORK]);
-    await queue.end("mini", true);
-
-    expect(sent(queue)).toEqual([
-      ["mini", [thingKey(GO)]],
-      ["mini", [thingKey(WORK)]],
+    expect(sent(page)).toEqual([
+      { machines: ["mini"], restart: false, things: keys(SKILL) },
     ]);
   });
 
-  test.each(Array.from({ length: 60 }, (_, seed) => seed))(
-    "reaches its machine once, in the order asked, with seed %d",
-    async (seed) => {
-      const random = seeded(seed);
-      const queue = queueOf(EVERY);
-      const asked = new Set<string>();
+  test("asks for a skill while nobody can tell the folder, and for none whose name is taken", async () => {
+    const page = pageOf({
+      ...EVERY,
+      machines: [
+        bare("mini", { folder: null, notTold: "coming" }),
+        bare("laptop", { folder: folderOf(["another-kit/skills@review"]) }),
+      ],
+    });
 
-      const turn = async (left: number) => {
-        if (random.int(3) === 0) {
-          await queue.end("mini", true);
-        } else {
-          const what = random.pick(ALL);
+    await page.press("mini", [REX, SKILL]);
+    await page.press("laptop", [REX, SKILL]);
 
-          if (!asked.has(thingKey(what))) {
-            asked.add(thingKey(what));
-            queue.press("mini", [what]);
-          }
-        }
-
-        if (left > 0) {
-          await turn(left - 1);
-        }
-      };
-
-      await turn(12);
-      await queue.end("mini", true);
-      await queue.end("mini", true);
-
-      expect(queue.started.flatMap(({ keys }) => keys)).toEqual([...asked]);
-    }
-  );
+    expect(sent(page).map(({ things }) => things)).toEqual([
+      keys(REX, SKILL),
+      keys(REX),
+    ]);
+  });
 });
 
 const changed = (random: Random, { machines, setups }: Has) => {
-  const [setup] = setups ?? [];
+  const [setup] = setups;
   const at = random.int(machines.length);
   const { name } = machines[at] ?? { name: "" };
   const [got] = thingsFor(random);
@@ -412,102 +397,113 @@ const changed = (random: Random, { machines, setups }: Has) => {
   ])();
 };
 
-const isListedFor = (
-  { machines, setups }: Has,
-  { keys, to }: Pick<CopyAsked<CopyAsk>, "keys" | "to">
-) => {
-  const [setup] = setups ?? [];
+const NOT_FOR: ReadonlySet<string> = new Set([
+  "has",
+  "sign-in",
+  "only-here",
+  "not-here",
+  "cannot",
+  "found",
+]);
 
-  const lacks = new Set(
-    standingsOf(setup ?? listing([]), machines).flatMap((each) =>
-      each.machine === to ? missingOn(each).map(thingKey) : []
-    )
-  );
+const wasFor = (
+  { machines, setups: [setup = listing([])] }: Has,
+  to: string,
+  things: readonly ThingId[]
+) => {
+  const own = standingsOf(setup, machines).find((each) => each.machine === to);
 
   return (
-    machines.some(({ name, state }) => name === to && state === "online") &&
-    keys.every((key) => lacks.has(key))
+    setup.machines.some(({ name }) => name === to) &&
+    things.every((asked) => {
+      const standing = own?.standings.find((each) =>
+        isSameThing(each.thing, asked)
+      );
+
+      return (
+        standing !== undefined && !NOT_FOR.has(standing.stand?.answer ?? "")
+      );
+    })
   );
 };
 
-test.each(Array.from({ length: 150 }, (_, seed) => seed))(
-  "nothing goes that no press said, or that is not for the machine as it goes, with seed %d",
+const isSaidBy = (
+  said: readonly Giving[],
+  name: string,
+  { restart, things }: Pick<GiveAsked, "restart" | "things">
+) =>
+  said.some(
+    (giving) =>
+      giving.machine === name &&
+      (giving.restart || !restart) &&
+      things.every((asked) =>
+        giving.things.some((each) => isSameThing(each, asked))
+      )
+  );
+
+test.each(Array.from({ length: 300 }, (_, seed) => seed))(
+  "nothing goes to the hub that no press said, or that is not for the machine as it goes, with seed %d",
   async (seed) => {
     const random = seeded(seed);
     const machines = fleetFor(random);
     const names = machines.map(({ name }) => name);
     const said: Giving[] = [];
 
-    const queue = queueOf({
-      machines,
-      setups: [listing(thingsFor(random), {}, names)],
-    });
+    const page = pageOf(
+      { machines, setups: [listing(thingsFor(random), {}, names)] },
+      (asked) =>
+        random.pick([startsAll(asked), away, ...asked.machines.map(waiting)])
+    );
 
-    const press = () => {
-      const { machines: shown, setups } = queue.now();
-      const [setup] = setups ?? [];
+    const press = async () => {
+      const { machines: shown, setups } = page.now();
+      const [setup = listing([])] = setups;
 
-      if (setup !== undefined) {
-        const things = random.int(2) === 0 ? undefined : thingsFor(random);
+      const told = tell(
+        setup,
+        shown,
+        {
+          things: random.int(2) === 0 ? undefined : thingsFor(random),
+          goesOn: random.int(6) === 0,
+          on: random.int(2) === 0 ? undefined : [random.pick(NAMES)],
+        },
+        page.copying.getCopyings()
+      );
 
-        const told = tell(
-          setup,
-          shown,
-          {
-            things,
-            goesOn: random.int(6) === 0,
-            on: random.int(2) === 0 ? undefined : [random.pick(NAMES)],
-          },
-          queue.getCopyings()
-        );
-
-        if (random.int(2) === 0) {
-          queue.becomes(changed(random, queue.now()));
-        }
-
-        said.push(...told.now);
-        queue.handOut(told, queue.now().setups?.[0] ?? setup);
+      if (random.int(2) === 0) {
+        page.becomes(changed(random, page.now()));
       }
+
+      said.push(
+        ...told.now,
+        ...told.waits.map((each) => ({ ...each, restart: false }))
+      );
+      await page.handOut(told, page.now().setups[0] ?? setup);
     };
 
     const turn = async (left: number) => {
-      const ending =
-        random.int(2) === 0
-          ? queue.end(random.pick(NAMES), random.int(5) > 0)
-          : null;
-
       if (random.int(2) === 0) {
-        queue.becomes(changed(random, queue.now()));
+        page.becomes(changed(random, page.now()));
       }
 
-      if (random.int(3) > 0) {
-        press();
-      }
-
-      await ending;
+      await press();
 
       if (left > 0) {
         await turn(left - 1);
       }
     };
 
-    await turn(14);
+    await turn(8);
 
-    const broken = queue.started.filter(({ asks, has, keys, to }) => {
-      const own = said.filter(({ machine }) => machine === to);
+    const broken = page.asked.flatMap(({ has, machines: to, ...asked }) =>
+      to
+        .filter(
+          (name) =>
+            !(isSaidBy(said, name, asked) && wasFor(has, name, asked.things))
+        )
+        .map((name) => [name, asked.things.map(thingKey), asked.restart])
+    );
 
-      const things = new Set(
-        own.flatMap((giving) => giving.things.map(thingKey))
-      );
-
-      return !(
-        isListedFor(has, { keys, to }) &&
-        keys.every((key) => things.has(key)) &&
-        (own.some(({ restart }) => restart) ||
-          asks.every(({ restart }) => !restart))
-      );
-    });
-
-    expect(broken.map(({ keys, to }) => [to, keys])).toEqual([]);
+    expect(broken).toEqual([]);
   }
 );

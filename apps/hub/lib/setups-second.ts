@@ -2,7 +2,7 @@ import { notReady } from "@/lib/copy-setup";
 import type { Machine } from "@/lib/machines";
 import { joining } from "@/lib/setups-link";
 import { tell } from "@/lib/setups-takers";
-import type { Told } from "@/lib/setups-takers";
+import type { Told, Waiting } from "@/lib/setups-takers";
 import { kindWords, setupOf, viewOf } from "@/lib/setups-view";
 
 import type { Setup, Thing } from "../../../packages/machine/src/setup";
@@ -52,6 +52,8 @@ export interface Joined {
   readonly isSilent: boolean;
   /** Whether it can never have some of it as it is. */
   readonly isUnable: boolean;
+  /** Why it gets that later by itself, or null where it does not. */
+  readonly waits: Waiting["why"] | null;
 }
 
 /**
@@ -66,10 +68,14 @@ export const joinedIn = (
   const { found } = viewOf(next, machines);
 
   const lacks = new Map(
-    [...told.now, ...told.later].map(({ machine, things }) => [machine, things])
+    [...told.now, ...told.waits, ...told.later].map(({ machine, things }) => [
+      machine,
+      things,
+    ])
   );
 
   const isLate = new Set(told.later.map(({ machine }) => machine));
+  const waits = new Map(told.waits.map(({ machine, why }) => [machine, why]));
   const isSilent = new Set(told.silent);
   const isUnable = new Set(told.unable);
 
@@ -84,6 +90,7 @@ export const joinedIn = (
         isLate: isLate.has(name),
         isSilent: isSilent.has(name),
         isUnable: isUnable.has(name),
+        waits: waits.get(name) ?? null,
       } satisfies Joined,
     ])
   );
@@ -92,10 +99,14 @@ export const joinedIn = (
 /** What a second machine gets and brings, in a sentence. */
 export const joinedWords = (
   name: string,
-  { brings, gets, isLate, isSilent, isUnable }: Joined
+  { brings, gets, isLate, isSilent, isUnable, waits }: Joined
 ) => {
   if (isSilent) {
     return `${name} has not said what it has.`;
+  }
+
+  if (waits === "off") {
+    return `${name} is offline, and would get what it lacks when it is back.`;
   }
 
   const said = [
@@ -106,7 +117,9 @@ export const joinedWords = (
   ].filter((part) => part !== null);
 
   if (said.length > 0) {
-    return `${name} ${said.join(", and ")}.${isLate ? " It takes nothing now." : ""}`;
+    const when = waits === null ? "" : " It is busy, and gets that after.";
+
+    return `${name} ${said.join(", and ")}.${isLate ? " It takes nothing now." : when}`;
   }
 
   return isUnable

@@ -6,7 +6,7 @@ import { countWords } from "@/lib/host";
 import { lastWords, unsureOf, unsureWords } from "@/lib/setups-folder";
 import type { Note, Unsure } from "@/lib/setups-folder";
 import type { SetupMachine } from "@/lib/setups-lists";
-import { calledOf, thingKey } from "@/lib/setups-view";
+import { calledOf, standsStill, thingKey } from "@/lib/setups-view";
 
 import {
   MAX_SETUP_MACHINES,
@@ -14,6 +14,7 @@ import {
 } from "../../../packages/machine/src/setup";
 import type {
   MachineStandings,
+  SetupWait,
   Thing,
 } from "../../../packages/machine/src/setup";
 
@@ -28,7 +29,8 @@ type Plain = "gone" | "reporting";
  * not said so yet. `unsure` lacks nothing that anybody can tell, and nobody can tell all its skills.
  * `silent` is that for the other things: it said some of what it has, or none of it. `in-the-way` has
  * another skill by the name of one in the setup, which a press would write over. `fewer` has skills of
- * each whole repo, and another machine has more of them.
+ * each whole repo, and another machine has more of them. `waiting` lacks only what the hub gives it by
+ * itself, by what a person pressed for.
  */
 export type MachineLine =
   | { readonly kind: Plain }
@@ -42,6 +44,8 @@ export type MachineLine =
       readonly things: readonly Thing[];
       /** Why it may lack more, or null where that is all. */
       readonly unsure: Unsure | null;
+      /** How many things the hub gives it by itself, beside these. */
+      readonly waits: number;
     }
   | {
       readonly behind: number;
@@ -56,12 +60,26 @@ export type MachineLine =
       readonly kind: "offline";
       /** What its last list says of the skills of the setup, or null without one. */
       readonly last: string | null;
+      /** How many things wait until it is back. */
+      readonly waits: number;
+      /** Why the hub kept nothing of the last press for it, or null. */
+      readonly why: string | null;
+    }
+  | {
+      readonly count: number;
+      /** Whether a request for some of it is on its way. */
+      readonly isGoing: boolean;
+      readonly kind: "waiting";
+      /** Why a try changed nothing, or null. */
+      readonly trouble: string | null;
     }
   | { readonly kind: "unsure"; readonly why: Unsure }
   | {
       readonly kind: "held";
       /** Whether the update ended well and these skills did not come by it. */
       readonly isEmpty?: boolean;
+      /** Whether nobody tried it yet, since what is left would restart T3 Code. */
+      readonly isUntried?: boolean;
       readonly things: readonly Thing[];
       readonly waits: boolean;
       readonly why: string | null;
@@ -128,13 +146,92 @@ const cannotFor = (
     stand?.answer === "cannot" && stand.why === why ? [thing] : []
   );
 
-const behindOf = (
-  { brought = NOTHING, copying, machine }: Asked,
-  things: readonly Thing[],
+const waitsIn = ({ standings }: MachineStandings) =>
+  standings.flatMap(({ stand, thing }) =>
+    stand?.answer === "waits" ? [{ thing, wait: stand.wait }] : []
+  );
+
+const STOPPED = "It stopped, and said nothing.";
+
+const waitingLine = (waits: readonly SetupWait[], copying: Copying | null) => {
+  const count = waits.length;
+  const isGoing = waits.some(({ state }) => state === "going");
+  const tried = waits.find(({ tries }) => tries > 0);
+  const held = heldBy(copying);
+
+  if (isGoing) {
+    return {
+      count,
+      isGoing,
+      kind: "waiting",
+      trouble: held === null ? null : (held.why ?? STOPPED),
+    } satisfies MachineLine;
+  }
+
+  return {
+    count,
+    isGoing,
+    kind: "waiting",
+    trouble: tried === undefined ? null : (tried.trouble ?? STOPPED),
+  } satisfies MachineLine;
+};
+
+const stillLine = (still: readonly SetupWait[], things: readonly Thing[]) => {
+  const asks = still.find(({ state }) => state === "needs-restart");
+  const stopped = still.find(({ state }) => state === "stopped");
+
+  if (asks !== undefined) {
+    return {
+      things,
+      kind: "held",
+      isUntried: asks.trouble === null,
+      waits: true,
+      why: asks.trouble,
+    } satisfies MachineLine;
+  }
+
+  return stopped === undefined
+    ? null
+    : ({
+        things,
+        kind: "held",
+        waits: false,
+        why: stopped.trouble,
+      } satisfies MachineLine);
+};
+
+const missedLine = (
+  { brought = NOTHING, copying }: Asked,
+  things: readonly Thing[]
+) => {
+  const held = heldBy(copying);
+
+  if (held !== null) {
+    return { ...held, things, kind: "held" } satisfies MachineLine;
+  }
+
+  return things.every(
+    (thing) => thing.kind === "skill" && brought.has(thingKey(thing))
+  )
+    ? ({
+        things,
+        kind: "held",
+        isEmpty: true,
+        waits: false,
+        why: null,
+      } satisfies MachineLine)
+    : null;
+};
+
+const lackingLine = (
+  asked: Asked,
+  missing: readonly Thing[],
   unsure: Unsure | null
 ) => {
+  const { copying, machine, standings } = asked;
+  const waits = waitsIn(standings);
   const why = machine === null ? null : notReady(machine);
-  const behind = things.length;
+  const behind = missing.length + waits.length;
 
   if (why === "busy") {
     return { behind, kind: "busy" } satisfies MachineLine;
@@ -144,25 +241,30 @@ const behindOf = (
     return { behind, why, kind: "blocked" } satisfies MachineLine;
   }
 
-  const held = heldBy(copying);
+  const still = waits.filter(({ wait }) => standsStill(wait));
+  const things = [...missing, ...still.map(({ thing }) => thing)];
+  const comes = waits.filter(({ wait }) => !standsStill(wait));
 
-  if (held !== null) {
-    return { ...held, things, kind: "held" } satisfies MachineLine;
+  if (things.length === 0) {
+    return waitingLine(
+      comes.map(({ wait }) => wait),
+      copying
+    );
   }
 
-  const isEmpty = things.every(
-    (thing) => thing.kind === "skill" && brought.has(thingKey(thing))
+  return (
+    stillLine(
+      still.map(({ wait }) => wait),
+      things
+    ) ??
+    (comes.length === 0 ? missedLine(asked, things) : null) ??
+    ({
+      things,
+      unsure,
+      kind: "behind",
+      waits: comes.length,
+    } satisfies MachineLine)
   );
-
-  return isEmpty
-    ? ({
-        kind: "held",
-        waits: false,
-        why: null,
-        isEmpty,
-        things,
-      } satisfies MachineLine)
-    : ({ kind: "behind", things, unsure } satisfies MachineLine);
 };
 
 const fewerIn = (notes: readonly Noted[]) => {
@@ -249,6 +351,8 @@ export const lineOf = (asked: Asked) => {
     return {
       kind: "offline",
       last: lastWords(machine, unknown, now),
+      waits: waitsIn(standings).length,
+      why: copying?.phase === "refused" ? copying.message : null,
     } satisfies MachineLine;
   }
 
@@ -259,8 +363,8 @@ export const lineOf = (asked: Asked) => {
   const things = missingOn(standings);
   const unsure = unknown.length === 0 ? null : unsureOf(machine);
 
-  return things.length > 0
-    ? behindOf(asked, things, unsure)
+  return things.length + waitsIn(standings).length > 0
+    ? lackingLine(asked, things, unsure)
     : nothingBehind(standings, machine, { notes, unsure });
 };
 
@@ -275,13 +379,34 @@ const allWords = ({ texts }: Extract<MachineLine, { kind: "all" }>) =>
     ? "Has it all"
     : `Has it all. ${countWords(texts, "skill has", "skills have")} another text`;
 
+const inSentences = (parts: readonly (string | null)[]) =>
+  parts.filter((part) => part !== null).join(". ");
+
+const waitWords = (count: number) => (count === 0 ? null : `${count} wait`);
+
 const behindWords = ({
   things,
   unsure,
-}: Extract<MachineLine, { kind: "behind" }>) => {
-  const words = `${countWords(things.length, "thing")} behind`;
+  waits,
+}: Extract<MachineLine, { kind: "behind" }>) =>
+  inSentences([
+    `${countWords(things.length, "thing")} behind`,
+    waitWords(waits),
+    unsure === null ? null : unsureWords(unsure),
+  ]);
 
-  return unsure === null ? words : `${words}. ${unsureWords(unsure)}`;
+const waitingWords = ({
+  count,
+  isGoing,
+  trouble,
+}: Extract<MachineLine, { kind: "waiting" }>) => {
+  if (trouble !== null) {
+    return isGoing ? trouble : `${trouble} The hub tries once more.`;
+  }
+
+  return isGoing
+    ? `${countWords(count, "thing")} on the way`
+    : countWords(count, "thing waits", "things wait");
 };
 
 const anotherWords = (names: readonly string[], many: string) =>
@@ -299,6 +424,7 @@ const BLOCKED = {
 
 const heldWords = ({
   isEmpty = false,
+  isUntried = false,
   things,
   waits,
   why,
@@ -312,19 +438,24 @@ const heldWords = ({
     return `The update ended, and ${what} did not come by it`;
   }
 
+  if (isUntried) {
+    return "Waits for a yes to restart T3 Code";
+  }
+
   return waits
     ? "Waits to restart T3 Code. Agent sessions are open."
-    : (why ?? "It stopped, and said nothing.");
+    : (why ?? STOPPED);
 };
 
 const offlineWords = (
-  { last }: Extract<MachineLine, { kind: "offline" }>,
+  { last, waits, why }: Extract<MachineLine, { kind: "offline" }>,
   seen: string | null
-) => {
-  const words = seen === null ? "Offline" : `Offline, seen ${seen}`;
-
-  return last === null ? words : `${words}. ${last}`;
-};
+) =>
+  inSentences([
+    seen === null ? "Offline" : `Offline, seen ${seen}`,
+    waitWords(waits),
+    why ?? (waits === 0 ? last : null),
+  ]);
 
 /** What a machine's line says. `seen` is when it last answered, or null where nobody knows. */
 export const lineWords = (line: MachineLine, seen: string | null) => {
@@ -394,6 +525,10 @@ export const lineWords = (line: MachineLine, seen: string | null) => {
 
     case "unsure": {
       return unsureWords(line.why);
+    }
+
+    case "waiting": {
+      return waitingWords(line);
     }
 
     default: {

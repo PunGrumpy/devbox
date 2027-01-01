@@ -187,12 +187,12 @@ const Say = ({ picked, told }: { picked: readonly Thing[]; told: Told }) =>
     </p>
   );
 
-const addWords = ({ later, now }: Told, first: string | null) => {
+const addWords = ({ later, now, waits }: Told, first: string | null) => {
   if (first !== null) {
     return `Add to ${first}`;
   }
 
-  const names = [...now, ...later].map(({ machine }) => machine);
+  const names = [...now, ...waits, ...later].map(({ machine }) => machine);
   const [only] = names;
 
   if (only === undefined) {
@@ -275,7 +275,7 @@ export const SetupAdd = ({ kind, machines, onClose, setup }: SetupAddProps) => {
     );
 
     if (next !== null) {
-      handOut(told, next);
+      void handOut(told, next);
       onClose();
     }
   };

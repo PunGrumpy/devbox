@@ -57,11 +57,15 @@ export type Copying =
       readonly run: string;
     };
 
-/** A copy to start: the requests that carry it, one after the other, and the rows they bring. */
-export interface CopyAsked<Ask> {
-  readonly asks: readonly Ask[];
+/** The rows that a copy brings, and the machine it goes to. */
+export interface CopyBrings {
   readonly keys: readonly string[];
   readonly to: string;
+}
+
+/** A copy to start: the requests that carry it, one after the other. */
+export interface CopyAsked<Ask> extends CopyBrings {
+  readonly asks: readonly Ask[];
 }
 
 interface Seen {
@@ -100,6 +104,9 @@ const runOf = (copying: Copying) => ("run" in copying ? copying.run : null);
  * after one that did not. One whose log the person may no longer read is let go of, and the machine's
  * reports say the rest. `join` follows one that runs there already, asked for before a reload or by
  * another page: a machine reports now and then, and its log tells each line and the end as they come.
+ *
+ * A copy that the hub sends by itself is told of here too. `expect` says that the hub was asked, and
+ * whether the machine was free for it, and then `went`, `letGo` or `refuse` says what the hub made of it.
  */
 export const createCopying = <Ask>(hub: Hub<Ask>) => {
   const listeners = new Set<() => void>();
@@ -219,6 +226,15 @@ export const createCopying = <Ask>(hub: Hub<Ask>) => {
   };
 
   return {
+    expect: ({ keys, to }: CopyBrings) => {
+      const isFree = !isCopying(copyings.get(to));
+
+      if (isFree) {
+        put(to, { hasMore: false, keys: new Set(keys), phase: "asking" });
+      }
+
+      return isFree;
+    },
     forgetRefused: (to: string) => {
       if (copyings.get(to)?.phase === "refused") {
         forget(to);
@@ -240,6 +256,17 @@ export const createCopying = <Ask>(hub: Hub<Ask>) => {
         put(to, { keys: NO_KEYS, phase: "done", run: seen.run });
       });
     },
+    letGo: (to: string) => {
+      if (copyings.get(to)?.phase === "asking") {
+        forget(to);
+      }
+    },
+    refuse: ({ keys, to }: CopyBrings, message: string) => {
+      if (copyings.get(to)?.phase !== "going") {
+        put(to, { message, keys: new Set(keys), phase: "refused" });
+        hub.refresh(to, null);
+      }
+    },
     start: ({ asks, keys, to }: CopyAsked<Ask>) => {
       if (asks.length > 0 && !isCopying(copyings.get(to))) {
         const brought = new Set(keys);
@@ -258,6 +285,20 @@ export const createCopying = <Ask>(hub: Hub<Ask>) => {
       return () => {
         listeners.delete(listener);
       };
+    },
+    went: ({ keys, to }: CopyBrings, run: string) => {
+      if (copyings.get(to)?.phase === "asking") {
+        const brought = new Set(keys);
+
+        follow(
+          to,
+          { hasMore: false, keys: brought },
+          { run, line: null },
+          () => {
+            put(to, { run, keys: brought, phase: "done" });
+          }
+        );
+      }
     },
   };
 };

@@ -111,7 +111,7 @@ export const SetupJoin = ({
     const kept = await send(edit, sharedWords(joined));
 
     if (kept !== null) {
-      handOut(told, kept);
+      void handOut(told, kept);
       onClose();
     }
   };
@@ -208,6 +208,9 @@ export const SetupJoin = ({
         )}
         {free.length === 0 ? null : (
           <p className="text-muted">Nothing comes off any machine.</p>
+        )}
+        {told.again === null ? null : (
+          <p className="text-muted wrap-anywhere">{told.again}</p>
         )}
         {told.ends === null ? null : (
           <p className="flex items-start gap-2">

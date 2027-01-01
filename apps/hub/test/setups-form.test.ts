@@ -30,8 +30,8 @@ describe("what the page says of a machine before it shares a setup", () => {
     [
       "that is off, so nobody knows what it has",
       offline(setUp("laptop", ALL, WORK)),
-      "Has not said what it has",
-      "laptop has not said what it has.",
+      "Gets what it lacks when it is back",
+      "laptop is offline, and would get what it lacks when it is back.",
     ],
     [
       "that takes nothing now",

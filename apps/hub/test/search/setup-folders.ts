@@ -1,5 +1,4 @@
 import type { Machine } from "@/lib/machines";
-import { asksFor } from "@/lib/setups-give";
 import { canUpdate, lineOf, lineWords } from "@/lib/setups-lines";
 import { requestLists, withFolders } from "@/lib/setups-lists";
 import type { HeldLists } from "@/lib/setups-lists";
@@ -400,7 +399,7 @@ const sentTo = ({ machines, setup }: Page, name: Name) => {
   const { now } = tell(setup, machines, { on: [name] }, new Map());
 
   return now.flatMap(({ things }) =>
-    asksFor(things, false).flatMap(({ skills }) => [...skills])
+    things.flatMap(({ id, kind }) => (kind === "skill" ? [id] : []))
   );
 };
 

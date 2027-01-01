@@ -7,8 +7,13 @@ import type { OpOutcome } from "@/lib/ops";
 import { createChanges } from "@/lib/setups-changes";
 import { createSetupsStore } from "@/lib/setups-store";
 
-import { setupOf } from "../../../packages/cli/test/support/setups";
+import {
+  setupOf,
+  thing,
+  waitOf,
+} from "../../../packages/cli/test/support/setups";
 import type {
+  GiveAnswer,
   Setup,
   SetupChangesAnswer,
   SetupsAnswer,
@@ -51,11 +56,19 @@ const hub = () => {
   const lists = held<SetupsAnswer>();
   const edits = held<Setup>();
   const made = held<{ id: string }>();
+  const given = held<GiveAnswer>();
   let signedOut = 0;
   let told = 0;
 
   const store = createSetupsStore(
-    { edit: edits.ask, list: lists.ask, share: made.ask, stop: made.ask },
+    {
+      cancel: made.ask,
+      edit: edits.ask,
+      give: given.ask,
+      list: lists.ask,
+      share: made.ask,
+      stop: made.ask,
+    },
     () => {
       signedOut += 1;
     }
@@ -67,6 +80,7 @@ const hub = () => {
 
   return {
     edits,
+    given,
     lists,
     made,
     stop,
@@ -134,6 +148,57 @@ describe("the setups the hub keeps", () => {
     await again;
     expect(names()).toEqual(["Everyday"]);
     expect(store.getState().why).toBe("The hub is away.");
+    stop();
+  });
+
+  test("show what waits once the hub took a press, and no more of it once it is taken back", async () => {
+    const { given, list, lists, made, stop, store } = hub();
+
+    const waits = [waitOf("desk-1", [thing("tool", "go")])];
+
+    const shown = () =>
+      store.getState().rows?.flatMap((row) => row.waits.map(({ id }) => id));
+
+    await list(0, WAS);
+
+    const gave = store.give(WAS.id, {
+      machines: ["desk-1"],
+      restart: false,
+      things: [{ id: "go", kind: "tool" }],
+    });
+
+    await given.say(0, {
+      ok: true,
+      value: {
+        refused: [],
+        started: [],
+        waits: [{ machine: "desk-1", wait: "w1" }],
+      },
+    });
+    await gave;
+    expect(lists.asked()).toBe(2);
+    await list(1, { ...WAS, waits });
+    expect(shown()).toEqual(["w1"]);
+
+    const took = store.cancel(WAS.id, "w1");
+
+    await made.say(0, { ok: true, value: { id: "w1" } });
+    await list(2, WAS);
+    await took;
+    expect(shown()).toEqual([]);
+    stop();
+  });
+
+  test("ask for the list again where the hub has nothing to take back any more", async () => {
+    const { list, lists, made, stop, store } = hub();
+
+    await list(0, WAS);
+    const took = store.cancel(WAS.id, "w1");
+
+    await made.say(0, refused("Nothing with that id waits any more."));
+    await list(1, WAS);
+    expect(await took).toEqual(refused("Nothing with that id waits any more."));
+    expect(lists.asked()).toBe(2);
     stop();
   });
 

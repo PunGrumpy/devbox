@@ -17,9 +17,10 @@ import {
   item,
   setupOf,
   unsaid,
+  waitOf,
 } from "../../../packages/cli/test/support/setups";
 import { standingsOf } from "../../../packages/machine/src/setup";
-import type { SetupItem } from "../../../packages/machine/src/setup";
+import type { SetupItem, SetupWait } from "../../../packages/machine/src/setup";
 import { account, setUp } from "./support/copying";
 
 const WORK = {
@@ -43,9 +44,12 @@ const OFF = {
 const saidOf = (
   machine: SetupMachine,
   things: readonly SetupItem[],
-  copying: Copying | null = null
+  copying: Copying | null = null,
+  waits: readonly SetupWait[] = []
 ) => {
-  const [standings] = standingsOf(setupOf(["mini"], things), [machine]);
+  const [standings] = standingsOf(setupOf(["mini"], things, { waits }), [
+    machine,
+  ]);
 
   if (standings === undefined) {
     throw new Error("nobody judged mini");
@@ -240,6 +244,85 @@ const ended = (run: string) =>
   }) satisfies Copying;
 
 const OLDER = "2026-11-28T10:00:00Z";
+
+const REFUSED = {
+  keys: KEYS,
+  message: "20 presses wait for it already.",
+  phase: "refused",
+} satisfies Copying;
+
+const TROUBLE = "devbox could not fetch acme-tools/skills.";
+const TRIED = { tries: 1, trouble: TROUBLE } as const;
+
+describe("the line of a machine that something waits for", () => {
+  test.each<
+    readonly [
+      string,
+      boolean,
+      readonly Partial<SetupWait>[],
+      Partial<SetupMachine>,
+      Copying | null,
+    ]
+  >([
+    ["1 thing waits", false, [{}], {}, null],
+    ["2 things wait", false, [{}, {}], {}, null],
+    ["1 thing behind. 1 wait", true, [{}], {}, null],
+    ["Offline, seen 3d ago. 2 wait", false, [{}, {}], OFF, null],
+    ["Offline, seen 3d ago. 1 wait", false, [{}], OFF, null],
+    [
+      `Offline, seen 3d ago. 1 wait. ${REFUSED.message}`,
+      false,
+      [{}],
+      OFF,
+      REFUSED,
+    ],
+    ["2 things on the way", false, [{ state: "going" }, {}], {}, null],
+    [`${TROUBLE} The hub tries once more.`, false, [TRIED, {}], {}, null],
+    [TROUBLE, true, [{ ...TRIED, state: "stopped", tries: 2 }], {}, null],
+    [
+      "It stopped, and said nothing.",
+      true,
+      [{ state: "stopped", tries: 2 }],
+      {},
+      null,
+    ],
+    [
+      "Waits for a yes to restart T3 Code",
+      true,
+      [{ state: "needs-restart" }],
+      {},
+      null,
+    ],
+    ["2 things behind", true, [{ state: "no-owner" }], {}, null],
+    ["Setting itself up. 2 behind", false, [{}], { settingUp: true }, null],
+  ])("says %p", (words, takesUpdate, waits, over, copying) => {
+    const isAll = words.startsWith("1 thing waits");
+    const things = isAll ? [GO] : [GO, REX];
+
+    const rows = waits.map((wait, nth) =>
+      waitOf("mini", [things[nth] ?? GO], { id: `w${nth}`, ...wait })
+    );
+
+    expect(saidOf(mini(over), things, copying, rows)).toEqual([
+      words,
+      takesUpdate,
+    ]);
+  });
+
+  test("says what waits for it, and no more what its last list lacks", () => {
+    const review = item("skill", "acme-tools/skills@review");
+
+    const away = mini({
+      ...OFF,
+      last: { folder: folderOf([]), readAt: "2026-12-25T08:00:00.000Z" },
+    });
+
+    expect(saidOf(away, [GO, review])[0]).toContain("Its list from");
+    expect(saidOf(away, [GO, review], null, [waitOf("mini", [GO])])[0]).toBe(
+      "Offline, seen 3d ago. 1 wait"
+    );
+  });
+});
 
 describe("the skills in the line of a machine", () => {
   test.each([

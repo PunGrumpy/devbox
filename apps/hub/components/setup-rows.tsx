@@ -70,6 +70,7 @@ const IN_THE_WAY: ReadonlySet<string> = new Set([
 
 const canLeaveOut = (stand: Stand | null) =>
   stand?.answer === "missing" ||
+  stand?.answer === "waits" ||
   (stand?.answer === "cannot" && IN_THE_WAY.has(stand.why));
 
 const useRowActs = ({
@@ -89,17 +90,16 @@ const useRowActs = ({
   const left = answered(places, "not-here");
   const waiting = answered(places, "sign-in");
 
-  const given = tell(setup, machines, {
-    on: answered(places, "missing"),
-    things: [thing],
-  });
+  const all = tell(setup, machines, { things: [thing] });
+  const now = all.now.map(({ machine }) => machine);
+  const off = all.waits.map(({ machine }) => machine);
+  const given = tell(setup, machines, { on: now, things: [thing] });
+  const late = tell(setup, machines, { on: off, things: [thing] });
 
   const back = tell(withBack(setup, thing, left), machines, {
     on: left,
     things: [thing],
   });
-
-  const getting = toNames(given.now.map(({ machine }) => machine));
 
   const keep = (names: readonly string[], want: "not" | null) => ({
     keep: names.map((machine) => ({ id, kind, machine, want })),
@@ -112,19 +112,30 @@ const useRowActs = ({
     );
 
     if (next !== null) {
-      handOut(back, next);
+      void handOut(back, next);
     }
   };
 
   return [
-    may("copy") && given.now.length > 0
+    may("give") && now.length > 0
       ? {
           confirm: "Give it",
           ends: given.ends === null ? null : given.words,
           key: "give",
-          label: `Give it to ${getting} now`,
+          label: `Give it to ${toNames(now)} now`,
           run: (live: Setup) => {
-            handOut(given, live);
+            void handOut(given, live);
+          },
+        }
+      : null,
+    may("give") && off.length > 0
+      ? {
+          confirm: "Give it then",
+          ends: late.words,
+          key: "give-later",
+          label: `Give it to ${toNames(off)} later`,
+          run: (live: Setup) => {
+            void handOut(late, live);
           },
         }
       : null,
@@ -161,7 +172,8 @@ const useRowActs = ({
     may("change-setup") && left.length > 0
       ? {
           confirm: "Put it there",
-          ends: back.ends === null ? null : back.words,
+          ends:
+            back.ends === null && back.waits.length === 0 ? null : back.words,
           key: "put-back",
           label: `Put it on ${toNames(left)} too`,
           run: () => {

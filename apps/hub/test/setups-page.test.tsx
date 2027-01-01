@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Machine } from "@/lib/machines";
 import type { Role } from "@/lib/roles";
 
-import { thing } from "../../../packages/cli/test/support/setups";
+import { thing, waitOf } from "../../../packages/cli/test/support/setups";
 import type { SetupAsked } from "../../../packages/machine/src/setup";
 import { agree, question } from "./support/buttons";
 import { account, setUp } from "./support/copying";
@@ -202,7 +202,7 @@ describe("a machine that lacks some of the setup", () => {
     ]);
   });
 
-  test("shows what stopped it, and goes on from there with the next press", async () => {
+  test("shows what stopped it, and the hub goes on from there by itself", async () => {
     const { desk, laptop } = fresh();
 
     const failed = {
@@ -219,6 +219,8 @@ describe("a machine that lacks some of the setup", () => {
 
     await page.press(`Update ${laptop}`);
     await agree();
+    expect(page.said()).toContain("no space left on device");
+
     await page.open(`#/setups/${id}`, {
       has: [
         whole(desk),
@@ -229,21 +231,47 @@ describe("a machine that lacks some of the setup", () => {
         ),
       ],
     });
+    await page.hears();
 
+    expect(page.find(`Try again ${laptop}`)).toBeUndefined();
+    expect(page.gives()).toHaveLength(1);
+    expect(page.copies()).toHaveLength(2);
+    expect(page.copies()[1]).toMatchObject({
+      agents: [],
+      restart: false,
+      tools: ["go"],
+    });
+  });
+
+  test("says why the hub tries no more, and gives it again with one press", async () => {
+    const { desk, laptop } = fresh();
+    const id = await openShared([whole(desk), half(laptop)]);
+
+    page.waits(
+      id,
+      waitOf(laptop, [thing("tool", "go")], {
+        state: "stopped",
+        tries: 2,
+        trouble: "could not install go: no space left on device",
+      })
+    );
+    await page.hears();
     expect(page.said()).toContain("no space left on device");
 
     await page.press(`Try again ${laptop}`);
-    expect(page.copies()).toHaveLength(2);
-    expect(page.copies()[1]).toMatchObject({ agents: [], tools: ["go"] });
+    await agree();
+    expect(page.copies()).toMatchObject([
+      { agents: ["codex"], restart: true, to: laptop, tools: ["go"] },
+    ]);
   });
 
   test("restarts T3 Code and goes on where the machine waits for that, once a person agreed", async () => {
     const { desk, laptop } = fresh();
 
     const waits = {
-      endedAt: "2026-12-02T10:16:00Z",
-      id: "20261202-101500-0a1b",
-      startedAt: "2026-12-02T10:15:00Z",
+      endedAt: "2026-12-02T09:16:00Z",
+      id: "20261202-091500-0a1b",
+      startedAt: "2026-12-02T09:15:00Z",
       status: "failed" as const,
       tail: [
         "Error: there is no terminal to ask on, so T3 Code runs on as it was",

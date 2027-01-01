@@ -7,6 +7,8 @@ import { WAIT_MS } from "@/lib/wait";
 
 import { THING_KINDS, WAIT_STATES } from "../../../packages/machine/src/setup";
 import type {
+  GiveAnswer,
+  GiveAsked,
   Setup,
   SetupAsked,
   SetupChange,
@@ -19,6 +21,8 @@ const PATH = "/api/setups";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_ACCEPTED = 202;
+const HTTP_CONFLICT = 409;
 
 const thingIdSchema = z.object({ id: z.string(), kind: z.enum(THING_KINDS) });
 
@@ -104,23 +108,35 @@ const changesSchema = z.object({
 
 const madeSchema = z.object({ id: z.string() });
 
+const givenSchema = z.object({
+  refused: z.array(z.object({ machine: z.string(), why: z.string() })),
+  started: z.array(
+    z.object({ machine: z.string(), run: z.string().nullable() })
+  ),
+  waits: z.array(z.object({ machine: z.string(), wait: z.string() })),
+}) satisfies z.ZodType<GiveAnswer>;
+
 const METHOD = {
   change: "PUT",
+  give: "POST",
   make: "POST",
   read: "GET",
   stop: "DELETE",
 } as const;
 
-const asking = (
-  what: keyof typeof METHOD,
-  body: SetupAsked | SetupEdit | null = null
-) =>
+type Changing = SetupAsked | SetupEdit;
+
+type Sent = Changing | GiveAsked;
+
+const asking = (what: keyof typeof METHOD, body: Sent | null = null) =>
   ({
     body: body === null ? null : JSON.stringify(body),
     cache: "no-store",
     headers: { "content-type": "application/json" },
     method: METHOD[what],
-    signal: AbortSignal.timeout(WAIT_MS.setups),
+    signal: AbortSignal.timeout(
+      what === "give" ? WAIT_MS.copy : WAIT_MS.setups
+    ),
   }) satisfies RequestInit;
 
 const setupPath = (id: string) => `${PATH}/${encodeURIComponent(id)}`;
@@ -176,6 +192,42 @@ export const requestStop = async (id: string, request: FetchLike = askOnce) =>
     (status, _, body) => readIn(madeSchema, { body, isOk: status === HTTP_OK }),
     "The machines still share it.",
     "it may have stopped sharing it. The list of setups shows whether it did."
+  );
+
+/**
+ * Has the hub give machines things of a setup: at once to one that is on, and later, for as long as the
+ * hub waits, to one that is off or busy. An answer that refuses each of them still says why by machine.
+ */
+export const requestGive = async (
+  id: string,
+  asked: GiveAsked,
+  request: FetchLike = askOnce
+) =>
+  await settle(
+    request(`${setupPath(id)}/give`, asking("give", asked)),
+    (status, _, body) =>
+      readIn(givenSchema, {
+        body,
+        isOk: status === HTTP_ACCEPTED || status === HTTP_CONFLICT,
+      }),
+    "The hub gave nothing.",
+    "it may have kept what you pressed for. The line of the machine shows whether it did."
+  );
+
+/** Takes back what the hub waits to give a machine. */
+export const requestCancel = async (
+  id: string,
+  wait: string,
+  request: FetchLike = askOnce
+) =>
+  await settle(
+    request(
+      `${setupPath(id)}/waits/${encodeURIComponent(wait)}`,
+      asking("stop")
+    ),
+    (status, _, body) => readIn(madeSchema, { body, isOk: status === HTTP_OK }),
+    "It still waits.",
+    "it may have taken it back. The list shows whether it did."
   );
 
 /** Reads the changes of a setup, the newest first, or the ones that came before the one `before` names. */

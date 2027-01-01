@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { fleetOf, holdsIt, holdsOf, keysOf, skillThing } from "@/lib/add-fleet";
 import { offersOf } from "@/lib/add-offers";
 import { pickedWith } from "@/lib/add-picks";
+import { isAccountId } from "@/lib/copy-ask";
 import { accountThing, accountWhyNot, foundIn } from "@/lib/setups-add";
-import { asksFor } from "@/lib/setups-give";
 import { thingsIn, viewOf } from "@/lib/setups-view";
 
 import {
@@ -167,6 +167,6 @@ describe("a new account", () => {
 
     expect(accountOf(made.id).id).toBe(id);
     expect(made.name).toBe(name);
-    expect(asksFor([made], false)[0]?.accounts).toHaveLength(1);
+    expect(isAccountId(accountOf(made.id).id)).toBe(true);
   });
 });

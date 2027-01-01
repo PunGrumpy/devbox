@@ -241,6 +241,14 @@ export const getsWords = (
     return `Gets ${kindWords(now.things)}`;
   }
 
+  const waits = told.waits.find(({ machine }) => machine === name);
+
+  if (waits !== undefined) {
+    return waits.why === "off"
+      ? "Gets what it lacks when it is back"
+      : `Gets ${kindWords(waits.things)} once it is done with something else`;
+  }
+
   const later = told.later.find(({ machine }) => machine === name);
 
   if (later !== undefined) {
