@@ -164,7 +164,7 @@ const asSent = ({ chosen, ...machine }: Machine) => ({
  * the page opens, and `saves` is what the page asked the hub to keep, in order. `gives` is what it asked
  * the hub to give, and `copies` is what the hub sent to a machine by that. `elsewhere` is a
  * change of another owner, which the page hears of with `hears`. `meanwhile` runs once, before the
- * hub answers what the page asks it to keep next, `justAfter` once the hub kept that and before the
+ * hub answers what the page asks it to keep next or anything it asks along with that, `justAfter` once the hub kept that and before the
  * page hears of it, and `hasNow` is what the machines report by then. `waits` puts what the hub keeps
  * for the machines of a setup.
  */
@@ -175,6 +175,7 @@ export const setupsPage = (width = 1440, height = 900) => {
   let instead = answersNone;
   let meanwhile = nobody;
   let justAfter = nobody;
+  let changed: Promise<unknown> = Promise.resolve();
   let asked: AskedAt[] = [];
   let copied: (CopyLists & { readonly to: string })[] = [];
   const ends = new Map<string, CopyEnd>();
@@ -231,7 +232,8 @@ export const setupsPage = (width = 1440, height = 900) => {
 
       meanwhile = nobody;
       justAfter = nobody;
-      await before();
+      changed = Promise.all([changed, before()]);
+      await changed;
 
       const answer = await askSetups(method, path, body);
 
