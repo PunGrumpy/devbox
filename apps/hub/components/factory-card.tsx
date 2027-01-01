@@ -320,21 +320,21 @@ export const NeedsYou = memo(
           {agents.length < 2 ? null : (
             <div className="ml-auto flex items-center gap-1">
               <span className="text-muted mr-2 text-xs tabular-nums">
-                {`${at + 1} of ${agents.length}`}
+                {`${at + 1} / ${agents.length}`}
               </span>
               <Step
                 keyName="K"
                 label="Previous"
                 onHand={onHand}
                 to={agents[at - 1]?.key ?? null}
-                turn="-rotate-90"
+                turn=""
               />
               <Step
                 keyName="J"
                 label="Next"
                 onHand={onHand}
                 to={agents[at + 1]?.key ?? null}
-                turn="rotate-90"
+                turn="rotate-180"
               />
             </div>
           )}

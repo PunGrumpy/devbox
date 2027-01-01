@@ -375,7 +375,7 @@ const factoryLink = (html: string) => {
 describe("the sidebar's Factory link", () => {
   test("counts what the card has to bring up, and nothing where that is nothing", () => {
     expect(factoryLink(nav(TEAM))).toBe("Factory3 waiting");
-    expect(textOf(page(TEAM))).toContain("1 of 3");
+    expect(textOf(page(TEAM))).toContain("1 / 3");
     expect(factoryLink(nav([atWork("edge-1", [thread("1")])]))).toBe("Factory");
   });
 
